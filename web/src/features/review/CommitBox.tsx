@@ -15,17 +15,20 @@ import { boxRows, commitAnywayAsk, commitHint, commitLabel, committedWords, leav
 import { commitAllPaths, type ChangeRow, type GroupId } from "./groups";
 import type { SecretFinding } from "./secrets";
 import { heldBack } from "./secrets";
+import { writeRefusal, type WriteGuard } from "./scope";
 import { SecretsCheck } from "./SecretsCheck";
 import { stateFor, type SecretCheck } from "./useSecretCheck";
 
 type Amend = { head: string | null; loading: boolean; loaded: string | null };
 const NO_AMEND: Amend = { head: null, loading: false, loaded: null };
 
-export function CommitBox({ machineId, dir, groups, busy, outgoing, subfolder, look, check, listed, onJump, onCommitted }: {
+export function CommitBox({ machineId, dir, groups, busy, reading, guard, outgoing, subfolder, look, check, listed, onJump, onCommitted }: {
   machineId: string;
   dir: string;
   groups: Record<GroupId, ChangeRow[]>;
   busy: string; // the agent at work in the checkout, "" when none
+  reading: boolean; // the list on screen is read again: no write lands until it is confirmed
+  guard: WriteGuard; // the list's hold and mark, checked when a write would send
   outgoing: Outgoing | undefined;
   subfolder: boolean; // the lens's folder is inside the repository, not its top
   look: number; // a new look of the folder: the secret check reads the work again
@@ -41,7 +44,7 @@ export function CommitBox({ machineId, dir, groups, busy, outgoing, subfolder, l
   const [failure, setFailure] = useState("");
   const [noVerify, setNoVerify] = useState(false);
   const toStage = commitAllPaths(groups);
-  const state = { message, mode, staged: groups.staged.length, toStage: toStage.length, conflicts: groups.conflict.length, busy, amendHead: amend.head, loadingAmend: amend.loading, working, noVerify };
+  const state = { message, mode, staged: groups.staged.length, toStage: toStage.length, conflicts: groups.conflict.length, busy, reading, amendHead: amend.head, loadingAmend: amend.loading, working, noVerify };
   const whyNot = whyNotCommit(state);
   const { ask } = check;
   useEffect(() => {
@@ -79,7 +82,12 @@ export function CommitBox({ machineId, dir, groups, busy, outgoing, subfolder, l
       },
     );
   };
-  const commit = async (anyway: boolean) => {
+  const commit = async (anyway: boolean, captured = guard.mark()) => {
+    const refusal = writeRefusal(guard, captured);
+    if (refusal) {
+      setFailure(refusal);
+      return;
+    }
     if (whyNot || working || checking || (held && !anyway)) return;
     setWorking(true);
     setFailure("");
@@ -132,7 +140,15 @@ export function CommitBox({ machineId, dir, groups, busy, outgoing, subfolder, l
           />
         </span>
         {held && (
-          <button type="button" className="btn danger commit-anyway" disabled={working || !!whyNot} onClick={() => actions.ask(commitAnywayAsk(checked, check.scan), t("Commit anyway"), () => void commit(true))}>
+          <button
+            type="button"
+            className="btn danger commit-anyway"
+            disabled={working || !!whyNot}
+            onClick={() => {
+              const captured = guard.mark();
+              actions.ask(commitAnywayAsk(checked, check.scan), t("Commit anyway"), () => void commit(true, captured));
+            }}
+          >
             {t("Commit anyway…")}
           </button>
         )}

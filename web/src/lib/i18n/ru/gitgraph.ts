@@ -4,6 +4,7 @@
 import type { Dictionary } from "../../i18n";
 
 export const gitgraph: Dictionary = {
+  "Reading the checkout again: a moment.": "Снова читаю репозиторий: момент.",
   Git: "Git",
   "Show the Git history": "Показать историю Git",
   "This checkout's history: every branch as a lane, its commits and their files": "История этого чекаута: каждая ветка своей линией, её коммиты и их файлы",

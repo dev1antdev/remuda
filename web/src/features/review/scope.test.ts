@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, Pane } from "@/features/roster/api";
-import { baseChoices, baseWords, busyAgent, isSubfolder, outgoingTitle, pullWords } from "./scope";
+import { baseChoices, baseWords, busyAgent, isSubfolder, outgoingTitle, pullWords, summaryMark, whyNotWrite, writeRefusal } from "./scope";
 
 const pane = (agent: string, state: "working" | "blocked" | "idle"): Pane => ({ id: "w1:p1", title: "", agent, cwd: "", focused: false, status: "idle", cols: 80, rows: 24, radar: { state } });
 const machine = (dir: string, panes: Pane[]): Machine => ({ id: "local", label: "Mac", state: "connected", sessions: [{ id: "w1", name: "app", status: "idle", active_tab_id: "t1", dir, tabs: [{ id: "t1", label: "", number: 1, named: false, status: "idle", panes }] }] });
@@ -31,5 +31,35 @@ describe("the scope", () => {
     expect(busyAgent(machine("/repo/app", [pane("codex", "idle")]), "/repo/app", "/repo/app", label)).toBe("");
     expect(busyAgent(machine("/elsewhere", [pane("codex", "working")]), "/repo/app", "/repo/app", label)).toBe("");
     expect(busyAgent(machine("/var/t/app", [pane("codex", "working")]), "/private/var/t/app", "/var/t/app", label)).toBe("Codex"); // the folder as the lens names it, beside git's own spelling
+  });
+});
+
+describe("the write hold", () => {
+  const file = (more: Partial<import("./api").ReviewFile> = {}) => ({ path: "a.txt", added: 1, removed: 0, fresh: true, ...more });
+  const review = (more: Partial<import("./api").Review> = {}): import("./api").Review => ({ head: "a".repeat(40), commits: [], files: [file()], fresh: 0, ...more });
+
+  it("puts the agent at work first, then the list being read again", () => {
+    expect(whyNotWrite("", false)).toBe("");
+    expect(whyNotWrite("Codex", false)).toBe("Codex is working here: wait until it rests.");
+    expect(whyNotWrite("", true)).toBe("Reading the folder again: a moment.");
+    expect(whyNotWrite("Codex", true)).toBe("Codex is working here: wait until it rests.");
+  });
+
+  it("marks what a write acts on, not when the look happened", () => {
+    const a = review({ baseline: { head: "a".repeat(40), at: "2026-11-29T10:00:00Z" } });
+    const b = review({ baseline: { head: "a".repeat(40), at: "2026-11-29T11:00:00Z" } });
+    expect(summaryMark(a)).toBe(summaryMark(b));
+    expect(summaryMark(a)).not.toBe(summaryMark(review({ head: "b".repeat(40) })));
+    expect(summaryMark(a)).not.toBe(summaryMark(review({ files: [file({ staged: { added: 2, removed: 0 } })] })));
+    expect(summaryMark(a)).not.toBe(summaryMark(review({ blobs: { "a.txt": "1".repeat(40) } })));
+    expect(summaryMark(a)).not.toBe(summaryMark(review({ files: [file(), file({ path: "b.txt" })] })));
+    expect(summaryMark(null)).toBe("");
+  });
+
+  it("refuses a write whose list moved on or is read again, and lets one go otherwise", () => {
+    const guard = (hold: string, mark: string) => ({ hold: () => hold, mark: () => mark });
+    expect(writeRefusal(guard("", "A"), "A")).toBe("");
+    expect(writeRefusal(guard("Reading the folder again: a moment.", "A"), "A")).toBe("Reading the folder again: a moment.");
+    expect(writeRefusal(guard("", "B"), "A")).toBe("The list changed since you pressed it: look at it and press again.");
   });
 });

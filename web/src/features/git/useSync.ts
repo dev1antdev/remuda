@@ -7,12 +7,17 @@ import { outcomeWords } from "@/features/repos/outcome";
 import { syncRepo, type Outcome, type SyncAction } from "@/features/repos/syncApi";
 import { basename, errMsg } from "@/lib/text";
 
-export function useSync(machineId: string, dir: string, after: () => void) {
+export function useSync(machineId: string, dir: string, after: () => void, hold: () => string = () => "") {
   const [running, setRunning] = useState<SyncAction | "">("");
   const [held, setHeld] = useState<Outcome | null>(null);
   const name = basename(dir) || dir;
   // pressed is the held push the person said Push anyway to; noVerify a push without the repository's pre-push hook
   const run = async (action: SyncAction, pressed?: Outcome, noVerify = false) => {
+    const reason = hold();
+    if (reason) {
+      actions.notify(reason, { error: true });
+      return;
+    }
     if (running) return;
     setRunning(action);
     try {

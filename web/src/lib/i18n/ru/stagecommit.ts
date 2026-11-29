@@ -31,6 +31,8 @@ export const stagecommit: Dictionary = {
   "{file} is in conflict and was left as it is.": "{file} в конфликте и остался как был.",
   "{n} files in conflict were left as they are.": ["{n} файл в конфликте остался как был.", "{n} файла в конфликте остались как были.", "{n} файлов в конфликте остались как были."],
   "{agent} is working here: wait until it rests.": "{agent} работает здесь: подождите, пока он закончит.",
+  "Reading the folder again: a moment.": "Снова читаю папку: момент.",
+  "The list changed since you pressed it: look at it and press again.": "Список изменился после нажатия: посмотрите его и нажмите снова.",
   "both edited": "изменён с обеих сторон",
   "both added": "добавлен с обеих сторон",
   "both deleted": "удалён с обеих сторон",

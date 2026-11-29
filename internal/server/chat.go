@@ -1,11 +1,14 @@
 package server
 
 import (
+	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/dev1antdev/remuda/internal/auth"
 	"github.com/dev1antdev/remuda/internal/chat"
@@ -83,7 +86,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		s.Radar.Seen(mc.ID(), paneID)
 	}
 	if conv.Path == "" {
-		writeJSON(w, map[string]any{"sessions": []any{}, "turns": []any{}, "subagents": []any{}})
+		writeChatJSON(w, r, map[string]any{"sessions": []any{}, "turns": []any{}, "subagents": []any{}})
 		return
 	}
 	etag := conv.ETag()
@@ -117,7 +120,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "no-store")
 	answer["subagents"] = subagentsOf(conv, tail.Turns)
-	writeJSON(w, answer)
+	writeChatJSON(w, r, answer)
 }
 
 // writeSubagent answers one subagent's conversation: no sessions, nothing marked seen, an ETag of its own file.
@@ -139,7 +142,25 @@ func (s *Server) writeSubagent(w http.ResponseWriter, r *http.Request, conv chat
 	}
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]any{"session_id": conv.ID, "subagent": id, "sessions": []any{}, "turns": turns, "subagents": subagentsOf(conv, turns)})
+	writeChatJSON(w, r, map[string]any{"session_id": conv.ID, "subagent": id, "sessions": []any{}, "turns": turns, "subagents": subagentsOf(conv, turns)})
+}
+
+// writeChatJSON writes a chat answer, gzipped when the client takes it and only then: a long conversation's answer is
+// megabytes, and the page's own fetch inflates it as it reads.
+func writeChatJSON(w http.ResponseWriter, r *http.Request, v any) {
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		writeJSON(w, v)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Vary", "Accept-Encoding")
+	gz, err := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	if err != nil {
+		return
+	}
+	_ = json.NewEncoder(gz).Encode(v)
+	_ = gz.Close()
 }
 
 // subagentsOf is the conversation's subagents the turns answered have a use for, never null on the wire.

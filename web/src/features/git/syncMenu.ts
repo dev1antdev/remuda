@@ -9,13 +9,14 @@ import type { IconName, MenuItem } from "@/ui";
 const ICONS: Record<SyncAction, IconName> = { fetch: "refresh-cw", pull: "arrow-down-to-line", push: "arrow-up-from-line" };
 
 // syncRows is the menu's rows for the branch checked out ("" while detached); running is the action under way, if any;
-// onRun hears noVerify for the push without the pre-push hook
-export function syncRows(branch: string, running: SyncAction | "", onRun: (action: SyncAction, noVerify: boolean) => void): MenuItem[] {
+// held is why no write may run now (the checkout is read again), "" when one may; onRun hears noVerify for the push
+// without the pre-push hook
+export function syncRows(branch: string, running: SyncAction | "", onRun: (action: SyncAction, noVerify: boolean) => void, held = ""): MenuItem[] {
   const row = (action: SyncAction, label: string, hint: string, needsBranch: boolean, noVerify = false): MenuItem => ({
     label,
     icon: ICONS[action],
-    hint,
-    disabled: !!running || (needsBranch && !branch),
+    hint: held || hint,
+    disabled: !!running || !!held || (needsBranch && !branch),
     onSelect: () => onRun(action, noVerify),
   });
   const pushHint = (words: string) => (branch ? words : t("no branch checked out"));

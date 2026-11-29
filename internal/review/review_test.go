@@ -5,10 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dev1antdev/remuda/internal/script"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -292,5 +295,176 @@ func TestABigFileIsFingerprintedBySizeAndTimeNotHashed(t *testing.T) {
 	}
 	if len(fingerprint) > 80 {
 		t.Fatalf("a fingerprint that is a hash-sized read: %q", fingerprint)
+	}
+}
+
+// TestEveryUncommittedFileGetsItsOwnBlobInOneBatch is AC-003: a name with a space, a leading dash, a quote and a
+// leading quote each reach git as the very file they name, whatever their order in the batch.
+func TestEveryUncommittedFileGetsItsOwnBlobInOneBatch(t *testing.T) {
+	dir, git, write := scratchCheckout(t)
+	write("tracked.txt", "one\n")
+	git("add", "tracked.txt")
+	git("commit", "-qm", "one")
+	write("tracked.txt", "two\n")
+	names := []string{"a b.txt", "-dash", `q"uote.txt`, `"lead.txt`}
+	for _, name := range names {
+		write(name, name+"\n")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "-dash")); err != nil {
+		t.Fatal(err)
+	}
+	big := make([]byte, maxHash+1024)
+	for i := range big {
+		big[i] = 'x'
+	}
+	if err := os.WriteFile(filepath.Join(dir, "big.bin"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, blobs, err := Snapshot(shell.Local{Name: "local"}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append([]string{"tracked.txt"}, names...) {
+		if want := strings.TrimSpace(git("hash-object", "--", name)); blobs[name] != want {
+			t.Errorf("%s: %q, want %q", name, blobs[name], want)
+		}
+	}
+	if fingerprint := blobs["big.bin"]; !strings.HasPrefix(fingerprint, "size:"+strconv.Itoa(len(big))+":") {
+		t.Errorf("a file over maxHash: %q", fingerprint)
+	}
+}
+
+// TestASubfolderWorkspaceHashesItsOwnFilesAndTheirAttributes is AC-003: git reads the batch from the repository's top,
+// so a subfolder's file of the same name as the top's is its own, and a path-specific attribute rule still applies.
+func TestASubfolderWorkspaceHashesItsOwnFilesAndTheirAttributes(t *testing.T) {
+	dir, git, write := scratchCheckout(t)
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(".gitattributes", "sub/*.txt text eol=lf\n")
+	write("settings.json", "top\n")
+	write("sub/settings.json", "nested\n")
+	write("sub/crlf.txt", "a\r\nb\r\n")
+	git("add", "-A")
+	git("commit", "-qm", "init")
+	write("sub/settings.json", "nested changed\n")
+	write("sub/crlf.txt", "a\r\nB\r\n")
+	sub := filepath.Join(dir, "sub")
+	local := shell.Local{Name: "local"}
+	_, blobs, err := Snapshot(local, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.TrimSpace(git("hash-object", "--", "sub/settings.json")); blobs["settings.json"] != want {
+		t.Errorf("the subfolder's settings.json: %q, want %q", blobs["settings.json"], want)
+	}
+	git("add", "sub/crlf.txt")
+	staged := strings.Fields(git("ls-files", "-s", "sub/crlf.txt"))[1]
+	if blobs["crlf.txt"] != staged {
+		t.Errorf("a CRLF file under eol=lf: %q, but git add stages %q", blobs["crlf.txt"], staged)
+	}
+	// a look marks the subfolder's own blob: changing it after is fresh, the top's file untouched
+	store := New(t.TempDir())
+	if _, err := store.MarkSeen(local, sub, ""); err != nil {
+		t.Fatal(err)
+	}
+	write("sub/settings.json", "nested again\n")
+	summary := store.Summary(local, sub)
+	found := false
+	for _, file := range summary.Files {
+		if file.Path == "settings.json" {
+			found = true
+			if !file.Fresh {
+				t.Errorf("a file changed after the look: %+v", file)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the changed file is not listed: %+v", summary.Files)
+	}
+}
+
+// TestAnUnreadableFileCostsOnlyItself is AC-001: git stops at the first path it cannot open, and the batch goes on
+// from the next, so every other file keeps the blob git hash-object gives it.
+func TestAnUnreadableFileCostsOnlyItself(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod cannot make a file unreadable here")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a 000 file")
+	}
+	dir, git, write := scratchCheckout(t)
+	names := []string{"m1.txt", "m2.txt", "m3.txt", "m4.txt"}
+	for _, name := range names {
+		write(name, name+"\n")
+	}
+	if err := os.Chmod(filepath.Join(dir, "m2.txt"), 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(filepath.Join(dir, "m2.txt"), 0o644)
+	_, blobs, err := Snapshot(shell.Local{Name: "local"}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, listed := blobs["m2.txt"]; listed {
+		t.Errorf("an unreadable file got a blob: %v", blobs)
+	}
+	for _, name := range []string{"m1.txt", "m3.txt", "m4.txt"} {
+		if want := strings.TrimSpace(git("hash-object", "--", name)); blobs[name] != want {
+			t.Errorf("%s after an unreadable file: %q, want %q", name, blobs[name], want)
+		}
+	}
+}
+
+// TestTheBlobsAreHashedOncePerFolder is AC-002: a folder of many files costs one git for the blobs, and one more for
+// every file git stops on.
+func TestTheBlobsAreHashedOncePerFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the shim is a shell script")
+	}
+	dir, _, write := scratchCheckout(t)
+	for i := 0; i < 50; i++ {
+		write(fmt.Sprintf("f%02d.txt", i), "x\n")
+	}
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	shim := t.TempDir()
+	log := filepath.Join(t.TempDir(), "calls")
+	entry := "#!/bin/sh\ncase \"$*\" in *hash-object*) printf '%s\\n' \"$*\" >> " + script.Quote(log) + " ;; esac\nexec " + script.Quote(realGit) + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(shim, "git"), []byte(entry), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	hashes := func() int {
+		data, _ := os.ReadFile(log)
+		return strings.Count(string(data), "hash-object")
+	}
+	local := shell.Local{Name: "local"}
+	if _, _, err := Snapshot(local, dir); err != nil {
+		t.Fatal(err)
+	}
+	if calls := hashes(); calls != 1 {
+		t.Fatalf("50 files cost %d git hash-object calls, want 1", calls)
+	}
+	if summary := New(t.TempDir()).Summary(local, dir); summary.Error != "" {
+		t.Fatal(summary.Error)
+	}
+	if calls := hashes(); calls != 2 {
+		t.Fatalf("the summary cost %d calls more, want 1", calls-1)
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(filepath.Join(dir, "f25.txt"), 0); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(filepath.Join(dir, "f25.txt"), 0o644)
+		before := hashes()
+		if _, _, err := Snapshot(local, dir); err != nil {
+			t.Fatal(err)
+		}
+		if calls := hashes() - before; calls > 2 {
+			t.Fatalf("one unreadable file cost %d calls, want at most 2", calls)
+		}
 	}
 }

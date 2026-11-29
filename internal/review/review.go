@@ -204,15 +204,24 @@ func summaryScript(dir, baselineHead string) string {
 // lens miss its own timeout. Its fingerprint is the size and mtime instead — enough to tell a look from the next.
 const maxHash = 2 << 20
 
-// blobsScript prints "<path>\x1f<blob hash>" per uncommitted file, one per line, "gone" for a deleted one.
-// Paths are relative to the folder; a rename is a deletion plus an addition. The tracked files are numstat's: unlike
-// --name-only, it leaves out a file only touched without git refreshing its stat in the index (readGit).
+// blobsScript prints "<path>\x1f<blob hash>" per uncommitted file, one per line, "gone" for a deleted one,
+// "<path>\x1fsize:<bytes>:<mtime>" for one too big to hash, and nothing for a file git cannot read. Paths are relative
+// to the folder; a rename is a deletion plus an addition. The tracked files are numstat's: unlike --name-only, it
+// leaves out a file only touched without git refreshing its stat in the index (readGit). The sizes come from one wc
+// and the hashes from one git over repository-top-relative paths (hash-object reads its stdin from the top, not the
+// folder); when git stops on a file it cannot read, that file prints nothing and the batch goes on from the next, so
+// no other file's blob moves (#378).
 func blobsScript() string {
-	return `{ ` + readGit + ` -c core.quotepath=off diff --no-renames --relative --numstat -z HEAD 2>/dev/null | tr '\0' '\n' | cut -f3-; ` + readGit + ` -c core.quotepath=off ls-files --others --exclude-standard -z 2>/dev/null | tr '\0' '\n'; } | ` +
-		`{ t=$(mktemp 2>/dev/null) || t=/tmp/remuda-blobs.$$; : > "$t"; while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f" >> "$t"; else printf '%s\037gone\n' "$f"; fi; done; ` +
-		`while IFS= read -r f; do if [ -f "$f" ] && [ "$(wc -c < "$f" 2>/dev/null | tr -d ' ')" -gt ` + strconv.Itoa(maxHash) + ` ] 2>/dev/null; then ` +
-		`printf '%s\037size:%s:%s\n' "$f" "$(wc -c < "$f" | tr -d ' ')" "$(` + script.Stat(`"$f"`, "%Y", "%m") + `)"; ` +
-		`else h=$(git -c core.quotepath=off hash-object -- "$f" 2>/dev/null) && printf '%s\037%s\n' "$f" "$h"; fi; done < "$t"; rm -f "$t"; }`
+	return `{ ` + readGit + ` diff --no-renames --relative --numstat -z HEAD 2>/dev/null | tr '\0' '\n' | cut -f3-; ` + readGit + ` ls-files --others --exclude-standard -z 2>/dev/null | tr '\0' '\n'; } | ` +
+		`{ t=$(mktemp 2>/dev/null) || t=/tmp/remuda-blobs.$$; z=$t.z; d=$t.d; s=$t.s; h=$t.h; us=$(printf '\037'); : > "$t"; : > "$s"; ` +
+		`while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f" >> "$t"; else printf '%s\037gone\n' "$f"; fi; done; ` +
+		`{ while IFS= read -r f; do printf './%s\0' "$f"; done < "$t"; } | xargs -0 -r wc -c 2>/dev/null > "$z"; ` +
+		`awk -v max=` + strconv.Itoa(maxHash) + ` 'FILENAME == ARGV[1] { i = index($0, " ./"); if (i > 0) size[substr($0, i + 3)] = $1; next } { if (($0 in size) && size[$0] + 0 > max) printf "big\037%s\037%s\n", $0, size[$0]; else printf "hash\037%s\n", $0 }' "$z" "$t" > "$d"; ` +
+		`while IFS=$us read -r kind f n; do case $kind in big) printf '%s\037size:%s:%s\n' "$f" "$n" "$(` + script.Stat(`"$f"`, "%Y", "%m") + `)";; hash) printf '%s\n' "$f" >> "$s";; esac; done < "$d"; ` +
+		`pre=$(git rev-parse --show-prefix 2>/dev/null); ` +
+		`while [ -s "$s" ]; do { while IFS= read -r f; do printf '%s%s\n' "$pre" "$f"; done < "$s"; } | sed '/^"/{s/[\\"]/\\&/g;s/^/"/;s/$/"/;}' | ` + readGit + ` hash-object --stdin-paths > "$h" 2>/dev/null; ` +
+		`k=$(wc -l < "$h" | tr -d ' '); head -n "$k" "$s" | paste -d "$us" - "$h"; tail -n +"$((k + 2))" "$s" > "$s.next"; mv "$s.next" "$s"; done; ` +
+		`rm -f "$t" "$z" "$d" "$s" "$h"; }`
 }
 
 // Summary reviews one folder against its baseline.
