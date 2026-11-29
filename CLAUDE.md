@@ -3511,7 +3511,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   core.fsmonitor=false -c diff.autoRefreshIndex=false -c core.quotepath=off
   -c color.ui=never`). `ReadState` is where the checkout stands — its top,
   HEAD, the branch, a merge / rebase / cherry-pick / revert stopped in
-  progress (the per-worktree git dir's markers), the refs' fingerprint
+  progress (the per-worktree git dir's markers), that stop's own identity
+  (`OperationID`: `cksum` of HEAD and the markers git left, so two stops of
+  one kind differ), the refs' fingerprint
   (`cksum` of HEAD, the branch, the op and `for-each-ref` over heads,
   tags and remotes), `git status --porcelain -z` counted (untracked
   files too, `Dirty`; `Conflicts`; `Tracked`, every tracked entry), its
@@ -3538,10 +3540,12 @@ components and icons as rules for whoever changes it: @docs/design.md
   (`inFolder`), only a file under the folder (`ErrOutside`, a 403). `HashOK` / `PathOK` guard every input. **The
   writes** (`gitops`, tested on temp repositories: each op, a branch -d
   refused as unmerged then -D, a merge stopped on a conflict and aborted,
-  an abort of another op refused, a reset drawn before a commit landed
+  an abort of another op refused, an abort of another stop of one kind
+  refused (two merge stops at one HEAD, a rebase gone on to its next step),
+  a reset drawn before a commit landed
   refused, an op refused under an agent, the names and hashes git would
   read otherwise): `Request{op, ref, name, sha, mode, message, checkout,
-  no_ff, force, head, branch, operation}` — `checkout` (`checkout <ref>
+  no_ff, force, head, branch, operation, operation_id}` — `checkout` (`checkout <ref>
   --`), `checkout-remote` (`checkout -b <name> --track refs/remotes/<ref>`),
   `checkout-commit` (`--detach`), `branch-create` (optionally checked
   out), `branch-rename`, `branch-delete` (`-d`, `-D` only with `force`),
@@ -3549,11 +3553,18 @@ components and icons as rules for whoever changes it: @docs/design.md
   `rebase`, `cherry-pick` and `revert` (`-m 1` for a merge commit, the
   script's own look), `reset --soft|mixed|hard`, `tag-add` (annotated
   with a message), `tag-delete`, `abort` (`git <op> --abort` of the one
-  stopped); nothing fetches, pulls or pushes — that is
+  stopped — and only that stop: `gitgraph.State.OperationID` is HEAD and
+  the records git left of what is merged, picked, reverted or rebased,
+  through cksum (`gitgraph.OpID`), read by `Inspect` and by the script
+  right before the abort, so a second stop of the same kind that began
+  while the confirm was open is refused as stale); nothing fetches, pulls
+  or pushes — that is
   `internal/gitsync`'s — and nothing forces. `Validate` refuses before any
   script (`nameOK`: `sessions.RefOK` and git's own ref rules; a hash by
   `HashOK`; a known mode and op); `Inspect` reads the checkout's top,
-  HEAD, branch, stopped op and every worktree's top (`git worktree list`);
+  HEAD, branch, stopped op and its identity, and every worktree's top
+  (`git worktree list`); the state carries that identity as
+  `operation_id`;
   `Service.Busy` (`gitWrites` in `internal/app/gitops.go`, `checkoutOf`
   and `busyCheckout` tested: an agent pane working or asking whose
   workspace folder, or its own pane's folder (a tab whose shell went

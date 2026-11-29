@@ -103,7 +103,7 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
     if (!operation) return;
     if (holdRef.current) return actions.notify(holdRef.current, { error: true });
     actions.ask(t("Abort {what}? The checkout goes back to where it stood before it began, and the conflicts you resolved are lost.", { what: operationWords(operation).toLowerCase() }), tc("git", "Abort"), () =>
-      runOp(machineId, dir, { op: "abort", operation, head: ctx.head, branch: ctx.branch }).then(
+      runOp(machineId, dir, { op: "abort", operation, operation_id: state.operation_id, head: ctx.head, branch: ctx.branch }).then(
         (result) => {
           actions.notify(result.ok ? t("Aborted") : result.output || t("git refused."), { brief: result.ok, error: !result.ok });
           refresh();

@@ -244,6 +244,7 @@ func TestNamesAndHashesThatGitWouldReadOtherwiseAreRefused(t *testing.T) {
 		{Op: "tag-add", Name: "v1.lock", Sha: "abcdef1"},
 		{Op: "reset", Sha: "abcdef1", Mode: "keep"},
 		{Op: "abort", Operation: "bisect"},
+		{Op: "abort", Operation: "merge", OperationID: "x; rm -rf /"},
 		{Op: "push", Ref: "main"},
 		{Op: "fetch"},
 		{Op: "checkout", Ref: "main", Head: "HEAD"},
@@ -277,5 +278,87 @@ func TestAMergeMeansTheBranchAndNeverStashesThePersonsWork(t *testing.T) {
 	write(t, other, "b.txt", "not committed yet\n")
 	if r := do(t, other, Request{Op: "merge", Ref: "side"}); r.OK || read(t, other, "b.txt") != "not committed yet\n" {
 		t.Fatalf("the person's merge.autoStash stashed uncommitted work into a merge: %+v", r)
+	}
+}
+
+// TestAnAbortIsRefusedForAnotherStopOfTheSameKind is #380: two merges stop at the same HEAD and branch, and the second
+// is not the one whose confirm is open.
+func TestAnAbortIsRefusedForAnotherStopOfTheSameKind(t *testing.T) {
+	dir := repository(t)
+	run(t, dir, "checkout", "-q", "side")
+	write(t, dir, "a.txt", "theirs\n")
+	run(t, dir, "commit", "-qam", "clash one")
+	run(t, dir, "checkout", "-q", "main")
+	if r, err := (&Service{}).Run(host, dir, seen(t, dir, Request{Op: "merge", Ref: "side"})); err != nil || r.Operation != "merge" {
+		t.Fatalf("the first merge did not stop: %+v %v", r, err)
+	}
+	first, err := gitgraph.ReadState(host, dir)
+	if err != nil || first.Operation != "merge" || first.OperationID == "" {
+		t.Fatalf("the first stop: %+v %v", first, err)
+	}
+	if r, err := (&Service{}).Run(host, dir, Request{Op: "abort", Operation: "merge", OperationID: first.OperationID, Head: first.Head, Branch: first.Branch}); err != nil || !r.OK {
+		t.Fatalf("the abort of the stop the confirm saw: %+v %v", r, err)
+	}
+	run(t, dir, "checkout", "-q", "-b", "clash2", "main~1")
+	write(t, dir, "a.txt", "other\n")
+	run(t, dir, "commit", "-qam", "clash two")
+	run(t, dir, "checkout", "-q", "main")
+	if r, err := (&Service{}).Run(host, dir, seen(t, dir, Request{Op: "merge", Ref: "clash2"})); err != nil || r.Operation != "merge" {
+		t.Fatalf("the second merge did not stop: %+v %v", r, err)
+	}
+	second, err := gitgraph.ReadState(host, dir)
+	if err != nil || second.OperationID == "" || second.OperationID == first.OperationID || second.Head != first.Head || second.Branch != first.Branch {
+		t.Fatalf("the second stop is not told from the first: %+v / %+v %v", first, second, err)
+	}
+	if _, err := (&Service{}).Run(host, dir, Request{Op: "abort", Operation: "merge", OperationID: first.OperationID, Head: second.Head, Branch: second.Branch}); !errors.Is(err, ErrStale) {
+		t.Fatalf("an abort of the first stop over the second: %v", err)
+	}
+	if still, _ := gitgraph.ReadState(host, dir); still.Operation != "merge" || still.OperationID != second.OperationID {
+		t.Fatalf("the second merge was aborted by the first confirm: %+v", still)
+	}
+	if r, err := (&Service{}).Run(host, dir, Request{Op: "abort", Operation: "merge", OperationID: second.OperationID, Head: second.Head, Branch: second.Branch}); err != nil || !r.OK || r.Operation != "" {
+		t.Fatalf("the abort of the stop shown: %+v %v", r, err)
+	}
+}
+
+// TestAnAbortIsRefusedForARebaseStoppedAtALaterStep is #380: the confirm saw the first stop; the rebase went on and
+// stopped again, and the abort is refused while the second is in progress.
+func TestAnAbortIsRefusedForARebaseStoppedAtALaterStep(t *testing.T) {
+	dir := repository(t)
+	run(t, dir, "checkout", "-q", "-b", "rb", "main~1")
+	write(t, dir, "a.txt", "x\n")
+	run(t, dir, "add", "a.txt")
+	run(t, dir, "commit", "-qm", "x")
+	write(t, dir, "a.txt", "y\n")
+	run(t, dir, "add", "a.txt")
+	run(t, dir, "commit", "-qm", "y")
+	if r, err := (&Service{}).Run(host, dir, seen(t, dir, Request{Op: "rebase", Sha: run(t, dir, "rev-parse", "main")})); err != nil || r.Operation != "rebase" {
+		t.Fatalf("the rebase did not stop: %+v %v", r, err)
+	}
+	first, err := gitgraph.ReadState(host, dir)
+	if err != nil || first.Operation != "rebase" || first.OperationID == "" {
+		t.Fatalf("the first stop: %+v %v", first, err)
+	}
+	// the person resolves the first step and goes on: the rebase stops at the next one, at another HEAD
+	write(t, dir, "a.txt", "resolved\n")
+	run(t, dir, "add", "a.txt")
+	cmd := exec.Command("git", "-c", "core.editor=true", "rebase", "--continue")
+	cmd.Dir = dir
+	_, _ = cmd.CombinedOutput() // it stops again on the next commit's conflict
+	second, err := gitgraph.ReadState(host, dir)
+	if err != nil || second.Operation != "rebase" || second.OperationID == "" {
+		t.Fatalf("the rebase went on without stopping again: %+v %v", second, err)
+	}
+	if _, err := (&Service{}).Run(host, dir, Request{Op: "abort", Operation: "rebase", OperationID: first.OperationID, Head: first.Head, Branch: first.Branch}); !errors.Is(err, ErrStale) {
+		t.Fatalf("an abort of the first step over the second: %v", err)
+	}
+	if still, _ := gitgraph.ReadState(host, dir); still.Operation != "rebase" || still.OperationID != second.OperationID {
+		t.Fatalf("the second stop was aborted by the first confirm: %+v", still)
+	}
+	if r, err := (&Service{}).Run(host, dir, Request{Op: "abort", Operation: "rebase", OperationID: second.OperationID, Head: second.Head, Branch: second.Branch}); err != nil || !r.OK {
+		t.Fatalf("the abort of the stop shown: %+v %v", r, err)
+	}
+	if run(t, dir, "symbolic-ref", "-q", "--short", "HEAD") != "rb" {
+		t.Fatal("the rebase was not aborted")
 	}
 }
