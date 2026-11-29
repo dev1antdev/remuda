@@ -8,6 +8,7 @@ package gitops
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,21 +22,25 @@ import (
 
 const runFor = 2 * time.Minute
 
+// operationIDRe is a stopped operation's identity as gitgraph.OpID makes it: a cksum's digits.
+var operationIDRe = regexp.MustCompile(`^[0-9]+$`)
+
 // Request is one op as the page asks for it, with HEAD and the branch as the page saw them.
 type Request struct {
-	Op        string `json:"op"`
-	Ref       string `json:"ref,omitempty"`  // an existing branch, remote branch or tag
-	Name      string `json:"name,omitempty"` // a new branch's or tag's name
-	Sha       string `json:"sha,omitempty"`  // a commit by its hash
-	Mode      string `json:"mode,omitempty"` // a reset's: soft | mixed | hard
-	Message   string `json:"message,omitempty"`
-	Checkout  bool   `json:"checkout,omitempty"` // a new branch checked out at once
-	NoFF      bool   `json:"no_ff,omitempty"`    // a merge commit even when it could fast-forward
-	Force     bool   `json:"force,omitempty"`    // a branch deleted though it is not merged
-	Head      string `json:"head"`
-	Branch    string `json:"branch"`
-	Tree      string `json:"tree,omitempty"`      // a hard reset's: the tracked uncommitted checksum the dialog was shown
-	Operation string `json:"operation,omitempty"` // for an abort: the op the page saw stopped
+	Op          string `json:"op"`
+	Ref         string `json:"ref,omitempty"`  // an existing branch, remote branch or tag
+	Name        string `json:"name,omitempty"` // a new branch's or tag's name
+	Sha         string `json:"sha,omitempty"`  // a commit by its hash
+	Mode        string `json:"mode,omitempty"` // a reset's: soft | mixed | hard
+	Message     string `json:"message,omitempty"`
+	Checkout    bool   `json:"checkout,omitempty"` // a new branch checked out at once
+	NoFF        bool   `json:"no_ff,omitempty"`    // a merge commit even when it could fast-forward
+	Force       bool   `json:"force,omitempty"`    // a branch deleted though it is not merged
+	Head        string `json:"head"`
+	Branch      string `json:"branch"`
+	Tree        string `json:"tree,omitempty"`         // a hard reset's: the tracked uncommitted checksum the dialog was shown
+	Operation   string `json:"operation,omitempty"`    // for an abort: the op the page saw stopped
+	OperationID string `json:"operation_id,omitempty"` // for an abort: which stop of it (gitgraph.State.OperationID)
 }
 
 // Result is how the op went: git's last lines when it failed, an operation left in progress by conflicts, a branch
@@ -51,11 +56,12 @@ type Result struct {
 // Checkout is where a folder's checkout stands before an op: its top, HEAD, branch, a stopped op, and the tops of every
 // worktree of its repository, so an agent in another worktree nested inside it is not taken for one in it.
 type Checkout struct {
-	Top       string
-	Head      string
-	Branch    string
-	Operation string
-	Worktrees []string
+	Top         string
+	Head        string
+	Branch      string
+	Operation   string
+	OperationID string // which stop of it: the records git left, so a second stop of one kind is not the first
+	Worktrees   []string
 }
 
 // InvalidError is a request refused before any script ran.
@@ -166,6 +172,9 @@ func Validate(req Request) error {
 		if !aborts[req.Operation] {
 			return bad("only a merge, rebase, cherry-pick or revert in progress can be aborted")
 		}
+		if req.OperationID != "" && !operationIDRe.MatchString(req.OperationID) {
+			return bad("the stopped operation's identity is what git left, read by remuda")
+		}
 		return nil
 	}
 	return bad(fmt.Sprintf("git has no op %q here", req.Op))
@@ -233,11 +242,12 @@ func Command(req Request) string {
 
 // Inspect reads where the folder's checkout stands before an op.
 func Inspect(host shell.Host, dir string) (Checkout, error) {
-	out, err := shell.Text(host, script.PATH+"; "+gitgraph.Read+
+	out, err := shell.Text(host, script.PATH+"; "+gitgraph.Read+gitgraph.OpID+
 		`cd `+script.Quote(dir)+` 2>/dev/null || exit 0; top=$(g rev-parse --show-toplevel 2>/dev/null) || exit 0; gd=$(g rev-parse --absolute-git-dir 2>/dev/null); `+
 		`op=; if [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ]; then op=rebase; elif [ -f "$gd/MERGE_HEAD" ]; then op=merge; `+
 		`elif [ -f "$gd/CHERRY_PICK_HEAD" ]; then op=cherry-pick; elif [ -f "$gd/REVERT_HEAD" ]; then op=revert; fi; `+
-		`printf 'checkout\n%s\n%s\n%s\n%s\n' "$top" "$(g rev-parse -q --verify HEAD 2>/dev/null)" "$(g symbolic-ref -q --short HEAD 2>/dev/null)" "$op"; `+
+		`oid=; [ -n "$op" ] && oid=$(opId "$gd"); `+
+		`printf 'checkout\n%s\n%s\n%s\n%s\n%s\n' "$top" "$(g rev-parse -q --verify HEAD 2>/dev/null)" "$(g symbolic-ref -q --short HEAD 2>/dev/null)" "$op" "$oid"; `+
 		`g worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p'`, 30*time.Second)
 	if err != nil {
 		return Checkout{}, err
@@ -246,8 +256,8 @@ func Inspect(host shell.Host, dir string) (Checkout, error) {
 	if len(lines) < 5 || lines[0] != "checkout" || lines[1] == "" {
 		return Checkout{}, ErrNotRepository
 	}
-	at := Checkout{Top: lines[1], Head: lines[2], Branch: lines[3], Operation: lines[4]}
-	for _, line := range lines[5:] {
+	at := Checkout{Top: lines[1], Head: lines[2], Branch: lines[3], Operation: lines[4], OperationID: lines[5]}
+	for _, line := range lines[6:] {
 		if line != "" {
 			at.Worktrees = append(at.Worktrees, line)
 		}
@@ -277,11 +287,11 @@ func (s *Service) Run(host shell.Host, dir string, req Request) (Result, error) 
 			return Result{}, &BusyError{Who: who}
 		}
 	}
-	if req.Op == "abort" {
-		if at.Operation != req.Operation {
-			return Result{}, ErrStale
-		}
-	} else if at.Head != req.Head || at.Branch != req.Branch {
+	if at.Head != req.Head || at.Branch != req.Branch {
+		return Result{}, ErrStale
+	}
+	if req.Op == "abort" && (at.Operation != req.Operation || (req.OperationID != "" && at.OperationID != req.OperationID)) {
+		// the stop the confirm was opened on, not another of the same kind that began meanwhile
 		return Result{}, ErrStale
 	}
 	out, err := shell.Text(host, runScript(dir, req), runFor)
@@ -296,8 +306,8 @@ func (s *Service) Run(host shell.Host, dir string, req Request) (Result, error) 
 func runScript(dir string, req Request) string {
 	q := script.Quote
 	guard := `[ "$(g rev-parse -q --verify HEAD 2>/dev/null)" = ` + q(req.Head) + ` ] && [ "$(g symbolic-ref -q --short HEAD 2>/dev/null)" = ` + q(req.Branch) + ` ] || { printf '\036stale\n'; exit 0; }; `
-	if req.Op == "abort" {
-		guard = ""
+	if req.Op == "abort" && req.OperationID != "" {
+		guard += `[ "$(opId "$(g rev-parse --absolute-git-dir 2>/dev/null)")" = ` + q(req.OperationID) + ` ] || { printf '\036stale\n'; exit 0; }; `
 	}
 	if req.Op == "reset" && req.Mode == "hard" && req.Tree != "" {
 		guard += `[ "$(treeSum)" = ` + q(req.Tree) + ` ] || { printf '\036tree_moved\n'; exit 0; }; `
@@ -306,7 +316,7 @@ func runScript(dir string, req Request) string {
 	if req.Op == "cherry-pick" || req.Op == "revert" {
 		mainline = `mainline=; [ "$(g rev-list --parents -n 1 ` + q(req.Sha) + ` 2>/dev/null | wc -w)" -gt 2 ] && mainline="-m 1"; `
 	}
-	return script.PATH + "; " + gitgraph.Read + gitgraph.TreeSum +
+	return script.PATH + "; " + gitgraph.Read + gitgraph.TreeSum + gitgraph.OpID +
 		`w() { GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true GIT_MERGE_AUTOEDIT=no LC_ALL=C git -c core.editor=true -c color.ui=never --no-pager "$@"; }; ` +
 		`cd ` + q(dir) + ` 2>/dev/null || { printf '\036gone\n'; exit 0; }; ` + guard + mainline +
 		`out=$(` + Command(req) + ` 2>&1); code=$?; printf '\036code %s\n' "$code"; printf '%s\n' "$out" | tail -n 40; ` +

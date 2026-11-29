@@ -16,6 +16,11 @@ const Read = `g() { git --no-pager --no-optional-locks --literal-pathspecs -c co
 // reads one entry a line.
 const StatusLines = `g status --porcelain=v1 -z --no-renames --untracked-files=normal 2>/dev/null | tr '\n\000' '\001\n'`
 
+// OpID is the shell function that prints a stopped operation's identity: HEAD and the records git left of what is being
+// merged, picked, reverted or rebased, through cksum, so the second stop of one kind is not taken for the first. $1 is
+// the checkout's git dir.
+const OpID = `opId() { { g rev-parse -q --verify HEAD 2>/dev/null; cat "$1/MERGE_HEAD" "$1/CHERRY_PICK_HEAD" "$1/REVERT_HEAD" "$1/rebase-merge/orig-head" "$1/rebase-merge/onto" "$1/rebase-apply/orig-head" "$1/rebase-apply/onto" 2>/dev/null; } | cksum | cut -d' ' -f1; }; `
+
 // TreeSum is the shell function that prints a checksum of the tracked entries of git status: what a hard reset discards.
 // A reset's dialog carries the checksum it was shown, and the write refuses a tree that moved since.
 const TreeSum = `treeSum() { ` + StatusLines + ` | awk 'substr($0, 1, 2) != "??"' | cksum | cut -d' ' -f1; }; `
@@ -27,14 +32,15 @@ const logFormat = `%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s`
 // stopped in progress, the refs' fingerprint — then the tracked changes and the count of every file git status lists.
 // A folder gone or outside git prints a header of one word, which reads as no repository.
 func stateScript(dir string) string {
-	return script.PATH + "; " + Read +
+	return script.PATH + "; " + Read + OpID +
 		`cd ` + script.Quote(dir) + ` 2>/dev/null || { printf 'gone\n'; exit 0; }; ` +
 		`top=$(g rev-parse --show-toplevel 2>/dev/null) || { printf 'norepo\n'; exit 0; }; ` +
 		`gd=$(g rev-parse --absolute-git-dir 2>/dev/null); head=$(g rev-parse -q --verify HEAD 2>/dev/null); branch=$(g symbolic-ref -q --short HEAD 2>/dev/null); ` +
 		`op=; if [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ]; then op=rebase; elif [ -f "$gd/MERGE_HEAD" ]; then op=merge; ` +
 		`elif [ -f "$gd/CHERRY_PICK_HEAD" ]; then op=cherry-pick; elif [ -f "$gd/REVERT_HEAD" ]; then op=revert; fi; ` +
 		`print=$({ printf '%s %s %s\n' "$head" "$branch" "$op"; g for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags refs/remotes 2>/dev/null; } | cksum); ` +
-		`printf 'repo\n%s\n%s\n%s\n%s\n%s\n' "$top" "$head" "$branch" "$op" "$print"; ` +
+		`oid=; [ -n "$op" ] && oid=$(opId "$gd"); ` +
+		`printf 'repo\n%s\n%s\n%s\n%s\n%s\n%s\n' "$top" "$head" "$branch" "$op" "$print" "$oid"; ` +
 		`printf '\036status\n'; ` +
 		`s=$(` + StatusLines + `); ` +
 		`printf '%s' "$s" | awk -v max=` + strconv.Itoa(MaxChanges) + ` '{ n++; x = substr($0, 1, 2); if (x ~ /U/ || x == "AA" || x == "DD") c++; if (x != "??") { t++; if (kept < max) { print; kept++ } } } END { printf "\036count %d %d %d\n", n, c, t }'; ` +
