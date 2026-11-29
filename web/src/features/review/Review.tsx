@@ -9,7 +9,7 @@ import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import { fsText } from "@/features/files/api";
 import { useRoster } from "@/features/roster/useRoster";
 import { isTouch, usePref } from "@/lib/prefs";
-import { useQuery } from "@/lib/query";
+import { memory, useQuery } from "@/lib/query";
 import { basename } from "@/lib/text";
 import { joinPath } from "@/lib/pathname";
 import { ago } from "@/lib/time";
@@ -34,7 +34,7 @@ import { ReviewFoot } from "./ReviewFoot";
 import { ReviewHead } from "./ReviewHead";
 import { CollisionNotice } from "./CollisionNotice";
 import { SinceCommits } from "./SinceCommits";
-import { busyAgent, isSubfolder, type Scope } from "./scope";
+import { busyAgent, isSubfolder, readingWords, summaryMark, whyNotWrite, type Scope, type WriteGuard } from "./scope";
 import type { SecretFinding } from "./secrets";
 import { useLensWrites } from "./useLensWrites";
 import { useOpinion } from "./useOpinion";
@@ -45,6 +45,9 @@ export type { DraftComment } from "./draft";
 
 const NO_OPINION: OpinionComment[] = [];
 const NO_SECRETS: SecretFinding[] = [];
+// summaries is the page's memory of the lens's last read per folder: a pane or a tab switched back to draws it at once,
+// and until the fresh answer lands the lens holds its writes.
+const summaries = memory<ReviewData>(16);
 
 const toggled = <T,>(set: ReadonlySet<T>, item: T): Set<T> => {
   const next = new Set(set);
@@ -82,7 +85,9 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   }
   const [notice, showNotice] = useTimedNotice(5000);
 
-  const { data: review, error: fetchError } = useQuery<ReviewData>(() => fetchReview(machineId, dir), [machineId, dir, look]);
+  const { data: review, error: fetchError, stale } = useQuery<ReviewData>(() => fetchReview(machineId, dir), [machineId, dir, look], {
+    remember: { in: summaries, key: `${machineId}|${dir}` },
+  });
   const { data: base, error: baseError } = useQuery(() => (scope === "base" ? fetchBase(machineId, dir, pinned) : Promise.resolve(undefined)), [scope, machineId, dir, pinned, look], { enabled: scope === "base", keep: true });
   const error = actionError || fetchError || review?.error || "";
   const lookAgain = () => setLook((count) => count + 1);
@@ -95,15 +100,22 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   const groups = useMemo(() => rowsOf(files), [files]);
   const layouts = useMemo(() => layoutGroups(groups, { tree, closed, looked: !!lastLook, unfolded }), [groups, tree, closed, lastLook, unfolded]);
   const listed = useMemo(() => files.map((file) => file.path), [files]);
-  const draft = useDraft({ machineId, dir, agent, review: review ?? null, files: listed, onError: setActionError, onDone: showNotice });
+  const machine = roster.machines.find((candidate) => candidate.id === machineId);
+  const busy = busyAgent(machine, review?.repo, dir, (kind) => VENDOR_NAME[kind] ?? kind) || review?.busy || "";
+  const reading = stale && review !== null; // on screen, not read again yet
+  const held = reading ? readingWords() : "";
+  const whyNot = whyNotWrite(busy, reading);
+  const holdRef = useRef(held);
+  holdRef.current = held;
+  const markRef = useRef(summaryMark(review ?? null));
+  markRef.current = summaryMark(review ?? null);
+  const guard = useMemo<WriteGuard>(() => ({ hold: () => holdRef.current, mark: () => markRef.current }), []);
+  const draft = useDraft({ machineId, dir, agent, review: review ?? null, files: listed, guard, onError: setActionError, onDone: showNotice });
   const second = useOpinion({ machineId, dir, look, active, files: listed, addComment: draft.addComment, onError: setActionError });
   const check = useSecretCheck(machineId, dir);
   const commitCheck = useSecretCheck(machineId, dir);
   const marks = check.scan ? check.marks : commitCheck.marks;
-  const machine = roster.machines.find((candidate) => candidate.id === machineId);
-  const busy = busyAgent(machine, review?.repo, dir, (kind) => VENDOR_NAME[kind] ?? kind) || review?.busy || "";
-  const writes = useLensWrites({ machineId, dir, onDone: () => (lookAgain(), onSeen?.()), onError: setActionError });
-  const whyNotWrite = busy ? t("{agent} is working here: wait until it rests.", { agent: busy }) : "";
+  const writes = useLensWrites({ machineId, dir, guard, onDone: () => (lookAgain(), onSeen?.()), onError: setActionError });
 
   const keys = useReviewKeys({
     active,
@@ -176,6 +188,7 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
         onAskOpinion={() => second.setAsking(true)}
         onUndo={() => actions.openDialog({ kind: "undo-turn", machineId, dir })}
         marking={draft.marking}
+        held={held}
         onMark={() => void draft.markSilently(() => (setOpenFile(null), lookAgain(), onSeen?.()))}
       />
       {error && (
@@ -197,7 +210,7 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
             <ChangeGroups
               layouts={layouts}
               tree={tree}
-              whyNot={whyNotWrite}
+              whyNot={whyNot}
               writing={writes.writing}
               closed={closed}
               onFolder={(key) => setClosed((shut) => toggled(shut, key))}
@@ -214,6 +227,8 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
                 dir={dir}
                 groups={groups}
                 busy={busy}
+                reading={reading}
+                guard={guard}
                 outgoing={review.outgoing}
                 subfolder={isSubfolder(review.repo, dir)}
                 look={look}
@@ -235,7 +250,7 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
           </div>
         )}
       </div>
-      <ReviewFoot draft={draft} review={review ?? null} agent={agent} agents={agents} machineId={machineId} paneId={paneId} dir={dir} check={check} listed={listed} onJump={showFinding} onError={setActionError} onSent={() => (check.clear(), setOpenFile(null), lookAgain(), onSeen?.())} />
+      <ReviewFoot draft={draft} held={held} review={review ?? null} agent={agent} agents={agents} machineId={machineId} paneId={paneId} dir={dir} check={check} listed={listed} onJump={showFinding} onError={setActionError} onSent={() => (check.clear(), setOpenFile(null), lookAgain(), onSeen?.())} />
       {second.asking && (
         <OpinionDialog
           machineId={machineId}

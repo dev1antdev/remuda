@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boxRows, commitAnywayAsk, commitHint, commitLabel, committedWords, leaveAmend, loadAmend, whyNotCommit, type CommitState } from "./commit";
 
-const state = (more: Partial<CommitState> = {}): CommitState => ({ message: "Say hello", mode: "commit", staged: 1, toStage: 2, conflicts: 0, busy: "", amendHead: null, loadingAmend: false, working: false, noVerify: false, ...more });
+const state = (more: Partial<CommitState> = {}): CommitState => ({ message: "Say hello", mode: "commit", staged: 1, toStage: 2, conflicts: 0, busy: "", reading: false, amendHead: null, loadingAmend: false, working: false, noVerify: false, ...more });
 
 describe("the commit box", () => {
   it("commits what is staged, else everything listed", () => {
@@ -28,6 +28,8 @@ describe("the commit box", () => {
     expect(whyNotCommit(state({ staged: 0, toStage: 0 }))).toBe("Nothing to commit.");
     expect(whyNotCommit(state({ conflicts: 1 }))).toBe("Resolve the conflicts and stage the files before committing.");
     expect(whyNotCommit(state({ busy: "Codex", conflicts: 1 }))).toBe("Codex is working here: commit once it rests.");
+    expect(whyNotCommit(state({ reading: true }))).toBe("Reading the folder again: a moment.");
+    expect(whyNotCommit(state({ busy: "Codex", reading: true }))).toBe("Codex is working here: commit once it rests.");
     expect(whyNotCommit(state({ mode: "amend", staged: 0, toStage: 0, amendHead: "a".repeat(40) }))).toBe(""); // a message alone may be amended
     expect(whyNotCommit(state({ mode: "amend", loadingAmend: true }))).toBe("Loading the latest commit…");
   });

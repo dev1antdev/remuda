@@ -61,16 +61,17 @@ export type PlanItem = {
 export type ChatResponse = { session_id?: string; subagent?: string; sessions: SessionInfo[]; turns: Turn[]; plan?: PlanItem[]; subagents?: Subagent[]; denied?: Denial[] };
 
 // chatQuery is a read's query. The server counts a pane's read as the person's look — its finish's notification taken
-// back, or never sent — so a page whose own document is hidden says it is none (look=0): the Mac app polls on with its
-// window closed, for its menu bar.
-export function chatQuery(read: { machineId: string; paneId: string; sessionId: string | null; dir?: string; last?: number; subagent?: string; hidden: boolean }): URLSearchParams {
+// back, or never sent — so a page whose own document is hidden says it is none (look=0), and so does a read that is no
+// look of the person's at all (`look: false`, the warm-up before the chat is first shown): the Mac app polls on with
+// its window closed, for its menu bar.
+export function chatQuery(read: { machineId: string; paneId: string; sessionId: string | null; dir?: string; last?: number; subagent?: string; hidden: boolean; look?: boolean }): URLSearchParams {
   const q = new URLSearchParams({ machine: read.machineId });
   if (read.paneId) q.set("pane", read.paneId);
   else if (read.dir) q.set("dir", read.dir);
   if (read.sessionId) q.set("session", read.sessionId);
   if (read.last) q.set("last", String(read.last));
   if (read.subagent) q.set("subagent", read.subagent);
-  if (read.hidden && read.paneId) q.set("look", "0");
+  if (read.paneId && (read.hidden || read.look === false)) q.set("look", "0");
   return q;
 }
 
@@ -83,8 +84,9 @@ export async function fetchChat(
   dir?: string,
   last?: number, // only the last N turns: Code's follow
   subagent?: string, // one subagent's own conversation, read-only
+  look = true, // false for a read behind the screen (the warm-up): it is never the person's look
 ): Promise<{ body: ChatResponse; etag: string | null } | null> {
-  const q = chatQuery({ machineId, paneId, sessionId, dir, last, subagent, hidden: typeof document !== "undefined" && document.visibilityState !== "visible" });
+  const q = chatQuery({ machineId, paneId, sessionId, dir, last, subagent, hidden: typeof document !== "undefined" && document.visibilityState !== "visible", look });
   const res = await fetch(`/api/chat?${q}`, { headers: etag ? { "If-None-Match": etag } : {} });
   if (res.status === 304) return null;
   await check(res);

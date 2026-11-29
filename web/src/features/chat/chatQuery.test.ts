@@ -12,6 +12,11 @@ describe("a chat read", () => {
     expect(chatQuery({ ...read, hidden: true }).get("look")).toBe("0");
   });
 
+  it("says no look for a read behind the screen, the warm-up's", () => {
+    expect(chatQuery({ ...read, look: false }).get("look")).toBe("0");
+    expect(chatQuery({ ...read, look: true }).get("look")).toBeNull();
+  });
+
   it("keeps the rest of the query as it was", () => {
     const q = chatQuery({ ...read, sessionId: "abc", last: 12, subagent: "agent-1", hidden: true });
     expect([q.get("session"), q.get("last"), q.get("subagent"), q.get("look")]).toEqual(["abc", "12", "agent-1", "0"]);

@@ -4,6 +4,7 @@
 import { t, tn } from "@/lib/i18n";
 import type { CheckState, SecretScan } from "./secrets";
 import { foundCount } from "./secrets";
+import { readingWords } from "./scope";
 
 export type CommitMode = "commit" | "amend";
 
@@ -20,6 +21,7 @@ export type CommitState = {
   toStage: number;
   conflicts: number;
   busy: string;
+  reading: boolean; // the list on screen is read again: no write lands until it is confirmed
   amendHead: string | null;
   loadingAmend: boolean;
   working: boolean;
@@ -33,9 +35,10 @@ export function commitLabel(state: CommitState): string {
   return state.staged > 0 || state.toStage === 0 ? t("Commit staged") : t("Commit all");
 }
 
-// whyNotCommit is the reason the button is off, "" when it is on; the busy agent first, since no write lands then
+// whyNotCommit is the reason the button is off, "" when it is on; the busy agent first, then the list being read again
 export function whyNotCommit(state: CommitState): string {
   if (state.busy) return t("{agent} is working here: commit once it rests.", { agent: state.busy });
+  if (state.reading) return readingWords();
   if (state.conflicts > 0) return t("Resolve the conflicts and stage the files before committing.");
   if (state.mode === "amend") {
     if (state.loadingAmend) return t("Loading the latest commit…");

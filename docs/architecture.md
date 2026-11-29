@@ -124,7 +124,12 @@ down through, and one folder per lens.
 1. **A screen reads the server through `useQuery`** (`lib/query.ts`): a
    fetch that follows its inputs, polls while on screen, drops an answer
    that arrived too late, says "unchanged" on a 304, and takes a
-   `mutate` for what the screen already shows ahead of the server. The
+   `mutate` for what the screen already shows ahead of the server. A
+   screen whose last answer is worth keeping when it comes back — the
+   chat, Changes, the Git log and state — also passes `remember`, a small
+   in-memory LRU under a key (never written down): the answer draws at
+   once and `stale` says it has not been read again yet, which is when
+   the Changes lens and the Git lens hold their writes. The
    roster is read once for the page (`features/roster/useRoster.tsx`)
    and handed out.
 2. **The page's own state is one store** (`app/store.ts`): the requested

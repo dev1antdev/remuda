@@ -20,6 +20,7 @@ import { closeTabAsk } from "@/features/roster/tabs";
 import { madeWorktree } from "@/features/roster/tidy";
 import RunButton from "@/features/roster/project/RunButton";
 import Chat from "@/features/chat/Chat";
+import { useChatWarmup } from "@/features/chat/useChatWarmup";
 import FilesRail from "./FilesRail";
 import Review from "@/features/review/Review";
 import { GitLens } from "@/features/git/GitLens";
@@ -92,6 +93,13 @@ export default function PaneArea({ current }: { current: Located | null }) {
   }, [covered, paneKey, lens, split, seenLenses]);
   const shown = (l: Lens) => shownLenses(lens, split).includes(l);
   const seen = (l: Lens) => shown(l) || (seenLenses.pane === paneKey && !!seenLenses.lenses[l]);
+  // a pane left on its terminal reads its chat once into the page's memory, so the first turn to the chat has nothing to wait for
+  useChatWarmup({
+    machineId: current?.machine.id ?? "",
+    paneId: current?.pane.id ?? "",
+    dir: current ? folderOf(current) : "",
+    on: !viewer && !!current?.pane.agent && !seen("chat") && !covered,
+  });
   // in the split a click or a focus in either side makes it the focused one, so the tools, the find and the keys follow
   const focusSide = (l: Lens) => {
     if (split && app.get().lens !== l) actions.setLens(l);

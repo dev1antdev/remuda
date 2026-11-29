@@ -4,7 +4,7 @@
 import { t, tn } from "@/lib/i18n";
 import { underFolder } from "@/lib/pathname";
 import type { Machine } from "@/features/roster/api";
-import type { BaseView, Outgoing } from "./api";
+import type { BaseView, Outgoing, Review, Stat } from "./api";
 
 export type Scope = "uncommitted" | "base";
 
@@ -31,6 +31,44 @@ export function baseChoices(view: BaseView | null): { value: string; label: stri
   const choices: { value: string; label: string; hint?: string }[] = [{ value: AUTO_BASE, label: detected ? t("Detected: {base}", { base: detected }) : t("Detected"), hint: t("the branch this one left most recently") }];
   for (const ref of view?.refs ?? []) if (ref) choices.push({ value: ref, label: ref });
   return choices;
+}
+
+// WriteGuard is what the lens hands every write: the reason no write may land now, and the mark of the list on screen
+// when the person pressed the button that started it.
+export type WriteGuard = { hold: () => string; mark: () => string };
+
+// readingWords is why the writes are held while the list on screen is read again: nothing irreversible lands on a list
+// the person has not seen confirmed.
+export const readingWords = (): string => t("Reading the folder again: a moment.");
+
+// whyNotWrite is the reason no write can run now — the agent at work first, then the list not read again yet — "" when
+// they can.
+export function whyNotWrite(busy: string, reading: boolean): string {
+  if (busy) return t("{agent} is working here: wait until it rests.", { agent: busy });
+  if (reading) return readingWords();
+  return "";
+}
+
+// summaryMark is what a write acts on, as one string: HEAD and, per listed file, its path, git's two letters, its
+// conflict, its two sides' counts, whether it is untracked, and the blob the look recorded for it. A read that changed
+// nothing a write acts on gives the same mark: the read's own time is not in it.
+export function summaryMark(review: Review | null): string {
+  if (!review) return "";
+  const side = (stat?: Stat): string => (stat ? `${stat.added}:${stat.removed}:${stat.binary ? "b" : ""}` : "");
+  const files = review.files.map((file) =>
+    [file.path, file.index ?? "", file.work ?? "", file.conflict ?? "", side(file.staged), side(file.unstaged), file.untracked ? "u" : "", review.blobs?.[file.path] ?? ""].join("\x1f"),
+  );
+  files.sort();
+  return [review.head ?? "", ...files].join("\x1e");
+}
+
+// writeRefusal is what to say instead of sending a write whose list mark was captured at the press: the hold while the
+// list is read again, or the list having changed since; "" when the write may go.
+export function writeRefusal(guard: WriteGuard, captured: string): string {
+  const held = guard.hold();
+  if (held) return held;
+  if (guard.mark() !== captured) return t("The list changed since you pressed it: look at it and press again.");
+  return "";
 }
 
 // isSubfolder says the lens's folder lies inside the repository rather than at its top; git names the top by its real
