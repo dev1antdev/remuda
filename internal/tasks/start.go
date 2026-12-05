@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/coreapi"
@@ -40,6 +41,15 @@ type Launcher struct {
 	Watch    *watch.Watcher
 	Machines *machines.Manager // where a starting run's prompt is handed over again after remuda restarted
 	Notify   func(push.Payload)
+
+	starting sync.Map // task id → the mutex a start holds from its first look to its run's record
+}
+
+// taskLock is the task's start lock: a queue's start and a person's press of Start take it one after the other, so
+// the second sees the first's record instead of making a worktree and an agent of its own.
+func (l *Launcher) taskLock(taskID int64) *sync.Mutex {
+	lock, _ := l.starting.LoadOrStore(taskID, &sync.Mutex{})
+	return lock.(*sync.Mutex)
 }
 
 // Normalize fills the agent in, trims the names and refuses what cannot start: an unknown agent, no workspace or branch, a branch git would misread.
@@ -70,6 +80,9 @@ func (l *Launcher) Start(mc *machines.Machine, client coreapi.API, task Task, re
 	if err := req.Normalize(); err != nil {
 		return Task{}, err
 	}
+	lock := l.taskLock(task.ID)
+	lock.Lock()
+	defer lock.Unlock()
 	if l.Store.OpenRootRun(task.ID) {
 		return Task{}, ErrAlreadyStarted
 	}
@@ -102,6 +115,7 @@ func (l *Launcher) Start(mc *machines.Machine, client coreapi.API, task Task, re
 	run.Prompt = prompt
 	run, err = l.Store.StartRun(run)
 	if err != nil {
+		l.abandon(mc, client, task, res)
 		return Task{}, err
 	}
 	if note := includeNote(included, includeErr); note != "" {
@@ -109,6 +123,21 @@ func (l *Launcher) Start(mc *machines.Machine, client coreapi.API, task Task, re
 	}
 	go l.deliver(mc, client, run, task, prompt)
 	return l.Store.Get(task.ID)
+}
+
+// abandon takes down the workspace and worktree a start made when its run could not be recorded: another start owns
+// the card, or the store refused, and an agent nobody tracks must not keep working.
+func (l *Launcher) abandon(mc *machines.Machine, client coreapi.API, task Task, res *coreapi.WorktreeCreateResult) {
+	if res == nil {
+		return
+	}
+	if err := client.WorkspaceClose(res.Workspace.WorkspaceID); err != nil {
+		_, _ = l.Store.AddComment(task.ID, "remuda", "The start could not be recorded, and its workspace is still open: close the workspace and remove the worktree by hand.")
+		return
+	}
+	if out := worktrees.Tidy(mc, res.Worktree.Path, nil); !out.Removed {
+		_, _ = l.Store.AddComment(task.ID, "remuda", "The start could not be recorded; its worktree stays: "+out.Kept)
+	}
 }
 
 // StartStage starts a pipeline's next stage: its agent in a new tab of the previous stage's worktree — nobody watching,

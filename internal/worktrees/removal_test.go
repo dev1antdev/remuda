@@ -382,3 +382,61 @@ func TestASubmoduleLeftInTheGitFolderIsStillSaid(t *testing.T) {
 		t.Error("a confirmation does not answer for the submodules")
 	}
 }
+
+// TestADetachedHeadKeepsItsOnlyCommits: the Git lens can leave a worktree on a detached commit; commits made there are on
+// no branch, and removing the worktree would drop the only reference to them.
+func TestADetachedHeadKeepsItsOnlyCommits(t *testing.T) {
+	host, main, _ := madeRepo(t, "clean")
+	detached := filepath.Join(Root(host.home), "app", "detached")
+	gitIn(t, main, "worktree", "add", "-q", "--detach", detached, "main")
+	write(t, filepath.Join(detached, "d.txt"), "d\n")
+	gitIn(t, detached, "add", "d.txt")
+	gitIn(t, detached, "commit", "-qm", "only here")
+
+	look, err := LookAt(host, detached)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if look.Branch != "" || look.Unpushed != 1 || look.Unmerged != 1 || !look.Loses() {
+		t.Fatalf("the detached worktree looks %+v", look)
+	}
+	out := Tidy(host, detached, nil)
+	if out.Removed || !strings.Contains(out.Kept, "detached HEAD") {
+		t.Fatalf("the tidy of a detached worktree answered %+v", out)
+	}
+	if _, err := os.Stat(detached); err != nil {
+		t.Fatalf("the only reference to the commits went: %v", err)
+	}
+
+	reachable := filepath.Join(Root(host.home), "app", "reachable")
+	gitIn(t, main, "worktree", "add", "-q", "--detach", reachable, "main")
+	reach, err := LookAt(host, reachable)
+	if err != nil || reach.Unpushed != 0 || reach.Loses() {
+		t.Fatalf("a detached HEAD at a branch's commit looks %+v %v", reach, err)
+	}
+	if got := Tidy(host, reachable, nil); !got.Removed {
+		t.Fatalf("a detached HEAD whose commits a branch holds stayed: %+v", got)
+	}
+}
+
+// TestTidyKeepsValuableIgnoredFiles: the automatic close, leftover and scene tidy keep a worktree whose only loss is a
+// local .env, and take down one whose ignored files are build output alone.
+func TestTidyKeepsValuableIgnoredFiles(t *testing.T) {
+	host, main, trees := madeRepo(t, "kept")
+	write(t, filepath.Join(main, ".git", "info", "exclude"), ".env\nnode_modules/\n")
+	write(t, filepath.Join(trees["kept"], ".env"), "SECRET=1\n")
+	out := Tidy(host, trees["kept"], nil)
+	if out.Removed || !strings.Contains(out.Kept, "ignored files") {
+		t.Fatalf("a worktree with a local .env was tidied: %+v", out)
+	}
+	if err := os.Remove(filepath.Join(trees["kept"], ".env")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(trees["kept"], "node_modules", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(trees["kept"], "node_modules", "x", "index.js"), "x\n")
+	if got := Tidy(host, trees["kept"], nil); !got.Removed {
+		t.Fatalf("a worktree whose ignored files are build output stayed: %+v", got)
+	}
+}

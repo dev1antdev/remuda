@@ -21,9 +21,10 @@ const StatusLines = `g status --porcelain=v1 -z --no-renames --untracked-files=n
 // the checkout's git dir.
 const OpID = `opId() { { g rev-parse -q --verify HEAD 2>/dev/null; cat "$1/MERGE_HEAD" "$1/CHERRY_PICK_HEAD" "$1/REVERT_HEAD" "$1/rebase-merge/orig-head" "$1/rebase-merge/onto" "$1/rebase-apply/orig-head" "$1/rebase-apply/onto" 2>/dev/null; } | cksum | cut -d' ' -f1; }; `
 
-// TreeSum is the shell function that prints a checksum of the tracked entries of git status: what a hard reset discards.
-// A reset's dialog carries the checksum it was shown, and the write refuses a tree that moved since.
-const TreeSum = `treeSum() { ` + StatusLines + ` | awk 'substr($0, 1, 2) != "??"' | cksum | cut -d' ' -f1; }; `
+// TreeSum is the shell function that prints a checksum of the tracked changes' contents, staged and unstaged: what a
+// hard reset discards. A reset's dialog carries the checksum it was shown, and the write refuses a tree that moved
+// since — a second edit of a file already marked modified moves it too.
+const TreeSum = `treeSum() { { g diff --binary HEAD 2>/dev/null; g diff --binary --cached HEAD 2>/dev/null; } | cksum | cut -d' ' -f1; }; `
 
 // logFormat is seven NUL-ended fields a commit: hash, parents, author, e-mail, time, labels, subject.
 const logFormat = `%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s`
@@ -32,7 +33,7 @@ const logFormat = `%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s`
 // stopped in progress, the refs' fingerprint — then the tracked changes and the count of every file git status lists.
 // A folder gone or outside git prints a header of one word, which reads as no repository.
 func stateScript(dir string) string {
-	return script.PATH + "; " + Read + OpID +
+	return script.PATH + "; " + Read + OpID + TreeSum +
 		`cd ` + script.Quote(dir) + ` 2>/dev/null || { printf 'gone\n'; exit 0; }; ` +
 		`top=$(g rev-parse --show-toplevel 2>/dev/null) || { printf 'norepo\n'; exit 0; }; ` +
 		`gd=$(g rev-parse --absolute-git-dir 2>/dev/null); head=$(g rev-parse -q --verify HEAD 2>/dev/null); branch=$(g symbolic-ref -q --short HEAD 2>/dev/null); ` +
@@ -44,7 +45,7 @@ func stateScript(dir string) string {
 		`printf '\036status\n'; ` +
 		`s=$(` + StatusLines + `); ` +
 		`printf '%s' "$s" | awk -v max=` + strconv.Itoa(MaxChanges) + ` '{ n++; x = substr($0, 1, 2); if (x ~ /U/ || x == "AA" || x == "DD") c++; if (x != "??") { t++; if (kept < max) { print; kept++ } } } END { printf "\036count %d %d %d\n", n, c, t }'; ` +
-		`printf '\036tree %s\n' "$({ [ -n "$s" ] && printf '%s\n' "$s"; } | awk 'substr($0, 1, 2) != "??"' | cksum | cut -d' ' -f1)"; `
+		`printf '\036tree %s\n' "$(treeSum)"; `
 }
 
 // logScope is the walk: every local branch, tag and (asked for) remote branch with HEAD, or HEAD alone. Never --all,

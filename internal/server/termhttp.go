@@ -25,6 +25,8 @@ const (
 
 type termStream struct {
 	id       string
+	machine  string
+	pane     string
 	viewer   coreapi.Viewer
 	readMu   sync.Mutex   // one long-poll at a time; never held by anyone else; guards grid and next
 	grid     coreapi.Out  // the grid the bytes are drawn at now, once remuda-core told one
@@ -119,7 +121,7 @@ func (s *Server) handleTermOpen(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, fmt.Errorf("%s", attachRefused(err)))
 		return
 	}
-	st := &termStream{id: newStreamID(), viewer: viewer}
+	st := &termStream{id: newStreamID(), machine: mc.ID(), pane: pane.PaneID, viewer: viewer}
 	st.lastRead.Store(time.Now().UnixNano())
 	s.streams.add(st)
 	writeJSON(w, map[string]any{"sid": st.id})
@@ -189,8 +191,12 @@ func (s *Server) handleTermRead(w http.ResponseWriter, r *http.Request) {
 	w.Write(out)
 }
 
-// termInputMax is the most one input request carries: a paste, not a file.
-const termInputMax = 1 << 20
+// termInputMax is the most one input request carries: a paste, not a file. termInputChunk is what one write to the
+// core carries, as the page's own transport writes it.
+const (
+	termInputMax   = 1 << 20
+	termInputChunk = 64 << 10
+)
 
 // handleTermInput is POST /api/term/input?sid: the body is what the keyboard typed.
 func (s *Server) handleTermInput(w http.ResponseWriter, r *http.Request) {
@@ -210,7 +216,14 @@ func (s *Server) handleTermInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(data) > 0 {
-		if err := st.viewer.Write(data); err != nil {
+		lock := s.Input.Lock(st.machine, st.pane)
+		lock.Lock()
+		var err error
+		for at := 0; at < len(data) && err == nil; at += termInputChunk {
+			err = st.viewer.Write(data[at:min(at+termInputChunk, len(data))])
+		}
+		lock.Unlock()
+		if err != nil {
 			httpErr(w, 502, err)
 			return
 		}

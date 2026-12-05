@@ -203,8 +203,30 @@ func TestAHardResetRefusesATreeThatMovedSinceItsDialogOpened(t *testing.T) {
 	}
 	now, _ := gitgraph.ReadState(host, dir)
 	req.Tree = now.Tree
+	write(t, dir, "a.txt", "dirty again\n") // the status is the same, the content is not
+	if _, err := (&Service{}).Run(host, dir, req); !errors.Is(err, ErrTreeMoved) {
+		t.Fatalf("a hard reset over a file edited again after the dialog: %v", err)
+	}
+	now, _ = gitgraph.ReadState(host, dir)
+	req.Tree = now.Tree
 	if r := do(t, dir, req); !r.OK || read(t, dir, "a.txt") != "one\n" {
 		t.Fatalf("a hard reset on the tree the dialog showed: %+v, %q", r, read(t, dir, "a.txt"))
+	}
+}
+
+func TestAHardResetRefusesFilesItWouldWriteOver(t *testing.T) {
+	dir := repository(t)
+	write(t, dir, "b.txt", "the person's local copy\n")
+	req := seen(t, dir, Request{Op: "reset", Sha: run(t, dir, "rev-parse", "side"), Mode: "hard"})
+	if _, err := (&Service{}).Run(host, dir, req); err == nil || !strings.Contains(err.Error(), "b.txt") {
+		t.Fatalf("a hard reset over an untracked file the target carries: %v", err)
+	}
+	var lose *WouldLoseError
+	if _, err := (&Service{}).Run(host, dir, req); !errors.As(err, &lose) {
+		t.Fatalf("the refusal is no WouldLoseError: %v", err)
+	}
+	if read(t, dir, "b.txt") != "the person's local copy\n" {
+		t.Fatal("the hard reset wrote over the person's file")
 	}
 }
 

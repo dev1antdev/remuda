@@ -1327,3 +1327,51 @@ func TestAPushFromASubfolderReadsTheCommitsOutsideIt(t *testing.T) {
 		t.Fatalf("a push from sub/ did not read the commit outside it: %+v", scan.Findings)
 	}
 }
+
+// TestAPushReadsThePinnedCommitAndOnlyWhatItsRemoteLacks: a push's check reads the commit the probe saw even when the
+// work and the index are clean, and reads a commit another remote happens to hold, since this push sends it elsewhere.
+func TestAPushReadsThePinnedCommitAndOnlyWhatItsRemoteLacks(t *testing.T) {
+	ownGitConfig(t)
+	dir, git, write := scratchCheckout(t)
+	write("clean.txt", "clean\n")
+	git("add", "-A")
+	git("commit", "-qm", "init")
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	other := filepath.Join(t.TempDir(), "other.git")
+	git("init", "-q", "--bare", origin)
+	git("remote", "add", "origin", origin)
+	git("push", "-q", "origin", "HEAD:refs/heads/main")
+	write("deploy.sh", "echo hi\nexport NPM_TOKEN="+"npm_"+fakeKey(20, 36)+"\n")
+	git("add", "-A")
+	git("commit", "-qm", "a token in a commit")
+	sha := git("rev-parse", "HEAD")
+	git("init", "-q", "--bare", other)
+	git("remote", "add", "other", other)
+	git("push", "-q", "other", "HEAD:refs/heads/other")
+
+	machine := shell.Local{Name: "local"}
+	scan, err := ScanWorkAt(machine, dir, sha, "origin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, finding := range scan.Findings {
+		if finding.File == "deploy.sh" && finding.Rule == secrets.RuleNPM && finding.Commit != "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the pinned commit's secret was not read: %+v", scan.Findings)
+	}
+	// the same commit is on other, the remote this second push goes to: none of it goes there
+	pushed, err := ScanWorkAt(machine, dir, sha, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pushed.Findings) != 0 {
+		t.Fatalf("a commit the destination already holds was read as a new one: %+v", pushed.Findings)
+	}
+	if _, err := ScanWorkAt(machine, dir, strings.Repeat("0", 40), "origin"); err == nil {
+		t.Fatal("a pinned commit that is not there read as a clean check")
+	}
+}

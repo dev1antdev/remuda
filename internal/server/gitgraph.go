@@ -151,11 +151,12 @@ func (s *Server) handleGitOp(w http.ResponseWriter, r *http.Request) {
 	result, err := ops.Run(mc, req.Dir, req.Request)
 	var invalid *gitops.InvalidError
 	var busy *gitops.BusyError
+	var lose *gitops.WouldLoseError
 	switch {
 	case errors.As(err, &invalid):
 		httpErr(w, 400, err)
 		return
-	case errors.As(err, &busy), errors.Is(err, gitops.ErrStale), errors.Is(err, gitops.ErrTreeMoved):
+	case errors.As(err, &busy), errors.As(err, &lose), errors.Is(err, gitops.ErrStale), errors.Is(err, gitops.ErrTreeMoved):
 		httpErr(w, http.StatusConflict, err)
 		return
 	case errors.Is(err, gitops.ErrNotRepository):

@@ -148,7 +148,7 @@ func (s *Server) writeSubagent(w http.ResponseWriter, r *http.Request, conv chat
 // writeChatJSON writes a chat answer, gzipped when the client takes it and only then: a long conversation's answer is
 // megabytes, and the page's own fetch inflates it as it reads.
 func writeChatJSON(w http.ResponseWriter, r *http.Request, v any) {
-	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+	if !acceptsGzip(r.Header.Get("Accept-Encoding")) {
 		writeJSON(w, v)
 		return
 	}
@@ -161,6 +161,27 @@ func writeChatJSON(w http.ResponseWriter, r *http.Request, v any) {
 	}
 	_ = json.NewEncoder(gz).Encode(v)
 	_ = gz.Close()
+}
+
+// acceptsGzip says the client takes gzip and did not refuse it with q=0.
+func acceptsGzip(header string) bool {
+	for _, coding := range strings.Split(header, ",") {
+		parts := strings.Split(strings.TrimSpace(coding), ";")
+		if !strings.EqualFold(strings.TrimSpace(parts[0]), "gzip") {
+			continue
+		}
+		quality := 1.0
+		for _, param := range parts[1:] {
+			name, value, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if ok && strings.EqualFold(name, "q") {
+				if parsed, err := strconv.ParseFloat(value, 64); err == nil {
+					quality = parsed
+				}
+			}
+		}
+		return quality > 0
+	}
+	return false
 }
 
 // subagentsOf is the conversation's subagents the turns answered have a use for, never null on the wire.

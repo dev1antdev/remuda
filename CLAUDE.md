@@ -3105,7 +3105,11 @@ components and icons as rules for whoever changes it: @docs/design.md
   checkouts, which it leaves byte for byte as they were, the index too):
   no secret leaves the machine through an Approve & commit or an Approve
   & open PR. `ScanWork(host, dir, push)` is one script on the folder's
-  machine (`secretscript.go`: `secretScript`, through `capScript`'s awk; every
+  machine; a push names the commit the probe saw and the remote it goes to
+  (`ScanWorkAt(host, dir, head, remote)`: the commits are read from that
+  commit, and only what that remote already holds is left out, never what
+  another remote holds; a pinned commit that cannot be read fails the
+  check) (`secretscript.go`: `secretScript`, through `capScript`'s awk; every
   patch in one form whatever git's settings say, `script.PatchForm`, which
   the Git lens's patches and the collisions share, and a line no
   diff holds fails the check):
@@ -3454,7 +3458,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   that was there), why the commits cannot be reverted now (`RevertWhy`:
   changes staged outside the turn's files) and the remote-tracking
   branches that hold its oldest commit (`Pushed`). `Undo(machine, id,
-  revert)` runs the plan again (one undo per folder at a time) and then
+  revert)` runs the plan again (one undo per folder at a time, and under
+  the checkout's lock shared with `gitops` and `gitstage`, so the plan is
+  read and the script runs as one stretch) and then
   one script (`applyScript`, the patches and HEAD's index entries put on
   the machine as one file through `PutFile`): without the reverts, the
   end's sections and the start's checked whole with `git apply --check`
@@ -5272,7 +5278,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   read-only script in the worktree (`script.ReadGit`): its branch and main checkout, every `git status --porcelain`
   entry (`dirty`, `first`), the branch's commits on no remote
   (`unpushed`) and of those the ones the main checkout's HEAD lacks too
-  (`unmerged`: lost with the branch), the commit it ends on (`Tip`, in the
+  (`unmerged`: lost with the branch; a detached HEAD counts its own
+  commits against every branch, tag, remote and the stash, since no
+  branch survives the removal), the commit it ends on (`Tip`, in the
   stamp and what a confirmed delete goes by), a checksum of the uncommitted
   work's contents, submodules included (`Changes`, in the stamp, and read
   again by the script that removes with `--force`, after the close), whether that HEAD holds the branch
@@ -6448,7 +6456,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   through `Input.SubmitToAgent`, the one text remuda types here and only
   because the person pressed the scene, a quiet "sent" row of the
   activity (`Sent`, `sent.Entry` with who pressed it); `worktrees.Tidy`
-  (never `--force`: an uncommitted change keeps it, `refused` with why).
+  (never `--force`: an uncommitted change keeps it, and so does a
+  detached HEAD's own commits or a valuable ignored file — `LookAt`'s
+  `keptWhy`, never build output — `refused` with why).
   `RunNow(id, by)` is a schedule's run, synchronous, every step or the
   whole plan; `AtWork(tidy)` names a covered machine where an agent works
   or asks; `Summary(run)` the line, an error naming the first refusal.
@@ -6997,7 +7007,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   while the new pane's shell comes up — the generic create path uses it
   too), a `task_runs` row holding the prompt before anything is typed
   (`Run.Prompt`) and the task moved to its project's `on_start`
-  column (`StartRun`) — all of it `tasks.Launcher.Start` (start.go); then
+  column (`StartRun`) — all of it `tasks.Launcher.Start` (start.go), from
+  its first look to the run's record under a per-task lock (`starting`),
+  so a queue's start and a person's press make one worktree and one agent,
+  and a start whose record cannot be kept takes its workspace down; then
   the delivery in a goroutine through `sessions.Handoff`: `AgentPrompt` every 2 s until the agent takes it.
   `RunWatch.ResumeStarting`, once as remuda comes up, hands a starting
   run's saved prompt over again (`Launcher.Redeliver`, the window then
@@ -7258,7 +7271,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   is upgraded to a device cookie on that very response, so a browser
   signed in before devices keeps working. A revoked device's cookie is
   dropped and refused at once (no 500 ms wait: a page of the person's own
-  must not be slowed; logged once per id), a wrong token still waits.
+  must not be slowed; logged once per id), its live terminal socket is
+  closed at the next write or within the 5 s recheck (`callerStands`), and
+  a wrong token still waits.
   A revoke or rename the file could not keep is undone and answered as an error, as is a key's removal and the old key
   a replaced one dropped; a restart therefore never brings a signed-out device or a revoked key back. The same holds
   for a note (`notes.Set` keeps the old one on a failed write) and for the push subscriptions, whose file one writer
@@ -7885,8 +7900,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   the title, description or fields of a card in the Queued column or with
   a pipeline run `on`, or take it to another project, which drops the
   fields that one lacks (`ErrCardHeld`, judged inside `Store.Update`'s
-  transaction: the next stage's `{task}` reads them too), delete a card,
-  nor reach any route of a single project — its settings, columns, fields and
+  transaction: the next stage's `{task}` reads them too), delete a card, a
+  comment or a label (the routes refuse a key: 403), nor reach any route
+  of a single project — its settings, columns, fields and
   agents, deleting it (`Key.Allows` refuses `/api/tasks/projects/…`); the
   move into the column is `queueKept` in the tasks routes.
   A plan limit's offer (`internal/limits` offers) starts the held card or
@@ -7917,8 +7933,11 @@ components and icons as rules for whoever changes it: @docs/design.md
   a dialog naming what happens (a hard reset names the files it
   discards, every tracked one even past the named 200, and refuses the
   write when any of them changed after the dialog opened — `ErrTreeMoved`,
-  the `Tree` checksum in the run script; a branch delete that git refuses
-  as unmerged asks a second time in red); never from a schedule, a queue,
+  the `Tree` checksum of the tracked changes' contents, staged and
+  unstaged, in the run script — and refuses a target whose paths are held
+  by untracked or ignored files the dialog did not name, `WouldLoseError`;
+  a branch delete that git refuses as unmerged asks a second time in red);
+  never from a schedule, a queue,
   a trigger, an agent's key
   or a viewer link (403); refused while an agent works, asks or a turn is
   ending in that checkout (the watcher's snapshot and `undo.Tracker.Going`,
@@ -7926,8 +7945,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   HEAD or the branch moved since the page drew them; never `--force` or
   `--force-with-lease` on a push, never `git clean -fdx` past the one path
   the person picked; git's own last lines shown when it fails; a secret
-  check (`review.ScanWork`) stands before a commit and a push as it does
-  before Approve & commit. **A new worktree and its branch** remuda makes
+  check (`review.ScanWork`, and `ScanWorkAt` for a push's pinned commit and
+  its destination) stands before a commit and a push as it does before
+  Approve & commit. **A new worktree and its branch** remuda makes
   itself with git (`internal/core`'s `addScript`: `git worktree add`, a new
   branch from its base), for the same callers — New worktree, a task's
   start, an arena's lane — and only where one is not there already; never
@@ -7949,7 +7969,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   text frames. Over the HTTP transport typing goes once or not at all
   (`engine/transport.ts`, on `engine/sender.ts`, a sender per stream): what
   fails, hangs or finds no stream is dropped, never sent later, and a toast
-  says so unless it was only the terminal's own reports. An attach paints the screen on start; late joiners are
+  says so unless it was only the terminal's own reports; the server writes
+  it under the pane's typing lock (`sessions.Input`), as the WebSocket
+  path does. An attach paints the screen on start; late joiners are
   painted it again, never handed a byte replay.
 - The core's `terminal.keys` grammar is lowercase with `+` modifiers: `enter`,
   `esc`, `up`, `down`, `tab`, `shift+tab`, `backspace`, `ctrl+c`…, and
