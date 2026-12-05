@@ -69,26 +69,30 @@ func Hold(host shell.Shell) string {
 // asked here, at the removal, so a close, a leftover and a scene's tidy are all held alike.
 func Tidy(host shell.Shell, folder string, landed []Landed) Outcome {
 	out := Outcome{Path: folder}
-	info, err := Inspect(host, folder)
+	look, err := LookAt(host, folder)
 	if err != nil {
 		out.Kept = err.Error()
 		return out
 	}
-	out.Branch = info.Branch
-	if info.Dirty != "" {
-		out.Kept = "uncommitted changes (" + info.Dirty + ")"
+	out.Branch = look.Branch
+	if look.Dirty > 0 {
+		out.Kept = "uncommitted changes (" + look.First + ")"
 		return out
 	}
-	// Asked here, at the removal itself: the inspection above can take half a minute, and herdr may have started in it.
+	if why := look.keptWhy(); why != "" {
+		out.Kept = why
+		return out
+	}
+	// Asked here, at the removal itself: the look above can take half a minute, and herdr may have started in it.
 	if why := Hold(host); why != "" {
 		out.Kept = why
 		return out
 	}
-	said, err := shell.Text(host, RemoveScript(info, landed), Timeout)
+	said, err := shell.Text(host, RemoveScript(Info{Path: look.Path, Branch: look.Branch, Repo: look.Repo}, landed), Timeout)
 	var exit *shell.ExitError
 	switch {
 	case err == nil:
-		out.Removed, out.BranchDeleted = true, info.Branch != ""
+		out.Removed, out.BranchDeleted = true, look.Branch != ""
 	case errors.As(err, &exit) && exit.Code == 5:
 		out.Removed, out.BranchKept = true, text.LastLine(said, err.Error())
 	default:

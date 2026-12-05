@@ -30,6 +30,8 @@ export function warnings(rm: Removal, deleteBranch: boolean): string[] {
   if (rm.dirty > 0) out.push(t("Uncommitted changes in this worktree will be lost."));
   if (deleteBranch && rm.branch && rm.unmerged > 0 && !rm.merged_pr)
     out.push(tn(rm.unmerged, "{n} commit on {branch} is on no remote and in no other branch: deleting the branch loses it.", "{n} commits on {branch} are on no remote and in no other branch: deleting the branch loses them.", { branch: rm.branch }));
+  if (!rm.branch && rm.unmerged > 0)
+    out.push(tn(rm.unmerged, "{n} commit on a detached HEAD is on no branch, tag or remote: removing the worktree loses it.", "{n} commits on a detached HEAD are on no branch, tag or remote: removing the worktree loses them."));
   for (const sub of rm.submodules ?? []) out.push(t("Submodule {name} has commits that aren't pushed anywhere: they will be lost.", { name: sub }));
   // not every submodule can be looked into (one nested, one deinitialized), so having any is said aloud
   if (rm.has_submodules) out.push(t("This worktree has submodules: whatever only they hold goes with it."));
