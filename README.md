@@ -703,7 +703,10 @@ it was installed, remuda-core, remuda and code-server, whether remuda's
 MCP server is registered with
 each agent, Claude Code's status line, default model and fast mode, the
 global `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
-`~/.gemini/GEMINI.md`, and for every repository checked out on two
+`~/.gemini/GEMINI.md`, skillshare's version, the commit its source
+repository stands at and how far behind that source is, the project
+folders its config writes into and the MCP servers it manages, and for
+every repository checked out on two
 machines or more its branch, how far it is behind its upstream as of the
 last fetch, and its `CLAUDE.md`, `AGENTS.md` and `.claude/settings.json`.
 The value most machines share is the norm and the one that differs is
@@ -718,6 +721,25 @@ script per machine greps the agents' own config files (`~/.claude.json`,
 Codex's `config.toml`, Gemini CLI's `settings.json`) and hashes the
 files, no agent is started, and no file's content leaves the machine —
 names, versions, hashes and flags only.
+
+**skillshare keeps one source of skills, agents, MCP servers and hooks
+in every coding agent.** remuda installs and updates
+[skillshare](https://github.com/runkids/skillshare) from its Updates row
+— a pinned release, its checksum verified, into `~/.local/bin` — and
+shows in Fleet setup how it stands on each machine. The rest is yours to
+run in a terminal there, because where `skillshare sync` writes is
+whatever that machine's config says: `skillshare init` once on each
+machine (`--remote <url>` on the second), `skillshare push` where you
+change skills, `skillshare pull` where Fleet setup shows the source
+behind — the By hand lines name the machine and the command. Hooks and
+plugins are each machine's own (`skillshare sync --all`,
+`skillshare sync plugins` there). remuda runs no skillshare command that
+writes, so your `~/.claude` is still changed only by its own
+`remuda statusline install`; it also does not audit what your source
+holds — anything in it reaches every agent on every machine when you
+sync. Keep remuda's own `remuda` MCP server out of skillshare (do not
+`skillshare mcp import` it), and pin a plugin's `source_ref` to a commit
+so every machine installs the version you reviewed.
 
 **After a reboot the chats come back too.** remuda-core restores its
 terminals and remuda its workspaces and tabs, but every pane is a bare

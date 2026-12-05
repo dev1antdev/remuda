@@ -21,6 +21,8 @@ export function sectionTitle(section: FleetSection): string {
       return t("Claude Code's settings");
     case "instructions":
       return t("Global instructions");
+    case "skillshare":
+      return "skillshare";
   }
   return section.name ?? "";
 }
@@ -52,6 +54,18 @@ export function rowLabel(row: FleetRow): string {
       return t("Branch");
     case "repo.behind":
       return t("Behind its upstream");
+    case "skillshare.version":
+      return "skillshare";
+    case "skillshare.migrate":
+      return t("Old skillshare folder still there (Windows)");
+    case "skillshare.commit":
+      return t("Source commit");
+    case "skillshare.behind":
+      return t("Source behind its upstream");
+    case "skillshare.projects":
+      return t("Project folders skillshare writes into");
+    case "skillshare.mcp":
+      return t("MCP: {name}", { name: row.arg ?? "" });
   }
   return row.arg ?? row.id;
 }
@@ -86,6 +100,18 @@ export function rowExplain(row: FleetRow): string {
       return t("Commits on the checkout's upstream it does not have yet, as of the last fetch there.");
     case "repo.file":
       return t("{file} in the repository's main checkout, compared by a hash of its content.", { file: row.arg ?? "" });
+    case "skillshare.version":
+      return t("The skillshare on each machine: it syncs one source of skills, agents, MCP servers and hooks into every coding agent there.");
+    case "skillshare.migrate":
+      return t("A Windows machine where an old ~/.config/skillshare folder is still there; remuda does not run skillshare there until it is gone.");
+    case "skillshare.commit":
+      return t("The commit the skillshare source stands at there, when the source is a git repository of its own.");
+    case "skillshare.behind":
+      return t("Commits on the source's upstream it does not have yet, as of the last fetch there.");
+    case "skillshare.projects":
+      return t("How many project folders that machine's skillshare config writes into.");
+    case "skillshare.mcp":
+      return t("Whether skillshare manages the MCP server {name} for the agents there.", { name: row.arg ?? "" });
   }
   return "";
 }
@@ -213,6 +239,20 @@ export function handWords(row: FleetRow, hand: string[], others: string[], missi
       return t("Pull on {machines}: the checkout there is behind its upstream as of its last fetch.", { machines });
     case "repo.file":
       return t("{file} differs on {machines}{tail}: commit it where it changed and pull it on the others.", { file: row.arg ?? "", machines, tail });
+    case "skillshare.version":
+      return missing
+        ? t("Install skillshare on {machines} from Updates — or leave it, if it is not wanted there.", { machines })
+        : t("skillshare on {machines} was installed another way: update it that way (brew upgrade skillshare, uv tool upgrade skillshare-cli, …).", { machines });
+    case "skillshare.migrate":
+      return t("Run skillshare once in a terminal on {machines}: it moves its old ~/.config/skillshare folder and rewrites its config, where you can see it. If skillshare already lives in its new folder there, remove the old one instead.", { machines });
+    case "skillshare.commit":
+      return t("The skillshare source is at another commit on {machines}: run skillshare push where it is ahead and skillshare pull where it is behind, in a terminal there.", { machines });
+    case "skillshare.behind":
+      return t("Run skillshare pull in a terminal on {machines}: it pulls the source and syncs it into the agents there.", { machines });
+    case "skillshare.projects":
+      return t("skillshare writes into a different set of project folders on {machines}: check skillshare project list there.", { machines });
+    case "skillshare.mcp":
+      return t("MCP server {name} differs on {machines}: keep it in the source repository's mcp.yaml (sources.mcp) and run skillshare pull there, or add or remove it with skillshare mcp.", { name: row.arg ?? "", machines });
   }
   return t("Differs on {machines}.", { machines });
 }

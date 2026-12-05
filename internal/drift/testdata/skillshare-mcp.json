@@ -1,0 +1,1 @@
+{"revision":"63e9051bef9bc7aab37cfa7f894ddd1972657c291ac8a2ba0de57cfb033eaa5a","sourcePath":"/home/someone/.config/skillshare/config.yaml","blocked":false,"changes":[{"target":"claude","path":"/home/someone/.claude.json","name":"notes","action":"add","fields":{"added":["command","type"]}}]}

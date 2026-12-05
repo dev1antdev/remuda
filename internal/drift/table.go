@@ -35,9 +35,9 @@ type Column struct {
 	Error string `json:"error,omitempty"`
 }
 
-// Section is a group of rows: the agents, remuda, Claude Code's settings, the instructions, or one repository.
+// Section is a group of rows: the agents, remuda, Claude Code's settings, the instructions, skillshare, or one repository.
 type Section struct {
-	ID      string            `json:"id"`                // agents | remuda | claude | instructions | repo
+	ID      string            `json:"id"`                // agents | remuda | claude | instructions | skillshare | repo
 	Name    string            `json:"name,omitempty"`    // a repository's: owner/repo, or its folder's name
 	Folders map[string]string `json:"folders,omitempty"` // a repository's main checkout on each machine, by machine id
 	Rows    []Row             `json:"rows"`
@@ -90,7 +90,7 @@ func Build(machines []Machine, at time.Time) Table {
 			live = append(live, m)
 		}
 	}
-	for _, section := range []Section{agentsSection(live), remudaSection(live), claudeSection(live), instructionsSection(live)} {
+	for _, section := range []Section{agentsSection(live), remudaSection(live), claudeSection(live), instructionsSection(live), skillshareSection(live)} {
 		if len(section.Rows) > 0 {
 			table.Sections = append(table.Sections, section)
 		}
@@ -242,6 +242,9 @@ func newer(a, b string) bool {
 
 // yes ranks a flag on over off.
 func yes(a, b string) bool { return a == "yes" && b == "no" }
+
+// clean ranks a flag off over on: no uncommitted changes, no migration waiting.
+func clean(a, b string) bool { return a == "no" && b == "yes" }
 
 // fewer ranks a checkout fewer commits behind its upstream first.
 func fewer(a, b string) bool { return len(a) < len(b) || (len(a) == len(b) && a < b) }
