@@ -368,7 +368,7 @@ func (g *Guard) strayedKey(key Key, r *http.Request) {
 		return
 	}
 	g.strayed.Store(key.ID, now)
-	log.Printf("auth: the %s key of %s asked for %s %s; %s", key.Scope, key.Name, r.Method, r.URL.Path, key.Reach())
+	log.Printf("auth: the %s key of %q asked for %s %q; %s", key.Scope, key.Name, r.Method, r.URL.Path, key.Reach())
 }
 
 // refused logs a wrong token with its address and makes the caller wait, so guessing is slow.

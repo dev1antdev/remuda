@@ -51,3 +51,22 @@ func TestAChatAnswerIsGzippedOnlyForAClientThatTakesIt(t *testing.T) {
 		t.Fatalf("the gzipped answer inflates to %v, want %v", got, want)
 	}
 }
+
+func TestGzipRefusedWithQualityZeroIsNo(t *testing.T) {
+	for header, want := range map[string]bool{
+		"":                  false,
+		"gzip":              true,
+		"gzip;q=0":          false,
+		"gzip; q=0.000":     false,
+		"br, gzip; q=0.5":   true,
+		"deflate, gzip;q=0": false,
+		"GZIP;Q=0.0":        false,
+		"x-gzip":            false,
+		"gzip;q=0, br;q=1":  false,
+		"deflate, br":       false,
+	} {
+		if got := acceptsGzip(header); got != want {
+			t.Errorf("acceptsGzip(%q) = %v, want %v", header, got, want)
+		}
+	}
+}

@@ -191,8 +191,12 @@ func (s *Server) handleTermRead(w http.ResponseWriter, r *http.Request) {
 	w.Write(out)
 }
 
-// termInputMax is the most one input request carries: a paste, not a file.
-const termInputMax = 1 << 20
+// termInputMax is the most one input request carries: a paste, not a file. termInputChunk is what one write to the
+// core carries, as the page's own transport writes it.
+const (
+	termInputMax   = 1 << 20
+	termInputChunk = 64 << 10
+)
 
 // handleTermInput is POST /api/term/input?sid: the body is what the keyboard typed.
 func (s *Server) handleTermInput(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +218,10 @@ func (s *Server) handleTermInput(w http.ResponseWriter, r *http.Request) {
 	if len(data) > 0 {
 		lock := s.Input.Lock(st.machine, st.pane)
 		lock.Lock()
-		err := st.viewer.Write(data)
+		var err error
+		for at := 0; at < len(data) && err == nil; at += termInputChunk {
+			err = st.viewer.Write(data[at:min(at+termInputChunk, len(data))])
+		}
 		lock.Unlock()
 		if err != nil {
 			httpErr(w, 502, err)

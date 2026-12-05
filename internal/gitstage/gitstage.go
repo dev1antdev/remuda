@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/rpath"
@@ -38,9 +37,6 @@ type Service struct {
 	// Check is the secret check a commit runs on the folder just before it is made, "" when clear and the words to stop
 	// on when not: the page's own scan may be a minute old, and must not be the only thing standing in the way
 	Check func(host shell.Host, dir string) (string, error)
-
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
 }
 
 // Refusal is a write remuda will not run, and why; Paths names the files it is about.
@@ -109,18 +105,6 @@ func (s *Service) prepare(host shell.Host, dir string) (checkout, func(), error)
 		return checkout{}, nil, &Refusal{Why: "another change to this checkout is still running"}
 	}
 	return found, release, nil
-}
-
-func (s *Service) lock(key string) *sync.Mutex {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.locks == nil {
-		s.locks = map[string]*sync.Mutex{}
-	}
-	if s.locks[key] == nil {
-		s.locks[key] = &sync.Mutex{}
-	}
-	return s.locks[key]
 }
 
 // checkPaths refuses what must not reach git as a file of the folder: nothing, an absolute path, one climbing out, an

@@ -58,8 +58,6 @@ type Manager struct {
 	server       bool                                  // the host serves the page only: no machine of the fleet (SetServer)
 	core         bool                                  // every machine is reached through remuda-core (NewCoreManager)
 	roots        *transcript.RootStore                 // the folders and conversations its agents named, kept across restarts
-	sweepDone    chan struct{}                         // ends the forward sweeper with Close
-	closeOnce    sync.Once                             // Close may be called again (a test's cleanup and the app's)
 
 	// herdr's machines, never saved, were read once since the start, or there is no herdr: the fleet is whole (Gone)
 }

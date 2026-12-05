@@ -136,9 +136,6 @@ func (s *shelf) rescan(roots []string) {
 	s.failed, s.failedAt = "", time.Time{}
 }
 
-// dayOf is a moment's local day.
-func dayOf(t time.Time, loc *time.Location) string { return t.In(loc).Format("2006-01-02") }
-
 // yearDays is the last YearDays local days, the oldest first, today last.
 func yearDays(now time.Time, loc *time.Location) []string {
 	local := now.In(loc)
