@@ -101,6 +101,13 @@ func (s *Service) facts(mc *machines.Machine, fresh bool) read {
 		dirs = s.Dirs(mc.ID())
 	}
 	facts, err := Read(mc, dirs)
+	if err == nil && s.Health != nil {
+		if report := s.Health.Report(mc.ID()); report != nil && report.SkillshareVia != "" && !report.SkillshareMigrate {
+			if skillshare, readErr := ReadSkillshare(mc); readErr == nil {
+				facts.Skillshare = skillshare
+			}
+		}
+	}
 	r := read{facts: facts, err: err, at: time.Now()}
 	s.mu.Lock()
 	s.reads[mc.ID()] = r

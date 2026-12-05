@@ -99,6 +99,30 @@ func CoreBin(variable string) string {
 	return variable + `="$HOME/.local/bin/remuda-core"; [ -x "$` + variable + `" ] || { ` + variable + `="$` + variable + `.exe"; [ -x "$` + variable + `" ] && [ -f "$HOME/.local/bin/conpty/conpty.dll" ] && [ -f "$HOME/.local/bin/conpty/x64/OpenConsole.exe" ] || ` + variable + `=; }`
 }
 
+// SkillsharePending is a shell test that succeeds on a Windows machine where skillshare's old ~/.config/skillshare
+// path is still there — a folder, a file, or a symlink to either, as migrateDir renames whatever os.Stat finds — which
+// its next run might move and follow with a rewrite of its config: then no automatic read runs it there. It errs
+// toward "pending": skillshare, a native Windows program, reads the environment case-insensitively while Git Bash does
+// not, and joins XDG_CONFIG_HOME as it gets it, so the guard does not predict skillshare's destination. The only skip
+// is proof that the old path is the one skillshare's BaseDir() names: XDG_CONFIG_HOME is %USERPROFILE%\.config, spelt
+// as a Windows path so Git Bash did not convert it (a /c/... value may reach skillshare as-is and be read from the
+// current drive's root), and then there is nothing to move. It is a subshell, so it may exit early wherever it runs.
+const SkillsharePending = `(
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) ;; *) exit 1 ;; esac
+  ssp_up=$(env 2>/dev/null | awk -F= 'tolower($1)=="userprofile" { sub(/^[^=]*=/, ""); if ($0 != "") { print; exit } }')
+  [ -n "$ssp_up" ] || exit 0
+  ssp_up=$(cd "$(cygpath -u "$ssp_up" 2>/dev/null)" 2>/dev/null && pwd -P) || exit 0
+  [ -e "$ssp_up/.config/skillshare" ] || exit 1
+  ssp_xdg=$(env 2>/dev/null | awk -F= 'tolower($1)=="xdg_config_home" { sub(/^[^=]*=/, ""); if ($0 != "") { print; exit } }')
+  case "$ssp_xdg" in
+  [A-Za-z]:[\\/]*)
+    ssp_x=$(cd "$(cygpath -u "$ssp_xdg" 2>/dev/null)" 2>/dev/null && pwd -P) || exit 0
+    [ "$ssp_x" = "$ssp_up/.config" ] && exit 1
+    ;;
+  esac
+  exit 0
+)`
+
 // HerdrBin sets the shell variable to herdr's binary on the machine, "" when none is found: on PATH, else where its
 // installers put it.
 func HerdrBin(variable string) string {

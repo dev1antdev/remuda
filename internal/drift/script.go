@@ -22,35 +22,18 @@ var RepoFiles = []string{"CLAUDE.md", "AGENTS.md", ".claude/settings.json"}
 // config.toml, Gemini CLI's settings.json and Kimi's ~/.kimi/mcp.json when there is one; the global instruction files
 // and every RepoFiles of a checkout as sha256 and mtime; and the main checkout of each folder given,
 // its remote, branch, how far it is behind its upstream as of the last fetch. One line a fact, its fields cut by US.
-func Script(dirs []string) string {
-	var quoted []string
-	for _, dir := range dirs {
-		quoted = append(quoted, script.Quote(dir))
-	}
+// checkoutFuncs are the shell helpers a script that reads a checkout shares: the field separator, a file's sha256 and
+// mtime, one fact line, and the repository line — origin without a user or token, first commit, branch, upstream,
+// behind and ahead, the last fetch — with the RepoFiles of the checkout as facts after it.
+func checkoutFuncs() string {
 	var files []string
 	for _, name := range RepoFiles {
 		files = append(files, script.Quote(name))
 	}
-	folders := ""
-	if len(quoted) > 0 {
-		folders = `for d in ` + strings.Join(quoted, " ") + `; do ( cd "$d" 2>/dev/null && git rev-parse --show-toplevel >/dev/null 2>&1 || exit 0; ` + script.MainFolder + ` ); done | while IFS= read -r root; do [ -n "$root" ] && ( cd "$root" 2>/dev/null && pwd -P ); done | sort -u | while IFS= read -r root; do ( cd "$root" 2>/dev/null && repo "$root" ); done
-`
-	}
-	return script.PATH + `
-LC_ALL=C; export LC_ALL
-u=$(printf '\037')
+	return `u=$(printf '\037')
 digest() { { sha256sum < "$1" || shasum -a 256 < "$1" || openssl dgst -sha256 -r < "$1"; } 2>/dev/null | cut -c1-64; }
 mtime() { ` + script.Stat(`"$1"`, "%Y", "%m") + ` 2>/dev/null; }
 fact() { if [ -f "$2" ] && [ -r "$2" ]; then printf '%s\037%s\037%s\n' "$1" "$(digest "$2")" "$(mtime "$2")"; else printf '%s\037\037\n' "$1"; fi; }
-servers() { awk ` + script.Quote(serversAwk) + ` "$1" 2>/dev/null; }
-mcpjson() { v=no; [ -r "$2" ] && servers "$2" | grep -qx remuda && v=yes; printf 'mcp\037%s\037%s\n' "$1" "$v"; }
-mcpjson claude "$HOME/.claude.json"
-v=no; f="${CODEX_HOME:-$HOME/.codex}/config.toml"; [ -r "$f" ] && grep -Eq '^[[:space:]]*\[mcp_servers\.("remuda"|remuda)\][[:space:]]*(#.*)?$' "$f" && v=yes; printf 'mcp\037codex\037%s\n' "$v"
-mcpjson gemini "$HOME/.gemini/settings.json"
-[ -r "$HOME/.kimi/mcp.json" ] && mcpjson kimi "$HOME/.kimi/mcp.json"
-fact "global${u}claude" "$HOME/.claude/CLAUDE.md"
-fact "global${u}codex" "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
-fact "global${u}gemini" "$HOME/.gemini/GEMINI.md"
 repo() {
   origin=$(git config --get remote.origin.url 2>/dev/null | sed -E 's#^([a-z+]+://)[^@/]*@#\1#')
   first=""; [ -n "$origin" ] || first=$(git rev-list --max-parents=0 HEAD 2>/dev/null | tail -1)
@@ -62,6 +45,34 @@ repo() {
   printf 'repo\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$1" "$origin" "$first" "$branch" "$up" "$behind" "$ahead" "$fetched"
   for f in ` + strings.Join(files, " ") + `; do fact "file${u}$1${u}$f" "$1/$f"; done
 }
+`
+}
+
+// Script reads the machine's setup beyond the vitals: remuda's MCP server in Claude Code's ~/.claude.json, Codex's
+// config.toml, Gemini CLI's settings.json and Kimi's ~/.kimi/mcp.json when there is one; the global instruction files
+// and every RepoFiles of a checkout as sha256 and mtime; and the main checkout of each folder given,
+// its remote, branch, how far it is behind its upstream as of the last fetch. One line a fact, its fields cut by US.
+func Script(dirs []string) string {
+	var quoted []string
+	for _, dir := range dirs {
+		quoted = append(quoted, script.Quote(dir))
+	}
+	folders := ""
+	if len(quoted) > 0 {
+		folders = `for d in ` + strings.Join(quoted, " ") + `; do ( cd "$d" 2>/dev/null && git rev-parse --show-toplevel >/dev/null 2>&1 || exit 0; ` + script.MainFolder + ` ); done | while IFS= read -r root; do [ -n "$root" ] && ( cd "$root" 2>/dev/null && pwd -P ); done | sort -u | while IFS= read -r root; do ( cd "$root" 2>/dev/null && repo "$root" ); done
+`
+	}
+	return script.PATH + `
+LC_ALL=C; export LC_ALL
+` + checkoutFuncs() + `servers() { awk ` + script.Quote(serversAwk) + ` "$1" 2>/dev/null; }
+mcpjson() { v=no; [ -r "$2" ] && servers "$2" | grep -qx remuda && v=yes; printf 'mcp\037%s\037%s\n' "$1" "$v"; }
+mcpjson claude "$HOME/.claude.json"
+v=no; f="${CODEX_HOME:-$HOME/.codex}/config.toml"; [ -r "$f" ] && grep -Eq '^[[:space:]]*\[mcp_servers\.("remuda"|remuda)\][[:space:]]*(#.*)?$' "$f" && v=yes; printf 'mcp\037codex\037%s\n' "$v"
+mcpjson gemini "$HOME/.gemini/settings.json"
+[ -r "$HOME/.kimi/mcp.json" ] && mcpjson kimi "$HOME/.kimi/mcp.json"
+fact "global${u}claude" "$HOME/.claude/CLAUDE.md"
+fact "global${u}codex" "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
+fact "global${u}gemini" "$HOME/.gemini/GEMINI.md"
 ` + folders + "exit 0\n"
 }
 
@@ -114,6 +125,7 @@ type Facts struct {
 	MCP          map[string]bool // by agent, whether remuda's server is registered; an agent whose config was not read is absent
 	Instructions map[string]File // the agents' global instruction files, by agent
 	Checkouts    []Checkout
+	Skillshare   *Skillshare // skillshare's state there, nil when not read or when it is not installed
 }
 
 var (

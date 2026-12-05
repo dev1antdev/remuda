@@ -116,3 +116,34 @@ describe("the Fleet setup's words", () => {
     expect(byHand(table, name, now)[2]!.words).toBe("Сделайте pull на GOG: копия там отстаёт от upstream на момент последнего fetch.");
   });
 });
+
+describe("the skillshare section's words", () => {
+  const rowOf = (id: string, kind: FleetRow["kind"], arg?: string): FleetRow => ({ id, arg, kind, state: "odd", cells: {} });
+  it("names its rows and explains them", () => {
+    expect(sectionTitle({ id: "skillshare", rows: [] })).toBe("skillshare");
+    expect(rowLabel(rowOf("skillshare.version", "version"))).toBe("skillshare");
+    expect(rowLabel(rowOf("skillshare.migrate", "flag"))).toBe("Old skillshare folder still there (Windows)");
+    expect(rowLabel(rowOf("skillshare.commit", "text"))).toBe("Source commit");
+    expect(rowLabel(rowOf("skillshare.behind", "behind"))).toBe("Source behind its upstream");
+    expect(rowLabel(rowOf("skillshare.projects", "text"))).toBe("Project folders skillshare writes into");
+    expect(rowLabel(rowOf("skillshare.mcp", "flag", "notes"))).toBe("MCP: notes");
+    expect(rowExplain(rowOf("skillshare.migrate", "flag"))).toContain("old ~/.config/skillshare folder");
+    expect(rowExplain(rowOf("skillshare.behind", "behind"))).toContain("source's upstream");
+    expect(rowExplain(rowOf("skillshare.mcp", "flag", "notes"))).toContain("MCP server notes");
+    expect(valueWords(rowOf("skillshare.version", "version"), { value: "" })).toBe("not installed");
+    expect(valueWords(rowOf("skillshare.migrate", "flag"), { value: "yes" })).toBe("yes");
+    expect(valueWords(rowOf("skillshare.behind", "behind"), { value: "2" })).toBe("2 commits behind");
+  });
+  it("says every action in a terminal on that machine", () => {
+    expect(handWords(rowOf("skillshare.version", "version"), ["GOG"], [], true)).toBe("Install skillshare on GOG from Updates — or leave it, if it is not wanted there.");
+    expect(handWords(rowOf("skillshare.version", "version"), ["GOG"], [], false)).toContain("brew upgrade skillshare");
+    expect(handWords(rowOf("skillshare.migrate", "flag"), ["GOG"], [], false)).toContain("remove the old one instead");
+    expect(handWords(rowOf("skillshare.commit", "text"), ["GOG"], [], false)).toContain("skillshare push");
+    expect(handWords(rowOf("skillshare.behind", "behind"), ["GOG"], [], false)).toBe("Run skillshare pull in a terminal on GOG: it pulls the source and syncs it into the agents there.");
+    expect(handWords(rowOf("skillshare.projects", "text"), ["GOG"], [], false)).toContain("skillshare project list");
+    expect(handWords(rowOf("skillshare.mcp", "flag", "notes"), ["GOG"], [], false)).toContain("MCP server notes differs");
+    setLang("ru");
+    expect(rowLabel(rowOf("skillshare.commit", "text"))).toBe("Коммит источника");
+    expect(handWords(rowOf("skillshare.behind", "behind"), ["GOG"], [], false)).toContain("skillshare pull");
+  });
+});

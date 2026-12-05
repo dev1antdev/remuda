@@ -58,7 +58,16 @@ components and icons as rules for whoever changes it: @docs/design.md
   `ReadGit` (git for any read that diffs or lists a checkout: no optional
   lock, no fsmonitor hook, no stat refresh, so an agent's `git add` never
   meets an index.lock of ours; `script/readtest.LeavesIndex` checks a script
-  for it on a real checkout), `Quote`, the `PATH` line (`~/.local/bin`, Homebrew, Kimi Code's own
+  for it on a real checkout), `Quote`, `SkillsharePending` (a subshell that
+  succeeds on a Windows machine where skillshare's old
+  `%USERPROFILE%\.config\skillshare` path is still there — a folder, a
+  file, or a symlink to either, as `migrateDir` renames whatever exists —
+  and whose next run might move it and follow with a rewrite of its config:
+  environment names
+  read case-insensitively, and it errs toward "pending" — no automatic read
+  runs skillshare there; the one skip needs XDG_CONFIG_HOME spelt as a
+  Windows path naming `%USERPROFILE%\.config` itself, since a `/c/…` value
+  may reach skillshare unconverted), the `PATH` line (`~/.local/bin`, Homebrew, Kimi Code's own
   `~/.kimi-code/bin`; on a Windows machine, in Git Bash's spelling of the
   profile, herdr's stable alias `~/AppData/Local/Programs/Herdr/bin` before
   `$PATH` and npm's `~/AppData/Roaming/npm` after it — folders that are
@@ -1588,6 +1597,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   itself** (GitHub releases) every 6 hours unless `-no-version-check` —
   the only outbound requests remuda makes by itself (a read on demand
   asks again when the last look is over 5 minutes old, `RefreshLatest`);
+  the skillshare release is fetched only when the person presses its
+  Updates row (`install-skillshare.sh`, below);
   the others are a site's favicon and a GitHub owner's avatar, fetched
   only when the person asks for them in the icon dialog (`internal/icons`).
   `release.go`: the newest release with its assets (`Collector.Release`).
@@ -1923,6 +1934,30 @@ components and icons as rules for whoever changes it: @docs/design.md
   neutral names and a repository with a hidden folder by its project's.
   The e2e display suite fakes the route (`fakeFleet`) and checks the
   marks, the filter, the two updates and Run… opening Updates.
+  **skillshare** (`skillshareSection`, `skillshare.go`): its version and a
+  Windows migration waiting (the vitals), and what one read of the machine
+  finds (`ReadSkillshare`, `SkillshareScript`): `project list --json` and
+  `mcp list -g --json` — the only two skillshare commands remuda runs for the
+  table, from `$HOME` with `SKILLSHARE_AUTO_UPDATE_CHECK=false`, and neither
+  where `script.SkillsharePending` holds — and the source repository read by
+  remuda's own `ReadGitAll`: `locate` takes the git root from the config's
+  plain top-level `git_root` / `source` / `sources.skills` (a quoted key, an
+  anchor, alias or merge key, or a value it cannot read for certain leaves
+  no source at all) and only when that folder is a repository of its own,
+  not one nested in another checkout — then the commit and how far behind
+  its upstream as of the last fetch. No uncommitted-changes cell: `status`
+  and `diff` can run a tracked file's clean filter, as Git LFS's does,
+  moving content into its object store — a write.
+  Rows `skillshare.version` (the `skillshare` update for the older or
+  missing one), `skillshare.migrate`, `skillshare.commit`,
+  `skillshare.behind`, `skillshare.projects`, and one
+  `skillshare.mcp` per server; no hook or plugin rows — reading hooks runs
+  skillshare's persisting config load, and plugins every agent's own CLI.
+  Nothing here writes; a read may still move skillshare's own legacy
+  `backups`/`trash`/`logs` once (`--version` / `mcp list`), the accepted
+  residual. The read-only proof in the PR: `--version`, `project list` and
+  `mcp list` leave a symlinked legacy config and its checkout unchanged,
+  while `status -g --json` changes it (why the table does not call it).
 - **The machine stays awake while its agents work** (`internal/awake`,
   tested): a switch per machine, off by default, kept in `awake.json` in
   the state dir (`PATCH /api/machines/{id}/awake {on}`, the row "Keep
@@ -2110,7 +2145,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   failure ends setup, since a machine without its runtime is not set up and
   no service comes up to offer it again — CI's Windows job checks it really
   lands there, `live_windows_test.go`); the
-  vitals read `remuda_core`; Updates offers `what = core` ("Install
+  vitals read `remuda_core` and, when the skillshare probe runs,
+  `skillshare` (its version), `skillshare_via` (`local` | `brew` | `other`,
+  non-empty whenever it is on PATH) and `skillshare_migrate` (a Windows
+  machine where `--version` was not run); Updates offers `what = core` ("Install
   remuda-core" / "Update remuda-core") on every machine where it is
   missing or older and a build exists (a Mac or Linux
   on either CPU, Windows on x86-64: `AssetName` less Windows on arm),
@@ -2126,6 +2164,26 @@ components and icons as rules for whoever changes it: @docs/design.md
   remuda release (`remoteOrder`), on the page's own host before it. An
   agent's update on a machine connected without its core moves no chat
   and stands done (`chatsMoved`: `Ready`'s `machines.NoCoreError`).
+  **skillshare** (`install-skillshare.sh`, `setup.SkillshareInstaller`,
+  `setup.SkillshareVersion = 0.37.1`): the one source that syncs skills,
+  agents, MCP servers and hooks into every coding agent (github.com/runkids/
+  skillshare, MIT, a Go binary remuda installs and drives, never forks).
+  Updates offers `what = skillshare` ("Install skillshare" / "Update
+  skillshare") where the vitals find no skillshare on PATH, or one written
+  by this installer (`~/.local/bin/skillshare`, not a link) and older than
+  the pin, on a machine with a build (the `AssetName` test, less Windows on
+  arm); one installed another way (brew, uv, pipx, nix) is refused with its
+  words, and so is a Windows machine with a pending migration
+  (`ss_pending`, the same `script.SkillsharePending`). The five builds'
+  sha256 are in the script (`SKILLSHARE_SHA256` for another version); it
+  writes nothing beside another install, holds a lock, checks the sum, runs
+  the fresh binary once with every folder of its own inside the temp folder,
+  and installs nothing else — `skillshare init`, `push`, `pull` and `sync`
+  are the person's in a terminal, and remuda never runs a skillshare command
+  that writes (rev 3: where `sync` writes is whatever each machine's config
+  says, and `pull` re-resolves its repository and syncs before returning).
+  Update everywhere carries it only as an update of this installer's own
+  (`pendingUpdate`), after `code`.
 - **herdr is not remuda's to run any more** (Core 26e). No `EnsureServer`,
   `Ping`, `Keeper` or `LocalHerdrDown` exists (Core 26j took the client
   whole): remuda never finds, starts or pings herdr's binary or server. The

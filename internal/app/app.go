@@ -367,6 +367,7 @@ func Run(ctx context.Context, o Options) error {
 	input := sessions.NewInput(fleet, watcher)
 	health.PinnedCode = setup.CodeVersion
 	health.PinnedCore = setup.CoreVersion
+	health.PinnedSkillshare = setup.SkillshareVersion
 	vitals := health.New(o.Dir, fleet, o.Version, o.VersionCheck)
 	events.Subscribe(bus, func(e events.MachineRemoved) { vitals.Forget(e.Machine) })
 	// Claude Code's sign-in on each machine, read with the vitals: warned of three days before it ends, a day before, once ended

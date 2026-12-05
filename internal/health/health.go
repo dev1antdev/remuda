@@ -24,40 +24,43 @@ type Report struct {
 	At time.Time `json:"at"`
 	OS string    `json:"os,omitempty"` // "macOS 26.6.2", "Linux 6.8.0"
 
-	Claude      string    `json:"claude,omitempty"`
-	ClaudeVia   string    `json:"claude_via,omitempty"` // brew | npm | native | "" — how to update it
-	Codex       string    `json:"codex,omitempty"`
-	CodexVia    string    `json:"codex_via,omitempty"`
-	Gemini      string    `json:"gemini,omitempty"`
-	GeminiVia   string    `json:"gemini_via,omitempty"`
-	Kimi        string    `json:"kimi,omitempty"`
-	KimiVia     string    `json:"kimi_via,omitempty"`
-	Arch        string    `json:"arch,omitempty"` // arm64 | amd64
-	Remuda      string    `json:"remuda,omitempty"`
-	CodeServer  string    `json:"code_server,omitempty"`  // the release under ~/.local/opt/code-server, as the installer links it
-	RemudaCore  string    `json:"remuda_core,omitempty"`  // ~/.local/bin/remuda-core's version (remuda-core.exe on Windows)
-	Statusline  bool      `json:"statusline,omitempty"`   // remuda's wrapper stands before Claude Code's status line there, keeping its plan limits
-	ClaudeLogin *Login    `json:"claude_login,omitempty"` // when Claude Code's stored sign-in there ends (claude.go), as last read
-	ClaudeModel string    `json:"claude_model,omitempty"` // the default model Claude Code's user settings keep there
-	ClaudeFast  bool      `json:"claude_fast,omitempty"`  // fast mode saved on in those settings: every session there starts in it
-	DiskFreeGB  float64   `json:"disk_free_gb"`
-	DiskUsedPct int       `json:"disk_used_pct"`
-	Load1       float64   `json:"load1"`
-	Cores       int       `json:"cores,omitempty"` // what a load of 1.0 per core means
-	Uptime      string    `json:"uptime,omitempty"`
-	Model       string    `json:"model,omitempty"`         // the board or the computer: "Raspberry Pi 4 Model B Rev 1.5", "Mac15,6"
-	MemTotalMB  int       `json:"mem_total_mb,omitempty"`  // host.go: /proc/meminfo, or a Mac's hw.memsize
-	MemAvailMB  int       `json:"mem_avail_mb,omitempty"`  // what a new program could have without swapping
-	SwapTotalMB int       `json:"swap_total_mb,omitempty"` // 0: no swap
-	SwapUsedMB  int       `json:"swap_used_mb,omitempty"`
-	TempC       float64   `json:"temp_c,omitempty"`      // the CPU's thermal zone, where one is readable without sudo (none on a Mac)
-	TempCritC   float64   `json:"temp_crit_c,omitempty"` // that zone's critical trip point
-	FreqMHz     int       `json:"freq_mhz,omitempty"`    // the CPU's clock now and its top: a Pi held back runs below it
-	FreqMaxMHz  int       `json:"freq_max_mhz,omitempty"`
-	Throttle    *Throttle `json:"throttle,omitempty"` // a Raspberry Pi's firmware word, or its under-voltage alarm alone
-	Battery     *Battery  `json:"battery,omitempty"`  // the machine's own battery (battery.go), none on a desktop
-	Error       string    `json:"error,omitempty"`
-	History     []Sample  `json:"history,omitempty"` // the day's samples, oldest first (Collector.Report attaches them)
+	Claude            string    `json:"claude,omitempty"`
+	ClaudeVia         string    `json:"claude_via,omitempty"` // brew | npm | native | "" — how to update it
+	Codex             string    `json:"codex,omitempty"`
+	CodexVia          string    `json:"codex_via,omitempty"`
+	Gemini            string    `json:"gemini,omitempty"`
+	GeminiVia         string    `json:"gemini_via,omitempty"`
+	Kimi              string    `json:"kimi,omitempty"`
+	KimiVia           string    `json:"kimi_via,omitempty"`
+	Arch              string    `json:"arch,omitempty"` // arm64 | amd64
+	Remuda            string    `json:"remuda,omitempty"`
+	CodeServer        string    `json:"code_server,omitempty"`        // the release under ~/.local/opt/code-server, as the installer links it
+	RemudaCore        string    `json:"remuda_core,omitempty"`        // ~/.local/bin/remuda-core's version (remuda-core.exe on Windows)
+	Skillshare        string    `json:"skillshare,omitempty"`         // skillshare's version, as it prints it, where remuda may run it there
+	SkillshareVia     string    `json:"skillshare_via,omitempty"`     // local (remuda's installer) | brew | other — how to update it
+	SkillshareMigrate bool      `json:"skillshare_migrate,omitempty"` // Windows, an old ~/.config/skillshare folder still there: skillshare is not run there
+	Statusline        bool      `json:"statusline,omitempty"`         // remuda's wrapper stands before Claude Code's status line there, keeping its plan limits
+	ClaudeLogin       *Login    `json:"claude_login,omitempty"`       // when Claude Code's stored sign-in there ends (claude.go), as last read
+	ClaudeModel       string    `json:"claude_model,omitempty"`       // the default model Claude Code's user settings keep there
+	ClaudeFast        bool      `json:"claude_fast,omitempty"`        // fast mode saved on in those settings: every session there starts in it
+	DiskFreeGB        float64   `json:"disk_free_gb"`
+	DiskUsedPct       int       `json:"disk_used_pct"`
+	Load1             float64   `json:"load1"`
+	Cores             int       `json:"cores,omitempty"` // what a load of 1.0 per core means
+	Uptime            string    `json:"uptime,omitempty"`
+	Model             string    `json:"model,omitempty"`         // the board or the computer: "Raspberry Pi 4 Model B Rev 1.5", "Mac15,6"
+	MemTotalMB        int       `json:"mem_total_mb,omitempty"`  // host.go: /proc/meminfo, or a Mac's hw.memsize
+	MemAvailMB        int       `json:"mem_avail_mb,omitempty"`  // what a new program could have without swapping
+	SwapTotalMB       int       `json:"swap_total_mb,omitempty"` // 0: no swap
+	SwapUsedMB        int       `json:"swap_used_mb,omitempty"`
+	TempC             float64   `json:"temp_c,omitempty"`      // the CPU's thermal zone, where one is readable without sudo (none on a Mac)
+	TempCritC         float64   `json:"temp_crit_c,omitempty"` // that zone's critical trip point
+	FreqMHz           int       `json:"freq_mhz,omitempty"`    // the CPU's clock now and its top: a Pi held back runs below it
+	FreqMaxMHz        int       `json:"freq_max_mhz,omitempty"`
+	Throttle          *Throttle `json:"throttle,omitempty"` // a Raspberry Pi's firmware word, or its under-voltage alarm alone
+	Battery           *Battery  `json:"battery,omitempty"`  // the machine's own battery (battery.go), none on a desktop
+	Error             string    `json:"error,omitempty"`
+	History           []Sample  `json:"history,omitempty"` // the day's samples, oldest first (Collector.Report attaches them)
 }
 
 // Latest is what the world offers right now.
@@ -76,6 +79,9 @@ var PinnedCode string
 
 // PinnedCore is the remuda-core release this remuda's installer carries; the app sets it from internal/setup.
 var PinnedCore string
+
+// PinnedSkillshare is the skillshare release this remuda's installer carries; the app sets it from internal/setup.
+var PinnedSkillshare string
 
 // Collector keeps the reports and the latest versions fresh.
 type Collector struct {
@@ -223,6 +229,7 @@ echo "cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null)"
 r="$HOME/.local/bin/remuda"; [ -x "$r" ] || r="$r.exe"; if [ -x "$r" ]; then echo "remuda=$("$r" -version 2>/dev/null)"; fi
 cs=$(readlink "$HOME/.local/opt/code-server" 2>/dev/null); case "$cs" in *code-server-*) echo "code_server=${cs##*code-server-}";; esac
 ` + script.CoreBin("c") + `; if [ -n "$c" ]; then echo "remuda_core=$("$c" --version 2>/dev/null)"; fi
+s=$(command -v skillshare 2>/dev/null); if [ -n "$s" ]; then v=other; case "$s" in "$HOME/.local/bin/skillshare"|"$HOME/.local/bin/skillshare.exe") [ -L "$s" ] || v=local ;; esac; case "$(readlink "$s" 2>/dev/null)" in */Cellar/*) v=brew ;; esac; echo "skillshare_via=$v"; if ` + script.SkillsharePending + `; then echo "skillshare_migrate=1"; else echo "skillshare=$(SKILLSHARE_AUTO_UPDATE_CHECK=false "$s" --version 2>/dev/null | head -1)"; fi; fi
 grep -q 'remuda[^"]*statusline' "$HOME/.claude/settings.json" 2>/dev/null && echo "statusline=wrapped"
 ` + SettingsScript + `echo "df=$(df -kP "$HOME" 2>/dev/null | tail -1)"
 echo "uptime=$(uptime 2>/dev/null)"
@@ -288,6 +295,17 @@ func Parse(out string) Report {
 			r.CodeServer = semver.FindString(v)
 		case "remuda_core":
 			r.RemudaCore = semver.FindString(v)
+		case "skillshare":
+			r.Skillshare = semver.FindString(v)
+		case "skillshare_via":
+			switch v {
+			case "local", "brew":
+				r.SkillshareVia = v
+			case "other":
+				r.SkillshareVia = "other"
+			}
+		case "skillshare_migrate":
+			r.SkillshareMigrate = v == "1"
 		case "statusline":
 			r.Statusline = v == "wrapped"
 		case "df":
