@@ -25,6 +25,8 @@ const (
 
 type termStream struct {
 	id       string
+	machine  string
+	pane     string
 	viewer   coreapi.Viewer
 	readMu   sync.Mutex   // one long-poll at a time; never held by anyone else; guards grid and next
 	grid     coreapi.Out  // the grid the bytes are drawn at now, once remuda-core told one
@@ -119,7 +121,7 @@ func (s *Server) handleTermOpen(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, fmt.Errorf("%s", attachRefused(err)))
 		return
 	}
-	st := &termStream{id: newStreamID(), viewer: viewer}
+	st := &termStream{id: newStreamID(), machine: mc.ID(), pane: pane.PaneID, viewer: viewer}
 	st.lastRead.Store(time.Now().UnixNano())
 	s.streams.add(st)
 	writeJSON(w, map[string]any{"sid": st.id})
@@ -210,7 +212,11 @@ func (s *Server) handleTermInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(data) > 0 {
-		if err := st.viewer.Write(data); err != nil {
+		lock := s.Input.Lock(st.machine, st.pane)
+		lock.Lock()
+		err := st.viewer.Write(data)
+		lock.Unlock()
+		if err != nil {
 			httpErr(w, 502, err)
 			return
 		}
