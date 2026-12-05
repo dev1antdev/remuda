@@ -83,6 +83,14 @@ var ErrStale = errors.New("the checkout's branch or HEAD moved since the graph w
 // no longer the ones it would discard.
 var ErrTreeMoved = errors.New("the uncommitted files changed since the dialog opened: look at the checkout again first")
 
+// WouldLoseError is a hard reset that would write over files the checkout holds and git does not track: the dialog did
+// not name them.
+type WouldLoseError struct{ Paths []string }
+
+func (e *WouldLoseError) Error() string {
+	return "the reset would write over files the checkout holds and git does not track: " + strings.Join(e.Paths, ", ")
+}
+
 // ErrNotRepository is a folder outside git, or gone.
 var ErrNotRepository = errors.New("this folder is not inside a git repository")
 
@@ -312,6 +320,13 @@ func runScript(dir string, req Request) string {
 	if req.Op == "reset" && req.Mode == "hard" && req.Tree != "" {
 		guard += `[ "$(treeSum)" = ` + q(req.Tree) + ` ] || { printf '\036tree_moved\n'; exit 0; }; `
 	}
+	if req.Op == "reset" && req.Mode == "hard" {
+		guard += `base=$(g rev-parse -q --verify HEAD 2>/dev/null || g hash-object -t tree /dev/null); ` +
+			`collide=$(g diff --name-only --no-renames -z "$base" ` + q(req.Sha) + ` 2>/dev/null | tr '\0' '\n' | while IFS= read -r p; do ` +
+			`[ -n "$p" ] || continue; [ -e "$p" ] || continue; ` +
+			`g ls-files --error-unmatch -- "$p" >/dev/null 2>&1 || printf '%s\n' "$p"; done); ` +
+			`[ -z "$collide" ] || { printf '\036would_lose\n%s\n' "$collide"; exit 0; }; `
+	}
 	mainline := ""
 	if req.Op == "cherry-pick" || req.Op == "revert" {
 		mainline = `mainline=; [ "$(g rev-list --parents -n 1 ` + q(req.Sha) + ` 2>/dev/null | wc -w)" -gt 2 ] && mainline="-m 1"; `
@@ -340,6 +355,9 @@ func parseRun(out string) (Result, error) {
 			return Result{}, ErrStale
 		case "tree_moved":
 			return Result{}, ErrTreeMoved
+		case "would_lose":
+			paths := strings.Split(strings.TrimSpace(body), "\n")
+			return Result{}, &WouldLoseError{Paths: paths}
 		case "code":
 			code, _ = strconv.Atoi(args)
 			result.Output = gitgraph.LastLines(body, 8)
