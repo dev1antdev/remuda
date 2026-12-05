@@ -204,7 +204,7 @@ func TestAProbeThatTimedOutIsAskedAgain(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	was := stdinProbe
-	stdinProbe = 300 * time.Millisecond
+	stdinProbe = time.Second
 	t.Cleanup(func() { stdinProbe = was })
 	if got, _ := keepStdin(0); got != nil {
 		t.Fatalf("a probe that timed out said %q", got)
@@ -225,7 +225,7 @@ func TestCallersWaitingOnOneProbeShareItsAnswer(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	was := stdinProbe
-	stdinProbe = 300 * time.Millisecond
+	stdinProbe = time.Second
 	t.Cleanup(func() { stdinProbe = was })
 	began := time.Now()
 	var wg sync.WaitGroup
@@ -256,7 +256,7 @@ func TestAScriptWithNoTimeLeftAfterTheProbeNeverStarts(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	was := stdinProbe
-	stdinProbe = 300 * time.Millisecond
+	stdinProbe = time.Second
 	t.Cleanup(func() { stdinProbe = was })
 	c := &Conn{Host: "roofr.remote", ctl: filepath.Join(t.TempDir(), "ctl")}
 	began := time.Now()

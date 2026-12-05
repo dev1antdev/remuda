@@ -413,6 +413,7 @@ func TestTheWatcherLeavesNothingRunning(t *testing.T) {
 	}
 	close(done)
 	<-stopped
+	fleet.Close() // the fleet's forward sweeper is a goroutine of its own
 	waitFor(t, "the stream to close with the watcher", func() bool { return f.open() == 0 })
 	waitFor(t, "the goroutines to end", func() bool { return runtime.NumGoroutine() <= before }) // the reader of a stream ends with it
 }
