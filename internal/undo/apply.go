@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/script"
 )
 
@@ -45,6 +46,10 @@ func (s *Service) Undo(machineID, id string, revert bool) (Result, error) {
 		delete(s.undoing, folder)
 		s.mu.Unlock()
 	}()
+	// the checkout's one lock, shared with gitops and gitstage: the plan below is read under it, and no commit or
+	// merge lands between that read and the script that writes
+	release := checkout.Lock(machineID, turn.Root)
+	defer release()
 	plan, err := s.Plan(machineID, id)
 	if err != nil {
 		return Result{}, err

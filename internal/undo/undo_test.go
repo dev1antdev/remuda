@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -74,6 +76,33 @@ func TestUndoPutsEveryKindOfFileBack(t *testing.T) {
 	}
 	if plan, _ := f.service.Plan("local", turn.ID); plan.Refused == nil || !strings.Contains(plan.Refused.Why, "undone already") {
 		t.Errorf("a second undo is not refused: %+v", plan.Refused)
+	}
+}
+
+func TestUndoWaitsForTheCheckoutsLock(t *testing.T) {
+	dir := repo(t, map[string]string{"a.txt": "one\n"})
+	f := newFixture(t)
+	turn := f.turn(t, dir, func() { write(t, dir, "a.txt", "changed\n") })
+
+	release := checkout.Lock("local", turn.Root)
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.service.Undo("local", turn.ID, false)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the undo ran while another write held the checkout: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the undo after the lock: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the undo never ran after the checkout's lock was free")
 	}
 }
 
