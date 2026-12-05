@@ -124,12 +124,21 @@ var untrackedScript = `list=$(` + readGit + ` ls-files -z --others --exclude-sta
 	`grep --untracked --no-color -G -n -z -e '' -- 2>/dev/null | tr '\0' '\037'; ` +
 	`fi; `
 
+// newerThan is git's exclusion of what the remote already holds: the one this push goes to, so a commit another
+// remote happens to hold is still read.
+func newerThan(remote string) string {
+	if remote == "" {
+		return "--not --remotes"
+	}
+	return "--not --remotes=" + script.Quote(remote)
+}
+
 // unpushedLog is git's log of the commits a push would send, in the form given.
-func unpushedLog(form string) string {
+func unpushedLog(form, exclude string) string {
 	// from the repository's top: a log run in a subfolder shows that folder's patches alone, and a secret a commit holds
 	// outside it went unread, though the push carries it
 	return `top=$(git rev-parse --show-toplevel 2>/dev/null); [ -n "$top" ] || top=.; ` + readGit + ` -C "$top"` + ` ` + noAttrs + ` -c diff.relative=false -c log.showRoot=true -c log.showSignature=false log -n ` + strconv.Itoa(scanCommits) + ` ` + form +
-		` "$base" --not --remotes 2>/dev/null`
+		` "$base" ` + exclude + ` 2>/dev/null`
 }
 
 // mergeLines turns git's combined diff of the merges into the plain diff the rest of the stream reads. A line marked
@@ -151,7 +160,7 @@ n == 0 || length($0) < n || /^\\/ { if (n == 0) print; next }
 // before a first commit).
 func baseOf(head string) string {
 	if head != "" {
-		return script.Quote(head) + `; git cat-file -e "$base^{commit}" 2>/dev/null || base=HEAD; git rev-parse -q --verify HEAD >/dev/null 2>&1 || base=$(git hash-object -t tree /dev/null)`
+		return script.Quote(head) + `; git cat-file -e "$base^{commit}" 2>/dev/null || { printf '\036failed commits\n'; exit 0; }`
 	}
 	return `HEAD; git rev-parse -q --verify HEAD >/dev/null 2>&1 || base=$(git hash-object -t tree /dev/null)`
 }
@@ -160,15 +169,18 @@ func baseOf(head string) string {
 // brought themselves (mergeLines): a merge that only merged shows nothing. A combined diff merges nothing again, so no
 // driver runs. It reads the parents' files, which a partial clone may lack and a git before 2.45 would fetch whatever it
 // is told: there the merges are left unread, counted with the commits past the limit.
-var unpushedScript = `o=0; m=0; for kind in --no-merges --merges; do ` +
-	`c=$(git rev-list --count "$kind" --max-count=` + strconv.Itoa(countCommits) + ` "$base" --not --remotes 2>/dev/null) || printf '\036failed commits\n'; ` +
-	`if [ "$kind" = --merges ]; then m=${c:-0}; fi; ` +
-	`if [ "${c:-0}" -gt ` + strconv.Itoa(scanCommits) + ` ]; then o=$((o + c - ` + strconv.Itoa(scanCommits) + `)); fi; done; ` +
-	`skip=; if [ "$m" -gt 0 ] && [ -n "$(git config --get-regexp '^(remote\..*\.(promisor|partialclonefilter)|extensions\.partialclone)$' 2>/dev/null)" ] && ! git --no-lazy-fetch version >/dev/null 2>&1; then ` +
-	`skip=1; if [ "$m" -gt ` + strconv.Itoa(scanCommits) + ` ]; then m=` + strconv.Itoa(scanCommits) + `; fi; o=$((o + m)); fi; ` +
-	`if [ "$o" -gt 0 ]; then printf '\036older %s\n' "$o"; fi; ` +
-	unpushedLog(`--no-merges -p `+plainPatch+` --format='%x1ecommit %h'`) + ` || printf '\036failed commits\n'; ` +
-	`if [ -z "$skip" ]; then { ` + unpushedLog(`--merges --cc `+plainPatch+` --format='%x1ecommit %h'`) + ` || printf '\036failed commits\n'; } | ` + mergeLines + ` || printf '\036failed commits\n'; fi; `
+func unpushedScript(remote string) string {
+	exclude := newerThan(remote)
+	return `o=0; m=0; for kind in --no-merges --merges; do ` +
+		`c=$(git rev-list --count "$kind" --max-count=` + strconv.Itoa(countCommits) + ` "$base" ` + exclude + ` 2>/dev/null) || printf '\036failed commits\n'; ` +
+		`if [ "$kind" = --merges ]; then m=${c:-0}; fi; ` +
+		`if [ "${c:-0}" -gt ` + strconv.Itoa(scanCommits) + ` ]; then o=$((o + c - ` + strconv.Itoa(scanCommits) + `)); fi; done; ` +
+		`skip=; if [ "$m" -gt 0 ] && [ -n "$(git config --get-regexp '^(remote\..*\.(promisor|partialclonefilter)|extensions\.partialclone)$' 2>/dev/null)" ] && ! git --no-lazy-fetch version >/dev/null 2>&1; then ` +
+		`skip=1; if [ "$m" -gt ` + strconv.Itoa(scanCommits) + ` ]; then m=` + strconv.Itoa(scanCommits) + `; fi; o=$((o + m)); fi; ` +
+		`if [ "$o" -gt 0 ]; then printf '\036older %s\n' "$o"; fi; ` +
+		unpushedLog(`--no-merges -p `+plainPatch+` --format='%x1ecommit %h'`, exclude) + ` || printf '\036failed commits\n'; ` +
+		`if [ -z "$skip" ]; then { ` + unpushedLog(`--merges --cc `+plainPatch+` --format='%x1ecommit %h'`, exclude) + ` || printf '\036failed commits\n'; } | ` + mergeLines + ` || printf '\036failed commits\n'; fi; `
+}
 
 // secretScript prints, in one stream through capScript, the diff of the work against HEAD (the empty tree before the
 // first commit) with only the lines added, every untracked file git does not ignore (untrackedScript), after a line
@@ -178,10 +190,10 @@ var unpushedScript = `o=0; m=0; for kind in --no-merges --merges; do ` +
 // scanCommits counted ("\036older N").
 // A line "\036failed <what>" says git could not read the folder, the work or the commits, and "\036end" closes a
 // stream that ran to its end: without it nothing is known, and the check is no clean one.
-func secretScript(dir string, push bool, head string) string {
+func secretScript(dir string, push bool, head, remote string) string {
 	commits := ""
 	if push {
-		commits = `if [ "$base" = HEAD ]; then ` + unpushedScript + `fi; `
+		commits = unpushedScript(remote)
 	}
 	// a partial clone is not sent for what it lacks (git 2.45 on): nothing is written, and git's failure says so
 	// nor are the machine's own attributes read (GIT_ATTR_NOSYSTEM), which nothing here could set aside
