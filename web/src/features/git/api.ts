@@ -18,6 +18,7 @@ export type GitState = {
   head?: string;
   branch?: string;
   operation?: Operation;
+  operation_id?: string; // which stop of it: what the Abort confirm was opened on
   fingerprint?: string;
   dirty: number;
   tracked?: number;
@@ -70,6 +71,7 @@ export type OpRequest = {
   no_ff?: boolean;
   force?: boolean;
   operation?: Operation;
+  operation_id?: string;
   tree?: string;
   head: string;
   branch: string;

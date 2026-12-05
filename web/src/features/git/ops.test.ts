@@ -66,6 +66,13 @@ describe("the dialogs and requests", () => {
     expect(requestOf({ type: "branch-delete", name: "fix" }, {}, ctx, true).force).toBe(true);
   });
 
+  it("sends the context its menu was opened with, never the latest", () => {
+    const later: Context = { ...ctx, head: OTHER, branch: "fix" };
+    const reset = requestOf({ type: "reset", hash: HEAD, uncommitted: true }, { mode: "mixed" }, ctx);
+    expect(reset).toMatchObject({ op: "reset", sha: HEAD, head: HEAD, branch: "main" });
+    expect(later.head).toBe(OTHER); // the live context moved on; what was sent is the open-time one
+  });
+
   it("refuses a name git would read as an option and sends what the graph showed", () => {
     const spec = specFor({ type: "branch-create", hash: OTHER }, ctx);
     expect(problemOf(spec, { name: "" })).toBe("Branch name is empty.");

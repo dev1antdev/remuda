@@ -32,7 +32,7 @@ var (
 
 // coreTerminalServer is a remuda on remuda-core in front of a throwaway core with one terminal running argv: the routes
 // of the live terminal behind the real guard, its token, its agent keys and the terminal.
-func coreTerminalServer(t *testing.T, ctx context.Context, argv []string) (srv *httptest.Server, token string, keys *auth.Keys, terminal string) {
+func coreTerminalServer(t *testing.T, ctx context.Context, argv []string) (srv *httptest.Server, token string, keys *auth.Keys, terminal string, devices *auth.Devices) {
 	c := coretest.Server(t)
 	for _, kv := range c.Env {
 		key, value, _ := strings.Cut(kv, "=")
@@ -63,7 +63,7 @@ func coreTerminalServer(t *testing.T, ctx context.Context, argv []string) (srv *
 	if err != nil {
 		t.Fatal(err)
 	}
-	devices, err := auth.OpenDevices(state)
+	devices, err = auth.OpenDevices(state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func coreTerminalServer(t *testing.T, ctx context.Context, argv []string) (srv *
 	s.terminalRoutes(mux)
 	srv = httptest.NewServer(guard.Middleware(s.viewerOwnGuard(mux)))
 	t.Cleanup(srv.Close)
-	return srv, token, keys, ticking.Address
+	return srv, token, keys, ticking.Address, devices
 }
 
 // A viewer link watching a live terminal on remuda-core is cut off once the link is revoked, whatever the terminal
@@ -90,7 +90,7 @@ func TestARevokedViewerLinkSeesNoMoreOfTheTerminal(t *testing.T) {
 func revokedWhileWatching(t *testing.T, argv []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	srv, _, keys, terminal := coreTerminalServer(t, ctx, argv)
+	srv, _, keys, terminal, _ := coreTerminalServer(t, ctx, argv)
 
 	link, rec, err := keys.MintViewer("the office TV")
 	if err != nil {
@@ -141,7 +141,7 @@ func revokedWhileWatching(t *testing.T, argv []string) {
 func TestAKeepViewerOverHTTPIsToldTheGridOnEveryRead(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	srv, token, _, terminal := coreTerminalServer(t, ctx, ticker)
+	srv, token, _, terminal, _ := coreTerminalServer(t, ctx, ticker)
 	call := func(method, path string) *http.Response {
 		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -184,5 +184,56 @@ func TestAKeepViewerOverHTTPIsToldTheGridOnEveryRead(t *testing.T) {
 	}
 	for _, sid := range []string{phone, desk} {
 		call("DELETE", "/api/term/close?sid="+sid).Body.Close()
+	}
+}
+
+// TestARevokedDeviceIsCutOffFromItsTerminal: a signed-in device signed out in Settings loses its open terminal at once,
+// and cannot open another with the cookie it holds.
+func TestARevokedDeviceIsCutOffFromItsTerminal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	srv, _, _, terminal, devices := coreTerminalServer(t, ctx, ticker)
+	cookie, device, err := devices.Mint("127.0.0.1", "lost phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/pane?machine=local&id=" + terminal + "&cols=80&rows=24"
+	header := http.Header{"Cookie": {auth.CookieName + "=" + cookie}}
+	conn, _, err := websocket.Dial(ctx, address, &websocket.DialOptions{HTTPHeader: header})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(maxFrame + 64<<10)
+	var seen strings.Builder
+	for !strings.Contains(seen.String(), "tick") {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("the device never saw the terminal: %v", err)
+		}
+		seen.Write(data)
+	}
+
+	if _, err := devices.Revoke(device.ID); err != nil {
+		t.Fatal(err)
+	}
+	revokedAt := time.Now()
+	readCtx, readCancel := context.WithTimeout(ctx, 3*time.Second)
+	defer readCancel()
+	for {
+		_, _, err := conn.Read(readCtx)
+		if err == nil {
+			continue
+		}
+		if websocket.CloseStatus(err) != websocket.StatusPolicyViolation || !strings.Contains(err.Error(), "this device was signed out") {
+			t.Fatalf("after the revocation the socket ended with %v", err)
+		}
+		if took := time.Since(revokedAt); took > time.Second {
+			t.Fatalf("a terminal kept a revoked device for %v", took)
+		}
+		break
+	}
+	if _, res, err := websocket.Dial(ctx, address, &websocket.DialOptions{HTTPHeader: header}); err == nil || (res != nil && res.StatusCode != http.StatusUnauthorized) {
+		t.Fatalf("a revoked device opened a terminal again: %v %v", res, err)
 	}
 }

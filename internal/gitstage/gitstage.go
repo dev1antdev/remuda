@@ -8,11 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/rpath"
 	"github.com/dev1antdev/remuda/internal/script"
+
+	checkoutlock "github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -33,9 +34,9 @@ type Service struct {
 	// Advisory says the same for a look at the lens, cheaply: a reader says who is at work, never asks another
 	// runtime, and nil reads Busy.
 	Advisory func(machineID, dir, top string) string
-
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	// Check is the secret check a commit runs on the folder just before it is made, "" when clear and the words to stop
+	// on when not: the page's own scan may be a minute old, and must not be the only thing standing in the way
+	Check func(host shell.Host, dir string) (string, error)
 }
 
 // Refusal is a write remuda will not run, and why; Paths names the files it is about.
@@ -98,23 +99,12 @@ func (s *Service) prepare(host shell.Host, dir string) (checkout, func(), error)
 			return checkout{}, nil, &Refusal{Why: agent + " is working in this checkout: wait until it rests, or ask it to stop"}
 		}
 	}
-	lock := s.lock(host.ID() + "|" + found.top)
-	if !lock.TryLock() {
+	// the lock every service that writes into a checkout shares: a commit must not land between a merge's check and its run
+	release, ok := checkoutlock.TryLock(host.ID(), found.top)
+	if !ok {
 		return checkout{}, nil, &Refusal{Why: "another change to this checkout is still running"}
 	}
-	return found, lock.Unlock, nil
-}
-
-func (s *Service) lock(key string) *sync.Mutex {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.locks == nil {
-		s.locks = map[string]*sync.Mutex{}
-	}
-	if s.locks[key] == nil {
-		s.locks[key] = &sync.Mutex{}
-	}
-	return s.locks[key]
+	return found, release, nil
 }
 
 // checkPaths refuses what must not reach git as a file of the folder: nothing, an absolute path, one climbing out, an

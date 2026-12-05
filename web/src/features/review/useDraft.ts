@@ -2,13 +2,14 @@
 // their own or under a verdict, and the silent look that only moves the baseline. The agent first, the baseline second:
 // a refusal leaves everything as it was.
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import { submitPrompt } from "@/features/roster/api";
 import { t } from "@/lib/i18n";
 import { usePref } from "@/lib/prefs";
 import { errMsg, plural } from "@/lib/text";
 import { markReviewed, type Review, type Verdict } from "./api";
+import { writeRefusal, type WriteGuard } from "./scope";
 import { commentsMessage, place, verdictMessage, type DraftComment, type VerdictAsk } from "./draft";
 import type { NewComment } from "./Hunk";
 
@@ -17,11 +18,12 @@ const NO_COMMENTS: DraftComment[] = []; // one empty list for every file without
 // Target is an agent a review goes to
 export type Target = { machineId: string; paneId: string; agent: string; sessionName?: string };
 
-export function useDraft({ machineId, dir, agent, review, files, onError, onDone }: { machineId: string; dir: string; agent: string; review: Review | null; files: string[]; onError: (text: string) => void; onDone: (text: string) => void }) {
+export function useDraft({ machineId, dir, agent, review, files, guard, onError, onDone }: { machineId: string; dir: string; agent: string; review: Review | null; files: string[]; guard: WriteGuard; onError: (text: string) => void; onDone: (text: string) => void }) {
   const agents = useAgentTargets();
   const [comments, setComments] = usePref<DraftComment[]>(`review.draft:${machineId}|${dir}`, []);
   const [pickingAgent, setPickingAgent] = useState(false);
   const [openVerdict, setOpenVerdict] = useState<Verdict | null>(null);
+  const press = useRef(""); // the list's mark when the person pressed the button that started this write
   const [marking, setMarking] = useState(false);
   const [sending, setSending] = useState(false);
   // stable, so a memoised hunk is left alone by a roster poll or a keystroke elsewhere
@@ -36,12 +38,20 @@ export function useDraft({ machineId, dir, agent, review, files, onError, onDone
     return out;
   }, [comments]);
   const where = () => place(dir, review);
+  // what this look showed: the baseline records it, not the disk at the press, so an agent's edit made while the person
+  // read stays fresh
+  const shown = () => (review ? { head: review.head, blobs: review.blobs } : undefined);
   const message = () => commentsMessage(comments, where());
 
   const markSilently = async (after: () => void) => {
+    const refusal = writeRefusal(guard, guard.mark());
+    if (refusal) {
+      onError(refusal);
+      return;
+    }
     setMarking(true);
     try {
-      await markReviewed(machineId, dir);
+      await markReviewed(machineId, dir, undefined, shown());
       after();
       onDone(t("Reviewed — the next look starts from here."));
     } catch (failure) {
@@ -50,7 +60,12 @@ export function useDraft({ machineId, dir, agent, review, files, onError, onDone
       setMarking(false);
     }
   };
-  const sendComments = async (target: Target, text = message()) => {
+  const sendComments = async (target: Target, text = message(), captured = press.current) => {
+    const refusal = writeRefusal(guard, captured);
+    if (refusal) {
+      onError(refusal);
+      return;
+    }
     if (sending) return;
     setSending(true);
     try {
@@ -64,14 +79,32 @@ export function useDraft({ machineId, dir, agent, review, files, onError, onDone
     }
   };
   const sendVerdict = async (verdict: Verdict, target: Target, note: string, ask: VerdictAsk, after: () => void) => {
+    const refusal = writeRefusal(guard, press.current);
+    if (refusal) {
+      onError(refusal);
+      return;
+    }
     await submitPrompt(target.machineId, target.paneId, verdictMessage(verdict, note, comments, where(), ask));
-    await markReviewed(machineId, dir, verdict);
+    await markReviewed(machineId, dir, verdict, shown());
     setComments([]);
     setOpenVerdict(null);
     after();
     const said = verdict === "approved" ? t("Approved") : t("Rejected");
     const told = target.sessionName ? t("{verdict} — {agent} in {workspace} has been told", { verdict: said, agent: target.agent, workspace: target.sessionName }) : t("{verdict} — {agent} has been told", { verdict: said, agent: target.agent });
     onDone(`${told}${ask === "pr" ? t(" and asked to open a pull request") : ask === "commit" ? t(" and asked to commit") : ""}.`);
+  };
+  // the presses that start a write capture the list's mark; the send that follows checks it
+  const sendNow = (target: Target) => {
+    press.current = guard.mark();
+    return sendComments(target);
+  };
+  const pickAgent = (on: boolean) => {
+    if (on) press.current = guard.mark();
+    setPickingAgent(on);
+  };
+  const verdict = (next: Verdict | null) => {
+    if (next) press.current = guard.mark();
+    setOpenVerdict(next);
   };
   return {
     comments,
@@ -88,9 +121,10 @@ export function useDraft({ machineId, dir, agent, review, files, onError, onDone
     sendComments,
     sendVerdict,
     pickingAgent,
-    setPickingAgent,
+    pickAgent,
+    sendNow,
     openVerdict,
-    setOpenVerdict,
+    verdict,
     closeVerdict: () => setOpenVerdict(null),
   };
 }

@@ -12,8 +12,9 @@ import type { Draft } from "./useDraft";
 import type { SecretCheck } from "./useSecretCheck";
 import { VerdictDialog } from "./VerdictDialog";
 
-export function ReviewFoot({ draft, review, agent, agents, machineId, paneId, dir, check, listed, onJump, onSent, onError }: {
+export function ReviewFoot({ draft, held, review, agent, agents, machineId, paneId, dir, check, listed, onJump, onSent, onError }: {
   draft: Draft;
+  held: string; // why the writes are held now (the list is read again), "" when they are not
   review: Review | null;
   agent: string; // the pane's agent, "" for a shell pane
   agents: AgentTarget[];
@@ -37,10 +38,11 @@ export function ReviewFoot({ draft, review, agent, agents, machineId, paneId, di
           agent={agent}
           otherAgents={agents.length > 1}
           sending={draft.sending}
+          held={held}
           onClear={draft.clear}
-          onSend={() => void draft.sendComments({ machineId, paneId, agent }).catch((failure) => onError(errMsg(failure)))}
-          onPick={() => draft.setPickingAgent(true)}
-          onVerdict={draft.setOpenVerdict}
+          onSend={() => void draft.sendNow({ machineId, paneId, agent }).catch((failure) => onError(errMsg(failure)))}
+          onPick={() => draft.pickAgent(true)}
+          onVerdict={draft.verdict}
         />
       )}
       {draft.pickingAgent && (
@@ -50,7 +52,7 @@ export function ReviewFoot({ draft, review, agent, agents, machineId, paneId, di
           agents={agents}
           currentPane={currentPane}
           rememberKey={`review:${machineId}|${dir}`}
-          onClose={() => draft.setPickingAgent(false)}
+          onClose={() => draft.pickAgent(false)}
           onSend={(target, text) => draft.sendComments(target, text)}
         />
       )}

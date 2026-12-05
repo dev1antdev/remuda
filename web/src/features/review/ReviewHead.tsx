@@ -11,7 +11,7 @@ import { baseChoices, baseWords, pullWords, type Scope } from "./scope";
 import { settingsNotes } from "./secrets";
 import { t } from "@/lib/i18n";
 
-export function ReviewHead({ review, scope, onScope, base, pinned, onPin, lastLookText, opinionWords, split, onSplit, tree, onTree, onLookAgain, opinionRunning, onAskOpinion, onUndo, marking, onMark }: {
+export function ReviewHead({ review, scope, onScope, base, pinned, onPin, lastLookText, opinionWords, split, onSplit, tree, onTree, onLookAgain, opinionRunning, onAskOpinion, onUndo, marking, held, onMark }: {
   review: Review | null;
   scope: Scope;
   onScope: (scope: Scope) => void;
@@ -29,6 +29,7 @@ export function ReviewHead({ review, scope, onScope, base, pinned, onPin, lastLo
   onAskOpinion: () => void;
   onUndo?: () => void; // an agent's turn here taken back; none without a person's agent to undo
   marking: boolean;
+  held: string; // why Mark reviewed is off now (the list is read again), "" when it is not
   onMark: () => void;
 }) {
   const files = review?.files ?? [];
@@ -121,7 +122,7 @@ export function ReviewHead({ review, scope, onScope, base, pinned, onPin, lastLo
       >
         <Icon name="message" size={14} /> {t("Second opinion")}
       </button>
-      <button type="button" className="btn review-seen" disabled={marking || nothing} onClick={onMark} title={t("The counts clear and the next look starts from now; the agent hears nothing")}>
+      <button type="button" className="btn review-seen" disabled={marking || nothing || !!held} onClick={onMark} title={held || t("The counts clear and the next look starts from now; the agent hears nothing")}>
         <Icon name="check" size={14} /> {t("Mark reviewed")}
       </button>
       {notes.length > 0 && dismissed !== shown && (

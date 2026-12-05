@@ -2,7 +2,7 @@
 // colours, the labels, HEAD a ring on a tinted row, the uncommitted changes on top — a commit's details under it, and
 // git's writes behind the menus, each asking first. A viewer reads the graph and opens no menu.
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { actions } from "@/app/store";
 import { useFlavor } from "@/app/theme";
 import { useNow } from "@/lib/clock";
@@ -31,14 +31,18 @@ const SCOPE: Scope = { all: true, remotes: true };
 
 export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machineId: string; dir: string; active: boolean; viewOnly: boolean; onChanges: () => void }) {
   const [scope, setScope] = usePref<Scope>("git.scope", SCOPE);
-  const { history, state, error, loading, fetching, more, loadMore, refresh } = useHistory(machineId, dir, scope, active);
+  const { history, state, error, loading, fetching, stale, more, loadMore, refresh } = useHistory(machineId, dir, scope, active);
+  // the checkout on screen is a remembered one the server has not confirmed: no write lands on it until it is read again
+  const hold = stale ? t("Reading the checkout again: a moment.") : "";
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ at: MenuPoint; items: MenuItem[]; key: number } | null>(null);
-  const [dialog, setDialog] = useState<Writing | null>(null);
+  const [dialog, setDialog] = useState<{ action: Writing; ctx: Context } | null>(null);
   const flavor = useFlavor();
   const colors = useMemo(() => laneColors(ansiPalette(flavor).colors), [flavor]);
   const now = useNow(60_000);
-  const sync = useSync(machineId, dir, refresh);
+  const sync = useSync(machineId, dir, refresh, () => holdRef.current);
   const ctx: Context = { branch: state?.branch ?? "", head: state?.head ?? "", branches: history?.log.branches ?? [], dirty: state?.dirty ?? 0, tracked: state?.tracked ?? 0, tree: state?.tree ?? "" };
 
   const finished = useCallback(
@@ -52,11 +56,13 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
     [refresh],
   );
 
-  const act = (action: Action) => {
+  // ctx is the context the menu was opened with, never the latest: a HEAD that moved meanwhile is refused by the server
+  const act = (action: Action, opened: Context = ctx) => {
     if (action.type === "copy") return void copyText(action.text).then((ok) => actions.notify(ok ? t("Copied {text}", { text: action.text }) : t("Could not copy"), { brief: true, error: !ok }));
     if (action.type === "changes") return onChanges();
-    if (asksFirst(action, ctx)) return setDialog(action);
-    runOp(machineId, dir, requestOf(action, {}, ctx)).then(
+    if (holdRef.current) return actions.notify(holdRef.current, { error: true });
+    if (asksFirst(action, opened)) return setDialog({ action, ctx: opened });
+    runOp(machineId, dir, requestOf(action, {}, opened)).then(
       (result) => finished(action, {}, result),
       (e) => actions.notify(errMsg(e), { error: true }),
     );
@@ -72,8 +78,9 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
 
   const openMenu = (pressed: Pressed, at: MenuPoint) => {
     const target = targetOf(pressed);
-    if (!target) return;
-    const items: MenuItem[] = menuFor(target, ctx).map((row) => ("sep" in row ? { sep: true } : { label: row.label, icon: row.icon, danger: row.danger, onSelect: () => act(row.action) }));
+    if (!target || holdRef.current) return; // the checkout is read again: no menu opens
+    const captured = ctx;
+    const items: MenuItem[] = menuFor(target, ctx).map((row) => ("sep" in row ? { sep: true } : { label: row.label, icon: row.icon, danger: row.danger, onSelect: () => act(row.action, captured) }));
     setMenu({ at, items, key: Date.now() });
   };
 
@@ -94,8 +101,9 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
   const abort = () => {
     const operation = state?.operation;
     if (!operation) return;
+    if (holdRef.current) return actions.notify(holdRef.current, { error: true });
     actions.ask(t("Abort {what}? The checkout goes back to where it stood before it began, and the conflicts you resolved are lost.", { what: operationWords(operation).toLowerCase() }), tc("git", "Abort"), () =>
-      runOp(machineId, dir, { op: "abort", operation, head: ctx.head, branch: ctx.branch }).then(
+      runOp(machineId, dir, { op: "abort", operation, operation_id: state.operation_id, head: ctx.head, branch: ctx.branch }).then(
         (result) => {
           actions.notify(result.ok ? t("Aborted") : result.output || t("git refused."), { brief: result.ok, error: !result.ok });
           refresh();
@@ -142,7 +150,7 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
       {picked && <CommitDetails key={picked.hash} machineId={machineId} dir={dir} commit={picked} now={now} onClose={() => setSelected(null)} />}
       {menu && <MenuAt key={menu.key} at={menu.at} items={menu.items} label={t("Git")} onClose={() => setMenu(null)} />}
       {sync.held && <PushHeldDialog held={{ outcome: sync.held }} name={sync.name} onClose={sync.dropHeld} onPush={() => void sync.run("push", sync.held ?? undefined)} />}
-      {dialog && <OpDialog machineId={machineId} dir={dir} action={dialog} ctx={ctx} changes={state?.changes} onDone={(result, values) => finished(dialog, values, result)} onClose={() => setDialog(null)} />}
+      {dialog && <OpDialog machineId={machineId} dir={dir} action={dialog.action} ctx={dialog.ctx} changes={state?.changes} onDone={(result, values) => finished(dialog.action, values, result)} onClose={() => setDialog(null)} />}
     </div>
   );
 }

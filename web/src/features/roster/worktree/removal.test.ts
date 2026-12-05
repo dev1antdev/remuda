@@ -44,6 +44,10 @@ describe("the remove dialog", () => {
     expect(warnings({ ...clean, ignored: [".env"] }, false)).toEqual(["Ignored file .env goes with the folder."]);
     expect(buttonWords({ ...clean, ignored: [".env"] }, false, false)).toBe("Remove anyway");
     expect(keepFolderOffered({ ...clean, ignored: [".env"] }, false)).toBe(true);
+    const detached: Removal = { ...clean, branch: undefined, merged: false, unmerged: 1, unpushed: 1 };
+    expect(warnings(detached, false)).toEqual(["1 commit on a detached HEAD is on no branch, tag or remote: removing the worktree loses it."]);
+    expect(buttonWords(detached, false, false)).toBe("Remove anyway");
+    expect(keepFolderOffered(detached, false)).toBe(true);
     expect(buttonWords(clean, true, true)).toBe("Removing…");
   });
   it("closes the workspace alone when another one uses the checkout", () => {

@@ -22,8 +22,8 @@ export function ago(d: When, now = Date.now()): string {
 export function agoWords(d: When, now = Date.now()): string {
   const s = (now - toDate(d).getTime()) / 1000;
   if (s < 60) return t("just now");
-  if (s < 3600) return tn(Math.round(s / 60), "{n} minute ago", "{n} minutes ago");
-  if (s < 86400) return tn(Math.round(s / 3600), "{n} hour ago", "{n} hours ago");
+  if (s < 3600) return tn(Math.floor(s / 60), "{n} minute ago", "{n} minutes ago");
+  if (s < 86400) return tn(Math.floor(s / 3600), "{n} hour ago", "{n} hours ago");
   const days = Math.floor(s / 86400);
   if (days === 1) return t("yesterday");
   if (days < 30) return tn(days, "{n} day ago", "{n} days ago");
@@ -36,7 +36,8 @@ export function agoWords(d: When, now = Date.now()): string {
 export function elapsed(since: When, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - toDate(since).getTime()) / 1000));
   if (s < 60) return t("{n} s", { n: s });
-  const m = Math.round(s / 60);
+  // rounded to the minute, but never carried into the next hour: 59 min 59 s is 59 min, not 1 h
+  const m = Math.min(Math.round(s / 60), Math.floor(s / 3600) * 60 + 59);
   if (m < 60) return t("{n} min", { n: m });
   const h = Math.floor(m / 60);
   if (h < 24) return m % 60 ? t("{h} h {m} min", { h, m: m % 60 }) : t("{n} h", { n: h });
@@ -82,7 +83,7 @@ export function whenAhead(d: When, now = new Date()): string {
   const time = at.toLocaleTimeString(tag(), { hour: "2-digit", minute: "2-digit" });
   if (at.toDateString() === now.toDateString()) return time;
   const days = (at.getTime() - now.getTime()) / 86400000;
-  if (days > 0 && days < 6) return `${at.toLocaleDateString(tag(), { weekday: "short" })} ${time}`;
+  if (days > 0 && days < 7) return `${at.toLocaleDateString(tag(), { weekday: "short" })} ${time}`;
   return `${at.toLocaleDateString(tag(), { day: "numeric", month: "short" })} ${time}`;
 }
 

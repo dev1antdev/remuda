@@ -82,6 +82,9 @@ type Summary struct {
 	Busy         string          `json:"busy,omitempty"`     // the agent at work in the checkout, under whose feet a write would land: the route's to say
 	Error        string          `json:"error,omitempty"`
 	At           time.Time       `json:"at"`
+	// Blobs is what this look showed, by path: a "seen" the page sends back with them records what the person read, not
+	// what the disk holds at the press — an agent's edit while they read stays fresh.
+	Blobs map[string]string `json:"blobs,omitempty"`
 }
 
 // Badge is the roster's count for one workspace.
@@ -187,7 +190,7 @@ func summaryScript(dir, baselineHead string) string {
 	return script.InRepo(dir) +
 		`printf '%s\n' "$root"; git rev-parse --abbrev-ref HEAD 2>/dev/null; git rev-parse HEAD 2>/dev/null; printf '\036\n'; ` +
 		`base=` + script.Quote(baselineHead) + `; if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then :; else base=HEAD; fi; ` +
-		`if [ "$base" != HEAD ]; then git log --first-parent -n ` + strconv.Itoa(maxCommits) + ` --format='%h%x1f%s%x1f%ct' "$base"..HEAD 2>/dev/null; fi; printf '\036\n'; ` +
+		`if [ "$base" != HEAD ]; then git -c log.showSignature=false log --first-parent -n ` + strconv.Itoa(maxCommits) + ` --format='%h%x1f%s%x1f%ct' "$base"..HEAD 2>/dev/null; fi; printf '\036\n'; ` +
 		readGit + ` -c core.quotepath=off diff --no-renames --relative --numstat -z HEAD 2>/dev/null | tr '\0' '\n'; printf '\036\n'; ` +
 		readGit + ` -c core.quotepath=off ls-files --others --exclude-standard -z 2>/dev/null | tr '\0' '\n'; printf '\036\n'; ` +
 		blobsScript() + `; printf '\036\n'; ` +
@@ -197,13 +200,28 @@ func summaryScript(dir, baselineHead string) string {
 		settingsScript
 }
 
-// blobsScript prints "<path>\x1f<blob hash>" per uncommitted file, one per line, "gone" for a deleted one.
-// Paths are relative to the folder; a rename is a deletion plus an addition. The tracked files are numstat's: unlike
-// --name-only, it leaves out a file only touched without git refreshing its stat in the index (readGit).
+// maxHash is the size past which a file is not hashed: a data set of gigabytes read every minute for its blob made the
+// lens miss its own timeout. Its fingerprint is the size and mtime instead — enough to tell a look from the next.
+const maxHash = 2 << 20
+
+// blobsScript prints "<path>\x1f<blob hash>" per uncommitted file, one per line, "gone" for a deleted one,
+// "<path>\x1fsize:<bytes>:<mtime>" for one too big to hash, and nothing for a file git cannot read. Paths are relative
+// to the folder; a rename is a deletion plus an addition. The tracked files are numstat's: unlike --name-only, it
+// leaves out a file only touched without git refreshing its stat in the index (readGit). The sizes come from one wc
+// and the hashes from one git over repository-top-relative paths (hash-object reads its stdin from the top, not the
+// folder); when git stops on a file it cannot read, that file prints nothing and the batch goes on from the next, so
+// no other file's blob moves (#378).
 func blobsScript() string {
-	return `{ ` + readGit + ` -c core.quotepath=off diff --no-renames --relative --numstat -z HEAD 2>/dev/null | tr '\0' '\n' | cut -f3-; ` + readGit + ` -c core.quotepath=off ls-files --others --exclude-standard -z 2>/dev/null | tr '\0' '\n'; } | ` +
-		`{ t=$(mktemp 2>/dev/null) || t=/tmp/remuda-blobs.$$; : > "$t"; while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f" >> "$t"; else printf '%s\037gone\n' "$f"; fi; done; ` +
-		`while IFS= read -r f; do h=$(git -c core.quotepath=off hash-object -- "$f" 2>/dev/null) && printf '%s\037%s\n' "$f" "$h"; done < "$t"; rm -f "$t"; }`
+	return `{ ` + readGit + ` diff --no-renames --relative --numstat -z HEAD 2>/dev/null | tr '\0' '\n' | cut -f3-; ` + readGit + ` ls-files --others --exclude-standard -z 2>/dev/null | tr '\0' '\n'; } | ` +
+		`{ t=$(mktemp 2>/dev/null) || t=/tmp/remuda-blobs.$$; z=$t.z; d=$t.d; s=$t.s; h=$t.h; us=$(printf '\037'); : > "$t"; : > "$s"; ` +
+		`while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f" >> "$t"; else printf '%s\037gone\n' "$f"; fi; done; ` +
+		`{ while IFS= read -r f; do printf './%s\0' "$f"; done < "$t"; } | xargs -0 -r wc -c 2>/dev/null > "$z"; ` +
+		`awk -v max=` + strconv.Itoa(maxHash) + ` 'FILENAME == ARGV[1] { i = index($0, " ./"); if (i > 0) size[substr($0, i + 3)] = $1; next } { if (($0 in size) && size[$0] + 0 > max) printf "big\037%s\037%s\n", $0, size[$0]; else printf "hash\037%s\n", $0 }' "$z" "$t" > "$d"; ` +
+		`while IFS=$us read -r kind f n; do case $kind in big) printf '%s\037size:%s:%s\n' "$f" "$n" "$(` + script.Stat(`"$f"`, "%Y", "%m") + `)";; hash) printf '%s\n' "$f" >> "$s";; esac; done < "$d"; ` +
+		`pre=$(git rev-parse --show-prefix 2>/dev/null); ` +
+		`while [ -s "$s" ]; do { while IFS= read -r f; do printf '%s%s\n' "$pre" "$f"; done < "$s"; } | sed '/^"/{s/[\\"]/\\&/g;s/^/"/;s/$/"/;}' | ` + readGit + ` hash-object --stdin-paths > "$h" 2>/dev/null; ` +
+		`k=$(wc -l < "$h" | tr -d ' '); head -n "$k" "$s" | paste -d "$us" - "$h"; tail -n +"$((k + 2))" "$s" > "$s.next"; mv "$s.next" "$s"; done; ` +
+		`rm -f "$t" "$z" "$d" "$s" "$h"; }`
 }
 
 // Summary reviews one folder against its baseline.
@@ -244,6 +262,7 @@ func (store *Store) Summary(host shell.Host, dir string) Summary {
 		}
 	}
 	blobs := map[string]string{}
+	summary.Blobs = blobs
 	for _, line := range strings.Split(strings.TrimRight(sections[4], "\n"), "\n") {
 		if path, blob, ok := strings.Cut(line, "\x1f"); ok {
 			blobs[path] = blob
@@ -420,11 +439,20 @@ func (store *Store) MarkSeen(host shell.Host, dir, verdict string) (Baseline, er
 	if err != nil {
 		return Baseline{}, err
 	}
+	return store.MarkSeenShown(host, dir, verdict, head, blobs)
+}
+
+// MarkSeenShown is MarkSeen for a page that says what it showed: the head and blobs of that look are the baseline, so an
+// edit made while the person read stays fresh — the disk at the press is not what they saw.
+func (store *Store) MarkSeenShown(host shell.Host, dir, verdict, head string, blobs map[string]string) (Baseline, error) {
+	if !VerdictOK(verdict) {
+		return Baseline{}, fmt.Errorf("no such verdict: %q", verdict)
+	}
 	baseline := Baseline{Head: head, Blobs: blobs, Verdict: verdict, At: time.Now()}
 	store.mu.Lock()
 	store.baselines[key(host.ID(), dir)] = baseline
 	store.badges[key(host.ID(), dir)] = Badge{}
-	err = store.save()
+	err := store.save()
 	noted := store.noteVerdict(Verdict{Machine: host.ID(), Dir: dir, Verdict: verdict, At: baseline.At})
 	store.mu.Unlock()
 	if err != nil {

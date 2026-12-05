@@ -56,6 +56,7 @@ type State struct {
 	Head        string   `json:"head,omitempty"`   // "" before the first commit
 	Branch      string   `json:"branch,omitempty"` // "" while HEAD is detached
 	Operation   string   `json:"operation,omitempty"`
+	OperationID string   `json:"operation_id,omitempty"` // which stop of it: HEAD and the records git left, through cksum
 	Fingerprint string   `json:"fingerprint,omitempty"`
 	Dirty       int      `json:"dirty"`             // the files git status lists, untracked ones too
 	Tracked     int      `json:"tracked"`           // the tracked ones: what a hard reset discards, even past MaxChanges
@@ -165,6 +166,9 @@ func parseState(parts sections) State {
 		return State{}
 	}
 	st := State{Repo: true, Root: header[1], Head: header[2], Branch: header[3], Operation: header[4], Fingerprint: header[5]}
+	if len(header) > 6 {
+		st.OperationID = header[6]
+	}
 	if body, ok := parts.get("status"); ok {
 		for _, line := range script.Lines(body.body) {
 			if len(line) < 4 {

@@ -33,9 +33,16 @@ const viewerRecheck = 5 * time.Second
 // a viewer link's check, at least this often.
 const maxFrame = 256 << 10
 
-// viewerStands says the viewer link of a request is not revoked since it came in.
-func (s *Server) viewerStands(r *http.Request) bool {
-	return s.Guard != nil && s.Guard.StillViewer(r)
+// callerStands says the request's sign-in still stands: a viewer's link, or a device's cookie not revoked since the
+// socket came in. A bearer token has nothing to revoke and stands.
+func (s *Server) callerStands(r *http.Request) bool {
+	if s.Guard == nil {
+		return true
+	}
+	if auth.IsViewer(r.Context()) {
+		return s.Guard.StillViewer(r)
+	}
+	return s.Guard.SignedIn(r)
 }
 
 // attachRefused is the message for a viewer when no terminal could be attached. It travels as a WebSocket close reason,
@@ -108,20 +115,24 @@ func (s *Server) handlePaneWS(w http.ResponseWriter, r *http.Request) {
 	// r.Context() lives until the handler returns, so the attach would linger until the pane's next byte
 	wctx, wcancel := context.WithCancel(ctx)
 	defer wcancel()
-	// a viewer link revoked while it watches sees nothing more: its key or device is asked again before every write,
-	// and every few seconds while the terminal is quiet
+	// a viewer link, or a device signed out, sees nothing more: its sign-in is asked again before every write, and
+	// every few seconds while the terminal is quiet
 	var recheck <-chan time.Time
-	if watching {
+	if s.Guard != nil {
 		ticker := time.NewTicker(viewerRecheck)
 		defer ticker.Stop()
 		recheck = ticker.C
 	}
 	revoked := func() bool {
-		if watching && !s.viewerStands(r) {
-			c.Close(websocket.StatusPolicyViolation, "this link was revoked")
-			return true
+		if s.callerStands(r) {
+			return false
 		}
-		return false
+		if watching {
+			c.Close(websocket.StatusPolicyViolation, "this link was revoked")
+		} else {
+			c.Close(websocket.StatusPolicyViolation, "this device was signed out")
+		}
+		return true
 	}
 	done := make(chan struct{})
 	go func() {
@@ -201,7 +212,13 @@ func (s *Server) handlePaneWS(w http.ResponseWriter, r *http.Request) {
 		switch msg.Type {
 		case "input":
 			if msg.Data != "" {
-				if err := viewer.Write([]byte(msg.Data)); err != nil {
+				// under the pane's typing lock: a handoff's paste and its Enter are one stretch, and bytes from another
+				// device must not land between them
+				lock := s.Input.Lock(mc.ID(), paneID)
+				lock.Lock()
+				err := viewer.Write([]byte(msg.Data))
+				lock.Unlock()
+				if err != nil {
 					log.Printf("input %s/%s: %v", mc.ID(), paneID, err)
 				}
 			}

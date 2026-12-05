@@ -218,3 +218,37 @@ func TestAnAgentsKeyImportsNoIssue(t *testing.T) {
 		t.Fatalf("an agent's key imported an issue: %d %v", code, out)
 	}
 }
+
+func TestOnlyThePersonDeletesCommentsAndLabels(t *testing.T) {
+	h, store := taskServer(t)
+	projects, _ := store.Projects()
+	project := strconv.FormatInt(projects[0].ID, 10)
+	code, made := taskCall(h, "POST", "/api/tasks", "", `{"project_id": `+project+`, "title": "Keep the history"}`)
+	if code != 200 {
+		t.Fatalf("the person's task: %d %v", code, made)
+	}
+	id := strconv.FormatInt(int64(made["id"].(float64)), 10)
+	code, comment := taskCall(h, "POST", "/api/tasks/"+id+"/comments", "", `{"body": "the person's note"}`)
+	if code != 200 {
+		t.Fatalf("the person's comment: %d %v", code, comment)
+	}
+	commentID := strconv.FormatInt(int64(comment["id"].(float64)), 10)
+	code, label := taskCall(h, "POST", "/api/tasks/labels", "", `{"title": "Audit", "hex_color": "#123456"}`)
+	if code != 200 {
+		t.Fatalf("the person's label: %d %v", code, label)
+	}
+	labelID := strconv.FormatInt(int64(label["id"].(float64)), 10)
+
+	if code, _ := taskCall(h, "DELETE", "/api/tasks/comments/"+commentID, "GOG", ""); code != http.StatusForbidden {
+		t.Fatalf("an agent's key deleted the person's comment: %d", code)
+	}
+	if code, _ := taskCall(h, "DELETE", "/api/tasks/labels/"+labelID, "GOG", ""); code != http.StatusForbidden {
+		t.Fatalf("an agent's key deleted a label: %d", code)
+	}
+	if code, _ := taskCall(h, "DELETE", "/api/tasks/comments/"+commentID, "", ""); code != 200 {
+		t.Fatalf("the person's own delete: %d", code)
+	}
+	if code, _ := taskCall(h, "DELETE", "/api/tasks/labels/"+labelID, "", ""); code != 200 {
+		t.Fatalf("the person's label delete: %d", code)
+	}
+}

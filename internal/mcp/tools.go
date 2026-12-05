@@ -254,7 +254,10 @@ func (t *Tools) Get(id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	project, _ := findProject(projects, strconv.FormatInt(task.ProjectID, 10))
+	project, err := findProject(projects, strconv.FormatInt(task.ProjectID, 10))
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s %s\n\n", task.Identifier, task.Title)
 	fmt.Fprintf(&b, "- Project: %s\n- Column: %s%s\n", project.Title, columnNames(projects)[task.StatusID], done(task.Done))

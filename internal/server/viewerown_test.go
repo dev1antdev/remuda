@@ -1,9 +1,12 @@
 package server
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -176,6 +179,31 @@ func TestAViewerNeverReachesRemudasOwnWorkspaces(t *testing.T) {
 		if code != 200 || strings.Contains(body, read) || (route == "/api/recap" && !strings.Contains(body, `"recap":`)) {
 			t.Errorf("%s of a pane with no session: %d %s", route, code, body)
 		}
+	}
+	// a client that takes gzip gets the same conversation compressed; a 304 carries no body and no encoding
+	path := "/api/chat?machine=local&look=0&pane=" + url.QueryEscape(appPane)
+	zipped := httptest.NewRequest("GET", path, nil)
+	zipped.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	reads.ServeHTTP(rec, zipped)
+	if rec.Code != 200 || rec.Header().Get("Content-Encoding") != "gzip" || rec.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("a chat answer for a client that takes gzip: %d %v", rec.Code, rec.Header())
+	}
+	zr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflated, err := io.ReadAll(zr)
+	if err != nil || !strings.Contains(string(inflated), "the-other-conversation") {
+		t.Fatalf("the gzipped answer: %v %s", err, inflated)
+	}
+	again := httptest.NewRequest("GET", path, nil)
+	again.Header.Set("Accept-Encoding", "gzip")
+	again.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+	bare := httptest.NewRecorder()
+	reads.ServeHTTP(bare, again)
+	if bare.Code != http.StatusNotModified || bare.Header().Get("Content-Encoding") != "" || bare.Body.Len() != 0 {
+		t.Errorf("a 304 to a client that takes gzip: %d %v %q", bare.Code, bare.Header(), bare.Body.String())
 	}
 	report := &usage.Report{Projects: []usage.ProjectTotals{{Dir: appDir}, {Dir: shellDir}, {Dir: "/elsewhere"}}, Sessions: []usage.SessionTotals{{Session: session, Dir: appDir}}}
 	gone := &usage.Report{Projects: []usage.ProjectTotals{{Dir: appDir}}, Sessions: []usage.SessionTotals{{Session: session}}}

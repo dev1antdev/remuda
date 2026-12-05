@@ -52,7 +52,8 @@ func LookScript(path string) string {
 		"  " + git + " -C \"$main\" rev-list --count \"refs/heads/$branch\" --not --remotes HEAD 2>/dev/null || echo 0\n" +
 		"  if " + git + " -C \"$main\" merge-base --is-ancestor \"refs/heads/$branch\" HEAD 2>/dev/null; then echo merged; else echo open; fi\n" +
 		"  " + git + " rev-parse --verify -q \"refs/heads/$branch\" 2>/dev/null\n" +
-		"else printf '0\\n0\\nopen\\n'; fi\nprintf '\\036\\n'\n" +
+		"else head=$(git rev-parse -q --verify HEAD 2>/dev/null); stash=; git rev-parse -q --verify refs/stash >/dev/null 2>&1 && stash=refs/stash; " +
+		"n=$(git rev-list --count \"$head\" --not --branches --tags --remotes $stash 2>/dev/null || echo 0); printf '%s\\n%s\\nopen\\n%s\\n' \"$n\" \"$n\" \"$head\"; fi\nprintf '\\036\\n'\n" +
 		"{ [ -f .gitmodules ] || [ -n \"$(ls -A \"$(" + git + " rev-parse --git-path modules)\" 2>/dev/null)\" ]; } && echo submodules\n" +
 		git + " submodule foreach --quiet --recursive 'if [ -n \"$(git rev-list -n1 HEAD --branches $(git rev-parse -q --verify refs/stash) --not --remotes 2>/dev/null)\" ]; then printf \"lost %s\\n\" \"$displaypath\"; fi' 2>/dev/null\n" +
 		"printf '\\036\\n'\n" + changesScript() + "\nprintf '\\036\\n'\n" +
@@ -180,7 +181,27 @@ func (l Look) Stamp() string {
 // Loses says whether removing the folder loses work: uncommitted changes, a submodule's commits pushed nowhere, or
 // ignored files a person may miss (dependency and build output left out).
 func (l Look) Loses() bool {
-	return l.Dirty > 0 || len(l.Submodules) > 0 || len(l.Ignored) > 0 || l.IgnoredMore > 0
+	return l.Dirty > 0 || len(l.Submodules) > 0 || len(l.Ignored) > 0 || l.IgnoredMore > 0 || (l.Branch == "" && l.Unpushed > 0)
+}
+
+// keptWhy is why a clean worktree still holds something a removal would lose, "" when it holds nothing.
+func (l Look) keptWhy() string {
+	switch {
+	case len(l.Submodules) > 0:
+		return "submodule commits pushed nowhere: " + someOf(l.Submodules, 3)
+	case l.Branch == "" && l.Unpushed > 0:
+		return strconv.Itoa(l.Unpushed) + " commit(s) only its detached HEAD holds"
+	case len(l.Ignored) > 0 || l.IgnoredMore > 0:
+		why := "ignored files a person may miss"
+		if len(l.Ignored) > 0 {
+			why += ": " + someOf(l.Ignored, 3)
+		}
+		if l.IgnoredMore > 0 {
+			why += " and more"
+		}
+		return why
+	}
+	return ""
 }
 
 // ForceScript removes the worktree, --force when it holds what the look showed, and deletes its branch when asked, as it

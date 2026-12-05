@@ -25,6 +25,14 @@ describe("agoWords", () => {
     expect(agoWords(minutes(65 * 1440), now)).toBe("2 months ago");
     expect(agoWords(minutes(400 * 1440), now)).toBe("1 year ago");
   });
+  it("rounds down, so hours never overtake the day they become", () => {
+    expect(agoWords(minutes(59.9), now)).toBe("59 minutes ago");
+    expect(agoWords(minutes(60), now)).toBe("1 hour ago");
+    expect(agoWords(minutes(90), now)).toBe("1 hour ago");
+    expect(agoWords(minutes(23 * 60 + 58), now)).toBe("23 hours ago");
+    expect(agoWords(minutes(24 * 60), now)).toBe("yesterday");
+    expect(agoWords(minutes(47 * 60 + 59), now)).toBe("yesterday");
+  });
   it("speaks Russian with its three forms", () => {
     setLang("ru");
     expect(agoWords(minutes(41), now)).toBe("41 минуту назад");
@@ -58,6 +66,12 @@ describe("elapsed", () => {
     expect(elapsed(now - 180 * 60_000, now)).toBe("3 h");
     expect(elapsed(now - 49 * 3_600_000, now)).toBe("2 days");
     expect(elapsed(now + 5_000, now)).toBe("0 s");
+    expect(elapsed(now - 59_000, now)).toBe("59 s");
+    expect(elapsed(now - 60_000, now)).toBe("1 min");
+    expect(elapsed(now - 90_000, now)).toBe("2 min");
+    expect(elapsed(now - 3_599_000, now)).toBe("59 min");
+    expect(elapsed(now - 3_600_000, now)).toBe("1 h");
+    expect(elapsed(now - 4_000_000, now)).toBe("1 h 7 min");
   });
 });
 
@@ -95,8 +109,10 @@ describe("whenAhead", () => {
     const today = new Date(2026, 10, 13, 16, 50);
     const monday = new Date(2026, 10, 16, 9, 0);
     const later = new Date(2026, 10, 30, 9, 0);
+    const sixth = new Date(2026, 10, 19, 16, 35);
     expect(whenAhead(today, now)).toBe(clock(today));
     expect(whenAhead(monday, now)).toBe(`${monday.toLocaleDateString([], { weekday: "short" })} ${clock(monday)}`);
+    expect(whenAhead(sixth, now)).toBe(`${sixth.toLocaleDateString([], { weekday: "short" })} ${clock(sixth)}`);
     expect(whenAhead(later, now)).toBe(`${later.toLocaleDateString([], { day: "numeric", month: "short" })} ${clock(later)}`);
   });
 });

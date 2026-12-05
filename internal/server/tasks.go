@@ -125,6 +125,10 @@ func (s *Server) tasksRoutes(api *http.ServeMux) {
 		s.taskReply(w, l, err)
 	})
 	api.HandleFunc("DELETE /api/tasks/labels/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if auth.CallerName(r.Context()) != "" {
+			httpErr(w, http.StatusForbidden, fmt.Errorf("an agent's key cannot delete a label: a label is shared by every project, and its removal is the person's"))
+			return
+		}
 		if id, ok := pathID(w, r, "id"); ok {
 			s.taskReply(w, map[string]bool{"ok": true}, s.Tasks.DeleteLabel(id))
 		}
@@ -213,6 +217,10 @@ func (s *Server) tasksRoutes(api *http.ServeMux) {
 		s.taskReply(w, c, err)
 	})
 	api.HandleFunc("DELETE /api/tasks/comments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if auth.CallerName(r.Context()) != "" {
+			httpErr(w, http.StatusForbidden, fmt.Errorf("an agent's key cannot delete a comment: the card's history is the person's"))
+			return
+		}
 		if id, ok := pathID(w, r, "id"); ok {
 			s.taskReply(w, map[string]bool{"ok": true}, s.Tasks.DeleteComment(id))
 		}

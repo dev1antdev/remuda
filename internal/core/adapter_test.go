@@ -115,7 +115,9 @@ func TestAStatusTheProgramReportsReachesTheStreamAndTheSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	agent, err := client.Run(ctx, core.RunParams{Argv: []string{"sh", "-c", `sleep 0.3; printf '\033]7501;state=working:app=claude-code\033\\'; sleep 60`}})
+	// a literal run: the core starts the program itself, so the status it reports is the agent's and the shell it
+	// would otherwise start under is not taken for a prompt the program left. A core before 0.3.0 ran argv so.
+	agent, err := client.Run(ctx, core.RunParams{Argv: []string{"sh", "-c", `sleep 0.3; printf '\033]7501;state=working:app=claude-code\033\\'; sleep 60`}, Literal: true})
 	if err != nil {
 		t.Fatal(err)
 	}
