@@ -34,13 +34,14 @@ export function agoWords(d: When, now = Date.now()): string {
 
 // elapsed says how long something has been going on: "40 s", "6 min", "1 h 12 min", "2 days".
 export function elapsed(since: When, now = Date.now()): string {
-  const s = Math.max(0, Math.floor((now - toDate(since).getTime()) / 1000));
+  const s = Math.max(0, Math.round((now - toDate(since).getTime()) / 1000));
   if (s < 60) return t("{n} s", { n: s });
-  const m = Math.floor(s / 60);
+  // rounded to the minute, but never carried into the next hour: 59 min 59 s is 59 min, not 1 h
+  const m = Math.min(Math.round(s / 60), Math.floor(s / 3600) * 60 + 59);
   if (m < 60) return t("{n} min", { n: m });
   const h = Math.floor(m / 60);
   if (h < 24) return m % 60 ? t("{h} h {m} min", { h, m: m % 60 }) : t("{n} h", { n: h });
-  return tn(Math.floor(h / 24), "{n} day", "{n} days");
+  return tn(Math.round(h / 24), "{n} day", "{n} days");
 }
 
 // spent says how long a piece of work took: "12 s", "4 min 12 s", "1 h 12 min".

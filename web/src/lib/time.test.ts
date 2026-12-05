@@ -66,10 +66,12 @@ describe("elapsed", () => {
     expect(elapsed(now - 180 * 60_000, now)).toBe("3 h");
     expect(elapsed(now - 49 * 3_600_000, now)).toBe("2 days");
     expect(elapsed(now + 5_000, now)).toBe("0 s");
-    expect(elapsed(now - 59_900, now)).toBe("59 s");
+    expect(elapsed(now - 59_000, now)).toBe("59 s");
     expect(elapsed(now - 60_000, now)).toBe("1 min");
+    expect(elapsed(now - 90_000, now)).toBe("2 min");
     expect(elapsed(now - 3_599_000, now)).toBe("59 min");
     expect(elapsed(now - 3_600_000, now)).toBe("1 h");
+    expect(elapsed(now - 4_000_000, now)).toBe("1 h 7 min");
   });
 });
 
