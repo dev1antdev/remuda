@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,7 +87,7 @@ func (r *Refused) Error() string { return r.Reason }
 type Service struct {
 	Port    int
 	Ports   []int
-	Dir     string
+	Ledger  string // where the ports a machine keeps are written: every cockpit of this user on this host shares it
 	PerHost bool
 	Listen  func(port int, host string) (net.Listener, string, error)
 	Allow   func(*http.Request) bool
@@ -261,6 +263,18 @@ unset SKILLSHARE_UI_BASE_PATH SKILLSHARE_UI_TRUSTED_ORIGINS SKILLSHARE_UI_HOST S
 MSYS_NO_PATHCONV=1; MSYS2_ARG_CONV_EXCL='*'; export MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
 exec skillshare ui start --global --no-open --host 127.0.0.1 --port ` + strconv.Itoa(port) + `
 `
+}
+
+// LedgerPath is where this user's cockpits on this host keep their dashboard ports: a folder of its own in the config
+// dir, not under any state dir. Every cockpit of this user shares the browser's origin namespace, so they must share
+// the reservations — a REMUDA_STATE_DIR of its own is no isolation, since the browser does not know it — and a restore
+// swaps a state dir in and out, which must never hand a port to another machine. "" when there is no config dir.
+func LedgerPath() string {
+	base, err := os.UserConfigDir()
+	if err != nil || base == "" {
+		return ""
+	}
+	return filepath.Join(base, "remuda-skillshare", "ports.json")
 }
 
 // CockpitPortInRange says whether addr's port is one of CockpitPorts. remuda must not serve the cockpit there: a

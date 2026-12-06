@@ -140,11 +140,8 @@ func (s *Service) rangeWords() string {
 	return fmt.Sprintf("%d–%d", s.Ports[0], s.Ports[len(s.Ports)-1])
 }
 
-// portsPath is the ledger beside the state dir, never inside it: a restore swaps the dir in and out, and a machine
-// handed a port another machine held would share an origin with a stale tab of that machine's.
-func (s *Service) portsPath() string {
-	return s.Dir + ".skillshare-ports.json"
-}
+// portsPath is the ledger this cockpit keeps in, if any.
+func (s *Service) portsPath() string { return s.Ledger }
 
 // loadPorts reads the ledger once; a missing file is an empty one.
 func (s *Service) loadPorts() error {
@@ -152,8 +149,8 @@ func (s *Service) loadPorts() error {
 		return nil
 	}
 	s.ports = map[string]int{}
-	if s.Dir != "" {
-		path := s.portsPath()
+	if s.Ledger != "" {
+		path := s.Ledger
 		doc := portsFile{Ports: s.ports}
 		if err := state.LoadJSON(filepath.Dir(path), filepath.Base(path), &doc); err != nil {
 			return fmt.Errorf("reading %s: %w", path, err)
@@ -166,8 +163,8 @@ func (s *Service) loadPorts() error {
 
 // savePorts writes the ledger before the listener serves: an origin handed out is never taken back.
 func (s *Service) savePorts() error {
-	if s.Dir == "" {
-		return errors.New("no state dir to keep skillshare's dashboard ports in")
+	if s.Ledger == "" {
+		return errors.New("no ledger to keep skillshare's dashboard ports in")
 	}
 	path := s.portsPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

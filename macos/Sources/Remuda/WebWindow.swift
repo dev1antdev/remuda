@@ -131,7 +131,9 @@ final class WebWindow: NSObject {
         let scheme = (server.base.scheme ?? "http").lowercased()
         let host = (server.base.host ?? "").lowercased()
         let port = server.base.port ?? defaultPort(server.base.scheme)
-        return origin.protocol.lowercased() == scheme && origin.host.lowercased() == host && origin.port == port
+        // WebKit reports a default port left out of the address as 0: normalize both sides to the scheme's own.
+        let originPort = origin.port == 0 ? defaultPort(origin.protocol) : origin.port
+        return origin.protocol.lowercased() == scheme && origin.host.lowercased() == host && originPort == port
     }
 
     // isOurs says whether the address is the server's; WebKit hands the host over lowercased, the pairing link may not be.

@@ -804,7 +804,7 @@ func Run(ctx context.Context, o Options) error {
 	srv.Skillshare = &skillshare.Service{
 		Port:    skillshare.DefaultPort,
 		Ports:   skillshare.CockpitPorts(),
-		Dir:     o.Dir,
+		Ledger:  skillshare.LedgerPath(),
 		PerHost: !o.Tailscale,
 		Allow:   srv.Guard.SignedIn,
 		Listen:  func(port int, host string) (net.Listener, string, error) { return previews.Listen(port, host) },

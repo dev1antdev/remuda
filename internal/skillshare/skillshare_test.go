@@ -274,7 +274,7 @@ func dashboardService(t *testing.T, upstream string, ports []int, dir string) *S
 	return &Service{
 		Port:    port,
 		Ports:   ports,
-		Dir:     dir,
+		Ledger:  filepath.Join(dir, "ports.json"),
 		PerHost: true,
 		Listen: func(port int, host string) (net.Listener, string, error) {
 			ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
@@ -415,7 +415,7 @@ func TestAPortIsKeptForTheMachineAndNeverMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ledger portsFile
-	body, err := os.ReadFile(dir + ".skillshare-ports.json")
+	body, err := os.ReadFile(filepath.Join(dir, "ports.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -469,24 +469,3 @@ func TestARestoredDirIsPrivateWhateverTheArchiveSays(t *testing.T) {
 		}
 	}
 }
-
-// TestARestoreLeavesTheDashboardPortLedgerAlone: the ledger lives beside the state dir, outside what a restore swaps, so
-// a port a machine was given is never handed to another (internal/skillshare).
-func TestARestoreLeavesTheDashboardPortLedgerAlone(t *testing.T) {
-	source, _ := stateDir(t)
-	archive, _, err := Snapshot(source, "rp-orange", "v0.12.5", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(t.TempDir(), "remuda")
-	write(t, filepath.Join(dir, "token"), "another token\n")
-	ledger := dir + ".skillshare-ports.json"
-	write(t, ledger, `{"ports":{"local":7330}}`)
-	if _, _, err := Restore(archive, dir, time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(ledger)
-	if err != nil || string(body) != `{"ports":{"local":7330}}` {
-		t.Fatalf("the ledger reads %q (%v)", body, err)
-	}
-}

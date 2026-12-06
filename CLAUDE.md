@@ -2457,9 +2457,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   127.0.0.1 --port 7321` with every `SKILLSHARE_UI_*` override unset and
   MSYS path conversion off; its stderr is the answer, exit 3 a `*Refused`
   (409). `Open` gives the machine one cockpit listener: the port kept for
-  its id for good in a ledger beside the state dir
-  (`<state dir>.skillshare-ports.json`, never inside the dir a restore
-  swaps in and out; the first of 7330–7379 that binds, saved before
+  its id for good in the ledger of every cockpit of this user on this
+  host (`<user config dir>/remuda-skillshare/ports.json`, shared across
+  `REMUDA_STATE_DIR`s since the browser knows no state dir, never under
+  one a restore swaps; the first of 7330–7379 that binds, saved before
   serving; a kept port that will not open is an error, never another),
   never idle-closed, `Guard.SignedIn`
   only, with its own 401 whose sign-in link follows the caller.
@@ -8109,9 +8110,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   the way out (cookies are kept by host, not by port), opens only a port
   found listening, only at the person's Open, and closes when idle.
   A skillshare dashboard (`internal/skillshare`) is one more preview of a
-  machine's own: a cockpit port kept for that machine in a ledger beside
-  the state dir (7330–7379, never a generic preview's, never moved or
-  handed back), `Guard.SignedIn` only, `frame-ancestors` of the
+  machine's own: a cockpit port kept for that machine in the user's
+  ledger, shared by every cockpit of this user on the host (7330–7379,
+  never a generic preview's, never moved or handed back),
+  `Guard.SignedIn` only, `frame-ancestors` of the
   remuda page origins that opened it, no `Service-Worker-Allowed`, and the
   page CSP's `frame-src` widened to the page's own host on any port
   (`pageCSP`).

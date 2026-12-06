@@ -1084,6 +1084,10 @@ cp .env.example .env     # HOST_HOME, UID/GID, optional token and projects root
 docker compose up -d     # http://127.0.0.1:7317
 ```
 
+The compose file also publishes 7330–7379 on the host's loopback, where
+Settings › skillshare opens a dashboard; behind `tailscale serve` those ports
+are not carried, and the section says so.
+
 In Portainer: add the repository as a stack, set the same variables in the
 stack environment. The image carries `remuda`, `ssh` and `git` (its home is
 still `/home/herdr`, so a stack already running keeps its state and keys); it mounts
