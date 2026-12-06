@@ -3008,7 +3008,7 @@ async function runPass() {
     open: async () => {
       await palette("settings");
       if (!(await until(() => present(".settings-pane .settings-section"), 6))) return failed("Settings shows no section");
-      check((await count(".settings-nav [role=tab]")) === 12, "Settings does not list its twelve sections");
+      check((await count(".settings-nav [role=tab]")) === 13, "Settings does not list its thirteen sections");
       check((await count('.settings-nav [role=tab][aria-selected="true"]')) === 1 && (await count(".settings-dialog .settings-section")) === 1, "Settings does not show one section, the one picked in its list");
     },
     expect: [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
