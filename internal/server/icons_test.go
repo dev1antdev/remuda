@@ -76,6 +76,7 @@ func TestFolderIconRoutes(t *testing.T) {
 }
 
 func TestFaviconRoute(t *testing.T) {
+	icons.Client = func() *http.Client { return &http.Client{} }
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			_, _ = w.Write([]byte(`<html><head><link rel="icon" href="/i.png"></head></html>`))

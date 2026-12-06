@@ -207,7 +207,18 @@ func (k *Keys) RevokeScoped(id, scope string) (bool, error) {
 func (key Key) Allows(method, path string) bool {
 	switch key.Scope {
 	case ScopeTasks:
+		// a project's settings, columns, fields and agents, and the project itself, are the person's: an agent's key reads the list but creates or changes none
+		if path == "/api/tasks/projects" && method != http.MethodGet {
+			return false
+		}
 		if strings.HasPrefix(path, "/api/tasks/projects/") {
+			return false
+		}
+		// labels are shared by every project: an agent reads them but creates or deletes none
+		if path == "/api/tasks/labels" && method != http.MethodGet {
+			return false
+		}
+		if strings.HasPrefix(path, "/api/tasks/labels/") {
 			return false
 		}
 		if path == "/api/tasks" || strings.HasPrefix(path, "/api/tasks/") {

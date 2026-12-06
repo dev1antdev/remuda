@@ -121,9 +121,20 @@ func TestKeysNoteUseOnceAMinute(t *testing.T) {
 
 func TestKeyAllowsTasksAndReadsOnly(t *testing.T) {
 	key := Key{Scope: ScopeTasks}
-	for _, path := range []string{"/api/tasks", "/api/tasks/12", "/api/tasks/projects", "/api/tasks/12/comments"} {
+	for _, path := range []string{"/api/tasks", "/api/tasks/12", "/api/tasks/12/comments"} {
 		if !key.Allows("GET", path) || !key.Allows("POST", path) || !key.Allows("DELETE", path) {
 			t.Errorf("%s refused", path)
+		}
+	}
+	// a project or a shared label is the person's: an agent reads the list but creates none
+	for _, path := range []string{"/api/tasks/projects", "/api/tasks/labels"} {
+		if !key.Allows("GET", path) {
+			t.Errorf("%s GET refused", path)
+		}
+		for _, method := range []string{"POST", "PATCH", "PUT", "DELETE"} {
+			if key.Allows(method, path) {
+				t.Errorf("%s %s allowed: a project or label is the person's", method, path)
+			}
 		}
 	}
 	for _, path := range []string{"/api/roster", "/api/recap"} {

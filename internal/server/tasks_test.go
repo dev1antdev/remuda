@@ -252,3 +252,13 @@ func TestOnlyThePersonDeletesCommentsAndLabels(t *testing.T) {
 		t.Fatalf("the person's label delete: %d", code)
 	}
 }
+
+func TestAgentKeyCannotCreateProjectsOrLabels(t *testing.T) {
+	h, _ := taskServer(t)
+	if code, _ := taskCall(h, "POST", "/api/tasks/projects", "GOG", `{"title":"rogue"}`); code != http.StatusForbidden {
+		t.Errorf("create project: got %d, want 403", code)
+	}
+	if code, _ := taskCall(h, "POST", "/api/tasks/labels", "GOG", `{"title":"rogue","hex_color":"#000"}`); code != http.StatusForbidden {
+		t.Errorf("create label: got %d, want 403", code)
+	}
+}

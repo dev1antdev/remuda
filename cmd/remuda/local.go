@@ -78,7 +78,17 @@ func openPage(page string) bool {
 	return cmd.Run() == nil
 }
 
-// openScript is the AppleScript that opens page as one string literal, its quotes and backslashes escaped.
+// openScript is the AppleScript that opens page as one string literal, its quotes, backslashes and control characters escaped.
 func openScript(page string) string {
-	return `open location "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(page) + `"` + "\n"
+	cleaned := strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, page)
+	repl := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "\\n", "\r", "\\r", "\t", "\\t")
+	return `open location "` + repl.Replace(cleaned) + `"` + "\n"
 }

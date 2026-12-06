@@ -20,6 +20,10 @@ func (s *Server) tasksRoutes(api *http.ServeMux) {
 		s.taskReply(w, ps, err)
 	})
 	api.HandleFunc("POST /api/tasks/projects", func(w http.ResponseWriter, r *http.Request) {
+		if auth.CallerName(r.Context()) != "" {
+			httpErr(w, http.StatusForbidden, fmt.Errorf("an agent's key cannot create a project: projects, their columns, fields and agents are the person's"))
+			return
+		}
 		var req struct {
 			Title  string `json:"title"`
 			Parent int64  `json:"parent_project_id"`
@@ -114,6 +118,10 @@ func (s *Server) tasksRoutes(api *http.ServeMux) {
 		s.taskReply(w, ls, err)
 	})
 	api.HandleFunc("POST /api/tasks/labels", func(w http.ResponseWriter, r *http.Request) {
+		if auth.CallerName(r.Context()) != "" {
+			httpErr(w, http.StatusForbidden, fmt.Errorf("an agent's key cannot create a label: labels are shared by every project, and that is the person's"))
+			return
+		}
 		var req struct {
 			Title    string `json:"title"`
 			HexColor string `json:"hex_color"`
