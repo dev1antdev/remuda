@@ -97,7 +97,7 @@ func runText(t *testing.T, text string, env []string) (string, error) {
 // located prints ss_conf and ss_top as locate sees them.
 func located(t *testing.T, env []string) (conf, top string) {
 	t.Helper()
-	text := script.PATH + "\n" + script.ReadGitAll + checkoutFuncs() + locate + `
+	text := script.PATH + "\n" + script.ReadGitAll + checkoutFuncs() + script.SkillshareLocate + `
 locate
 printf 'conf=%s\ntop=%s\n' "$ss_conf" "$ss_top"
 `

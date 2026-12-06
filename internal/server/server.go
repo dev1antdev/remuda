@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +64,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/scorecard"
 	"github.com/dev1antdev/remuda/internal/scratch"
 	"github.com/dev1antdev/remuda/internal/sessions"
+	"github.com/dev1antdev/remuda/internal/skillshare"
 	"github.com/dev1antdev/remuda/internal/sleep"
 	"github.com/dev1antdev/remuda/internal/subagents"
 	"github.com/dev1antdev/remuda/internal/tasks"
@@ -116,6 +119,7 @@ type Server struct {
 	Jira        *jira.Service       // the person's Jira site and the issues their agents' work names
 	Backup      *backup.Service     // the cockpit's state dir copied to another machine, nightly and on demand
 	Previews    *preview.Service    // the machines' dev servers opened on the cockpit, nil without
+	Skillshare  *skillshare.Service // skillshare's own dashboard on each machine, opened as a preview at the person's press
 	SelfPort    int                 // the port of -addr, never offered as a preview
 	HerdrStops  bool                // stops herdr's server on a machine moved to remuda-core at the person's press; never a scratch instance
 	Opinions    *opinion.Service    // the second opinions another agent gave on a folder's changes
@@ -195,6 +199,7 @@ func (s *Server) Handler() http.Handler {
 	s.worktreeRoutes(api)
 	s.repoRoutes(api)
 	s.previewRoutes(api)
+	s.skillshareRoutes(api)
 	s.opinionRoutes(api)
 	s.scorecardRoutes(api)
 	s.timelapseRoutes(api)
@@ -236,6 +241,26 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 const appCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; " +
 	"font-src 'self' data:; connect-src 'self' ws: wss:; worker-src 'self'; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
 
+// plainHostname is a host a CSP host-source can spell.
+var plainHostname = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
+
+// pageCSP is appCSP with frame-src widened to the page's own host on any port, when that host is a plain name: a
+// skillshare dashboard is framed on a cockpit port of its own (internal/skillshare).
+func pageCSP(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(r.Host); err == nil {
+		host = h
+	}
+	if !plainHostname.MatchString(host) {
+		return appCSP
+	}
+	return strings.Replace(appCSP, "frame-src 'self'", "frame-src 'self' "+scheme+"://"+host+":*", 1)
+}
+
 // secureHeaders puts nosniff, Referrer-Policy, X-Frame-Options, HSTS over TLS and the page's CSP on every response but the code-server proxy's and the file viewer's bytes; a folder icon's picture sets a sandbox of its own over it.
 func secureHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +273,7 @@ func secureHeaders(next http.Handler) http.Handler {
 			h.Set("Referrer-Policy", "same-origin")
 			h.Set("X-Frame-Options", "SAMEORIGIN")
 			if !strings.HasPrefix(r.URL.Path, "/api/fs/file") {
-				h.Set("Content-Security-Policy", appCSP)
+				h.Set("Content-Security-Policy", pageCSP(r))
 			}
 		}
 		next.ServeHTTP(w, r)

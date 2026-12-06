@@ -111,3 +111,31 @@ func TestTheCockpitPortsTriedSkipTheOnesABrowserRefuses(t *testing.T) {
 		t.Fatalf("the range of its own starts at %d", tried[0])
 	}
 }
+
+// TestAReservedCockpitPortIsNeverOpenedForAPreview: skillshare's dashboards keep their ports (internal/skillshare).
+func TestAReservedCockpitPortIsNeverOpenedForAPreview(t *testing.T) {
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer app.Close()
+	dial := func() (string, error) { return strings.TrimPrefix(app.URL, "http://"), nil }
+	var asked []int
+	s := &Service{
+		Listen: func(port int, host string) (net.Listener, string, error) {
+			asked = append(asked, port)
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				return nil, "", err
+			}
+			return ln, fmt.Sprintf("http://%s:%d", host, ln.Addr().(*net.TCPAddr).Port), nil
+		},
+		Allow:     func(*http.Request) bool { return true },
+		IdleAfter: time.Minute,
+		Reserved:  map[int]bool{3000: true, 41000: true},
+	}
+	defer s.Shutdown()
+	if _, err := s.Open("gog", 3000, dial, "127.0.0.1", "http://127.0.0.1:7317"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) == 0 || asked[0] != 41001 {
+		t.Fatalf("the preview asked for %v, want the range past the two reserved ports", asked)
+	}
+}

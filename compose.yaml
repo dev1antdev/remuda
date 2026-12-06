@@ -11,7 +11,8 @@
 #   REMUDA_TOKEN optional; otherwise a token is generated into ${HOST_HOME}/.config/remuda
 #   PROJECTS       optional: a projects root to mount at the same path for the file viewer
 #
-# Then open http://127.0.0.1:7317 (or put it behind `tailscale serve`).
+# Then open http://127.0.0.1:7317 (or put it behind `tailscale serve`). Settings › skillshare opens a dashboard on one of
+# 7330–7379, published on the host's loopback below: behind a tunnel those ports are not carried, and the section says so.
 
 services:
   remuda:
@@ -28,6 +29,8 @@ services:
     command: ["-addr", "0.0.0.0:7317", "-server"]
     ports:
       - "127.0.0.1:7317:7317"
+      # Settings › skillshare opens a dashboard on a port of this range, one per machine
+      - "127.0.0.1:7330-7379:7330-7379"
     volumes:
       # remuda's own state (token, machines.json, push keys) and the ssh config beside it
       - ${HOST_HOME:-/home/herdr}/.config:${HOST_HOME:-/home/herdr}/.config
@@ -70,6 +73,7 @@ services:
              && go run ./cmd/remuda -addr 0.0.0.0:7317 -server"
     ports:
       - "127.0.0.1:7317:7317"
+      - "127.0.0.1:7330-7379:7330-7379"
       - "127.0.0.1:5173:5173"
     volumes:
       - .:/src

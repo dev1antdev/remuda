@@ -21,6 +21,7 @@ import Schedules from "@/features/schedules/Schedules";
 import ReposPanel from "@/features/repos/ReposPanel";
 import ServerPanel from "@/features/roster/ServerPanel";
 import SleepSection from "@/features/sleep/SleepSection";
+import SkillshareSection from "@/features/skillshare/SkillshareSection";
 import { t } from "@/lib/i18n";
 import { usePref } from "@/lib/prefs";
 import { Dialog } from "@/ui";
@@ -68,6 +69,8 @@ function Pane({ shown, onClose, machines, server }: { shown: SectionId; onClose:
       return <Schedules machines={machines} embedded onClose={onClose} ask={actions.ask} />;
     case "repos":
       return <ReposPanel embedded onClose={onClose} />;
+    case "skillshare":
+      return <SkillshareSection machines={machines} />;
     case "server":
       return server ? <ServerPanel server={server} embedded onClose={onClose} /> : null;
     case "sleep":

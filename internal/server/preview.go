@@ -20,11 +20,14 @@ func (s *Server) previewRoutes(api *http.ServeMux) {
 }
 
 // PreviewSkip is the ports never offered: the cockpit's own, the door's usual one (on another port the door is its
-// sshd's, which preview.Parse leaves out), a remuda's usual one (a peer), the code-server's
+// sshd's, which preview.Parse leaves out), a remuda's usual one (a peer), the code-server's and skillshare's dashboard's
 func (s *Server) PreviewSkip() map[int]bool {
 	skip := map[int]bool{7317: true, machines.DoorPort: true}
 	if s.Code != nil {
 		skip[s.Code.Port] = true
+	}
+	if s.Skillshare != nil {
+		skip[s.Skillshare.Port] = true
 	}
 	if s.SelfPort != 0 {
 		skip[s.SelfPort] = true
@@ -125,16 +128,9 @@ func (s *Server) handlePreviewOpen(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusNotFound, fmt.Errorf("nothing of yours listens on port %d of %s now", req.Port, mc.Label()))
 		return
 	}
-	host, _, err := net.SplitHostPort(r.Host)
-	if err != nil {
-		host = r.Host
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
+	host, signIn := previewAddress(r)
 	dial := func() (string, error) { return mc.ForwardHostAddr(found.Dial, found.Port) }
-	p, err := s.Previews.Open(mc.ID(), found.Port, dial, host, scheme+"://"+r.Host)
+	p, err := s.Previews.Open(mc.ID(), found.Port, dial, host, signIn)
 	if errors.Is(err, preview.ErrNotReady) {
 		httpErr(w, http.StatusServiceUnavailable, err)
 		return
@@ -144,6 +140,20 @@ func (s *Server) handlePreviewOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, p)
+}
+
+// previewAddress is the host the page was asked at, and the page's own address on that host, for a preview or a
+// skillshare dashboard opened for it.
+func previewAddress(r *http.Request) (host, signIn string) {
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return host, scheme + "://" + r.Host
 }
 
 // handlePreviewClose is DELETE /api/previews {machine, port}: the preview shut, its connections with it.

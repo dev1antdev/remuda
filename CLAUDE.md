@@ -176,7 +176,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   `..` names, folders and regular files only), confirms, and `Restore`
   moves the dir aside as `<dir>.before-restore-<time>`, unpacks into a
   fresh 0700 one (every file 0600 or tighter) and carries the aside dir's
-  `backups/`, `timelapse/` and `undo/` over (`keptHere`: this machine's, not the
+  `backups/`, `timelapse/`, `undo/` and `skillshare/` over (`keptHere`: this machine's, not the
   cockpit's); a failure puts the old dir back. A copy holds the
   state dir alone: the machine's own `~/.ssh` (its key, the hosts it
   reaches) is not in it, which `restore` says when it is done. The page: Settings ›
@@ -1940,7 +1940,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   `mcp list -g --json` — the only two skillshare commands remuda runs for the
   table, from `$HOME` with `SKILLSHARE_AUTO_UPDATE_CHECK=false`, and neither
   where `script.SkillsharePending` holds — and the source repository read by
-  remuda's own `ReadGitAll`: `locate` takes the git root from the config's
+  remuda's own `ReadGitAll`: `script.SkillshareLocate` takes the git root from the config's
   plain top-level `git_root` / `source` / `sources.skills` (a quoted key, an
   anchor, alias or merge key, or a value it cannot read for certain leaves
   no source at all) and only when that folder is a repository of its own,
@@ -2179,9 +2179,12 @@ components and icons as rules for whoever changes it: @docs/design.md
   writes nothing beside another install, holds a lock, checks the sum, runs
   the fresh binary once with every folder of its own inside the temp folder,
   and installs nothing else — `skillshare init`, `push`, `pull` and `sync`
-  are the person's in a terminal, and remuda never runs a skillshare command
-  that writes (rev 3: where `sync` writes is whatever each machine's config
-  says, and `pull` re-resolves its repository and syncs before returning).
+  are the person's in a terminal; remuda runs exactly one skillshare
+  command on a machine, `skillshare ui start` from Settings › skillshare
+  (`internal/skillshare`), at the person's press, with skillshare's own
+  cache, pid and log writes — and nothing else that writes (rev 3: where
+  `sync` writes is whatever each machine's config says, and `pull`
+  re-resolves its repository and syncs before returning).
   Update everywhere carries it only as an update of this installer's own
   (`pendingUpdate`), after `code`.
 - **herdr is not remuda's to run any more** (Core 26e). No `EnsureServer`,
@@ -2444,6 +2447,41 @@ components and icons as rules for whoever changes it: @docs/design.md
   looks `LeavePoll` (1 s) apart for the shell under it, Ctrl-C twice and
   eight more when it lingers, answering `Left` — shell, gone (the pane
   closed with it), still, other, unseen; `swap` and the sleep share it.
+- `internal/skillshare/` — **skillshare's own web dashboard**, in Settings ›
+  skillshare (`features/skillshare/`), after the Herdr panel the person
+  wanted. `Status` reads only what writes nothing — `skillshare --version`
+  (skipped where `script.SkillsharePending` holds) and whether the config
+  file `script.SkillshareLocate` finds is there — then asks `/api/health`
+  on `127.0.0.1:7321` through the machine's forward. `Start`, at the
+  person's press only, runs `skillshare ui start --global --no-open --host
+  127.0.0.1 --port 7321` with every `SKILLSHARE_UI_*` override unset and
+  MSYS path conversion off; its stderr is the answer, exit 3 a `*Refused`
+  (409). `Open` gives the machine one cockpit listener: the port kept for
+  its id for good in the ledger of every cockpit of this user on this
+  host (`<user config dir>/remuda-skillshare/ports.json`, shared across
+  `REMUDA_STATE_DIR`s since the browser knows no state dir, never under
+  one a restore swaps; the first of 7330–7379 that binds, saved before
+  serving; a kept port that will not open is an error, never another),
+  never idle-closed, `Guard.SignedIn`
+  only, with its own 401 whose sign-in link follows the caller.
+  `preview.Proxy` forwards it with Host and Origin of `localhost:7321`
+  after an alias Origin of any address the person asked at is rewritten;
+  every answer carries `frame-ancestors` of the recorded cockpit origins
+  and no `Service-Worker-Allowed`. The URL is built on the caller's own
+  host (`PerHost`, LoopbackListen) or the tailnet's name, and `cockpit` is
+  the remuda page at that address. The probe follows no redirect (only
+  the forwarded endpoint's own 200 counts), and a cockpit asked to listen
+  on 7330–7379 is refused at startup (`CockpitPortInRange`: the browser
+  would keep that origin for the cockpit after a restart). A dashboard
+  shares its host with the cockpit (a cookie is kept by host, not by
+  port): on the cockpit's own machine a process squatting on 7321 could
+  receive the owner's cookie through a page it served, which is inside
+  that machine's trust boundary — a same-user process already reads the
+  state dir's token; a remote machine's dashboard is reached only through
+  the proxy, which strips the cookie. **No stop**:
+  the section shows the `skillshare ui stop` to run by hand. Routes `GET
+  /api/skillshare/{machine}`, `POST …/start`, `POST …/open`, behind the
+  token; agent keys and viewers get 403.
 - `internal/sleep/` — **a workspace put to sleep and woken**, after
   Orca's hibernate mod (tested on a fake core: `fake_test.go`; the
   routes' refusals on a throwaway core; a sleep and a wake on a throwaway
@@ -3876,7 +3914,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   arguments; `Parse` keeps one
   per port (the IPv4 loopback's socket first), leaves out the ports given
   (the cockpit's own `-addr`, 7317, the door 7318 — on a port its sshd
-  picked, the door goes by that process's name — code-server's), the
+  picked, the door goes by that process's name — code-server's and
+  skillshare's dashboard's), the
   processes remuda, the core, ssh and Tailscale run, an agent's own
   (`agentProgram`, through `coreapi.AgentProgram`: claude, codex, gemini or
   kimi as the program or the script node or python runs — Claude Code holds a loopback port in its
@@ -4007,7 +4046,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   `shell.Fake` and on a server the test starts and stops): `Tracker` reads
   every connected machine's listeners but a Windows PC's
   (`Server.PortTargets`: `preview.ScriptKnowing` with the pids it knows,
-  `Recall`, `Parse` with `Server.PreviewSkip`, `Match` against
+  `Recall`, `Parse` with `Server.PreviewSkip` (which adds code-server's port
+  and skillshare's), `Match` against
   `previewFolders`, the floating terminal's left out)
   every `Every` 15 s while the roster was read within `WatchedFor` a minute
   (`Touch`, from the roster handler) and, for the machine the status bar
@@ -8069,6 +8109,14 @@ components and icons as rules for whoever changes it: @docs/design.md
   way in, drops a `Set-Cookie` of remuda's name and `Clear-Site-Data` on
   the way out (cookies are kept by host, not by port), opens only a port
   found listening, only at the person's Open, and closes when idle.
+  A skillshare dashboard (`internal/skillshare`) is one more preview of a
+  machine's own: a cockpit port kept for that machine in the user's
+  ledger, shared by every cockpit of this user on the host (7330–7379,
+  never a generic preview's, never moved or handed back),
+  `Guard.SignedIn` only, `frame-ancestors` of the
+  remuda page origins that opened it, no `Service-Worker-Allowed`, and the
+  page CSP's `frame-src` widened to the page's own host on any port
+  (`pageCSP`).
   `decode` caps a JSON body at 1 MB, `HandleLogin` the unsigned sign-in
   form at 4 KB under a 10 s read deadline (`loginReadTimeout`), and the tailnet's :80 redirect has a header and an idle
   timeout; the `-addr` server has header and
