@@ -415,7 +415,7 @@ func TestAPortIsKeptForTheMachineAndNeverMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ledger portsFile
-	body, err := os.ReadFile(filepath.Join(dir, "skillshare", "ports.json"))
+	body, err := os.ReadFile(dir + ".skillshare-ports.json")
 	if err != nil {
 		t.Fatal(err)
 	}

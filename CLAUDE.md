@@ -177,8 +177,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   moves the dir aside as `<dir>.before-restore-<time>`, unpacks into a
   fresh 0700 one (every file 0600 or tighter) and carries the aside dir's
   `backups/`, `timelapse/`, `undo/` and `skillshare/` over (`keptHere`: this machine's, not the
-  cockpit's; skillshare's ports are copied in before the archive is unpacked, so an interrupted
-  restore cannot hand a machine another's origin); a failure puts the old dir back. A copy holds the
+  cockpit's); a failure puts the old dir back. A copy holds the
   state dir alone: the machine's own `~/.ssh` (its key, the hosts it
   reaches) is not in it, which `restore` says when it is done. The page: Settings ›
   Backups (`features/settings/BackupSection.tsx`, `backupApi.ts`,
@@ -2457,10 +2456,12 @@ components and icons as rules for whoever changes it: @docs/design.md
   person's press only, runs `skillshare ui start --global --no-open --host
   127.0.0.1 --port 7321` with every `SKILLSHARE_UI_*` override unset and
   MSYS path conversion off; its stderr is the answer, exit 3 a `*Refused`
-  (409). `Open` gives the machine one cockpit listener: the port
-  `skillshare/ports.json` keeps for its id for good (the first of
-  7330–7379 that binds, saved before serving; a kept port that will not
-  open is an error, never another), never idle-closed, `Guard.SignedIn`
+  (409). `Open` gives the machine one cockpit listener: the port kept for
+  its id for good in a ledger beside the state dir
+  (`<state dir>.skillshare-ports.json`, never inside the dir a restore
+  swaps in and out; the first of 7330–7379 that binds, saved before
+  serving; a kept port that will not open is an error, never another),
+  never idle-closed, `Guard.SignedIn`
   only, with its own 401 whose sign-in link follows the caller.
   `preview.Proxy` forwards it with Host and Origin of `localhost:7321`
   after an alias Origin of any address the person asked at is rewritten;
@@ -8108,9 +8109,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   the way out (cookies are kept by host, not by port), opens only a port
   found listening, only at the person's Open, and closes when idle.
   A skillshare dashboard (`internal/skillshare`) is one more preview of a
-  machine's own: a cockpit port kept for that machine in
-  `skillshare/ports.json` (7330–7379, never a generic preview's, never
-  moved or handed back), `Guard.SignedIn` only, `frame-ancestors` of the
+  machine's own: a cockpit port kept for that machine in a ledger beside
+  the state dir (7330–7379, never a generic preview's, never moved or
+  handed back), `Guard.SignedIn` only, `frame-ancestors` of the
   remuda page origins that opened it, no `Service-Worker-Allowed`, and the
   page CSP's `frame-src` widened to the page's own host on any port
   (`pageCSP`).

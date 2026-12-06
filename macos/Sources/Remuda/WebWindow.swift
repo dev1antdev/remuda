@@ -118,9 +118,20 @@ final class WebWindow: NSObject {
         webView.callAsyncJavaScript(source, arguments: [:], in: nil, in: .page) { _ in done() }
     }
 
-    fileprivate func received(_ body: Any) {
-        guard let message = Bridge(body) else { return }
-        onBridge?(message, body)
+    // received answers the page's own bridge only: a preview, the editor or a skillshare dashboard framed inside the
+    // page runs on another origin, and must not reach what the app does with the owner's token (its alert switches).
+    fileprivate func received(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, isOurs(message.frameInfo.securityOrigin) else { return }
+        guard let bridge = Bridge(message.body) else { return }
+        onBridge?(bridge, message.body)
+    }
+
+    // isOurs says whether a frame is the page itself: the server's scheme, host and port, as the navigation rules read.
+    private func isOurs(_ origin: WKSecurityOrigin) -> Bool {
+        let scheme = (server.base.scheme ?? "http").lowercased()
+        let host = (server.base.host ?? "").lowercased()
+        let port = server.base.port ?? defaultPort(server.base.scheme)
+        return origin.protocol.lowercased() == scheme && origin.host.lowercased() == host && origin.port == port
     }
 
     // isOurs says whether the address is the server's; WebKit hands the host over lowercased, the pairing link may not be.
@@ -143,7 +154,7 @@ private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     init(_ target: WebWindow) { self.target = target }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.received(message.body)
+        target?.received(message)
     }
 }
 

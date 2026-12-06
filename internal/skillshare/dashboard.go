@@ -140,11 +140,10 @@ func (s *Service) rangeWords() string {
 	return fmt.Sprintf("%d–%d", s.Ports[0], s.Ports[len(s.Ports)-1])
 }
 
+// portsPath is the ledger beside the state dir, never inside it: a restore swaps the dir in and out, and a machine
+// handed a port another machine held would share an origin with a stale tab of that machine's.
 func (s *Service) portsPath() string {
-	if s.Dir == "" {
-		return "skillshare/ports.json"
-	}
-	return filepath.Join(s.Dir, "skillshare", "ports.json")
+	return s.Dir + ".skillshare-ports.json"
 }
 
 // loadPorts reads the ledger once; a missing file is an empty one.
@@ -154,9 +153,10 @@ func (s *Service) loadPorts() error {
 	}
 	s.ports = map[string]int{}
 	if s.Dir != "" {
+		path := s.portsPath()
 		doc := portsFile{Ports: s.ports}
-		if err := state.LoadJSON(filepath.Join(s.Dir, "skillshare"), "ports.json", &doc); err != nil {
-			return fmt.Errorf("reading %s: %w", s.portsPath(), err)
+		if err := state.LoadJSON(filepath.Dir(path), filepath.Base(path), &doc); err != nil {
+			return fmt.Errorf("reading %s: %w", path, err)
 		}
 		s.ports = doc.Ports
 	}
@@ -169,11 +169,11 @@ func (s *Service) savePorts() error {
 	if s.Dir == "" {
 		return errors.New("no state dir to keep skillshare's dashboard ports in")
 	}
-	dir := filepath.Join(s.Dir, "skillshare")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	path := s.portsPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return state.SaveJSON(dir, "ports.json", portsFile{Ports: s.ports})
+	return state.SaveJSON(filepath.Dir(path), filepath.Base(path), portsFile{Ports: s.ports})
 }
 
 // answer is where this caller's page reaches the dashboard: its own host when the cockpit answers at any name, else
