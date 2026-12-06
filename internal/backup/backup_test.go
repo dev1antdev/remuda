@@ -469,3 +469,46 @@ func TestARestoredDirIsPrivateWhateverTheArchiveSays(t *testing.T) {
 		}
 	}
 }
+
+// TestASnapshotLeavesTheDashboardPortsBehind: a port a restore handed back would hand a stale tab another machine's
+// dashboard (internal/skillshare), so the ledger stays out of the copy.
+func TestASnapshotLeavesTheDashboardPortsBehind(t *testing.T) {
+	dir, _ := stateDir(t)
+	write(t, filepath.Join(dir, "skillshare", "ports.json"), `{"ports":{"local":7330}}`)
+	archive, _, err := Snapshot(dir, "rp-orange", "v", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, entries, err := Read(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names(entries) {
+		if strings.HasPrefix(name, "skillshare") {
+			t.Fatalf("the dashboard ports went into the copy: %s", name)
+		}
+	}
+}
+
+// TestARestoreKeepsTheDashboardPortsHere: the ledger of this machine survives a restore, and the archive's own copy
+// never replaces it.
+func TestARestoreKeepsTheDashboardPortsHere(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "remuda")
+	write(t, filepath.Join(dir, "token"), "another token\n")
+	write(t, filepath.Join(dir, "skillshare", "ports.json"), `{"ports":{"local":7330}}`)
+	archive := tarball(t, true, map[string]string{
+		"token":                 "from the archive",
+		"skillshare/ports.json": `{"ports":{"gog":7331}}`,
+	})
+	_, _, err := Restore(archive, dir, time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "skillshare", "ports.json"))
+	if err != nil {
+		t.Fatalf("the ledger did not come along: %v", err)
+	}
+	if string(body) != `{"ports":{"local":7330}}` {
+		t.Fatalf("the ledger reads %q", body)
+	}
+}

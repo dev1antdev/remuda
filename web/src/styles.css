@@ -18607,3 +18607,67 @@ button.pr-line:hover {
     display: none;
   }
 }
+
+/* Settings › skillshare: the bar, the commands to run by hand, and the dashboard's frame, which fills the pane and
+   scrolls inside itself. */
+.skillshare-section {
+  height: 100%;
+  min-height: 0;
+}
+
+.skillshare-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skillshare-bar .sel {
+  height: var(--ctl-sm);
+}
+
+.skillshare-version {
+  margin-left: auto;
+  font-size: var(--fs-11);
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+
+.skillshare-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skillshare-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.skillshare-command code {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  font-size: var(--fs-12);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.skillshare-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+.skillshare-error {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}

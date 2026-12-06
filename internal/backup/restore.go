@@ -115,6 +115,9 @@ func Restore(archive []byte, dir string, now time.Time) (Manifest, string, error
 		return undo(err)
 	}
 	for _, entry := range entries {
+		if keptAway(entry.Name) {
+			continue // a folder a restore carries over from this machine, never from the archive
+		}
 		target := filepath.Join(dir, filepath.FromSlash(strings.TrimSuffix(entry.Name, "/")))
 		if entry.Mode.IsDir() {
 			if err := os.MkdirAll(target, 0o700); err != nil { // the person's own alone, whatever the archive said
@@ -162,4 +165,15 @@ func writeSynced(path string, data []byte, mode os.FileMode) error {
 func dirExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// keptAway says whether a name of the archive lies in a folder a restore carries over from this machine's own state dir.
+func keptAway(name string) bool {
+	top, _, _ := strings.Cut(name, "/")
+	for _, folder := range keptHere {
+		if top == folder {
+			return true
+		}
+	}
+	return false
 }

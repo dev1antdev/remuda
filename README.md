@@ -726,18 +726,22 @@ names, versions, hashes and flags only.
 in every coding agent.** remuda installs and updates
 [skillshare](https://github.com/runkids/skillshare) from its Updates row
 — a pinned release, its checksum verified, into `~/.local/bin` — and
-shows in Fleet setup how it stands on each machine. The rest is yours to
-run in a terminal there, because where `skillshare sync` writes is
-whatever that machine's config says: `skillshare init` once on each
-machine (`--remote <url>` on the second), `skillshare push` where you
-change skills, `skillshare pull` where Fleet setup shows the source
-behind — the By hand lines name the machine and the command. Hooks and
-plugins are each machine's own (`skillshare sync --all`,
-`skillshare sync plugins` there). remuda runs no skillshare command that
-writes, so your `~/.claude` is still changed only by its own
-`remuda statusline install`; it also does not audit what your source
-holds — anything in it reaches every agent on every machine when you
-sync. Keep remuda's own `remuda` MCP server out of skillshare (do not
+shows in Fleet setup how it stands on each machine. **Settings ›
+skillshare** starts skillshare's own dashboard there — at your press, in
+the background on the machine — and shows it in the section, on a cockpit
+port of that machine's own that only you reach. The dashboard runs until
+the machine restarts; the section shows the `skillshare ui stop` that
+stops it now. Everything else is yours to run in a terminal there,
+because where `skillshare sync` writes is whatever that machine's config
+says: `skillshare init` once on each machine (`--remote <url>` on the
+second), `skillshare push` where you change skills, `skillshare pull`
+where Fleet setup shows the source behind — the By hand lines name the
+machine and the command. Hooks and plugins are each machine's own
+(`skillshare sync --all`, `skillshare sync plugins` there). remuda
+itself never syncs a skill's targets or writes an agent's config, so your
+`~/.claude` is still changed only by its own `remuda statusline install`;
+it also does not audit what your source holds — anything in it reaches
+every agent on every machine when you sync. Keep remuda's own `remuda` MCP server out of skillshare (do not
 `skillshare mcp import` it), and pin a plugin's `source_ref` to a commit
 so every machine installs the version you reviewed.
 

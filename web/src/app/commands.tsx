@@ -215,6 +215,7 @@ function useCommands(): (query: string) => Entry[] {
       command("triggers", t("Triggers…"), () => actions.openDialog({ kind: "triggers" }), { hint: t("a line a pane prints, and what it sets off: a push, a preview, a task moved"), icon: "zap", keywords: ["trigger", "triggers", "rule", "output", "match", "regex", "pattern", "watch", "tests", "dev server"] });
       command("schedules", t("Automations"), () => actions.openDialog({ kind: "settings", section: "automations" }), { hint: t("prompts sent to agents on a timetable"), icon: "calendar", keywords: ["cron", "timer", "prompt", "automation", "schedules"] });
       command("repos", t("Repositories"), () => actions.openDialog({ kind: "settings", section: "repos" }), { hint: t("every repository on every machine: not pushed, not pulled; fetch, pull, push"), icon: "folder-git", keywords: ["git", "repository", "repo", "fetch", "pull", "push", "sync", "ahead", "behind", "manygit", "репозиторий"] });
+      command("skillshare", t("skillshare dashboard"), () => actions.openDialog({ kind: "settings", section: "skillshare" }), { hint: t("skills, agents, MCP servers and hooks synced into every agent, from skillshare's own dashboard"), icon: "layers", keywords: ["skillshare", "skills", "mcp", "hooks", "plugins", "agents", "sync"] });
       const usageOn = (tab: UsageTab) => () => {
         writePref(USAGE_TAB_KEY, tab);
         actions.openDialog({ kind: "settings", section: "usage" });

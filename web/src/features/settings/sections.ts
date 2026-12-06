@@ -4,7 +4,7 @@
 import { t } from "@/lib/i18n";
 import type { IconName } from "@/ui/icons";
 
-export const SECTION_IDS = ["look", "sidebar", "general", "usage", "automations", "repos", "sleep", "jira", "backups", "timelapse", "devices", "server"] as const;
+export const SECTION_IDS = ["look", "sidebar", "general", "usage", "automations", "repos", "skillshare", "sleep", "jira", "backups", "timelapse", "devices", "server"] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export type Section = { id: SectionId; label: string; icon: IconName };
@@ -33,6 +33,7 @@ export function sectionGroups(viewOnly: boolean, hasServer = false): SectionGrou
       { id: "usage", label: t("Usage"), icon: "chart" },
       { id: "automations", label: t("Automations"), icon: "calendar" },
       { id: "repos", label: t("Repositories"), icon: "folder-git" },
+      { id: "skillshare", label: "skillshare", icon: "layers" },
       { id: "sleep", label: t("Sleep and resume"), icon: "moon" },
       { id: "jira", label: t("Jira"), icon: "tag" },
       { id: "backups", label: t("Backups"), icon: "archive" },

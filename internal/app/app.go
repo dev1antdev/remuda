@@ -61,6 +61,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/setup"
 	"github.com/dev1antdev/remuda/internal/shell"
 	"github.com/dev1antdev/remuda/internal/signin"
+	"github.com/dev1antdev/remuda/internal/skillshare"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/subagents"
 	"github.com/dev1antdev/remuda/internal/tasks"
@@ -789,9 +790,22 @@ func Run(ctx context.Context, o Options) error {
 		HerdrStops: o.HerdrStops,
 	}
 	previews := &preview.Service{Allow: srv.Guard.SignedIn, IdleAfter: 30 * time.Minute, Listen: preview.LoopbackListen(o.Addr)}
+	previews.Reserved = skillshare.Reserved()
 	srv.Previews = previews
 	defer previews.Shutdown()
 	events.Subscribe(bus, func(e events.MachineRemoved) { previews.CloseMachine(e.Machine) })
+	// skillshare's own dashboard: started at the person's press, opened as a preview on a cockpit port kept for the
+	// machine, framed only by this page (internal/skillshare)
+	srv.Skillshare = &skillshare.Service{
+		Port:    skillshare.DefaultPort,
+		Ports:   skillshare.CockpitPorts(),
+		Dir:     o.Dir,
+		PerHost: !o.Tailscale,
+		Allow:   srv.Guard.SignedIn,
+		Listen:  func(port int, host string) (net.Listener, string, error) { return previews.Listen(port, host) },
+	}
+	defer srv.Skillshare.Shutdown()
+	events.Subscribe(bus, func(e events.MachineRemoved) { srv.Skillshare.CloseMachine(e.Machine) })
 	// the ports the workspaces' processes listen on, read while a page reads the roster, quicker while the status bar shows
 	listening := ports.New(srv.PortTargets, srv.PreviewSkip)
 	listening.OnChange = hub.RosterChanged
