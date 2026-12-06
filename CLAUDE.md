@@ -2470,7 +2470,13 @@ components and icons as rules for whoever changes it: @docs/design.md
   the remuda page at that address. The probe follows no redirect (only
   the forwarded endpoint's own 200 counts), and a cockpit asked to listen
   on 7330–7379 is refused at startup (`CockpitPortInRange`: the browser
-  would keep that origin for the cockpit after a restart). **No stop**:
+  would keep that origin for the cockpit after a restart). A dashboard
+  shares its host with the cockpit (a cookie is kept by host, not by
+  port): on the cockpit's own machine a process squatting on 7321 could
+  receive the owner's cookie through a page it served, which is inside
+  that machine's trust boundary — a same-user process already reads the
+  state dir's token; a remote machine's dashboard is reached only through
+  the proxy, which strips the cookie. **No stop**:
   the section shows the `skillshare ui stop` to run by hand. Routes `GET
   /api/skillshare/{machine}`, `POST …/start`, `POST …/open`, behind the
   token; agent keys and viewers get 403.

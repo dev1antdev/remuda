@@ -731,7 +731,8 @@ skillshare** starts skillshare's own dashboard there — at your press, in
 the background on the machine — and shows it in the section, on a cockpit
 port of that machine's own that only you reach. The dashboard runs until
 the machine restarts; the section shows the `skillshare ui stop` that
-stops it now. Everything else is yours to run in a terminal there,
+stops it now. It is served on the cockpit's host, so it is meant for a
+machine you trust as you trust the one running remuda. Everything else is yours to run in a terminal there,
 because where `skillshare sync` writes is whatever that machine's config
 says: `skillshare init` once on each machine (`--remote <url>` on the
 second), `skillshare push` where you change skills, `skillshare pull`
