@@ -96,10 +96,12 @@ func (ts *termStreams) sweep() {
 	}
 }
 
-func newStreamID() string {
+func newStreamID() (string, error) {
 	b := make([]byte, 12)
-	rand.Read(b)
-	return hex.EncodeToString(b)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // handleTermOpen is POST /api/term/open?machine&id&cols&rows → {"sid": …}.
@@ -121,7 +123,13 @@ func (s *Server) handleTermOpen(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, fmt.Errorf("%s", attachRefused(err)))
 		return
 	}
-	st := &termStream{id: newStreamID(), machine: mc.ID(), pane: pane.PaneID, viewer: viewer}
+	id, err := newStreamID()
+	if err != nil {
+		viewer.Close()
+		httpErr(w, 500, fmt.Errorf("could not name the stream: %v", err))
+		return
+	}
+	st := &termStream{id: id, machine: mc.ID(), pane: pane.PaneID, viewer: viewer}
 	st.lastRead.Store(time.Now().UnixNano())
 	s.streams.add(st)
 	writeJSON(w, map[string]any{"sid": st.id})

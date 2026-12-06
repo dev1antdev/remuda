@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -166,4 +167,9 @@ func TestFaviconGivesUpAtItsDeadline(t *testing.T) {
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("the search ran %v past its deadline", took)
 	}
+}
+
+func TestMain(m *testing.M) {
+	Client = func() *http.Client { return &http.Client{Timeout: 10 * time.Second} }
+	os.Exit(m.Run())
 }

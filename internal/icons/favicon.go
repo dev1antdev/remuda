@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -34,13 +35,39 @@ var FaviconTimeout = 30 * time.Second
 // ErrNotWeb is an address that is not a web page.
 var ErrNotWeb = errors.New("the address must be an http or https web page")
 
-// Client is the one the favicon fetch uses: ten seconds in all, at most MaxRedirects redirects.
-func Client() *http.Client {
+// Client is the one the favicon fetch uses: ten seconds in all, at most MaxRedirects redirects. Redirects and dials
+// stay on public addresses only, so a pasted or redirected address cannot reach loopback, link-local or private hosts.
+// It is a variable so tests serving icons from localhost can replace it with a plain client.
+var Client = func() *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, _, err := net.SplitHostPort(addr)
+			if err != nil {
+				host = addr
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ip := range ips {
+				if ip.IP.IsLoopback() || ip.IP.IsPrivate() || ip.IP.IsLinkLocalUnicast() ||
+					ip.IP.IsLinkLocalMulticast() || ip.IP.IsUnspecified() || ip.IP.IsMulticast() {
+					return nil, fmt.Errorf("refused: %s is not a public address", ip.IP)
+				}
+			}
+			return dialer.DialContext(ctx, network, addr)
+		},
+	}
 	return &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout:   10 * time.Second,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= MaxRedirects {
 				return fmt.Errorf("more than %d redirects", MaxRedirects)
+			}
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return fmt.Errorf("refused: not a web address")
 			}
 			return nil
 		},
