@@ -172,7 +172,11 @@ func (s *Service) clientOf() *http.Client {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.client == nil {
-		s.client = &http.Client{Timeout: 2 * time.Second}
+		// no redirect is followed: only the exact forwarded endpoint's own 200 says the dashboard is up
+		s.client = &http.Client{
+			Timeout:       2 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	return s.client
 }
@@ -257,4 +261,20 @@ unset SKILLSHARE_UI_BASE_PATH SKILLSHARE_UI_TRUSTED_ORIGINS SKILLSHARE_UI_HOST S
 MSYS_NO_PATHCONV=1; MSYS2_ARG_CONV_EXCL='*'; export MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
 exec skillshare ui start --global --no-open --host 127.0.0.1 --port ` + strconv.Itoa(port) + `
 `
+}
+
+// CockpitPortInRange says whether addr's port is one of CockpitPorts. remuda must not serve the cockpit there: a
+// dashboard's cookie and worker are kept by origin, and the browser would keep them for the cockpit after a restart on
+// that port.
+func CockpitPortInRange(addr string) bool {
+	_, portWord, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	port, err := strconv.Atoi(portWord)
+	if err != nil {
+		return false
+	}
+	ports := CockpitPorts()
+	return port >= ports[0] && port <= ports[len(ports)-1]
 }

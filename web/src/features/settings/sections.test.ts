@@ -11,6 +11,12 @@ describe("sectionGroups", () => {
   it("leaves a viewer this device's sections alone", () => {
     expect(listedIds(sectionGroups(true))).toEqual(["look", "sidebar", "general"]);
   });
+  it("puts skillshare in the cockpit, after the repositories, and out of a viewer's list", () => {
+    const cockpit = sectionGroups(false).find((group) => group.id === "cockpit");
+    const ids = cockpit?.sections.map((section) => section.id) ?? [];
+    expect(ids.indexOf("skillshare")).toBe(ids.indexOf("repos") + 1);
+    expect(listedIds(sectionGroups(true))).not.toContain("skillshare");
+  });
   it("names and marks every section", () => {
     for (const group of sectionGroups(false)) {
       expect(group.label).not.toBe("");

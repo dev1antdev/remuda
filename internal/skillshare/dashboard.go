@@ -166,6 +166,9 @@ func (s *Service) loadPorts() error {
 
 // savePorts writes the ledger before the listener serves: an origin handed out is never taken back.
 func (s *Service) savePorts() error {
+	if s.Dir == "" {
+		return errors.New("no state dir to keep skillshare's dashboard ports in")
+	}
 	dir := filepath.Join(s.Dir, "skillshare")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

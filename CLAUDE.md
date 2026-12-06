@@ -177,7 +177,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   moves the dir aside as `<dir>.before-restore-<time>`, unpacks into a
   fresh 0700 one (every file 0600 or tighter) and carries the aside dir's
   `backups/`, `timelapse/`, `undo/` and `skillshare/` over (`keptHere`: this machine's, not the
-  cockpit's); a failure puts the old dir back. A copy holds the
+  cockpit's; skillshare's ports are copied in before the archive is unpacked, so an interrupted
+  restore cannot hand a machine another's origin); a failure puts the old dir back. A copy holds the
   state dir alone: the machine's own `~/.ssh` (its key, the hosts it
   reaches) is not in it, which `restore` says when it is done. The page: Settings ›
   Backups (`features/settings/BackupSection.tsx`, `backupApi.ts`,
@@ -2466,8 +2467,11 @@ components and icons as rules for whoever changes it: @docs/design.md
   every answer carries `frame-ancestors` of the recorded cockpit origins
   and no `Service-Worker-Allowed`. The URL is built on the caller's own
   host (`PerHost`, LoopbackListen) or the tailnet's name, and `cockpit` is
-  the remuda page at that address. **No stop**: the section shows the
-  `skillshare ui stop` to run by hand. Routes `GET
+  the remuda page at that address. The probe follows no redirect (only
+  the forwarded endpoint's own 200 counts), and a cockpit asked to listen
+  on 7330–7379 is refused at startup (`CockpitPortInRange`: the browser
+  would keep that origin for the cockpit after a restart). **No stop**:
+  the section shows the `skillshare ui stop` to run by hand. Routes `GET
   /api/skillshare/{machine}`, `POST …/start`, `POST …/open`, behind the
   token; agent keys and viewers get 403.
 - `internal/sleep/` — **a workspace put to sleep and woken**, after

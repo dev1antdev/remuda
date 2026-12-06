@@ -538,3 +538,39 @@ func portOf(t *testing.T, raw string) int {
 	}
 	return port
 }
+
+// TestTheProbeDoesNotLeaveTheForwardedEndpoint: a dashboard (or whatever answers on its port) must not be able to
+// point remuda's probe at anything else.
+func TestTheProbeDoesNotLeaveTheForwardedEndpoint(t *testing.T) {
+	reached := false
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
+	defer elsewhere.Close()
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/api/health", http.StatusFound)
+	}))
+	defer app.Close()
+	s := dashboardService(t, app.URL, nil, t.TempDir())
+	if s.probe(machineHere(t)) {
+		t.Fatal("a redirecting port counted as a running dashboard")
+	}
+	if reached {
+		t.Fatal("the probe followed the redirect out of the machine")
+	}
+}
+
+func TestTheCockpitRefusesAPortADashboardIsOpenedOn(t *testing.T) {
+	for _, c := range []struct {
+		addr string
+		in   bool
+	}{
+		{"127.0.0.1:7317", false},
+		{"0.0.0.0:7330", true},
+		{"[::1]:7379", true},
+		{"127.0.0.1:7380", false},
+		{"nonsense", false},
+	} {
+		if got := CockpitPortInRange(c.addr); got != c.in {
+			t.Errorf("%s: %v", c.addr, got)
+		}
+	}
+}

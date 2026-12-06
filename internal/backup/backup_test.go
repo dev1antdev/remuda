@@ -512,3 +512,25 @@ func TestARestoreKeepsTheDashboardPortsHere(t *testing.T) {
 		t.Fatalf("the ledger reads %q", body)
 	}
 }
+
+// TestAnInterruptedRestoreStillKnowsTheDashboardPorts: the ledger is carried over by a copy before the archive is
+// unpacked, so a restore cut short after that point cannot hand a machine another machine's origin; the old dir stays
+// whole for the undo.
+func TestAnInterruptedRestoreStillKnowsTheDashboardPorts(t *testing.T) {
+	aside := filepath.Join(t.TempDir(), "remuda.before-restore-20261105T090000Z")
+	write(t, filepath.Join(aside, "skillshare", "ports.json"), `{"ports":{"local":7330}}`)
+	dir := filepath.Join(t.TempDir(), "remuda")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := carryDashboardPorts(aside, dir); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "skillshare", "ports.json"))
+	if err != nil || string(body) != `{"ports":{"local":7330}}` {
+		t.Fatalf("the fresh dir reads %q (%v)", body, err)
+	}
+	if _, err := os.Stat(filepath.Join(aside, "skillshare", "ports.json")); err != nil {
+		t.Fatalf("the old dir lost the ledger an undo still needs: %v", err)
+	}
+}

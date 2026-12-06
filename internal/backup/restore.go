@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -114,6 +115,11 @@ func Restore(archive []byte, dir string, now time.Time) (Manifest, string, error
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return undo(err)
 	}
+	// skillshare's dashboard ports come over before the archive is unpacked: an interruption after this point must not
+	// let a machine be handed a port another machine held (internal/skillshare)
+	if err := carryDashboardPorts(aside, dir); err != nil {
+		return undo(err)
+	}
 	for _, entry := range entries {
 		if keptAway(entry.Name) {
 			continue // a folder a restore carries over from this machine, never from the archive
@@ -135,6 +141,9 @@ func Restore(archive []byte, dir string, now time.Time) (Manifest, string, error
 	if aside != "" {
 		for _, folder := range keptHere {
 			if kept := filepath.Join(aside, folder); dirExists(kept) {
+				if dirExists(filepath.Join(dir, folder)) {
+					continue // carried over before the unpack: skillshare's dashboard ports
+				}
 				if err := os.Rename(kept, filepath.Join(dir, folder)); err != nil {
 					return manifest, aside, fmt.Errorf("restored, but the %s kept here stayed at %s: %w", folder, kept, err)
 				}
@@ -165,6 +174,43 @@ func writeSynced(path string, data []byte, mode os.FileMode) error {
 func dirExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// carryDashboardPorts copies skillshare's dashboard ports into the fresh dir before the archive is unpacked, so that an
+// interrupted restore still knows which machine holds which origin. A copy leaves the moved-aside dir whole for undo.
+func carryDashboardPorts(aside, dir string) error {
+	if aside == "" {
+		return nil
+	}
+	kept := filepath.Join(aside, "skillshare")
+	if !dirExists(kept) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "skillshare"), 0o700); err != nil {
+		return err
+	}
+	return filepath.WalkDir(kept, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(kept, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dir, "skillshare", rel)
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		return writeSynced(target, data, info.Mode().Perm()&0o700|0o600)
+	})
 }
 
 // keptAway says whether a name of the archive lies in a folder a restore carries over from this machine's own state dir.

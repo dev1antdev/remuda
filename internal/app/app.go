@@ -99,6 +99,11 @@ type Options struct {
 
 // Run builds remuda and serves until ctx ends.
 func Run(ctx context.Context, o Options) error {
+	// a cockpit on a port skillshare's dashboards are opened on would share that origin with a dashboard: the browser
+	// keeps a cookie by host, not by port, and a worker by origin (internal/skillshare)
+	if skillshare.CockpitPortInRange(o.Addr) {
+		return fmt.Errorf("this cockpit cannot listen on %s: the ports of %d–%d are kept for skillshare's dashboards", o.Addr, skillshare.CockpitPorts()[0], skillshare.CockpitPorts()[len(skillshare.CockpitPorts())-1])
+	}
 	if o.Server {
 		log.Print("serving the page only (-server): this machine is none of the cockpit's; its remuda-core is neither asked nor kept")
 	} else {
