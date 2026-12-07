@@ -173,7 +173,7 @@ func TestCoreUpdatesAnOlderOneThroughItsOwnSwap(t *testing.T) {
 }
 
 func TestCoreLeavesOneAsNewOrNewer(t *testing.T) {
-	for _, version := range []string{CoreVersion, "0.3.1"} {
+	for _, version := range []string{CoreVersion, CoreVersion + ".1"} {
 		t.Run(version, func(t *testing.T) {
 			dir, calls := coreHome(t, "Linux", "x86_64", coreRelease(t, "remuda-core", CoreVersion))
 			installedCore(t, dir, "remuda-core", version)

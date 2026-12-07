@@ -58,7 +58,7 @@ func SkillshareInstaller() string {
 const CodeVersion = "4.140.0"
 
 // CoreVersion is the remuda-core release install-core.sh installs and the Updates row offers; the script's default must match.
-const CoreVersion = "0.3.1"
+const CoreVersion = "0.3.2"
 
 // SkillshareVersion is the skillshare release install-skillshare.sh installs and the Updates row offers; the script's default must match.
 const SkillshareVersion = "0.37.1"
