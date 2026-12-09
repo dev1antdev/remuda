@@ -836,7 +836,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   adapter (`coreLink`: the client and `core.NewAdapter`, lent the machine
   as its shell for git, its transport
   errors heard by `transportError`, closed off the adapter's goroutine by
-  `fail` and `Close`), its terminals are `core.Terminals` (every viewer
+  `fail` and `Close`, and the manager's `Close` waits for that stop, so
+  nothing dials a core once it has answered), its terminals are `core.Terminals` (every viewer
   an attach of its own, see `internal/core`), and it has no bridge on
   Windows. Nothing of herdr's is offered there at all (Core 26k): its
   update, hooks, integrations, plugins and a restart of its server are gone
@@ -6688,7 +6689,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   `rosterMoved` after), `POST /api/folder-icons/favicon {url}` →
   `{data, from}`: `Favicon` fetches the site once at the person's word
   — a bare host read as https, http and https only, `Client` ten
-  seconds and five redirects, the page's first megabyte read for its
+  seconds and five redirects that stay on the address fetched (the
+  same scheme, host and port, or https on that host), every dial
+  refusing loopback, link-local, private and metadata addresses, the
+  page's first megabyte read for its
   `<link rel="…icon">` tags (mask-icon skipped, a `data:` href taken as
   it is), ranked apple-touch first, then a declared size of 32 or more,
   then an SVG, then the rest, `/favicon.ico` last (and alone when the
@@ -8159,7 +8163,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   (`normColor`). A folder icon's picture is stored only once `ParseImage`
   took it and is served with a sandbox CSP of its own; the favicon fetch
   runs only at the person's word in the icon dialog, http and https only,
-  ten seconds, five redirects, a megabyte of page, six of its links,
+  ten seconds, five redirects that stay on the site fetched, public
+  addresses only (no loopback, link-local, private or metadata host, a
+  dial or a redirect), a megabyte of page, six of its links,
   thirty seconds in all and 256 KB of picture;
   the Automatic tab's search reads the checkout's picture files on their
   machine (links skipped, 256 KB each) and fetches a GitHub owner's
