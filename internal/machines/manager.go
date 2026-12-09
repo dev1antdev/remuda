@@ -556,5 +556,8 @@ func (m *Manager) Close() {
 		if conn != nil {
 			conn.Close()
 		}
+		if link != nil {
+			<-link.stopped // nothing dials a core once Close answers
+		}
 	}
 }
