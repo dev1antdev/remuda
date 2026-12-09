@@ -37,6 +37,9 @@ func dialLocalCore(ctx context.Context) (net.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%v. Run `remuda core install`", err)
 	}
+	if err := ctx.Err(); err != nil { // a dial nobody waits for any more starts no process
+		return nil, err
+	}
 	return sshx.CommandConn(exec.Command(bin, "connect"), dialWithin(ctx))
 }
 
@@ -54,6 +57,7 @@ type coreLink struct {
 	client    *core.Client
 	adapter   *core.Adapter
 	terminals *core.Terminals
+	stopped   chan struct{} // closed once close has stopped the adapter and closed the client
 }
 
 // newCoreLink follows the core the client reaches; the machine lends the adapter its shell, the git its worktrees are
@@ -65,6 +69,7 @@ func newCoreLink(mc *Machine, client *core.Client, transportError func(error)) *
 		client:    client,
 		adapter:   core.NewAdapter(client, mc, core.AdapterHooks{TransportError: transportError, SessionOf: sessions.of, Reread: sessions.readNow, Canonical: func(dir string) string { return canonicalOf(mc, dir) }}),
 		terminals: core.NewTerminals(client),
+		stopped:   make(chan struct{}),
 	}
 }
 
@@ -77,9 +82,10 @@ func canonicalOf(mc *Machine, dir string) string {
 }
 
 // close stops following the core and ends the connection. The adapter tells its transport errors from its own
-// goroutine, and a machine failing on one closes this: so it never waits here.
+// goroutine, and a machine failing on one closes this: so it never waits here. stopped says when it is over.
 func (l *coreLink) close() {
 	go func() {
+		defer close(l.stopped)
 		l.adapter.Close()
 		l.client.Close()
 	}()
