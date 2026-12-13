@@ -89,6 +89,7 @@ export const repos: Dictionary = {
   "{agent} is asking you something in {name}: a pull now would change files under it. Answer it first.": "{agent} о чём-то спрашивает вас в {name}: pull сейчас поменял бы файлы у него под ногами. Сначала ответьте.",
   "{agent}'s turn in {name} is still ending: pull again in a moment.": "Ход {agent} в {name} ещё завершается: повторите pull через мгновение.",
   "{agent} is at work in {name}: a pull now would change files under it. Pull once it has finished.": "{agent} работает в {name}: pull сейчас поменял бы файлы у него под ногами. Сделайте pull, когда он закончит.",
+  "The machine has not said what its agents do yet: pull again in a moment.": "Машина ещё не сообщила, чем заняты её агенты: повторите pull через мгновение.",
   "Fetched {repositories}": "Fetch готов: {repositories}",
   "Fetched {done} of {repositories}.": "Fetch готов для {done} из {repositories}.",
   "Push {name}?": "Push {name}?",

@@ -552,7 +552,7 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.Snapshot) { keepAwake.Observe(e.Machine, awake.Working(e.Snap)) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { keepAwake.Forget(e.Machine) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { shells.Forget(e.Machine) })
-	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, meter, shells, pushSvc.Notify, activity)
+	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, turns.Tracker, meter, shells, pushSvc.Notify, activity)
 	schedules.Scenes = sceneSchedules(sceneSet)
 
 	// a remote that stays unreachable, and one that answers again: the machines publish every move, the tracker says when it matters
@@ -640,9 +640,10 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.MachineRemoved) { fleetSetup.Forget(e.Machine) })
 	projectSettings := repos.Open(o.Dir) // each repository's worktree defaults, setup script and run actions
 	events.Subscribe(bus, func(e events.MachineRemoved) { projectSettings.Forget(e.Machine) })
-	repoSync := repositories(o.Dir, fleet, watcher, reviews, turns.Tracker, ownWorkspace)
-	gitOps, stage := gitWrites(watcher, turns.Tracker), stageWrites(fleet, watcher, turns)
-	holdCheckoutWrites(gitOps, stage, repoSync, turns, herdrStillThere(fleet))
+	herdr := herdrStillThere(fleet)
+	holding := holderOf(fleet, watcher, turns.Tracker, herdr)
+	repoSync := repositories(o.Dir, fleet, watcher, reviews, holding, ownWorkspace)
+	gitOps, stage := gitWrites(holding), stageWrites(holding, holderSeen(fleet, watcher, turns.Tracker))
 	events.Subscribe(bus, func(e events.MachineRemoved) { repoSync.Forget(e.Machine, true) })
 	arenas := &arena.Service{Store: arena.Open(o.Dir), Machines: fleet, Watch: watcher, Input: input, Notify: pushSvc.Notify, Dir: o.Dir,
 		ModelOf: func(machineID, paneID string) string {
@@ -665,7 +666,7 @@ func Run(ctx context.Context, o Options) error {
 		UsageDays:   usageDays,
 		Budgets:     budgets,
 		Health:      vitals,
-		HerdrMayRun: herdrStillThere(fleet),
+		HerdrMayRun: herdr,
 		Review:      reviews,
 		Schedules:   schedules,
 		Quick:       quick.New(o.Dir),

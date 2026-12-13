@@ -57,6 +57,13 @@ components and icons as rules for whoever changes it: @docs/design.md
   One thing it removes: `dropTaskList` deletes `tasks.db` and its `-wal` /
   `-shm` from the state dir at start, once, logging when it did — the
   person's task list moved to their Jira site and nothing opens the file.
+  Every writer of a checkout asks `WhoHolds` (`holders.go`: `holderOf`, with
+  herdr's unseen agents first, and `holderSeen` without) which is
+  `internal/checkout`'s `HolderIn` over the watcher's snapshot and the turns
+  still ending — one answer, one semantic, for the Git lens, Changes, a pull,
+  an undo, a worktree's operations and the removal of a leftover. An agent in a
+  nested worktree holds its own checkout, while a pane whose shell works in the
+  checkout still holds that one.
 - `internal/script/` — every POSIX script remuda runs is built with it:
   `ReadGit` (git for any read that diffs or lists a checkout: no optional
   lock, no fsmonitor hook, no stat refresh, so an agent's `git add` never
@@ -853,7 +860,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   there — the Git and Changes lenses, a pull, an undo, a worktree removed
   the writes into a checkout the Git and Changes lenses, a pull and an undo
   make wait while herdr's server still runs on that very machine
-  (`holdCheckoutWrites` in `internal/app/core.go`; the `heldByHerdr` refusal
+  (`holderOf` in `internal/app/holders.go`; the `heldByHerdr` refusal
   on leftovers, a move and a worktree's tidy on close) — its agents there
   are not the ones this remuda sees, and the move is pressed machine by
   machine (Stop herdr's server), after which the reason goes with the
@@ -1794,10 +1801,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   changes, an up-to-date one `ReasonUpToDate`, local changes in the way git's
   own refusal; refused for a detached HEAD, no upstream, a local upstream, and
   **while an agent works, asks or a turn is ending in the checkout**
-  (`Service.Busy` = `AgentIn` over the watcher's snapshot — a pane working or
-  blocked whose workspace the core names this very checkout, else whose folder
-  lies in it, so an agent in a linked worktree never holds its repository's
-  main folder back — and `undo.Tracker.Going` of the workspace folders in it;
+  (`Service.Busy` = the shared `checkout.HolderIn` over the watcher's snapshot
+  and the turns still ending, through the app's `holderOf`: a pane working or
+  blocked whose workspace or own folder lies in the checkout, or holds it, so an
+  agent in a linked worktree never holds its repository's main folder back;
   wired in `internal/app/repos.go`). **Push** sends the commit the probe read
   (`<sha>:<target>`, so a commit an agent makes while the check reads is not
   carried unread: it stays ahead, the fourth audit) to its upstream
@@ -3550,8 +3557,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   on the list, which the dialog says), as it records no timelapse.
   **The undo** (`Service`, wired in `internal/app/undo.go`): `Plan(machine,
   id)` refuses a turn undone already or with its `Why`, while an agent
-  works or asks in the folder (`Working`: the watcher's snapshot) or a
-  turn is going or still ending there (`Tracker.Going`), then reads the
+  works or asks in the folder or a turn is still ending there (`Working`: the
+  shared `checkout.HolderIn`, herdr first), then reads the
   folder with the same script against the turn's end HEAD and refuses
   another repository, an operation in progress, another branch, a
   history rewritten since, and — naming them — every file that no longer
@@ -3676,13 +3683,13 @@ components and icons as rules for whoever changes it: @docs/design.md
   HEAD, branch, stopped op and its identity, and every worktree's top
   (`git worktree list`); the state carries that identity as
   `operation_id`;
-  `Service.Busy` (`gitWrites` in `internal/app/gitops.go`, `checkoutOf`
-  and `busyCheckout` tested: an agent pane working or asking whose
-  workspace folder, or its own pane's folder (a tab whose shell went
-  elsewhere and started it there, missed until the fourth audit), lies in
-  the checkout and in no worktree nested inside it, a local folder's
-  links resolved as git names the top, else `undo.Tracker.Going` on such
-  a folder) refuses with who; HEAD and the branch must be what the page
+  `Service.Busy` (`gitWrites` in `internal/app/gitops.go`, wired to the shared
+  `checkout.HolderIn` through `holderOf`; its table test is in
+  `internal/checkout`: an agent pane working or asking whose workspace folder,
+  or its own pane's folder (a tab whose shell went elsewhere and started it
+  there), lies in the checkout and in no worktree nested inside it, a local
+  folder's links resolved as git names the top, else a turn still ending on
+  such a folder) refuses with who; HEAD and the branch must be what the page
   saw (`ErrStale`), checked again inside the script right before the
   write; `w` runs it with `GIT_TERMINAL_PROMPT=0`, no editor and
   `LC_ALL=C`; `Result{ok, output (git's last lines, no hints), operation,
@@ -5362,7 +5369,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   (`Made`; a worktree made anywhere else, a plain folder, the main
   checkout are never touched) and no other workspace stands on it or has
   a pane in it (`usedElsewhere`, read off the snapshot before the
-  close), `Tidy` runs after the close — the folder removed when `git
+  close), `Tidy` runs after the close — it asks the shared holder again once its look is in, before git runs, so an
+  agent that began meanwhile keeps the folder, and the confirmed removal's `RemoveAsShown` asks it once more after its
+  own look too — the folder removed when `git
   status` is clean, new files counted whatever its config (never `--force`: an uncommitted change keeps it, said
   in the answer's `worktree.kept`), its branch by git's `-d`, or removed at
   its commit when that is where its merged request ended (`RemoveScript`,
@@ -5393,8 +5402,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   stamp) — plus, from the
   server (`internal/server/worktree_remove.go`), the other workspaces on
   the checkout or with a pane in it (`sharers`), an agent working or
-  asking there or a turn still ending (`busyIn`: `undo.Service.Working`
-  and `Tracker.Going`), a request read as merged at the branch's own last commit (`landedIn`), and the
+  asking there or a turn still ending (`busyIn`: `undo.Service.Working`, which
+  holds the ending too), a request read as merged at the branch's own last commit (`landedIn`), and the
   `Stamp` of what it showed. `POST /api/worktrees/{id}/remove {machine,
   delete_branch, stamp, keep_folder}` with `keep_folder` closes this
   workspace alone and looks at nothing (so a workspace whose worktree
@@ -5433,7 +5442,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   its first uncommitted change, or why git cannot read it (a folder with
   no linked worktree's `.git` file is only named); `POST
   …/leftovers/remove {paths}` takes each one still a leftover down with
-  `Tidy`, the rest left alone and said so; the clean ones come ticked,
+  `Tidy` (which asks the shared holder again after its look), the rest left alone and said so; a scene's tidy asks it
+  through the same holder, the undo tracker's ending turns included; the clean ones come ticked,
   the button says how much goes (`removedWords`, `leftoverWords`,
   `sizeWords`). The deletions remuda makes in a repository are these,
   each at the person's word — a close, the dialog's button,
@@ -5479,8 +5489,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   on a gh stand-in); `GET /api/worktrees/lookup` one number
   through `gh api …/issues/N` and `gh pr view` (`repos.Lookup`); `POST
   /api/worktrees/fetch {machine, root}` `git fetch --prune origin` at the
-  person's press, a 409 while an agent works or asks in that checkout
-  (`busyIn`). `POST /api/worktrees` with a `pick {kind branch | issue |
+  person's press, a 409 while an agent works or asks in that checkout or the
+  machine has not said what its agents do yet (`busyIn`). `POST /api/worktrees` with a `pick {kind branch | issue |
   pr | new, branch, number, head, pr, cross_repo}` reads the repository
   again and works out `MakePlan` (the page's `planOf` mirrors it): the
   branch checked out in a checkout is `open` — the workspace standing on

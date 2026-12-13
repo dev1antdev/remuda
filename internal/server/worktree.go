@@ -126,20 +126,12 @@ func (s *Server) handleWorktreeFetch(w http.ResponseWriter, r *http.Request) {
 }
 
 // busyIn says, as the start of a sentence, why git must not write in the folder now: an agent there works or asks, or
-// its turn is still ending; "" when nothing stands in the way.
+// its turn is still ending, or the machine has not said what its agents do yet; "" when nothing stands in the way.
 func (s *Server) busyIn(machineID, folder string) string {
-	if s.Undo == nil || folder == "" {
+	if s.Undo == nil || folder == "" || s.Undo.Working == nil {
 		return ""
 	}
-	if s.Undo.Working != nil {
-		if agent := s.Undo.Working(machineID, folder); agent != "" {
-			return agent + " works or asks there"
-		}
-	}
-	if s.Undo.Tracker != nil && s.Undo.Tracker.Going(machineID, folder) {
-		return "an agent's turn is still ending there"
-	}
-	return ""
+	return s.Undo.Working(machineID, folder).BusyWords()
 }
 
 // newWorktreeReq is the New worktree dialog's Create: the branch and what it was picked from, the repository, whether

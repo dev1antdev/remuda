@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	checkoutlock "github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -289,9 +290,9 @@ func TestAWriteWaitsForTheAgent(t *testing.T) {
 	git("commit", "-qm", "init")
 	write("a.go", "a2\n")
 	var asked []string
-	s := &Service{Busy: func(machineID, folder, top string) string {
-		asked = append(asked, machineID, folder, top)
-		return "Claude Code"
+	s := &Service{Busy: func(machineID string, at checkoutlock.Place) checkoutlock.Holder {
+		asked = append(asked, machineID, at.Folder, at.Top)
+		return checkoutlock.Holder{Name: "Claude Code", Doing: checkoutlock.Working}
 	}}
 	_, err := s.Stage(host, dir, []string{"a.go"}, false)
 	if !IsRefusal(err) || !strings.Contains(err.Error(), "Claude Code is working") {
@@ -348,5 +349,21 @@ func TestAChunkEndsAtItsPathCountOrAtItsLength(t *testing.T) {
 	}
 	if n := strings.Count(inChunks("git add", long), "|| exit 1;"); n < 2 {
 		t.Fatalf("a chunk past the length: %d commands", n)
+	}
+}
+
+// A machine that has not said what its agents do yet refuses a write in the same words everywhere.
+func TestAWriteWithoutASnapshotSaysSo(t *testing.T) {
+	dir, git, write := scratch(t)
+	write("a.go", "a\n")
+	git("add", "-A")
+	git("commit", "-qm", "init")
+	write("a.go", "a2\n")
+	s := &Service{Busy: func(string, checkoutlock.Place) checkoutlock.Holder {
+		return checkoutlock.Holder{Agent: "the machine", Name: "the machine", Doing: checkoutlock.NotSaid}
+	}}
+	_, err := s.Stage(host, dir, []string{"a.go"}, false)
+	if !IsRefusal(err) || err.Error() != "the machine has not said what its agents do yet: try again in a moment" {
+		t.Fatalf("a stage without a snapshot: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"net/http"
 	"os"
 	"os/exec"
@@ -217,7 +218,9 @@ func TestClosingAWorkspaceLeavesTheWorktreeAnAgentWorksIn(t *testing.T) {
 	if tree, _ := s.madeWorktree(mc, id); tree == "" {
 		t.Fatal("a made worktree nobody works in does not go with its workspace")
 	}
-	s.Undo = &undo.Service{Working: func(string, string) string { return "claude" }}
+	s.Undo = &undo.Service{Working: func(string, string) checkout.Holder {
+		return checkout.Holder{Agent: "claude", Name: "Claude Code", Doing: checkout.Working}
+	}}
 	if tree, _ := s.madeWorktree(mc, id); tree != "" {
 		t.Errorf("%s goes while an agent works there", tree)
 	}

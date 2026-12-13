@@ -156,10 +156,16 @@ func (s *Server) handleWorktreeRemoveAsShown(w http.ResponseWriter, r *http.Requ
 		rpcErr(w, err)
 		return
 	}
-	// herdr's word from after the close: a workspace that came to the checkout meanwhile keeps it, as does not knowing
-	if snap, _ := s.Watch.Refresh(mc); snap == nil || len(sharers(snap, id, rm.Path)) > 0 {
-		writeJSON(w, map[string]any{"closed": true, "kept": true})
+	// the snapshot from after the close: a workspace that came to the checkout meanwhile, or an agent working or
+	// asking there (or a turn still ending), keeps it; not knowing what its agents do keeps it too
+	snap, _ := s.Watch.Refresh(mc)
+	if busy := s.busyIn(mc.ID(), rm.Path); snap == nil || busy != "" || len(sharers(snap, id, rm.Path)) > 0 {
+		answer := map[string]any{"closed": true, "kept": true}
+		if busy != "" {
+			answer["kept_why"] = busy + ", so it stays"
+		}
+		writeJSON(w, answer)
 		return
 	}
-	writeJSON(w, map[string]any{"closed": true, "worktree": worktrees.RemoveAsShown(mc, rm.Look, req.DeleteBranch)})
+	writeJSON(w, map[string]any{"closed": true, "worktree": worktrees.RemoveAsShown(mc, rm.Look, req.DeleteBranch, func(folder string) string { return s.busyIn(mc.ID(), folder) })})
 }

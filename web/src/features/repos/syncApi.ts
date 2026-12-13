@@ -14,7 +14,7 @@ export type Outcome = {
   state: "done" | "refused" | "failed" | "held";
   reason?: string; // why it was refused or held, or what a done one came to: up-to-date, new-branch
   agent?: string; // the kind of agent a pull was refused for
-  doing?: "working" | "asking" | "ending";
+  doing?: "working" | "asking" | "ending" | "unknown";
   remote?: string;
   branch?: string;
   upstream?: string;

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/gitgraph"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
@@ -242,9 +243,9 @@ func TestARequestFromAnOlderLookOrUnderAnAgentsFeetIsRefused(t *testing.T) {
 		t.Fatal("the stale reset ran")
 	}
 	var asked struct{ top string }
-	busy := &Service{Busy: func(machineID, top string, worktrees []string) string {
-		asked.top = top
-		return "Claude Code is at work"
+	busy := &Service{Busy: func(machineID string, at checkout.Place) checkout.Holder {
+		asked.top = at.Top
+		return checkout.Holder{Name: "Claude Code", Doing: checkout.Working}
 	}}
 	_, err := busy.Run(host, dir, seen(t, dir, Request{Op: "checkout", Ref: "side"}))
 	var refused *BusyError
@@ -382,5 +383,21 @@ func TestAnAbortIsRefusedForARebaseStoppedAtALaterStep(t *testing.T) {
 	}
 	if run(t, dir, "symbolic-ref", "-q", "--short", "HEAD") != "rb" {
 		t.Fatal("the rebase was not aborted")
+	}
+}
+
+// A refused write says what holds the checkout, and a machine that has not said yet says so without gluing its words
+// to the sentence around them.
+func TestABusyErrorSaysWhatHoldsTheCheckout(t *testing.T) {
+	for doing, want := range map[string]string{
+		checkout.Working: "Claude Code is at work in this checkout: try again once it has finished",
+		checkout.Asking:  "Claude Code is waiting for your answer in this checkout: try again once it has finished",
+		checkout.Ending:  "an agent's turn is still ending in this checkout: try again once it has finished",
+		checkout.NotSaid: "the machine has not said what its agents do yet: try again in a moment",
+	} {
+		err := &BusyError{Holder: checkout.Holder{Name: "Claude Code", Doing: doing}}
+		if got := err.Error(); got != want {
+			t.Errorf("%s: %q, want %q", doing, got, want)
+		}
 	}
 }

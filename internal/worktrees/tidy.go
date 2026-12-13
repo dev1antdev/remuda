@@ -67,7 +67,7 @@ func Hold(host shell.Shell) string {
 // Tidy takes a worktree down once nothing in it would be lost; what stays, and why, is in the outcome. A machine
 // whose herdr server still runs keeps it: herdr's agents there are not the ones this remuda sees, and may hold it —
 // asked here, at the removal, so a close, a leftover and a scene's tidy are all held alike.
-func Tidy(host shell.Shell, folder string, landed []Landed) Outcome {
+func Tidy(host shell.Shell, folder string, landed []Landed, busy func(folder string) string) Outcome {
 	out := Outcome{Path: folder}
 	look, err := LookAt(host, folder)
 	if err != nil {
@@ -83,7 +83,14 @@ func Tidy(host shell.Shell, folder string, landed []Landed) Outcome {
 		out.Kept = why
 		return out
 	}
-	// Asked here, at the removal itself: the look above can take half a minute, and herdr may have started in it.
+	// Asked here, at the removal itself: the look above can take half a minute, and an agent or herdr may have
+	// started in it since the caller last looked.
+	if busy != nil {
+		if why := busy(look.Path); why != "" {
+			out.Kept = why + ", so it stays"
+			return out
+		}
+	}
 	if why := Hold(host); why != "" {
 		out.Kept = why
 		return out

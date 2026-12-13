@@ -4,15 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/dev1antdev/remuda/internal/auth"
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/coreapi/corefake"
+	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/repos"
 	"github.com/dev1antdev/remuda/internal/undo"
+	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
@@ -59,11 +64,11 @@ func TestAProjectsSettingsAreKeptAndReadBack(t *testing.T) {
 }
 
 func TestGitWaitsWhileAnAgentWorksInTheCheckout(t *testing.T) {
-	s := &Server{Undo: &undo.Service{Working: func(machineID, folder string) string {
+	s := &Server{Undo: &undo.Service{Working: func(machineID, folder string) checkout.Holder {
 		if folder == "/repo/app" {
-			return "Claude Code"
+			return checkout.Holder{Name: "Claude Code", Doing: checkout.Working}
 		}
-		return ""
+		return checkout.Holder{}
 	}}}
 	if got := s.busyIn("local", "/repo/app"); got != "Claude Code works or asks there" {
 		t.Errorf("got %q", got)
@@ -506,5 +511,42 @@ func TestSettingsForACheckoutNotThereYetAreSaved(t *testing.T) {
 	body := fmt.Sprintf(`{"machine":"local","root":%q,"settings":{"base":"main"},"version":""}`, root)
 	if rec := ask(api, "PUT", "/api/repos/settings", body); rec.Code != 200 {
 		t.Fatalf("a checkout not cloned yet cannot be set up: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A machine that has not said what its agents do yet refuses the same way to a worktree's operations, and a turn still
+// ending does too.
+func TestBusyInSaysNotSaidAndEnding(t *testing.T) {
+	for doing, want := range map[string]string{
+		"":               "",
+		checkout.Working: "Claude Code works or asks there",
+		checkout.Ending:  "an agent's turn is still ending there",
+		checkout.NotSaid: "the machine has not said what its agents do yet",
+	} {
+		s := &Server{Undo: &undo.Service{Working: func(string, string) checkout.Holder {
+			if doing == "" {
+				return checkout.Holder{}
+			}
+			return checkout.Holder{Name: "Claude Code", Doing: doing}
+		}}}
+		if got := s.busyIn("local", "/repo/app"); got != want {
+			t.Errorf("%s: %q, want %q", doing, got, want)
+		}
+	}
+}
+
+// A fetch at the person's press is refused while the machine has not said what its agents do yet.
+func TestAFetchWithoutASnapshotIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	fleet := corefake.Manager(dir)
+	s := &Server{Machines: fleet, Watch: watch.New(fleet, events.NewBus()), Undo: &undo.Service{Working: func(string, string) checkout.Holder {
+		return checkout.Holder{Agent: "the machine", Name: "the machine", Doing: checkout.NotSaid}
+	}}}
+	mux := http.NewServeMux()
+	s.worktreeRoutes(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/worktrees/fetch", strings.NewReader(`{"machine":"local","root":"/repo/app"}`)))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "the machine has not said what its agents do yet: fetch once it rests") {
+		t.Fatalf("a fetch without a snapshot: %d %s", rec.Code, rec.Body)
 	}
 }

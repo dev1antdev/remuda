@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/review"
 	"github.com/dev1antdev/remuda/internal/secrets"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
-func idle(string, string) (string, string) { return "", "" }
+func idle(string, string) checkout.Holder { return checkout.Holder{} }
 
 func TestFetchBringsTheRemotesCommitsAndLeavesTheCheckout(t *testing.T) {
 	home := sandbox(t)
@@ -83,9 +84,12 @@ func TestPullRefusesWhileAnAgentIsInTheCheckoutAndKeepsGitsRefusal(t *testing.T)
 	gitIn(t, theirs, "push", "-q")
 
 	var asked string
-	busy := service(t, func(machine, checkout string) (string, string) { asked = checkout; return "claude", DoingWork }, nil)
+	busy := service(t, func(machine, checkoutPath string) checkout.Holder {
+		asked = checkoutPath
+		return checkout.Holder{Agent: "claude", Name: "Claude Code", Doing: checkout.Working}
+	}, nil)
 	outcome := busy.Pull("local", filepath.Join(mine))
-	if outcome.State != Refused || outcome.Reason != ReasonBusy || outcome.Agent != "claude" || outcome.Doing != DoingWork || asked != mine {
+	if outcome.State != Refused || outcome.Reason != ReasonBusy || outcome.Agent != "claude" || outcome.Doing != checkout.Working || asked != mine {
 		t.Fatalf("a pull under an agent: %+v (asked for %q)", outcome, asked)
 	}
 	if _, err := os.Stat(filepath.Join(mine, ".git", "FETCH_HEAD")); err == nil {
@@ -112,12 +116,12 @@ func TestPullLooksAgainForAnAgentOnceItsFetchIsDone(t *testing.T) {
 	gitIn(t, theirs, "push", "-q")
 	head := gitIn(t, mine, "rev-parse", "HEAD")
 	looks := 0
-	startsDuringTheFetch := func(string, string) (string, string) { // at rest when pressed, at work by the time the fetch is in
+	startsDuringTheFetch := func(string, string) checkout.Holder { // at rest when pressed, at work by the time the fetch is in
 		looks++
 		if looks == 1 {
-			return "", ""
+			return checkout.Holder{}
 		}
-		return "claude", DoingWork
+		return checkout.Holder{Agent: "claude", Name: "Claude Code", Doing: checkout.Working}
 	}
 
 	outcome := service(t, startsDuringTheFetch, nil).Pull("local", mine)

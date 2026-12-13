@@ -218,7 +218,7 @@ func (s *Server) handleWorkspaceClose(w http.ResponseWriter, r *http.Request) {
 	s.Watch.Refresh(mc)
 	answer := map[string]any{"ok": true}
 	if tree != "" {
-		answer["worktree"] = worktrees.Tidy(mc, tree, landed)
+		answer["worktree"] = worktrees.Tidy(mc, tree, landed, func(folder string) string { return s.busyIn(mc.ID(), folder) })
 	}
 	writeJSON(w, answer)
 }
