@@ -50,7 +50,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   `remuda` with no subcommand exits with one sentence (`windowsServes`):
   there it is the helper a cockpit reaches, never a server. `main.go`
   parses the flags and hands `app.Options` to `internal/app`; the
-  subcommands are `commands.go`, with `mcp.go` and `tasks.go` for those two.
+  subcommands are `commands.go`, with `mcp.go` for it.
 - `internal/app/` — the composition root: `Run(ctx, Options)` builds every
   service, lists who hears which event (the one place the subscriptions
   live), starts the loops and serves. Nothing here does work of its own.
@@ -766,7 +766,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   untouched, one older than the flag — its unit would exit at once,
   over and over. A herdr already there is left installed and running.
   The host is offered its own release alone (`serverHostOnly` in
-  `updates.Available`, tested): remuda-core, an agent or the tasks' MCP
+  `updates.Available`, tested): remuda-core, an agent or the agents' MCP
   there serve no workspace; the Server place lists the release, the disk
   and the body alone (`hostConcerns`, tested).
   **Remotes are the ones setup added**: `SyncHerdr` used to read the old
@@ -884,7 +884,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   remuda's own restart it holds 7318 a moment for the connection that
   just ended), to a port it picks (`doorForward`: a connection the network
   lost holds 7318 for hours, sshd not noticing, and a request to it hangs),
-  and `DoorScript` placing `agent-key` (the machine's tasks-only key, on
+  and `DoorScript` placing `agent-key` (the machine's read-only key, on
   stdin, never on a command line, kept on the `Machine` so a reconnect
   places the same one while it still passes) and `agent-url`
   (`http://127.0.0.1:<that port>`), each replaced whole, in the machine's
@@ -1609,8 +1609,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   `release.go`: the newest release with its assets (`Collector.Release`).
   **`internal/updates`** turns all of that into what the page offers:
   `Plan(what, report)` / `Offered(report, latest)` are the commands for the
-  agents and remuda-core (`what = mcp`, "Connect the agents to your
-  tasks": `remuda mcp install` on every machine with a remuda, see
+  agents and remuda-core (`what = mcp`, "Connect the agents":
+  `remuda mcp install` on every machine with a remuda, see
   `internal/mcp`; `what = statusline`, "Show Claude Code's plan limits":
   `remuda statusline install`, see `internal/limits`), `ReleaseUpdate(have, os, arch, rel, local)` offers
   `what = remuda-release` ("Download & install remuda vX") when the
@@ -2652,8 +2652,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   head wears the file's `FileIcon`. **A table's cells carry
   a copy button** (`ui/TableCell.tsx`: an `icon-btn` in the cell's corner,
   shown on hover with a mouse and for a few seconds after a long press on
-  a phone — `ui/press.ts`, the tasks' long press moved here with a shim at
-  its old path — copying `cellText(source)` from `ui/cellText.ts`, tested:
+  a phone — `ui/press.ts` — copying `cellText(source)` from `ui/cellText.ts`,
+  tested:
   the cell's words with the inline marks stripped, a link's text, a `<br>`
   as a line break; `INLINE` lives there and `renderInline` imports it),
   because the browser's own table selection turns into whole rows the
@@ -4286,19 +4286,14 @@ components and icons as rules for whoever changes it: @docs/design.md
   `Check` refuses a pattern
   with a line break, a regex Go cannot read or the core's Rust one would not
   or reads otherwise (`coreapi.CompileRegex`: octal escapes, `\Q…\E`, `\<`,
-  nested classes and the rest), one every line matches, a task action
-  without a column; `Try` and the built-in patterns read rows the way
+  nested classes and the rest), one every line matches; `Try` and the
+  built-in patterns read rows the way
   the core does, Unicode classes and all;
   the actions push (kind `trigger`, so the feed and the webhooks hear it),
-  a row in the activity alone (kind `trigger`), a preview offered as the
-  built-in one does, or the task whose live run is in the pane moved to the
-  column of that title (`tasks.Store.OnTrigger`: a comment by remuda,
-  never into the Queued column, never a card a pipeline holds, never a
-  task done back open — a line printed again is no undo), each at
-  most once a `RuleQuiet` minute per pane; in a muted folder
-  (`Service.Muted` = `push.Service.Muted`) a push is silenced as any push
-  is and no row goes into the activity, while a task still moves (the
-  person's rule is work; its comment on the task says so). **What is news** (`OnMatch`):
+  a row in the activity alone (kind `trigger`), or a preview offered as the
+  built-in one does, each at most once a `RuleQuiet` minute per pane; in a
+  muted folder (`Service.Muted` = `push.Service.Muted`) a push is silenced
+  as any push is and no row goes into the activity. **What is news** (`OnMatch`):
   a row the watch matched lately (any of its last `maxStanding` 64) told
   again as a stream opened, or through two streams at once (`dupWindow`
   3 s), is that row again; a row standing
@@ -4615,8 +4610,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   every send goes through `deliver`, which skips a device whose window
   covers the moment of sending (`Quiet.Covers`: a window past midnight
   wraps, equal times are no window, an unknown zone reads as UTC) — the
-  timers, the watchdog's `Notify`, the schedules' and the tasks' pushes
-  alike, while `OnAlert` still records every one for the feed; a test
+  timers, the watchdog's `Notify` and the schedules' pushes alike, while `OnAlert` still records every one for the feed; a test
   push is sent regardless, since the person just pressed the button.
   The page re-reads the device's zone on every load (`readAlertPrefs`),
   so a window set at home fits the clock on a trip; the window last set
@@ -4869,7 +4863,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   the bell (store panel `activity`): by day (`group.ts`, tested), a row
   opens its pane, the alert settings at its foot; the palette has it too.
   **Filters** (`filter.ts`, tested; `FilterBar.tsx`): a chip per family
-  of kinds — questions, finished, watchdog, tasks, schedules, budgets,
+  of kinds — questions, finished, watchdog, schedules, budgets,
   review (a collision too), machines, triggers (failed tests and the person's triggers), sent, other for a handover, a recovery, a test or a
   kind the page does not know — with its count for the machine chosen,
   a Select for the machine, Show everything; the pref `activity.filter`
@@ -5118,7 +5112,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   the status bar's two switches; the switch that syncs those between devices, `internal/prefs`), Sidebar, General
   (`GeneralSection.tsx`: the language, `lib/i18n`, the way to the alerts and the keys, the version) — and
   **This cockpit**, never for a viewer — Sleep and resume, Jira, Backups,
-  Timelapse, and Devices (the signed-in devices and, under them, the agents' tasks-only keys and the viewer
+  Timelapse, and Devices (the signed-in devices and, under them, the agents' read-only keys and the viewer
   links, a soft-red Revoke each);
   one spinner clock for
   the braille frames and the pulsing question). A finished or
@@ -5911,7 +5905,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   (`Store.unreadable`). An
   **agent** schedule (`agent.go`,
   tested) starts a fresh agent in a folder with a prompt — the "scout"
-  that looks around a project every few hours and makes tasks: `Agent`,
+  that looks around a project every few hours and reports back: `Agent`,
   `Model`, `Args` (split by `sessions.SplitArgs`), `Prompt`, `Close`,
   and **`DenyPrompts`** ("Don't wait for permissions: deny and carry
   on", `deny_prompts`, a pointer: nil for a record from before the
@@ -6533,8 +6527,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   evening through the real route and fakes the runs and the plan
   (`fakeScenes`).
 - `internal/arena/` — **one prompt to several agents side by side**
-  (tested): an arena is a prompt — written, or a task's through
-  `tasks.Prompt` — and 2–6 lanes, each an agent kind and its model on a
+  (tested): an arena is a prompt — written in its dialog — and 2–6 lanes, each an agent kind and its model on a
   repository workspace of a machine (`Check` refuses a shell, an unknown
   agent, a model the kind takes no flag for); `arenas.json` in the
   state dir, the newest `Keep` 30. `Service.Start` answers at once with
@@ -6544,8 +6537,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   it over and delete it on Keep) off the lane's workspace on
   branch `arena-<arena>-<lane>`, the commit it stands on noted as the
   lane's `Base`, the agent through `sessions.StartAgentWith` with the
-  model, a task's run through `tasks.StartRun` when it is a task's
-  arena, then `sessions.Handoff` hands the prompt over as a task's start
+  model, then `sessions.Handoff` hands the prompt over as a start
   does (Claude Code's trust question for that very worktree answered yes
   through `sessions.TrustPrompt`, any other question pushed once); a lane
   refused on the way keeps its reason. `Service.Stats` reads each lane's
@@ -6883,8 +6875,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   what travels: `lib/syncKeys.ts` (tested) is the allow-list — `theme`,
   `theme.dark`, `theme.light`, `theme.accent`, `density`, `font.mono`, `lang` (not `text.size`:
   a size suits a screen, like `termFont`), `radar`, `review.split`,
-  `chat.timeline`, `ribbon`, `footprint`, `tasks.view`,
-  `usage.heat`, `code.follow`, `sidebar.pins` (the agents pinned atop the sidebar), every `panel.*` and every `pins:*` (a folder's pinned
+  `chat.timeline`, `ribbon`, `footprint`, `usage.heat`, `code.follow`, `sidebar.pins` (the agents pinned atop the sidebar), every `panel.*` and every `pins:*` (a folder's pinned
   turns) — with `merge` / `plan` (apply the
   remote copies that are newer, push the local ones that are, a key one
   side lacks goes to the other, a stampless local one stamped on its way
@@ -7034,7 +7025,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   attaches) —
   or of the page itself and its files (anything outside
   `/api/`, `/ws/` and the code-server proxy `/code/`); never the HTTP
-  terminal, a submit, a key, the tasks or any change: 403 "this link is for
+  terminal, a submit, a key, the Jira issues or any change: 403 "this link is for
   viewing only". A page opened with
   `?viewer=rv_…` (`Guard.viewerLink`) mints a **viewer device**
   (`Device.Viewer`, `Device.Key` the link's id; `Kind()` "viewer · Chrome
@@ -7122,7 +7113,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   dictionary's `agent_name_taken`, which the core never gives, is answered
   once more under `UniqueName(kind, pane)`,
   "codex-w1-p3", the restarts' own scheme: two Claude Codes, or an agent
-  on each of ten tasks, run side by side —
+  on each of ten prompts, run side by side —
   `StartArgs` lays the command line out as resume, then the model
   (`ModelArgs`, the one table of model flags: `--model` for claude, codex,
   gemini and kimi; a kind without one refuses a model), then the person's
