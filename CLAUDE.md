@@ -1567,7 +1567,11 @@ components and icons as rules for whoever changes it: @docs/design.md
   `/sys/class/power_supply/*` on Linux, a device's own battery, `scope`
   Device, left out; `Report.Battery{percent, discharging, charging}`, none
   on a desktop, a Pi or a Mac mini); no
-  sudo anywhere; the page's `features/roster/body.ts` (tested) words
+  sudo anywhere; **`Agents` is the one catalogue of the coding agents the
+  vitals read** (claude, codex, gemini, kimi, in the order every list
+  keeps), and `Report.Agent(kind)` / `Latest.Agent(kind)` the one reader
+  of a version and how it was installed — the drift rows, the updates
+  and the restarts go through them; the page's `features/roster/body.ts` (tested) words
   them (`batteryWords` "64 % · on battery", `batteryLow` on battery at
   20 % or less), `BodyRows.tsx` draws them in a machine's ⓘ and the Server place,
   and `bodyConcerns` (under-voltage and heat from 85 °C bad, a capped
@@ -1645,7 +1649,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   → `features/updates/EverywhereDialog.tsx`, `everywhere.ts` tested):
   `GET /api/updates/everywhere` is `EverywherePlan`, every connected
   machine's pending updates as `Step{machine, label, what, title,
-  command}` — the agents, code-server, remuda-core (where none is or an
+  command}` — the agents of `health.Agents`, code-server, remuda-core (where none is or an
   older one), a newer remuda release, only where something newer is known
   (`pendingUpdate`), in that
   order on each machine, the remotes first and the page's own host last,
@@ -1893,7 +1897,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   when), and `RepoFiles` (CLAUDE.md, AGENTS.md, .claude/settings.json)
   hashed. Only names, versions, hashes, flags and times leave the
   machine. `Build(machines, at)` is the `Table`: `Column`s, `Section`s
-  agents (`agent.version`, `agent.via` per agent), remuda (`remuda.version`,
+  agents (`agent.version`, `agent.via` per agent of `health.Agents`), remuda (`remuda.version`,
   `code.version`, `core.version`, `mcp` per
   agent installed, `statusline`), claude (`claude.model`, `claude.fast`),
   instructions, and a `repo` section per repository on two machines or
@@ -2220,9 +2224,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   remote) for the page to poll (`GET /api/jobs/{id}`) and publishes
   `events.JobDone`, on which the vitals are re-read; `updates.Plan(what,
   report)` is the update command for
-  claude / codex / gemini / kimi (brew, npm or the agent's own updater, by
-  where the binary lives), or every agent (`restart.Kinds("agents")` is the
-  one list of them); `GET /api/machines/{id}/updates` lists
+  each agent of `health.Agents` (brew, npm or the agent's own updater, by
+  where the binary lives), or every agent (`restart.Kinds("agents")` is
+  the same catalogue); `GET /api/machines/{id}/updates` lists
   them (`updates.Service.Available`), `POST …/update {what}` starts one
   (`Service.Start`); `what=remuda` copies this very binary to a remote of
   the same OS/CPU and restarts its service; `what=remuda-release` has the

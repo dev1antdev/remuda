@@ -10,25 +10,8 @@ import (
 	"github.com/dev1antdev/remuda/internal/teleport"
 )
 
-// agents are the coding agents the table compares, in the order every list of them keeps.
-var agents = []string{"claude", "codex", "gemini", "kimi"}
-
 // instructed are the agents whose global instruction file is known: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md.
 var instructed = []string{"claude", "codex", "gemini"}
-
-func agentVersion(r *health.Report, agent string) (version, via string) {
-	switch agent {
-	case "claude":
-		return r.Claude, r.ClaudeVia
-	case "codex":
-		return r.Codex, r.CodexVia
-	case "gemini":
-		return r.Gemini, r.GeminiVia
-	case "kimi":
-		return r.Kimi, r.KimiVia
-	}
-	return "", ""
-}
 
 // reported is a cell read off the machine's vitals; none before its first reading.
 func reported(value func(r *health.Report) (string, bool)) func(m Machine) (Cell, bool) {
@@ -42,7 +25,7 @@ func reported(value func(r *health.Report) (string, bool)) func(m Machine) (Cell
 }
 
 func installed(r *health.Report, agent string) bool {
-	version, _ := agentVersion(r, agent)
+	version, _ := r.Agent(agent)
 	return version != ""
 }
 
@@ -66,14 +49,14 @@ func rows(machines []Machine, specs []spec) []Row {
 
 func agentsSection(machines []Machine) Section {
 	var specs []spec
-	for _, agent := range agents {
+	for _, agent := range health.Agents {
 		specs = append(specs,
 			spec{id: "agent.version", arg: agent, kind: "version", better: newer,
-				cell:   reported(func(r *health.Report) (string, bool) { v, _ := agentVersion(r, agent); return v, true }),
+				cell:   reported(func(r *health.Report) (string, bool) { v, _ := r.Agent(agent); return v, true }),
 				action: func(Machine, string) string { return agent }},
 			spec{id: "agent.via", arg: agent, kind: "via",
 				cell: reported(func(r *health.Report) (string, bool) {
-					v, via := agentVersion(r, agent)
+					v, via := r.Agent(agent)
 					if via == "" {
 						via = "other"
 					}
@@ -97,7 +80,7 @@ func remudaSection(machines []Machine) Section {
 		{id: "core.version", kind: "version", better: newer, cell: reported(func(r *health.Report) (string, bool) { return r.RemudaCore, true }),
 			action: func(Machine, string) string { return "core" }},
 	}
-	for _, agent := range agents {
+	for _, agent := range health.Agents {
 		specs = append(specs, spec{id: "mcp", arg: agent, kind: "flag", better: yes,
 			cell: func(m Machine) (Cell, bool) {
 				if m.Facts == nil || m.Report == nil || !installed(m.Report, agent) {

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -47,8 +48,8 @@ type Batch struct {
 // last, since installing it restarts the page's own remuda; remoteOrder puts remuda-core after a remote's release, whose
 // remuda is the one that knows `remuda core`
 var (
-	everywhereOrder = []string{"claude", "codex", "gemini", "kimi", "code", "skillshare", "core", "remuda-release"}
-	remoteOrder     = []string{"claude", "codex", "gemini", "kimi", "code", "skillshare", "remuda-release", "core"}
+	everywhereOrder = slices.Concat(health.Agents, []string{"code", "skillshare", "core", "remuda-release"})
+	remoteOrder     = slices.Concat(health.Agents, []string{"code", "skillshare", "remuda-release", "core"})
 )
 
 // StepTimeout is how long a step's job may run before the next one starts anyway.
@@ -60,15 +61,16 @@ var stepPoll = time.Second
 // pendingUpdate says whether an offer installs something newer than the machine has: a tool's newer version known, a
 // code-server older than the one remuda installs; a release and remuda-core are offered only when needed
 func pendingUpdate(what string, r *health.Report, l health.Latest) bool {
-	switch what {
-	case "claude", "codex", "gemini", "kimi":
-		have, latest := agentVersion(r, what), agentVersion(&health.Report{Claude: l.Claude, Codex: l.Codex, Gemini: l.Gemini, Kimi: l.Kimi}, what)
+	switch {
+	case slices.Contains(health.Agents, what):
+		version, _ := r.Agent(what)
+		have, latest := version, l.Agent(what)
 		return have != "" && latest != "" && health.Newer(have, latest)
-	case "code":
+	case what == "code":
 		return r.CodeServer != "" && l.Code != "" && health.Newer(r.CodeServer, l.Code)
-	case "skillshare":
+	case what == "skillshare":
 		return r.SkillshareVia == "local" && !r.SkillshareMigrate && r.Skillshare != "" && health.Newer(r.Skillshare, health.PinnedSkillshare)
-	case "remuda-release", "core": // offered only when newer, or missing for remuda-core
+	case what == "remuda-release", what == "core": // offered only when newer, or missing for remuda-core
 		return true
 	}
 	return false

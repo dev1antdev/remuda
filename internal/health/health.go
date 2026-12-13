@@ -74,6 +74,9 @@ type Latest struct {
 	Code   string    `json:"code,omitempty"` // the code-server this remuda installs (PinnedCode), not a check
 }
 
+// Agents are the coding agents whose versions the vitals read, in the order every list of them keeps.
+var Agents = []string{"claude", "codex", "gemini", "kimi"}
+
 // PinnedCode is the code-server release this remuda's installer carries; the app sets it from internal/setup.
 var PinnedCode string
 
@@ -461,20 +464,41 @@ func parts(v string) []int {
 	return out
 }
 
+// Agent is an agent's version on the machine and how it was installed, "" for an agent the vitals do not read.
+func (r *Report) Agent(kind string) (version, via string) {
+	if r == nil {
+		return "", ""
+	}
+	switch kind {
+	case "claude":
+		return r.Claude, r.ClaudeVia
+	case "codex":
+		return r.Codex, r.CodexVia
+	case "gemini":
+		return r.Gemini, r.GeminiVia
+	case "kimi":
+		return r.Kimi, r.KimiVia
+	}
+	return "", ""
+}
+
+// Agent is the newest version of an agent known out there, "" when none was read.
+func (l Latest) Agent(kind string) string {
+	switch kind {
+	case "claude":
+		return l.Claude
+	case "codex":
+		return l.Codex
+	case "gemini":
+		return l.Gemini
+	case "kimi":
+		return l.Kimi
+	}
+	return ""
+}
+
 // Has says whether a version was read for that agent on the machine: claude, codex, gemini or kimi, and no other.
 func (r *Report) Has(agent string) bool {
-	if r == nil {
-		return false
-	}
-	switch agent {
-	case "claude":
-		return r.Claude != ""
-	case "codex":
-		return r.Codex != ""
-	case "gemini":
-		return r.Gemini != ""
-	case "kimi":
-		return r.Kimi != ""
-	}
-	return false
+	version, _ := r.Agent(agent)
+	return version != ""
 }

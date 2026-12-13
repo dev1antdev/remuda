@@ -171,3 +171,36 @@ func TestHasSaysWhatTheMachineHas(t *testing.T) {
 		t.Error("a report that is nil has an agent")
 	}
 }
+
+func TestAgentReadsTheReportsFields(t *testing.T) {
+	r := &Report{Claude: "2.1.285", ClaudeVia: "brew", Codex: "0.160.0", CodexVia: "npm",
+		Gemini: "1.2.3", GeminiVia: "native", Kimi: "2.1.1", KimiVia: "native"}
+	want := map[string][2]string{
+		"claude": {r.Claude, r.ClaudeVia}, "codex": {r.Codex, r.CodexVia},
+		"gemini": {r.Gemini, r.GeminiVia}, "kimi": {r.Kimi, r.KimiVia},
+	}
+	for _, kind := range Agents {
+		if version, via := r.Agent(kind); version != want[kind][0] || via != want[kind][1] {
+			t.Errorf("%s: %q %q, want %q %q", kind, version, via, want[kind][0], want[kind][1])
+		}
+	}
+	if version, via := r.Agent("opencode"); version != "" || via != "" {
+		t.Errorf("an agent the vitals do not read: %q %q", version, via)
+	}
+	var none *Report
+	if version, via := none.Agent("claude"); version != "" || via != "" {
+		t.Errorf("a nil report: %q %q", version, via)
+	}
+	l := Latest{Claude: "2.1.285", Codex: "0.160.0", Gemini: "1.2.3", Kimi: "2.1.1"}
+	for _, kind := range Agents {
+		if got := l.Agent(kind); got != want[kind][0] {
+			t.Errorf("latest %s: %q, want %q", kind, got, want[kind][0])
+		}
+	}
+	if l.Agent("opencode") != "" {
+		t.Error("an agent that is not managed has a latest version")
+	}
+	if len(Agents) != 4 || Agents[0] != "claude" || Agents[3] != "kimi" {
+		t.Errorf("the managed agents: %v", Agents)
+	}
+}
