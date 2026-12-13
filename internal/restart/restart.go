@@ -16,6 +16,7 @@ import (
 
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/events"
+	"github.com/dev1antdev/remuda/internal/health"
 	"github.com/dev1antdev/remuda/internal/herdrollback"
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/state"
@@ -57,13 +58,10 @@ func (a agent) resume(session string) []string {
 	return args
 }
 
-// kinds is every agent a restart knows, in the order the page offers them.
-var kinds = []string{"claude", "codex", "gemini", "kimi"}
-
 // Kinds says which agents an update called what touches; none for herdr or remuda.
 func Kinds(what string) []string {
 	if what == "agents" {
-		return kinds
+		return health.Agents
 	}
 	if _, ok := agents[what]; ok {
 		return []string{what}

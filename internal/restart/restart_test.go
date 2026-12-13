@@ -1,10 +1,12 @@
 package restart
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/dev1antdev/remuda/internal/coreapi"
+	"github.com/dev1antdev/remuda/internal/health"
 )
 
 func TestKindsCountNames(t *testing.T) {
@@ -140,5 +142,20 @@ func TestOutcomeReadsTheScreenPastTheNewestEcho(t *testing.T) {
 	}
 	if v := Version(unknown); v != "" {
 		t.Errorf("version without a banner: %q", v)
+	}
+}
+
+// Every agent the vitals read is one a restart knows, and every one a restart knows is read.
+func TestTheAgentsAreTheVitalsAgents(t *testing.T) {
+	for _, kind := range health.Agents {
+		entry, ok := agents[kind]
+		if !ok || entry.Kind != kind {
+			t.Errorf("the vitals read %q, and no restart knows it", kind)
+		}
+	}
+	for kind := range agents {
+		if !slices.Contains(health.Agents, kind) {
+			t.Errorf("a restart knows %q, and the vitals do not read it", kind)
+		}
 	}
 }

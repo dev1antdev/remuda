@@ -264,3 +264,15 @@ func TestAnAgentUpdateWithoutTheCoreMovesNoChatAndStandsDone(t *testing.T) {
 		t.Fatal("another failure of the chats passed as done")
 	}
 }
+
+// Every agent the vitals read has an update of its own, known by the same catalogue.
+func TestEveryAgentHasAPlan(t *testing.T) {
+	r := &health.Report{Claude: "1.0.0", ClaudeVia: "native", Codex: "1.0.0", CodexVia: "native",
+		Gemini: "1.0.0", GeminiVia: "native", Kimi: "1.0.0", KimiVia: "native"}
+	for _, kind := range health.Agents {
+		u, err := Plan(kind, r)
+		if err != nil || u.What != kind || u.Command == "" {
+			t.Errorf("%s: %+v %v", kind, u, err)
+		}
+	}
+}

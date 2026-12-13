@@ -295,7 +295,8 @@ func (s *Service) restartHooks(mc *machines.Machine, what string) (first func(sa
 		out := map[string]string{}
 		if rep := s.Health.Report(mc.ID()); rep != nil {
 			for _, k := range kinds {
-				out[k] = agentVersion(rep, k)
+				v, _ := rep.Agent(k)
+				out[k] = v
 			}
 		}
 		return out
@@ -349,20 +350,6 @@ func chatsMoved(err error, say func(string)) error {
 		return nil
 	}
 	return err
-}
-
-func agentVersion(r *health.Report, kind string) string {
-	switch kind {
-	case "claude":
-		return r.Claude
-	case "codex":
-		return r.Codex
-	case "gemini":
-		return r.Gemini
-	case "kimi":
-		return r.Kimi
-	}
-	return ""
 }
 
 func firstNonEmpty(ss ...string) string {

@@ -201,21 +201,19 @@ func Plan(what string, r *health.Report) (Update, error) {
 // Offered lists what the machine can update right now, each noting whether a newer version is out.
 func Offered(r *health.Report, l health.Latest) []Update {
 	var out []Update
-	type cand struct {
-		what, have, latest string
-	}
-	for _, c := range []cand{{"claude", r.Claude, l.Claude}, {"codex", r.Codex, l.Codex}, {"gemini", r.Gemini, l.Gemini}, {"kimi", r.Kimi, l.Kimi}} {
-		if c.have == "" {
+	for _, what := range health.Agents {
+		have, _ := r.Agent(what)
+		if have == "" {
 			continue
 		}
-		u, err := Plan(c.what, r)
+		u, err := Plan(what, r)
 		if err != nil {
 			continue
 		}
-		if c.latest != "" && health.Newer(c.have, c.latest) {
-			u.Note = c.have + " → " + c.latest + ". " + u.Note
+		if latest := l.Agent(what); latest != "" && health.Newer(have, latest) {
+			u.Note = have + " → " + latest + ". " + u.Note
 		} else {
-			u.Note = c.have + " is the latest known. " + u.Note
+			u.Note = have + " is the latest known. " + u.Note
 		}
 		out = append(out, u)
 	}
