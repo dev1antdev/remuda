@@ -11,6 +11,7 @@ const agentName = (kind: string | undefined) => (kind && VENDOR_NAME[kind]) || t
 
 // busyWords is why a pull waits for an agent in the checkout
 function busyWords(o: Outcome, name: string): string {
+  if (o.doing === "unknown") return t("The machine has not said what its agents do yet: pull again in a moment.");
   const agent = agentName(o.agent);
   if (o.doing === "asking") return t("{agent} is asking you something in {name}: a pull now would change files under it. Answer it first.", { agent, name });
   if (o.doing === "ending") return t("{agent}'s turn in {name} is still ending: pull again in a moment.", { agent, name });

@@ -57,11 +57,11 @@ func (s *Service) busyFor(action, machineID string, p probe) (Outcome, bool) {
 	if s.Busy == nil {
 		return Outcome{}, false
 	}
-	agent, doing := s.Busy(machineID, p.top)
-	if agent == "" {
+	holder := s.Busy(machineID, p.top)
+	if !holder.Held() {
 		return Outcome{}, false
 	}
-	return Outcome{Action: action, State: Refused, Reason: ReasonBusy, Agent: agent, Doing: doing, Branch: p.branch}, true
+	return Outcome{Action: action, State: Refused, Reason: ReasonBusy, Agent: holder.Agent, Doing: holder.Doing, Branch: p.branch}, true
 }
 
 // PushAsk is a push as the person asked for it: Anyway past the secret check that held it, naming Head, the commit its

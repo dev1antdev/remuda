@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"net/http"
 	"os"
 	"os/exec"
@@ -62,7 +63,12 @@ func TestTheLensStagesCommitsAndSaysWhyNot(t *testing.T) {
 
 	busy := ""
 	s := &Server{Machines: corefake.Manager(t.TempDir()), Review: review.New(t.TempDir()),
-		Stage: &gitstage.Service{Busy: func(string, string, string) string { return busy }}}
+		Stage: &gitstage.Service{Busy: func(string, checkout.Place) checkout.Holder {
+			if busy == "" {
+				return checkout.Holder{}
+			}
+			return checkout.Holder{Name: busy, Doing: checkout.Working}
+		}}}
 	mux := http.NewServeMux()
 	s.reviewRoutes(mux)
 	s.changesRoutes(mux)

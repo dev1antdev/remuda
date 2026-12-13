@@ -27,16 +27,30 @@ const (
 // writeGit is how a write calls git: names read literally, so a file called "[a].txt" or "*.go" is that file.
 const writeGit = `git --literal-pathspecs -c core.quotepath=off`
 
-// Service runs the writes. Busy names the agent at work, asking or ending a turn in the checkout — the folder the lens
-// shows, and its top folder as git names it in the machine's own spelling — "" when none: a write would land under it.
+// Service runs the writes. Busy names who holds the checkout — the folder the lens shows, and its top folder as git
+// names it in the machine's own spelling — nobody for the zero value: a write would land under it.
 type Service struct {
-	Busy func(machineID, dir, top string) string
+	Busy func(machineID string, at checkoutlock.Place) checkoutlock.Holder
 	// Advisory says the same for a look at the lens, cheaply: a reader says who is at work, never asks another
 	// runtime, and nil reads Busy.
-	Advisory func(machineID, dir, top string) string
+	Advisory func(machineID string, at checkoutlock.Place) checkoutlock.Holder
 	// Check is the secret check a commit runs on the folder just before it is made, "" when clear and the words to stop
 	// on when not: the page's own scan may be a minute old, and must not be the only thing standing in the way
 	Check func(host shell.Host, dir string) (string, error)
+}
+
+// holderWords is a write's refusal for the agent that holds the checkout, or for a machine that has not said what its
+// agents do yet.
+func holderWords(h checkoutlock.Holder) string {
+	switch h.Doing {
+	case checkoutlock.Working, checkoutlock.Asking:
+		return h.Name + " is working in this checkout: wait until it rests, or ask it to stop"
+	case checkoutlock.Ending:
+		return "an agent is working in this checkout: wait until it rests, or ask it to stop"
+	case checkoutlock.NotSaid:
+		return checkoutlock.NotSaidWords
+	}
+	return ""
 }
 
 // Refusal is a write remuda will not run, and why; Paths names the files it is about.
@@ -95,8 +109,8 @@ func (s *Service) prepare(host shell.Host, dir string) (checkout, func(), error)
 		}
 	}
 	if s.Busy != nil {
-		if agent := s.Busy(host.ID(), dir, found.top); agent != "" {
-			return checkout{}, nil, &Refusal{Why: agent + " is working in this checkout: wait until it rests, or ask it to stop"}
+		if holder := s.Busy(host.ID(), checkoutlock.Place{Top: found.top, Folder: dir}); holder.Held() {
+			return checkout{}, nil, &Refusal{Why: holderWords(holder)}
 		}
 	}
 	// the lock every service that writes into a checkout shares: a commit must not land between a merge's check and its run

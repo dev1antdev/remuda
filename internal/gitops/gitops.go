@@ -69,11 +69,22 @@ type InvalidError struct{ Reason string }
 
 func (e *InvalidError) Error() string { return e.Reason }
 
-// BusyError is an op refused because an agent works, asks or is ending a turn in the checkout.
-type BusyError struct{ Who string }
+// BusyError is an op refused because an agent works, asks or is ending a turn in the checkout, or because the machine
+// has not said what its agents do yet.
+type BusyError struct{ checkout.Holder }
 
 func (e *BusyError) Error() string {
-	return e.Who + " in this checkout: try again once it has finished"
+	switch e.Doing {
+	case checkout.Working:
+		return e.Name + " is at work in this checkout: try again once it has finished"
+	case checkout.Asking:
+		return e.Name + " is waiting for your answer in this checkout: try again once it has finished"
+	case checkout.Ending:
+		return "an agent's turn is still ending in this checkout: try again once it has finished"
+	case checkout.NotSaid:
+		return checkout.NotSaidWords
+	}
+	return "an agent is at work in this checkout: try again once it has finished"
 }
 
 // ErrStale is an op on a checkout whose HEAD or branch moved since the page drew them.
@@ -97,7 +108,7 @@ var ErrNotRepository = errors.New("this folder is not inside a git repository")
 // Service runs the ops; Busy names who is at work in the checkout ("" for nobody), wired from the watcher's snapshot
 // and the undo tracker.
 type Service struct {
-	Busy func(machineID, top string, worktrees []string) string
+	Busy func(machineID string, at checkout.Place) checkout.Holder
 }
 
 var resetModes = map[string]bool{"soft": true, "mixed": true, "hard": true}
@@ -291,8 +302,8 @@ func (s *Service) Run(host shell.Host, dir string, req Request) (Result, error) 
 		return Result{}, err
 	}
 	if s.Busy != nil {
-		if who := s.Busy(host.ID(), at.Top, at.Worktrees); who != "" {
-			return Result{}, &BusyError{Who: who}
+		if holder := s.Busy(host.ID(), checkout.Place{Top: at.Top, Worktrees: at.Worktrees}); holder.Held() {
+			return Result{}, &BusyError{Holder: holder}
 		}
 	}
 	if at.Head != req.Head || at.Branch != req.Branch {

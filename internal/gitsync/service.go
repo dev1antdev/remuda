@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/review"
 	"github.com/dev1antdev/remuda/internal/rpath"
 	"github.com/dev1antdev/remuda/internal/shell"
@@ -28,7 +29,7 @@ type Service struct {
 	Fleet   func() []Machine
 	Host    func(machineID string) (shell.Host, error)                                 // a connected machine, or why not
 	Folders func(machineID string) []string                                            // the machine's workspace folders, each its repository's main folder once known
-	Busy    func(machineID, checkout string) (agent, doing string)                     // the agent at work, asking or ending a turn in the checkout (AgentIn), "" for none
+	Busy    func(machineID, checkout string) checkout.Holder                           // who holds the checkout (checkout.HolderIn), nobody for the zero value
 	Check   func(host shell.Host, dir, head, remote string) (review.SecretScan, error) // the secret check before a push, of the commit it sends to the remote
 	Scans   *Scans
 
