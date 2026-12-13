@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Markdown, parseBlocks } from "./Markdown";
+import { Markdown } from "./Markdown";
+import { parseBlocks } from "./markdownBlocks";
 
 describe("parseBlocks", () => {
   it("reads headings, paragraphs, task lists and fenced code", () => {

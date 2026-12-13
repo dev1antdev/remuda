@@ -2581,11 +2581,13 @@ components and icons as rules for whoever changes it: @docs/design.md
   the server's in `X-Remuda-Version`; a page older than its server shows
   a "new version — reload" pill. After a deploy, a stale tab is told.
 - `web/src/ui/Markdown.tsx` — dependency-free Markdown → React nodes (no
-  HTML strings, nothing to sanitize). `parseBlocks` is pure (task-list
-  state is decided there, not in render) and memoized per text; quotes
-  and lists nest at most `MAX_NESTING` (16) deep and then read as text (a
-  line of three thousand `>` recursed past the stack), and a line over
-  `LONG_LINE` (10 000 characters) is drawn plain, with no marks or links
+  HTML strings, nothing to sanitize). The parser is `markdownBlocks.ts`
+  beside it, pure and without React: `parseBlocks` (task-list state is
+  decided there, not in render) and the `Block` type, memoized per text
+  by the renderer; quotes and lists nest at most `MAX_NESTING` (16) deep
+  and then read as text (a line of three thousand `>` recursed past the
+  stack), and a line over `LONG_LINE` (10 000 characters) is drawn plain,
+  with no marks or links
   (the inline regex costs its square on a run of one character); a code
   span opens on a whole run of backticks, as CommonMark reads it, so a
   run under the cap costs its length (tried at every length, four
