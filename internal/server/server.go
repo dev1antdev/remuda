@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,13 +62,11 @@ import (
 	"github.com/dev1antdev/remuda/internal/said"
 	"github.com/dev1antdev/remuda/internal/scenes"
 	"github.com/dev1antdev/remuda/internal/schedule"
-	"github.com/dev1antdev/remuda/internal/scorecard"
 	"github.com/dev1antdev/remuda/internal/scratch"
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/skillshare"
 	"github.com/dev1antdev/remuda/internal/sleep"
 	"github.com/dev1antdev/remuda/internal/subagents"
-	"github.com/dev1antdev/remuda/internal/tasks"
 	"github.com/dev1antdev/remuda/internal/timelapse"
 	"github.com/dev1antdev/remuda/internal/triggers"
 	"github.com/dev1antdev/remuda/internal/tsnetx"
@@ -85,8 +84,6 @@ type Server struct {
 	Input       *sessions.Input
 	Chat        *chat.Service
 	Updates     *updates.Service
-	Tasks       *tasks.Store
-	Launcher    *tasks.Launcher
 	Push        *push.Service
 	Feed        *feed.Service
 	Radar       *radar.Tracker
@@ -125,7 +122,6 @@ type Server struct {
 	Opinions    *opinion.Service    // the second opinions another agent gave on a folder's changes
 	Subagents   *subagents.Tracker  // how many subagents each Claude Code pane's conversation runs, for the sidebar's tree
 	Retire      *retire.Service     // what is set to a model or mode being retired, nil without
-	Scorecard   *scorecard.Service  // which model does the work best, from the runs, reviews, requests and arenas
 	Timelapse   *timelapse.Recorder // what the agents' screens did while they worked
 	Triggers    *triggers.Service   // the person's rules on what a pane prints, and the dev servers offered as previews
 	Drift       *drift.Service      // how every machine is set up, side by side
@@ -171,7 +167,6 @@ func (s *Server) Handler() http.Handler {
 	s.updateRoutes(api)
 	s.recoverRoutes(api)
 	s.closedRoutes(api)
-	s.tasksRoutes(api)
 	s.terminalRoutes(api)
 	s.screenRoutes(api)
 	s.questionRoutes(api)
@@ -201,7 +196,6 @@ func (s *Server) Handler() http.Handler {
 	s.previewRoutes(api)
 	s.skillshareRoutes(api)
 	s.opinionRoutes(api)
-	s.scorecardRoutes(api)
 	s.timelapseRoutes(api)
 	s.triggerRoutes(api)
 	s.driftRoutes(api)
@@ -302,6 +296,16 @@ func csrfGuard(next http.Handler) http.Handler {
 }
 
 // ---- the helpers every handler uses ----
+
+// pathID is a numeric path segment as an id: a bad one is the caller's 400.
+func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil || id <= 0 {
+		httpErr(w, http.StatusBadRequest, errors.New("bad id"))
+		return 0, false
+	}
+	return id, true
+}
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")

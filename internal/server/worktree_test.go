@@ -93,7 +93,7 @@ func TestTheWorkspacesSharingAWorktreeAreNamed(t *testing.T) {
 }
 
 func TestTheNewRoutesAreThePersonsAlone(t *testing.T) {
-	key := auth.Key{Scope: auth.ScopeTasks}
+	key := auth.Key{Scope: auth.ScopeAgent}
 	for _, route := range [][2]string{
 		{"GET", "/api/worktrees/source"}, {"GET", "/api/worktrees/github"}, {"GET", "/api/worktrees/lookup"},
 		{"POST", "/api/worktrees/fetch"}, {"GET", "/api/worktrees/w1/removal"}, {"POST", "/api/worktrees/w1/remove"},

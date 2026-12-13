@@ -19,7 +19,6 @@ export type RowActions = {
   assign: (item: Item, me: boolean) => void;
   close: (item: Item, reason: "completed" | "not_planned") => void;
   reopen: (item: Item) => void;
-  task: (item: Item) => void;
 };
 
 const copy = (text: string) => void copyText(text).then((ok) => ok && actions.notify(t("Copied"), { brief: true }));
@@ -44,7 +43,6 @@ export const IssueRow = memo(function IssueRow({ item, repo, me, linked, busy, a
     { label: t("Copy reference"), icon: "copy", hint: `${repo}#${item.number}`, onSelect: () => copy(`${repo}#${item.number}`) },
     { label: t("Copy number and title"), icon: "copy", hint: `#${item.number} ${item.title}`, onSelect: () => copy(`#${item.number} ${item.title}`) },
     { sep: true },
-    { label: t("New task from this issue…"), icon: "list", hint: t("into your Tasks, the issue named in it"), onSelect: () => act.task(item) },
     { label: t("Open on GitHub"), icon: "external-link", onSelect: () => openUrl(item.url) },
   ];
   return (
@@ -109,7 +107,7 @@ export const IssueRow = memo(function IssueRow({ item, repo, me, linked, busy, a
         )}
         <Menu
           label={t("More")}
-          tip={t("Copy, a task, GitHub")}
+          tip={t("Copy, or open on GitHub")}
           items={more}
           trigger={
             <button type="button" className="icon-btn sm" aria-label={t("More")}>

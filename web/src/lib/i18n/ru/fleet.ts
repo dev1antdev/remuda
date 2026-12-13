@@ -38,10 +38,9 @@ export const fleet: Dictionary = {
   "The {agent} version on each machine, as the vitals last read it.": "Версия {agent} на каждой машине, как её в последний раз прочитала проверка состояния.",
   "How {agent} was installed there — Homebrew, npm or its own installer — which decides how it is updated.":
     "Как там установлен {agent} — через Homebrew, npm или собственный установщик: от этого зависит, как он обновляется.",
-  "The remuda on each machine: it keeps the agents' door to your tasks there.":
-    "remuda на каждой машине: она держит там дверь агентов к вашим задачам.",
+  "The remuda on each machine: it keeps the agents' door to the roster there.": "remuda на каждой машине: она держит там дверь агентов к ростеру.",
   "The code-server the Code mode opens on each machine.": "code-server, который режим «Код» открывает на каждой машине.",
-  "Whether remuda's MCP server — your task list for the agents — is registered in {agent}'s own config there.":
+  "Whether remuda's MCP server — what the agents are doing, for the agents — is registered in {agent}'s own config there.":
     "Зарегистрирован ли MCP-сервер remuda — ваш список задач для агентов — в собственной конфигурации {agent} там.",
   "Whether Claude Code's status line goes through remuda there, which keeps its plan limits for the meter.":
     "Идёт ли строка статуса Claude Code там через remuda, которая сохраняет лимиты плана для счётчика.",

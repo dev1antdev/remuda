@@ -1,4 +1,4 @@
-// The shell: the rail, the header, the sidebar and the pane area or the other modes (tasks, code, review), the
+// The shell: the rail, the header, the sidebar and the pane area or the other modes (Jira, code, review), the
 // floating terminal's drawer over all of them (Ctrl+`), and the overlays. It also
 // keeps the address in step with the selection, hears the service worker, ⌘K (the palette), ⌘F (the find bar), ? (the keyboard
 // sheet), Alt+N (the next agent that needs you) and Alt+] / Alt+[ (every agent in the sidebar's order), reads the roster
@@ -18,7 +18,7 @@ import { useOnPageAlerts } from "@/features/alerts/useOnPageAlerts";
 import { useWithdrawn } from "@/features/alerts/useWithdrawn";
 import { useSyncPrefs } from "@/features/settings/useSyncPrefs";
 import ReviewQueue from "@/features/review/ReviewQueue";
-import Tasks from "@/features/tasks/Tasks";
+import Jira from "@/features/jira/JiraMode";
 import Code from "@/features/code/Code";
 import FloatTerminal from "@/features/terminal/float/FloatTerminal";
 import { useFloatKey } from "@/features/terminal/float/useFloatKey";
@@ -29,6 +29,7 @@ import PaneArea from "./PaneArea";
 import Rail from "./Rail";
 import StatusBar from "./StatusBar";
 import { folderOf, useCurrent } from "./current";
+import { modeShown } from "./modeShown";
 import { useFullKeys } from "./full";
 import { useNextKey, useNextNeedingMe, useWalkKeys } from "./next";
 import { useReopenKey } from "@/features/reopen/useReopenKey";
@@ -52,7 +53,8 @@ export default function Shell() {
   const full = app.use((s) => s.full);
   const current = useCurrent();
   const lens = lensOn(asked, current?.pane.agent ?? ""); // the address says the lens on screen: a shell's is its terminal
-  const { machines, viewOnly } = useRoster();
+  const { machines, viewOnly, jiraSite } = useRoster();
+  const shownMode = modeShown(mode, jiraSite);
   const toasts = useToasts();
   useFullKeys();
   useNextKey(useNextNeedingMe());
@@ -65,13 +67,13 @@ export default function Shell() {
   useSyncPrefs(!viewOnly);
   useBadge();
   useShellFeed();
-  useWakeOnOpen(current, mode === "herdr" && !viewOnly);
+  useWakeOnOpen(current, shownMode === "herdr" && !viewOnly);
   useFloatKey(machines, current?.machine.id ?? null, !viewOnly);
 
   useEffect(() => {
     if (!current && machines.length === 0) return; // the roster has not answered yet: the address keeps the pane it asked for
-    writeURL({ selection: current ? { machineId: current.machine.id, paneId: current.pane.id } : null, mode, lens });
-  }, [current?.machine.id, current?.pane.id, current?.pane.agent, machines.length === 0, mode, lens]); // eslint-disable-line react-hooks/exhaustive-deps
+    writeURL({ selection: current ? { machineId: current.machine.id, paneId: current.pane.id } : null, mode: shownMode, lens });
+  }, [current?.machine.id, current?.pane.id, current?.pane.agent, machines.length === 0, shownMode, lens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // ⌘K on a Mac, Ctrl+K elsewhere, by key code whatever the layout, opens the palette; a terminal keeps its own Ctrl+K.
@@ -153,35 +155,35 @@ export default function Shell() {
   // is hidden, and never from a viewer's screen, which looks without the person and whose mark the server refuses
   const seenState = current?.pane.radar?.state;
   useEffect(() => {
-    if (viewOnly || mode !== "herdr" || viewer || !current || seenState !== "done") return;
+    if (viewOnly || shownMode !== "herdr" || viewer || !current || seenState !== "done") return;
     const look = () => {
       if (document.visibilityState === "visible") void markSeen(current.machine.id, current.pane.id).catch(() => {});
     };
     look();
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
-  }, [viewOnly, mode, !!viewer, current?.machine.id, current?.pane.id, seenState]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [viewOnly, shownMode, !!viewer, current?.machine.id, current?.pane.id, seenState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={full && mode === "herdr" ? "app is-full" : "app"}>
+    <div className={full && shownMode === "herdr" ? "app is-full" : "app"}>
       <Rail />
       <div className="app-main">
         <Header current={current} />
         <div className="body">
         {codeOpened && (
-          <div className="code-host" hidden={mode !== "code"}>
+          <div className="code-host" hidden={shownMode !== "code"}>
             <Code
               machines={machines}
               currentMachine={current?.machine.id ?? null}
               currentFolder={current ? folderOf(current) || null : null}
               currentPane={current ? { machineId: current.machine.id, paneId: current.pane.id, dir: folderOf(current), agent: current.pane.agent } : null}
-              visible={mode === "code"}
+              visible={shownMode === "code"}
             />
           </div>
         )}
-        {mode === "tasks" && <Tasks />}
+        {shownMode === "jira" && jiraSite && <Jira key={jiraSite} site={jiraSite} />}
         {mode === "review" && <ReviewQueue />}
-        {mode === "herdr" && (
+        {shownMode === "herdr" && (
           <>
             <aside className={drawer ? "sidebar open" : "sidebar"}>
               <Sidebar />

@@ -56,7 +56,7 @@ func TestKeysMintCheckRevoke(t *testing.T) {
 	if !strings.HasPrefix(key, KeyPrefix) || len(key) != len(KeyPrefix)+48 || !IsKey(key) {
 		t.Fatalf("a key reads rk_ and 48 hex characters, not %q", key)
 	}
-	if rec.Name != "GOG" || rec.Scope != ScopeTasks || rec.Hash == key || rec.Hash == "" {
+	if rec.Name != "GOG" || rec.Scope != ScopeAgent || rec.Hash == key || rec.Hash == "" {
 		t.Fatalf("minted %+v", rec)
 	}
 	if got, ok := keys.Check(key); !ok || got.ID != rec.ID {
@@ -119,51 +119,32 @@ func TestKeysNoteUseOnceAMinute(t *testing.T) {
 	}
 }
 
-func TestKeyAllowsTasksAndReadsOnly(t *testing.T) {
-	key := Key{Scope: ScopeTasks}
-	for _, path := range []string{"/api/tasks", "/api/tasks/12", "/api/tasks/12/comments"} {
-		if !key.Allows("GET", path) || !key.Allows("POST", path) || !key.Allows("DELETE", path) {
-			t.Errorf("%s refused", path)
-		}
-	}
-	// a project or a shared label is the person's: an agent reads the list but creates none
-	for _, path := range []string{"/api/tasks/projects", "/api/tasks/labels"} {
-		if !key.Allows("GET", path) {
-			t.Errorf("%s GET refused", path)
-		}
-		for _, method := range []string{"POST", "PATCH", "PUT", "DELETE"} {
-			if key.Allows(method, path) {
-				t.Errorf("%s %s allowed: a project or label is the person's", method, path)
-			}
-		}
-	}
+func TestAnAgentKeyReadsTheRosterAndARecapOnly(t *testing.T) {
+	key := Key{Scope: ScopeAgent}
 	for _, path := range []string{"/api/roster", "/api/recap"} {
 		if !key.Allows("GET", path) {
 			t.Errorf("a read of %s refused", path)
 		}
-		if key.Allows("POST", path) || key.Allows("PUT", path) {
-			t.Errorf("a write to %s allowed", path)
-		}
-	}
-	for _, path := range []string{"/api/roster/", "/api/tasks2", "/api/keys", "/api/submit", "/api/question/answer", "/api/recap/x", "/ws/pane", "/", "/api/health", "/api/sleep/settings"} {
-		if key.Allows("GET", path) {
-			t.Errorf("%s allowed", path)
-		}
-	}
-	for _, path := range []string{"/api/tasks/projects/1", "/api/tasks/projects/1/statuses", "/api/tasks/projects/1/fields", "/api/tasks/projects/1/automation"} {
-		for _, method := range []string{"GET", "PATCH", "PUT", "DELETE"} {
+		for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
 			if key.Allows(method, path) {
-				t.Errorf("%s %s allowed: a project is the person's", method, path)
+				t.Errorf("%s %s allowed", method, path)
 			}
 		}
 	}
-	if (Key{}).Allows("GET", "/api/tasks") {
+	for _, path := range []string{"/api/roster/", "/api/recap/x", "/api/tasks", "/api/tasks/12", "/api/tasks/12/comments", "/api/tasks/projects", "/api/tasks/labels", "/api/tasks2", "/api/keys", "/api/submit", "/api/question/answer", "/ws/pane", "/api/jira/search", "/api/jira/issue", "/api/scorecard", "/", "/api/health", "/api/sleep/settings"} {
+		for _, method := range []string{"GET", "POST", "PATCH", "PUT", "DELETE"} {
+			if key.Allows(method, path) {
+				t.Errorf("%s %s allowed", method, path)
+			}
+		}
+	}
+	if (Key{}).Allows("GET", "/api/roster") {
 		t.Error("a key without a scope opens nothing")
 	}
 }
 
 func TestTheGitHubIssuesAreThePersonsOnly(t *testing.T) {
-	tasks, viewer := Key{Scope: ScopeTasks}, Key{Scope: ScopeViewer}
+	tasks, viewer := Key{Scope: ScopeAgent}, Key{Scope: ScopeViewer}
 	for _, path := range []string{"/api/issues", "/api/issues/repos", "/api/issues/41", "/api/issues/41/comment", "/api/issues/41/close", "/api/issues/41/reopen", "/api/issues/41/assign"} {
 		for _, method := range []string{"GET", "POST"} {
 			if tasks.Allows(method, path) {
@@ -192,7 +173,7 @@ func withKeyMethod(h http.Handler, method, path, bearer string) (int, string) {
 	return rec.Code, strings.TrimSpace(string(body))
 }
 
-func TestGuardLetsAKeyReachTasksOnly(t *testing.T) {
+func TestGuardLetsAnAgentKeyDoTheReadsOnly(t *testing.T) {
 	dir := t.TempDir()
 	devices, _ := OpenDevices(dir)
 	keys := openKeys(t, dir)
@@ -202,33 +183,38 @@ func TestGuardLetsAKeyReachTasksOnly(t *testing.T) {
 	}))
 	key, rec, _ := keys.Mint("GOG")
 
-	if code, body := withKey(h, "/api/tasks?view=open", key); code != 200 || body != "caller=GOG device=" {
-		t.Fatalf("tasks with the key: %d %q", code, body)
-	}
-	if code, body := withKey(h, "/api/tasks/3/comments", key); code != 200 || body != "caller=GOG device=" {
-		t.Fatalf("a task's comments with the key: %d %q", code, body)
-	}
 	if code, body := withKey(h, "/api/roster", key); code != 200 || body != "caller=GOG device=" {
 		t.Fatalf("a read of the roster with the key: %d %q", code, body)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/recap", key); code != 403 || body != "this key is for tasks and reading only" {
+	if code, body := withKey(h, "/api/recap?machine=local&pane=w1:p1", key); code != 200 || body != "caller=GOG device=" {
+		t.Fatalf("a read of a recap with the key: %d %q", code, body)
+	}
+	for _, path := range []string{"/api/tasks", "/api/tasks/3/comments"} {
+		if code, body := withKey(h, path, key); code != 403 || body != "this key is for reading the roster and a recap only" {
+			t.Fatalf("%s with the key: %d %q", path, code, body)
+		}
+	}
+	if code, body := withKeyMethod(h, "POST", "/api/tasks/7/start", key); code != 403 || body != "this key is for reading the roster and a recap only" {
+		t.Fatalf("a task started with the key: %d %q", code, body)
+	}
+	if code, body := withKeyMethod(h, "POST", "/api/recap", key); code != 403 || body != "this key is for reading the roster and a recap only" {
 		t.Fatalf("a write to a read route with the key: %d %q", code, body)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/submit", key); code != 403 || body != "this key is for tasks and reading only" {
+	if code, body := withKeyMethod(h, "POST", "/api/submit", key); code != 403 || body != "this key is for reading the roster and a recap only" {
 		t.Fatalf("submit with the key: %d %q", code, body)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/question/answer", key); code != 403 || body != "this key is for tasks and reading only" {
+	if code, body := withKeyMethod(h, "POST", "/api/question/answer", key); code != 403 || body != "this key is for reading the roster and a recap only" {
 		t.Fatalf("answering a question with the key: %d %q", code, body)
 	}
 	if code, _ := withKey(h, "/api/agent-keys", key); code != 403 {
 		t.Fatalf("the keys with a key: %d", code)
 	}
-	for _, path := range []string{"/api/timelapse", "/api/timelapse/recordings?machine=local&pane=w1:p1", "/api/timelapse/recordings/20261112T140000Z-abcdef", "/api/timelapse/search?q=failed"} {
+	for _, path := range []string{"/api/timelapse", "/api/timelapse/recordings?machine=local&pane=w1:p1", "/api/timelapse/recordings/20261112T140000Z-abcdef", "/api/timelapse/search?q=failed", "/api/jira/search", "/api/jira/issue?key=CRMOPS-1"} {
 		if code, _ := withKey(h, path, key); code != 403 {
 			t.Fatalf("%s with a key: %d", path, code)
 		}
 	}
-	if code, _ := withKey(h, "/api/tasks", KeyPrefix+strings.Repeat("f", 48)); code != 401 {
+	if code, _ := withKey(h, "/api/roster", KeyPrefix+strings.Repeat("f", 48)); code != 401 {
 		t.Fatalf("a wrong key: %d", code)
 	}
 	if code, body := withKey(h, "/api/roster", testToken); code != 200 || body != "caller= device=" {
@@ -237,12 +223,12 @@ func TestGuardLetsAKeyReachTasksOnly(t *testing.T) {
 	if _, err := keys.Revoke(rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := withKey(h, "/api/tasks", key); code != 401 {
+	if code, _ := withKey(h, "/api/roster", key); code != 401 {
 		t.Fatalf("a revoked key: %d", code)
 	}
 
 	bare := NewGuard(testToken, devices, nil).Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	if code, _ := withKey(bare, "/api/tasks", key); code != 401 {
+	if code, _ := withKey(bare, "/api/roster", key); code != 401 {
 		t.Fatalf("a guard without keys took one: %d", code)
 	}
 }
@@ -259,7 +245,7 @@ func TestAKeyWithNoNameIsStillAnAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/tasks/7/start", key); code != 200 || body == "caller=" {
+	if code, body := withKey(h, "/api/roster", key); code != 200 || body == "caller=" {
 		t.Fatalf("a key with no name reads as the person: %d %q", code, body)
 	}
 }
@@ -291,7 +277,7 @@ func TestAKeyIsRevokedOnlyFromItsOwnRoute(t *testing.T) {
 	keys := openKeys(t, t.TempDir())
 	if _, viewer, err := keys.MintViewer("the office TV"); err != nil {
 		t.Fatal(err)
-	} else if ok, err := keys.RevokeScoped(viewer.ID, ScopeTasks); err != nil || ok {
+	} else if ok, err := keys.RevokeScoped(viewer.ID, ScopeAgent); err != nil || ok {
 		t.Fatalf("an agent key's route revoked a viewer link: %v %v", ok, err)
 	} else if !keys.Has(viewer.ID) {
 		t.Fatal("the viewer link was taken away by the wrong route")

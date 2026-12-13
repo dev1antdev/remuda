@@ -3,13 +3,11 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/jira"
-	"github.com/dev1antdev/remuda/internal/tasks"
 )
 
 var jiraToken = strings.Repeat("fake-token-", 3) // plainly fake: a secret scanner reads a hex run as a key
@@ -35,61 +33,6 @@ func jiraSite(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(srv.Close)
 	return srv
-}
-
-// The Jira routes: the site and token kept with the token never sent back, a test of them, an issue made a task.
-func TestJiraRoutes(t *testing.T) {
-	site := jiraSite(t)
-	store, err := tasks.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	s := &Server{Jira: jira.New(t.TempDir()), Tasks: store}
-	mux := http.NewServeMux()
-	s.jiraRoutes(mux)
-
-	if code, out := taskCall(mux, "GET", "/api/jira", "", ""); code != 200 || out["site"] != "" || out["has_token"] != false {
-		t.Fatalf("nothing set: %d %v", code, out)
-	}
-	if code, _ := taskCall(mux, "POST", "/api/jira/test", "", ""); code != http.StatusBadGateway {
-		t.Fatalf("a test with nothing set: %d", code)
-	}
-	if code, _ := taskCall(mux, "PUT", "/api/jira", "", `{"site":"ftp://x","token":"t"}`); code != 400 {
-		t.Fatalf("a bad site: %d", code)
-	}
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/jira", strings.NewReader(`{"site":"`+site.URL+`","token":"`+jiraToken+`"}`)))
-	if rec.Code != 200 || strings.Contains(rec.Body.String(), jiraToken) || !strings.Contains(rec.Body.String(), `"has_token":true`) {
-		t.Fatalf("set: %d %s", rec.Code, rec.Body)
-	}
-	if code, out := taskCall(mux, "POST", "/api/jira/test", "", ""); code != 200 || out["who"] != "Sergii" || out["projects"] != float64(1) {
-		t.Fatalf("test: %d %v", code, out)
-	}
-
-	projects, _ := store.Projects()
-	project := strconv.FormatInt(projects[0].ID, 10)
-	code, out := taskCall(mux, "POST", "/api/jira/import", "", `{"project_id":`+project+`,"key":"`+site.URL+`/browse/crmops-6279"}`)
-	if code != 200 || out["title"] != "CRMOPS-6279 Conflicts with the base branch" {
-		t.Fatalf("import: %d %v", code, out)
-	}
-	description, _ := out["description"].(string)
-	if !strings.Contains(description, `href="`+site.URL+`/browse/CRMOPS-6279"`) || !strings.Contains(description, "CRMOPS-6279 · Bug · In Review") || !strings.Contains(description, "<li>open the job</li>") {
-		t.Fatalf("description %q", description)
-	}
-	if code, _ := taskCall(mux, "POST", "/api/jira/import", "", `{"project_id":`+project+`,"key":"CRMOPS-6279"}`); code != 400 {
-		t.Fatalf("the same issue twice: %d", code)
-	}
-	if code, _ := taskCall(mux, "POST", "/api/jira/import", "", `{"project_id":`+project+`,"key":"no key"}`); code != 400 {
-		t.Fatalf("not a key: %d", code)
-	}
-	if code, _ := taskCall(mux, "POST", "/api/jira/import", "", `{"project_id":`+project+`,"key":"CRMOPS-1"}`); code != 404 {
-		t.Fatalf("an unknown issue: %d", code)
-	}
-
-	if code, out := taskCall(mux, "DELETE", "/api/jira", "", ""); code != 200 || out["has_token"] != false {
-		t.Fatalf("remove: %d %v", code, out)
-	}
 }
 
 // A workspace's chips: the keys its branch names, read from the site once a page looked, in the branch's order.

@@ -31,22 +31,6 @@ export function defaultLanes(machines: Machine[], agents: AgentKind[], at?: { ma
   return [first, second].map((agent) => ({ machine, workspace, agent, choice: "", custom: "" }));
 }
 
-// AskedLane is a lane another screen asks for: an agent and the id its --model takes, "" or none for its default
-export type AskedLane = { agent: string; model?: string };
-
-// prefilled are the dialog's first lanes with the agents and models asked for laid over them, on the repository the
-// first guess picked, and a lane of another agent beside a single one, since an arena has two at least
-export function prefilled(base: LaneDraft[], asked: AskedLane[]): LaneDraft[] {
-  if (asked.length === 0 || base.length === 0) return base;
-  const lanes = asked.slice(0, MAX_LANES).map((lane): LaneDraft => {
-    const model = lane.model?.trim() ?? "";
-    const named = model !== "" && modelChoices(lane.agent).some((c) => c.value === model && c.value !== CUSTOM);
-    return { ...base[0]!, agent: lane.agent, choice: named ? model : model ? CUSTOM : "", custom: named ? "" : model };
-  });
-  if (lanes.length < MIN_LANES) lanes.push(base.find((l) => l.agent !== lanes[0]!.agent) ?? base[base.length - 1]!);
-  return lanes;
-}
-
 // repositoryOf is the repository workspace a past run's worktree branched off, as far as the roster still tells: the
 // worktree's own workspace names its main folder, else herdr's ~/.herdr/worktrees/<repository>/<name> names it by its
 // folder's name; nothing when neither does

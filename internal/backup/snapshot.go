@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // the driver tasks.db is written with, pure Go
+	_ "modernc.org/sqlite" // the driver a SQLite file is written with, pure Go
 )
 
 // MaxSnapshot is the most a snapshot may weigh before it is packed: a state dir is a few megabytes, the cap is a guard.

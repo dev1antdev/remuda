@@ -14,7 +14,7 @@ import (
 )
 
 func TestTheSecretCheckAnswersThePersonAlone(t *testing.T) {
-	for _, key := range []auth.Key{{Scope: auth.ScopeTasks}, {Scope: auth.ScopeViewer}} {
+	for _, key := range []auth.Key{{Scope: auth.ScopeAgent}, {Scope: auth.ScopeViewer}} {
 		if key.Allows("GET", "/api/review/secrets") {
 			t.Errorf("a %s key reaches the secret check", key.Scope)
 		}
@@ -50,7 +50,7 @@ func TestTheSecretCheckReadsTheFolder(t *testing.T) {
 	s := &Server{Machines: corefake.Manager(t.TempDir()), Review: review.New(t.TempDir())}
 	mux := http.NewServeMux()
 	s.reviewRoutes(mux)
-	code, out := taskCall(mux, "GET", "/api/review/secrets?machine=local&dir="+dir, "", "")
+	code, out := jsonCall(mux, "GET", "/api/review/secrets?machine=local&dir="+dir, "", "")
 	findings, _ := out["findings"].([]any)
 	if code != 200 || len(findings) != 1 || out["files"] != float64(1) {
 		t.Fatalf("%d %v", code, out)
@@ -59,10 +59,10 @@ func TestTheSecretCheckReadsTheFolder(t *testing.T) {
 	if finding["file"] != "deploy.env" || finding["line"] != float64(2) || finding["rule"] != "assigned-secret" || strings.Contains(finding["excerpt"].(string), key.String()[:8]) {
 		t.Errorf("finding: %v", finding)
 	}
-	if code, _ := taskCall(mux, "GET", "/api/review/secrets?machine=local&dir=relative", "", ""); code != 400 {
+	if code, _ := jsonCall(mux, "GET", "/api/review/secrets?machine=local&dir=relative", "", ""); code != 400 {
 		t.Errorf("a relative folder: %d", code)
 	}
-	if code, _ := taskCall(mux, "GET", "/api/review/secrets?machine=nowhere&dir="+dir, "", ""); code != 404 {
+	if code, _ := jsonCall(mux, "GET", "/api/review/secrets?machine=nowhere&dir="+dir, "", ""); code != 404 {
 		t.Errorf("a machine the fleet does not know: %d", code)
 	}
 }

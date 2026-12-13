@@ -17,7 +17,6 @@ export const FAMILIES: Family[] = [
   { key: "questions", label: "Questions", icon: "alert-triangle", kinds: ["input", "question"] },
   { key: "finished", label: "Finished", icon: "circle-check", kinds: ["done", "finish"] },
   { key: "watchdog", label: "Watchdog", icon: "clock", kinds: ["stuck", "waiting", "loop"] },
-  { key: "tasks", label: "Tasks", icon: "list", kinds: ["task"] },
   { key: "schedules", label: "Automations", icon: "calendar", kinds: ["schedule"] },
   { key: "budgets", label: "Budgets & limits", icon: "chart", kinds: ["budget", "limits"] },
   { key: "review", label: "Review", icon: "eye", kinds: ["review", "collision"] },

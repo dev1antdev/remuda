@@ -45,15 +45,18 @@ components and icons as rules for whoever changes it: @docs/design.md
   move (Core 26e); subcommands
   `search` and `usage` for the deployed binary on a remote machine, and
   `setup`, `uninstall`, `code` and `core` (see "Installing and uninstalling"
-  below), `mcp` and `tasks` (the agents' door to the task list, see
+  below) and `mcp` (the agents' door to the roster and the recaps, see
   `internal/mcp`); `remuda -h` lists them (`help` in main.go). On Windows
   `remuda` with no subcommand exits with one sentence (`windowsServes`):
   there it is the helper a cockpit reaches, never a server. `main.go`
   parses the flags and hands `app.Options` to `internal/app`; the
-  subcommands are `commands.go`, with `mcp.go` and `tasks.go` for those two.
+  subcommands are `commands.go`, with `mcp.go` for it.
 - `internal/app/` — the composition root: `Run(ctx, Options)` builds every
   service, lists who hears which event (the one place the subscriptions
   live), starts the loops and serves. Nothing here does work of its own.
+  One thing it removes: `dropTaskList` deletes `tasks.db` and its `-wal` /
+  `-shm` from the state dir at start, once, logging when it did — the
+  person's task list moved to their Jira site and nothing opens the file.
 - `internal/script/` — every POSIX script remuda runs is built with it:
   `ReadGit` (git for any read that diffs or lists a checkout: no optional
   lock, no fsmonitor hook, no stat refresh, so an agent's `git add` never
@@ -763,7 +766,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   untouched, one older than the flag — its unit would exit at once,
   over and over. A herdr already there is left installed and running.
   The host is offered its own release alone (`serverHostOnly` in
-  `updates.Available`, tested): remuda-core, an agent or the tasks' MCP
+  `updates.Available`, tested): remuda-core, an agent or the agents' MCP
   there serve no workspace; the Server place lists the release, the disk
   and the body alone (`hostConcerns`, tested).
   **Remotes are the ones setup added**: `SyncHerdr` used to read the old
@@ -881,11 +884,11 @@ components and icons as rules for whoever changes it: @docs/design.md
   remuda's own restart it holds 7318 a moment for the connection that
   just ended), to a port it picks (`doorForward`: a connection the network
   lost holds 7318 for hours, sshd not noticing, and a request to it hangs),
-  and `DoorScript` placing `agent-key` (the machine's tasks-only key, on
+  and `DoorScript` placing `agent-key` (the machine's read-only key, on
   stdin, never on a command line, kept on the `Machine` so a reconnect
   places the same one while it still passes) and `agent-url`
   (`http://127.0.0.1:<that port>`), each replaced whole, in the machine's
-  state dir, 0600 — the files `remuda mcp` and `remuda tasks` read there.
+  state dir, 0600 — the files `remuda mcp` reads there.
   **Cockpits sharing a machine**: the script looks and places under one
   lock (`agent-door.lock.<half minute>`, this one and the next, none taken
   while one of now or of the next `doorLockAhead` half minutes stands; a
@@ -1472,11 +1475,12 @@ components and icons as rules for whoever changes it: @docs/design.md
   own line-height 1.25 under the button's 1, so g, y, р and у keep their
   descenders — the suite fails any one-line `overflow: hidden` label whose
   glyphs, a text range's box, overrun it); under 920 px it lies along the
-  bottom with Agents, Tasks and More (a menu with Code, the Shell and
-  Settings), and yields while the composer has the keyboard. **Usage, the
-  Automations, the Repositories, the Server and the cockpit's other
-  settings live inside Settings** (`features/settings`): its sections carry
-  the Usage report and the models scorecard, the Automations list, the
+  bottom with Agents, Jira and More (a menu with Code, the Shell and
+  Settings), and yields while the composer has the keyboard. The Jira place
+  is there only while the person set a Jira site. **Usage, the Automations,
+  the Repositories, the Server and the cockpit's other settings live inside
+  Settings** (`features/settings`): its sections carry the Usage report, the
+  Automations list, the
   Repositories panel and, on a `-server` host, the Server's vitals, each
   embedded in the settings pane (`Usage`, `Schedules`, `ReposPanel`,
   `ServerPanel` take `embedded`); their palette rows and the header's usage
@@ -1605,8 +1609,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   `release.go`: the newest release with its assets (`Collector.Release`).
   **`internal/updates`** turns all of that into what the page offers:
   `Plan(what, report)` / `Offered(report, latest)` are the commands for the
-  agents and remuda-core (`what = mcp`, "Connect the agents to your
-  tasks": `remuda mcp install` on every machine with a remuda, see
+  agents and remuda-core (`what = mcp`, "Connect the agents":
+  `remuda mcp install` on every machine with a remuda, see
   `internal/mcp`; `what = statusline`, "Show Claude Code's plan limits":
   `remuda statusline install`, see `internal/limits`), `ReleaseUpdate(have, os, arch, rel, local)` offers
   `what = remuda-release` ("Download & install remuda vX") when the
@@ -2648,8 +2652,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   head wears the file's `FileIcon`. **A table's cells carry
   a copy button** (`ui/TableCell.tsx`: an `icon-btn` in the cell's corner,
   shown on hover with a mouse and for a few seconds after a long press on
-  a phone — `ui/press.ts`, the tasks' long press moved here with a shim at
-  its old path — copying `cellText(source)` from `ui/cellText.ts`, tested:
+  a phone — `ui/press.ts` — copying `cellText(source)` from `ui/cellText.ts`,
+  tested:
   the cell's words with the inline marks stripped, a link's text, a `<br>`
   as a line break; `INLINE` lives there and `renderInline` imports it),
   because the browser's own table selection turns into whole rows the
@@ -2867,8 +2871,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   `review-verdicts.json` (`history.go`, tested: `Verdict{machine, dir,
   verdict, at}`, the newest `HistoryKeep` 1000, a store from before
   starting it with each baseline's verdict, written at once so a later
-  silent look takes nothing away; `Store.Verdicts(since)`), which the
-  models' scorecard reads (`internal/scorecard`); `GET /api/review?dir=` runs one shell (`shell.Text` on
+  silent look takes nothing away; `Store.Verdicts(since)`); `GET /api/review?dir=` runs one shell (`shell.Text` on
   the machine: local `sh -c` or over ssh) for branch, HEAD, the commits
   `baseline..HEAD` along the first parent (a merge is one line, not the
   history it brought; the newest `maxCommits` 300 listed and the rest
@@ -4283,19 +4286,14 @@ components and icons as rules for whoever changes it: @docs/design.md
   `Check` refuses a pattern
   with a line break, a regex Go cannot read or the core's Rust one would not
   or reads otherwise (`coreapi.CompileRegex`: octal escapes, `\Q…\E`, `\<`,
-  nested classes and the rest), one every line matches, a task action
-  without a column; `Try` and the built-in patterns read rows the way
+  nested classes and the rest), one every line matches; `Try` and the
+  built-in patterns read rows the way
   the core does, Unicode classes and all;
   the actions push (kind `trigger`, so the feed and the webhooks hear it),
-  a row in the activity alone (kind `trigger`), a preview offered as the
-  built-in one does, or the task whose live run is in the pane moved to the
-  column of that title (`tasks.Store.OnTrigger`: a comment by remuda,
-  never into the Queued column, never a card a pipeline holds, never a
-  task done back open — a line printed again is no undo), each at
-  most once a `RuleQuiet` minute per pane; in a muted folder
-  (`Service.Muted` = `push.Service.Muted`) a push is silenced as any push
-  is and no row goes into the activity, while a task still moves (the
-  person's rule is work; its comment on the task says so). **What is news** (`OnMatch`):
+  a row in the activity alone (kind `trigger`), or a preview offered as the
+  built-in one does, each at most once a `RuleQuiet` minute per pane; in a
+  muted folder (`Service.Muted` = `push.Service.Muted`) a push is silenced
+  as any push is and no row goes into the activity. **What is news** (`OnMatch`):
   a row the watch matched lately (any of its last `maxStanding` 64) told
   again as a stream opened, or through two streams at once (`dupWindow`
   3 s), is that row again; a row standing
@@ -4612,8 +4610,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   every send goes through `deliver`, which skips a device whose window
   covers the moment of sending (`Quiet.Covers`: a window past midnight
   wraps, equal times are no window, an unknown zone reads as UTC) — the
-  timers, the watchdog's `Notify`, the schedules' and the tasks' pushes
-  alike, while `OnAlert` still records every one for the feed; a test
+  timers, the watchdog's `Notify` and the schedules' pushes alike, while `OnAlert` still records every one for the feed; a test
   push is sent regardless, since the person just pressed the button.
   The page re-reads the device's zone on every load (`readAlertPrefs`),
   so a window set at home fits the clock on a trip; the window last set
@@ -4866,7 +4863,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   the bell (store panel `activity`): by day (`group.ts`, tested), a row
   opens its pane, the alert settings at its foot; the palette has it too.
   **Filters** (`filter.ts`, tested; `FilterBar.tsx`): a chip per family
-  of kinds — questions, finished, watchdog, tasks, schedules, budgets,
+  of kinds — questions, finished, watchdog, schedules, budgets,
   review (a collision too), machines, triggers (failed tests and the person's triggers), sent, other for a handover, a recovery, a test or a
   kind the page does not know — with its count for the machine chosen,
   a Select for the machine, Show everything; the pref `activity.filter`
@@ -5115,7 +5112,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   the status bar's two switches; the switch that syncs those between devices, `internal/prefs`), Sidebar, General
   (`GeneralSection.tsx`: the language, `lib/i18n`, the way to the alerts and the keys, the version) — and
   **This cockpit**, never for a viewer — Sleep and resume, Jira, Backups,
-  Timelapse, and Devices (the signed-in devices and, under them, the agents' tasks-only keys and the viewer
+  Timelapse, and Devices (the signed-in devices and, under them, the agents' read-only keys and the viewer
   links, a soft-red Revoke each);
   one spinner clock for
   the braille frames and the pulsing question). A finished or
@@ -5301,10 +5298,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   read whose state is news — the first, or a move to MERGED / CLOSED —
   goes out as `Tracker.OnState` (`events.PullRequestState {Pane, URL,
   State, Was}`, published by the app), and `TouchPane(machine, pane)`
-  reads one pane's request again when its last read is `Every` old: the
-  task watch calls it every sweep for a live run that names a request,
-  so a merge moves the task with no page open (`internal/tasks`, "the
-  run follows the pull request"). **The reviewers' word and a red CI go
+  reads one pane's request again when its last read is `Every` old, for a
+  pane that named a request. **The reviewers' word and a red CI go
   to the agent** (`failure.go`, `comments.go`, `handoff.go`, tested on
   `shell.Fake`): `Failure(host, label, url)` runs `gh pr checks --json`
   on the machine, then `gh run view -R <host/owner/repo> <id> --log-failed`
@@ -5823,7 +5818,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   `Checkouts(host, dirs, src)` lists a machine's checkouts among its
   workspaces' folders, the same repository's first (`SameRepository`
   over `RemoteKey`: the ssh and https spellings of one remote agree;
-  `RemoteScript`, the remote's reader, serves `internal/placement` too).
+  `RemoteScript`, the remote's reader).
   `Move{Source, SourceDir, Target, TargetDir, Start}.Run(say)` is the
   whole way, every step told to the job's log: `Fits` (the target folder
   holds the same remote, or, where either has none, the source's root
@@ -5862,27 +5857,6 @@ components and icons as rules for whoever changes it: @docs/design.md
   full; then the job's log, Open it there and Close the agent here…;
   `teleport.ts` the pure part, tested: `firstTarget`, `folderChoices`,
   `firstFolder`, `folderOf`, `whyNot`, `targetHint`).
-- `internal/placement/` — **the machine with room** for a project whose
-  queue may use any (`tasks.Automation.Anywhere`; tested). `Choose`
-  (pure) takes the candidates — each a connected machine of the fleet,
-  never a `-server` host, with a workspace on the project's own folder or
-  a checkout of the same repository (`internal/app/fleet.go`: `pickDir`,
-  `checkoutDirs` leaving linked worktrees out) — and leaves out, with the
-  reason (`Out…`), one the agent's plan window holds (`Held`, the words of
-  `limits.Holding`), one over its budget, a CPU from `Hot` 85 °C, one on a
-  battery at `LowBattery` 20 % or less, one at `MaxPerCore` 2 of load per
-  core; the rest by `Score`, lowest first: 40 a load of one per core, 25
-  for a CPU from `Warm` 75 °C, 30 on battery, 0.3 a percent of the plan
-  window spent, 15 an agent already working there, 5 back for the home
-  machine (a tie, else the order given). `Result{Pick, Others}` rides on
-  the queue's note; `PlanOnly` (every one out on the plan alone) is when
-  the other vendor is offered; `Facts`, `OutWords`, `NoRoom` the server's
-  words. `Remotes` (`remotes.go`, tested on real temp checkouts) knows
-  each machine's workspace folders' repositories (`teleport.RemoteKey` of
-  `teleport.RemoteScript`), one script per machine at most every
-  `RemotesEvery` 10 min or for a folder never read, kept in
-  `remotes.json` so a project whose own machine is away still knows its
-  repository; a removed machine's are forgotten.
 - `internal/watchdog/` — notices agents that need a person: **stuck**
   (working ≥ 20 min with no transcript write for 20 min), **loop** (the
   last 6 tool calls of the current turn identical), **waiting** (blocked ≥
@@ -5931,7 +5905,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   (`Store.unreadable`). An
   **agent** schedule (`agent.go`,
   tested) starts a fresh agent in a folder with a prompt — the "scout"
-  that looks around a project every few hours and makes tasks: `Agent`,
+  that looks around a project every few hours and reports back: `Agent`,
   `Model`, `Args` (split by `sessions.SplitArgs`), `Prompt`, `Close`,
   and **`DenyPrompts`** ("Don't wait for permissions: deny and carry
   on", `deny_prompts`, a pointer: nil for a record from before the
@@ -6117,10 +6091,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   its width unchanged) and on radar rows from 50% up
   (amber 70%, red 90%), Chat's compaction notice from 80% with "Compact
   now" (`/compact` through submit). Prices are API-equivalent: on a
-  subscription a measure, not a bill. The panel has two tabs, the pref
-  `usage.tab` per device: **Spend** (all of the above, its plan limits
-  and budgets in `UsageSections.tsx`) and **Models**, the scorecard below;
-  `ByName` is the catalog's way back from a name to an id. **The year**
+  subscription a measure, not a bill. The panel draws the spend, its plan
+  limits and budgets (`UsageSections.tsx`); `ByName` is the catalog's way
+  back from a name to an id. **The year**
   (after Orchi's Stats; `days.go`, `book.go`, `year.go`, tested on temp
   homes, a fake reader and a fake clock): `ScanRootsDays` is `ScanRoots`
   with `Report.Daily`, every local day folder by folder (`DayFolder`: the
@@ -6164,53 +6137,6 @@ components and icons as rules for whoever changes it: @docs/design.md
   roster on it, a worktree of it), `heatGrid` (levels by the
   quartiles of the busy days), `cellAt`, `streaks`, `dayWords`,
   `lengthWords`.
-- `internal/scorecard/` — **which model does the work best**, from the
-  cockpit's own records (tested on built records and on the real stores):
-  `Build(Records{Runs, Verdicts, Lanes}, since)` is a `Row` per agent kind
-  and model (the meter's name, a catalog id read as its name, `model_id`
-  what `--model` takes: the catalog's id for a name, an id as read) over
-  the task runs started since (`tasks.Store.RunsSince`), the review
-  verdicts (`review.Store.Verdicts`) and the decided arena lanes
-  (`arena.Store.Outcomes`): `finished` of the runs no longer under way —
-  a run whose agent has not answered yet, starting or running with no
-  finish, is `under_way`, counted in `runs` alone and in no share or mean
-  with what it has cost so far — `first_approved` of
-  the work runs reviewed with `rejected` and `approved` (at any review),
-  `merged` of the pull requests opened, `kept` of the decided lanes, and
-  the means `cost_per_run`, `cost_per_approved` (what the reviewed runs
-  cost over the approved ones) and `minutes_per_run`. **Attribution**: a
-  verdict goes to the work run of the folder it was given on — the last
-  run started on that machine and worktree folder before it (`workAt`;
-  a verdict on a folder no run of the period worked in is `unplaced`,
-  counted for no model) — and the first verdict decides approved at the
-  first review or rejected before an approval; a pipeline's later stages
-  are runs of their own model but never take the work's verdicts or its
-  pull request (credited to the stage-0 run of the worktree, `creditPRs`,
-  and to nobody when that run began before the period, its verdicts
-  unplaced too: a request counted once, merged when any run naming it saw the merge —
-  `tasks.Run.Merged`, set by `OnPullRequestMerged`); a lane that was a
-  task run goes by the run's model. **Thresholds**: `MinSample` 5 — a
-  `Share` carries its `rate` only from five behind it, a `Mean` is `few`
-  under five, and only such figures compete for a column's best on the
-  page. The period is `Since(days, now)`, local midnight `days-1` days
-  back in the viewer's zone, as the usage report cuts it. Every row gets
-  a `Try` — the newest finished task another model did, the two side by
-  side, else its own newest beside the model most recently at work.
-  `GET /api/scorecard?days&tz` (`internal/server/scorecard.go`, the
-  person's; a viewer link reads it like the usage report, its card
-  `WithoutTasks`, since the tasks are not a viewer's). The page:
-  `features/usage/ScorecardTab.tsx` (the Usage panel's Models tab, its
-  period 7 / 30 / 90 days in pref `scorecard.period`, the palette's
-  "Models scorecard"; a row per model — the model, its agent and runs,
-  finished, approved first time, PRs merged, kept in arenas, $ per run,
-  $ per approved, minutes per run, the best of a column green, a few-run
-  figure faint, a card per row on a phone — and, never for a viewer, the
-  row's Try button: the task fetched, its prompt composed by
-  `tasks/prompt.ts`, the Arena dialog opened with the two lanes on its
-  repository), `scorecard.ts` the pure part, tested: `shareWords` ("80 %",
-  "2 of 3"), `costWords`, `minutesWords`, `figureOf`, `bestOf` (two
-  comparable rows at least, ties all best; `bestByColumn` every column), `rowName`, `reviewWords`,
-  `fewWords`, `finishedWords` (the runs still at work the share leaves out), `tryLanes`, `tryWords`.
 - `internal/budget/` — **budgets**: a spending limit per day, week
   (from Monday) or month on everything, one machine or one folder of it
   (`budgets.json` in the state dir, `GET/PUT /api/budgets`, the list
@@ -6601,8 +6527,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   evening through the real route and fakes the runs and the plan
   (`fakeScenes`).
 - `internal/arena/` — **one prompt to several agents side by side**
-  (tested): an arena is a prompt — written, or a task's through
-  `tasks.Prompt` — and 2–6 lanes, each an agent kind and its model on a
+  (tested): an arena is a prompt — written in its dialog — and 2–6 lanes, each an agent kind and its model on a
   repository workspace of a machine (`Check` refuses a shell, an unknown
   agent, a model the kind takes no flag for); `arenas.json` in the
   state dir, the newest `Keep` 30. `Service.Start` answers at once with
@@ -6612,8 +6537,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   it over and delete it on Keep) off the lane's workspace on
   branch `arena-<arena>-<lane>`, the commit it stands on noted as the
   lane's `Base`, the agent through `sessions.StartAgentWith` with the
-  model, a task's run through `tasks.StartRun` when it is a task's
-  arena, then `sessions.Handoff` hands the prompt over as a task's start
+  model, then `sessions.Handoff` hands the prompt over as a start
   does (Claude Code's trust question for that very worktree answered yes
   through `sessions.TrustPrompt`, any other question pushed once); a lane
   refused on the way keeps its reason. `Service.Stats` reads each lane's
@@ -6636,17 +6560,13 @@ components and icons as rules for whoever changes it: @docs/design.md
   arena gets a comment saying what was kept and where the patches are.
   **What was decided outlives the arena** (`outcomes.go`, tested): the
   first Keep notes every lane that ran an agent as an `Outcome{arena,
-  lane, agent, model, kept, run_id, task_id, at}` in the file's `history`
+  lane, agent, model, kept, run_id, at}` in the file's `history`
   (the newest `HistoryKeep` 300, kept when the arena is forgotten;
   arenas decided before it are read in at `Open` with the models they
   asked for), the model the meter read off each lane's pane just before
   the others close (`Service.ModelOf`, the app's `usage.Tracker.Display`
-  name), else the one asked for; `Store.Outcomes(since)` is what the
-  models' scorecard counts. `prefilled` and `repositoryOf` in `arena.ts`
-  (tested) let the dialog start with the lanes another screen asks for
-  (dialog kind `arena` with `lanes [{agent, model}]`: a known name as its
-  choice, an id as a typed one, another agent beside a single one) on the
-  repository a past run's worktree branched off (its workspace's
+  name), else the one asked for. `repositoryOf` in `arena.ts` (tested)
+  finds the repository a past run's worktree branched off (its workspace's
   `folder` while it is open, else the `<repository>` of the core's
   `~/.herdr/worktrees/<repository>/<name>`).
   Routes (`internal/server/arena.go`): `GET /api/arenas` (the newest
@@ -6768,24 +6688,39 @@ components and icons as rules for whoever changes it: @docs/design.md
   a failing site holds the
   sweeps off for `Every` and is logged once an hour; `OnChange` (the live
   hub's `RosterChanged`) when anything moved; `Replace` / `Clear` forget
-  everything read. The roster carries `session.jira` (`server.issuesOf`)
-  and `jira` (the site, so the page offers the import). Routes
-  (`internal/server/jira.go`, not an agent key's nor a viewer's): `GET /
-  PUT / DELETE /api/jira`, `POST /api/jira/test` (who the account is and
-  how many projects it sees), `POST /api/jira/import {project_id, key}`
-  → `tasks.ImportFrom` (title "KEY summary", the first line naming the
-  issue by its address with key, type, status and reporter, the
-  description through `MarkdownHTML`, labels by name; the same issue
-  twice in a project refused). The page: `features/roster/IssueChip.tsx`
+  everything read. **The mode** reads the site too, only when the person
+  looks: `Compose(jql, q)` (`query.go`, tested) is the JQL one look sends —
+  `DefaultJQL` (the person's open issues, the latest first), their own JQL
+  as it came, a key searched for as `key = "KEY"`, text searched for as
+  `text ~ "…"` with `\` and `"` escaped, appended to the filter and before
+  the sort clause; `splitOrder` cuts that clause off at the top level, in
+  either quote style, so `ORDER BY "Story Points"` survives the search.
+  `Search(ctx, jql, q)` asks Cloud's `/search/jql` (a token at a time,
+  `SearchMax` 50) or a server's `/search` and answers `Found{jql, issues,
+  more}`; a 400 carries the site's own words (`ErrQuery`), no site set is
+  `ErrNotConfigured`. The roster carries `session.jira` (`server.issuesOf`,
+  the chips) and `jira` (the site: the page shows the mode and its rail
+  place only then). Routes (`internal/server/jira.go`, not an agent key's
+  nor a viewer's): `GET / PUT / DELETE /api/jira`, `POST /api/jira/test`
+  (who the account is and how many projects it sees), `GET
+  /api/jira/search?jql=&q=` and `GET /api/jira/issue?key=` (one issue
+  whole, its description as Markdown). The page: `features/roster/IssueChip.tsx`
   on the sidebar card's second line — in place of the branch when the
   branch is named after the issue (`branchNamesIssue`), else after it;
   the key never cut, the status before it,
   `features/jira/jira.ts` (tested: `issueTone`, `issueWords`,
   `issueTitle`, `branchNamesIssue`, `keyOf`), `features/jira/JiraSection.tsx`
-  in Settings (site, account, token, Save that tests, Test, Remove),
-  `features/tasks/ImportJiraDialog.tsx` (dialog kind `import-jira`; the
-  Tasks head's link button is a menu of the two imports once a site is
-  set; a palette row).
+  in Settings (site, account, token, Save that tests, Test, Remove), and
+  the mode: `JiraMode.tsx` (the JQL field kept as `jira.jql`, the search,
+  the list, the detail, Refresh), `JiraDetail.tsx` (the description
+  through `ui/Markdown`, Start agent, Send to agent, Send for grooming,
+  Open in Jira), `prompt.ts` (tested: `jiraPrompt` ending with
+  `JIRA_GUARD` from `lib/guard.ts`, `jiraBranch` as `key-slug`, the key
+  the branch is named after), `place.ts` (tested: `startPlaces` the very
+  repositories the New worktree dialog accepts, `rememberedPlace` under
+  `jira.start` per site and project — nothing preselected when the saved
+  one is gone), `api.ts`. The mode is mounted as `<Jira key={site}>`, so a
+  site changed in Settings drops every read and the open issue with it.
 - `internal/ghissues/` — **a GitHub repository's issues inside remuda**,
   after Orca's issues mod (tested on `shell.Fake` with answers written
   from GitHub's documented shapes, and in a real sh with a stand-in `gh`
@@ -6940,8 +6875,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   what travels: `lib/syncKeys.ts` (tested) is the allow-list — `theme`,
   `theme.dark`, `theme.light`, `theme.accent`, `density`, `font.mono`, `lang` (not `text.size`:
   a size suits a screen, like `termFont`), `radar`, `review.split`,
-  `chat.timeline`, `ribbon`, `footprint`, `tasks.view`,
-  `usage.heat`, `code.follow`, `sidebar.pins` (the agents pinned atop the sidebar), every `panel.*` and every `pins:*` (a folder's pinned
+  `chat.timeline`, `ribbon`, `footprint`, `usage.heat`, `code.follow`, `sidebar.pins` (the agents pinned atop the sidebar), every `panel.*` and every `pins:*` (a folder's pinned
   turns) — with `merge` / `plan` (apply the
   remote copies that are newer, push the local ones that are, a key one
   side lacks goes to the other, a stampless local one stamped on its way
@@ -6953,411 +6887,42 @@ components and icons as rules for whoever changes it: @docs/design.md
   and tells no one). Alerts, the terminal's text size, the prompt history
   and everything `.seen` stay on the device. The row is the last of
   Settings › Look.
-- `internal/tasks/` — the **Tasks mode**: remuda's own list in
-  `tasks.db` (SQLite, WAL, `modernc.org/sqlite` — pure Go, so the four
-  static builds keep `CGO_ENABLED=0`) in the state dir of **the remuda
-  that serves the page** (each instance has its own list). Projects (a
-  tree: `parent_project_id`, archived, favorite, position), tasks (HTML
-  description, done/done_at, due_date, priority 0–5, labels), labels.
-  Dates are RFC 3339 UTC strings, "" when unset. `GET /api/tasks?view=
-  today|upcoming|open|proposed|project&project=&done=1&q=&page=&tz=` — the smart
-  views cut by the viewer's local day (`tz`), `proposed` the open tasks
-  sitting in an `on_agent` column, newest first, every project's or one's
-  (today and upcoming too: `tasks_list` keeps the view a project is named
-  with), the search case-folds in Go
-  (SQLite's `lower()` is ASCII only), 50 a page; `POST /api/tasks`,
-  `GET/PATCH/DELETE /api/tasks/{id}` (PATCH is partial: nil keeps, `""`
-  clears a date), `PUT /api/tasks/{id}/labels {label_id}`, `DELETE
-  …/labels/{label}`, `/api/tasks/projects[/{id}]`, `/api/tasks/labels`.
-  An empty database gets an "Inbox". `web/src/features/tasks/` (`Tasks.tsx`
-  the mode on `useQuery` — the catalog, the list, the open task — with
-  `mutate` for the optimistic moves; `ProjectTree.tsx`, `TaskList.tsx`,
-  `TaskDetail.tsx` with `Labels.tsx` and `Comments.tsx`,
-  `StartAgentDialog.tsx`, `prompt.ts`, `html.tsx`, `pieces.tsx`, `api.ts`);
-  descriptions are rendered through an allow-list into React nodes (never
-  innerHTML) and edited as plain text that goes back as paragraphs. The
-  rail's three modes (Agents | Tasks | Code) are a per-device pref.
-  **Workflow**: every project has its columns (`statuses`: title, colour,
-  `kind` open|done, position, the flags `on_agent` / `on_new` / `on_start` /
-  `on_finish` on at most one column each) — Proposed / New / In progress /
-  Testing / Done by default (`DefaultStatuses`, `proposedColumn` the
-  first), a copy of the parent's for a
-  sub-project (`CreateProject`); a store from before is seeded by
-  `seedWorkflows` at every open (done → the done column, the old "in
-  progress" label → on_start, else on_new; the label is read once and
-  never written again) and by `seedProposed` once per project
-  (`projects.proposed_seeded`, set by `CreateProject` too): a project with
-  no `on_agent` column gets "Proposed" right before where new tasks land,
-  and one the person strips of it never gets it back. **An agent's task
-  lands in the `on_agent` column** (`proposals`): `CreateFrom` with a
-  source and no `status_id` goes there, else where new tasks land; a
-  person's task is unchanged. `Project.Proposed` (`proposedCounts`, one
-  query) counts the open tasks waiting there, for the page's badges. A task is always in one column (`status_id`) and
-  `done`/`done_at` **follow the column's kind**, so the smart lists and
-  the checkbox stand: `Patch{Done}` moves to the done column or to where
-  new tasks land, `Patch{StatusID}` sets done by kind, a move to another
-  project maps the column by name (else by state). `Patch{After}` places a
-  task in its column (0 = top; `placeAfter` takes the midpoint between the
-  neighbours and renumbers the column when two of them touch); a changed
-  column without After goes to the bottom. `PUT /api/tasks/projects/{id}/
-  statuses {statuses, moves}` replaces the list whole (`SetStatuses`: id
-  0 creates, a missing id is removed and its tasks go to `moves[old]`,
-  required while it has any; ≥1 open besides the Queued one and ≥1 done;
-  each flag at most once). `view=board` lists a project whole in column order, one page,
-  done columns capped at `BoardDone` (50 latest). **Fields**
-  (`fields.go`): per project, `kind` text|number|select|multi|date|check|
-  link, `options`, `on_card`, `in_prompt`; values sit in `task_fields` as
-  JSON and only meaningful ones (an empty text, false, nothing chosen is
-  no row); a task carries `fields{"<field id>": value}`, `Patch.Fields` is
-  partial with null clearing; `PUT …/{id}/fields` replaces whole (a kind
-  change drops the values, shrunk options prune them — `fit`); a task
-  moved to another project keeps the values whose field there has the
-  same name and kind (`carryFields`). `Prompt(task, project, groom)` adds
-  a `Title: value` line per `in_prompt` field with a value, and a task whose description is `ImportIssue`'s ends with
-  `prstatus.GuardOf(url)`; the web's `taskPrompt` and the issue's own first prompt end with the same guard
-  (`lib/guard.ts`, the one `features/pr/messages.ts` re-exports). UI:
-  `Board.tsx` — a column per status, each a well of the board's whole
-  height, cards as raised surfaces that lift under the pointer, HTML5 drag-and-drop on a
-  mouse, a ⋯ "Move to…" menu on touch, swipe-snapped columns a screen
-  wide on a phone, quick add per column; the order shown is the array's
-  (a drop reorders it at once, `patchTask({status_id, after})` confirms,
-  a refusal puts it back; `drop.ts` the pure part, tested: the pointer's
-  place counts the column's other cards, `dropAfter` turns it into the
-  card to sit behind or nothing for the same place, `markerSlot` into the
-  row the marker is drawn above) and the board re-reads itself every 15 s while
-  on screen — the List | Board switch is the `tasks.view` pref, ⚙ opens
-  `ProjectSettings.tsx` (name, colour, columns with their marks, fields;
-  saved whole, a removed column asked where its tasks go — never to a
-  column removed in the same edit, `workflow.ts` tested: `moveTarget`, `movesOf`), `fields.tsx`
-  holds `FieldChip` / `FieldInput` / `valueText`. **Several at once**
-  (`selection.ts`, `bulk.ts`, `press.ts` — pure, tested — `useSelection.ts`
-  the hook, `BulkBar.tsx` the bar): ⌘-click toggles a row or a card,
-  ⇧-click takes the range from the anchor over the rows as listed
-  (`pickHow`, `toggle`, `range`), a long press on a phone (500 ms, pointer
-  events, a move or a lift calls it off, the click after it swallowed —
-  `longPress`) starts the selection and taps toggle from then on; the
-  `.bulk-bar` under the list or the board while something is selected —
-  Move to… (one project's columns, or across projects a column title in
-  each task's own project, a task without it skipped — `columnChoices`),
-  Add label…, Mark done, Delete… behind the confirm — is one PATCH /
-  DELETE per task in sequence (`plan` → `runInSequence`, going on past a
-  refusal), a toast with the count and the first refusal, Esc or × clears,
-  and the rows that left the list are dropped from the selection
-  (`prune`). **Start agents…** in the bar is the start dialog once for
-  every selected task (`StartAgentsDialog.tsx`: machine, repository,
-  agent, groom; the branch and the prompt from each task) — `startPlan`
-  leaves out a task an agent still runs on (`liveRun`), the starts go one
-  after another through `runInSequence` (a worktree is made in turn), the
-  started rows are replaced and released from the selection, the first
-  new pane is selected, `startWords` is the toast ("Started 7 agents, 1
-  refused: …, 2 skipped: #5, #8 already run").
-  **A task from a GitHub issue** (`issue.go`, tested on a `shell.Fake`):
-  `IssueURL` takes only `https://github.com/<owner>/<repo>/issues/<n>`
-  (a trailing slash, query or fragment allowed; never a pull request),
-  `FetchIssue(host, url)` runs `gh issue view --json` on the machine as
-  the person (`IssueScript`; a missing or logged-out gh becomes a
-  sentence naming the machine, `ErrIssueFetch` → 502) and `ImportIssue`
-  makes the task: `#<n> <title>`, the description from `IssueHTML` (a
-  first paragraph `Issue: <a href=url>url</a> · by author`, so the
-  prompt's text carries the address once; the body's paragraphs
-  escaped, a fenced block as `<pre>`), GitHub's labels matched to the
-  store's by name and made with GitHub's colour when missing; the same
-  issue twice in one project is refused. **A task an agent made** says so:
-  `Task.Source` (`source` column, "" for a person) is set once on create —
-  `tasks.Source(auth.CallerName(ctx), body.source)`, the agent key's name
-  (the machine it sits on) and what the caller said of itself (its pane),
-  "GOG · w3:p1" — and no patch changes it; a key caller's comment is by
-  "agent". On the page the **Proposed** smart list (`Tasks.tsx`, `view=proposed`,
-  a `.badge` with the count on its nav row and `.badge quiet` per project
-  in the tree) is the triage: `Triage.tsx` — `ProposedBar` (how many,
-  Accept all, Decline all… behind a confirm), `ProposedActions` on each
-  row (`TaskRow`'s `actions` slot), `useTriage` (Accept = `PATCH
-  {status_id}` to `acceptColumn`'s — the on_new column, else the first
-  open one that is not the proposals' — the row gone at once, Decline =
-  DELETE behind `actions.ask`, "all" one request after another, stopping
-  at the first refusal); `proposed.ts` the pure part, tested
-  (`acceptColumn`, `proposedTotal`, `proposedWords`). The board shows the
-  column like any other with a `.board-col-mark` (the bot icon) on it;
-  `ProjectSettings` edits the flag as the first of the four marks. `POST /api/tasks` and `PATCH /api/tasks/{id}` take `markdown`
-  beside `description` (`withMarkdown`: the HTML wins when both come):
-  `tasks.MarkdownHTML` (markdown.go, tested) draws the allow-listed
-  HTML the page renders — paragraphs with line breaks, `#`–`####`
-  headings, lists one level deep with `- [ ]` items as checkboxes,
-  fenced and inline code, bold, italic, http links and bare addresses,
-  rules and quotes, everything escaped, `MaxMarkdown` 64 KB, the links
-  read in time linear in a line (`linkScan`: a regexp tried at every `[`
-  took 46 s on a line of them). On the page a `.task-source` badge (the `bot` icon, the source in its Tip) in
-  the list rows and the board cards, "by <source>" in the detail head;
-  `.tasks-html` has styles for headings, quotes and rules. `POST /api/tasks/import
-  {machine, project_id, url}` (an agent's key gets a 403: the import runs
-  gh as the person and files outside Proposed); the page: `ImportIssueDialog.tsx` (dialog
-  kind `import-issue`, the link button in the Tasks head and the
-  palette's "New task from a GitHub issue…"; Create, or Create & start an
-  agent…), `issue.ts` tested (`isIssueURL`, `issueLink`, `issueLabel` —
-  the detail's "owner/repo#n" link), and `actions.openTask(project,
-  task, start)` → store field `taskAsked`, which Tasks.tsx consumes once.
-  **Send to agent** (a split button in the task; "for grooming" prefixes
-  `/grill-me`) composes `taskPrompt` (title, description as text, the
-  `in_prompt` fields with a value, the task id and project) and submits it
-  through the existing `/api/submit` to an
-  agent pane from the roster, remembering the last target per project.
-  **Start an agent on it** (`POST /api/tasks/{id}/start`): a worktree off
-  a workspace's repo (`WorktreeCreate`, branch `task-<id>-<slug>`), the
-  files its `.worktreeinclude` lists copied in (`worktrees.Include`, a
-  comment by remuda says what came), the
-  agent in it (`sessions.StartAgent` retries the core's `agent_pane_busy`
-  while the new pane's shell comes up — the generic create path uses it
-  too), a `task_runs` row holding the prompt before anything is typed
-  (`Run.Prompt`) and the task moved to its project's `on_start`
-  column (`StartRun`) — all of it `tasks.Launcher.Start` (start.go), from
-  its first look to the run's record under a per-task lock (`starting`),
-  so a queue's start and a person's press make one worktree and one agent,
-  and a start whose record cannot be kept takes its workspace down; then
-  the delivery in a goroutine through `sessions.Handoff`: `AgentPrompt` every 2 s until the agent takes it.
-  `RunWatch.ResumeStarting`, once as remuda comes up, hands a starting
-  run's saved prompt over again (`Launcher.Redeliver`, the window then
-  counting from the hand-over), so a restart in the middle of a start does
-  not leave the task failed with a worktree and no agent at work. Claude
-  Code's "trust this folder" question for that very worktree is answered
-  yes (`PaneRead` → `sessions.TrustPrompt` → keys down+enter, noted as a comment);
-  any other question of the agent's gets one push and waits; five minutes
-  → `failed`. `tasks.RunWatch` (wired in `internal/app`, every 15 s, its
-  inputs the radar's display and `chat.Service.LastAnswer`) turns every finish — the pane not working and the
-  agent's latest turn ending in text, a record not reported yet (a fresh
-  session has no turn before the prompt) — into a comment by "agent" plus
-  a push, and `Store.OnFinish` moves the task to the `on_finish` column
-  when it still sits in `on_start` (a card the person moved meanwhile
-  stays; the push title says `→ Testing`); a pane gone two minutes →
-  `gone`, its pipeline stopped in the same transaction (`GoneRun`), and so
-  is a run on a machine gone from the fleet that long (`Manager.Gone`: id
-  not in the fleet — removed, or never added; `internal/app`'s
-  `readTaskPane`, which also reads a pane its agent left
-  as idle, so a last answer not reported yet is its finish). **What a run was denied** (`denied.go`, `denied_test.go`): the
-  finish reads, through `RunWatch.Denied` (`chat.Service.Denied`), the
-  calls Claude Code refused without asking after the record reported
-  last, and a comment by "remuda" lists them (`deniedComment`: each tool
-  and what it named as inline code, what the person can do — for a
-  stage, which starts with its agent and model alone, permission rules in
-  a settings file, the project's extra arguments never reaching it) with the
-  count in the push's body; a turn at rest (done or idle, never blocked)
-  that ends on such a call — a run of refusals stops Claude Code before
-  it writes an answer — is a finish too: the comment says it stopped
-  there, the pipeline stops ("the agent stopped on calls it was denied
-  without asking"), the card is not moved, the push says "stopped".
-  **A run says what it spent**: every sweep notes the meter's
-  reading of the pane on the run (`RunWatch.Usage`, `usage.Tracker.Display`
-  wired in app.go — `cost` at API prices, `tokens`, `model`, and `took`,
-  the seconds from the start to the finish, 0 while the agent works;
-  `SetRunUsage`, written only when a figure moved), so the figures stay
-  once the pane is gone; a task carries `cost`, its runs summed in
-  `fillRuns` (one query over the page), and the page shows it in the
-  quiet colour on the chips of a row and a card (`.tasks-cost`) and as
-  "Agent run: $4.20 · 38 min · Opus 4.5" under the run in the detail,
-  in the tone of the tightest budget covering the run's machine and
-  folder (`runCost.ts`, tested: `runSeconds` counts from the start while
-  the run is live, `runWords`, `taskCost`). Nothing is re-summed: the
-  usage report keeps its own figures. **The run follows the pull request** (pr.go, tested): every
-  `events.PullRequestNamed` (the link `internal/said` reads off the
-  agent's answers) goes to `RunWatch.OnPullRequest` → `Store.OnPullRequest`,
-  which, when a live run (starting, running or finished) is on that
-  pane and does not name that link yet, keeps it on the run (`pr_url`,
-  `pr_label`), adds a comment by "agent" ("Opened PR #15: <url>"), moves
-  the task by the finish rule (`OnFinish`: to `on_finish` while it still
-  sits in `on_start`) and pushes "Task #N: PR #15 opened → Testing"; the
-  page (`runPR.ts`, tested: `paneOf`, `runPR`) draws the link in the
-  detail's run block and as a chip on list rows and board cards, with
-  the `.pr-state` checks and review chips while the run's pane is still on the roster naming that link. **And to its
-  merge** (pr.go, `merged_test.go`): every sweep asks `RunWatch.PRTouch`
-  (`prstatus.Tracker.TouchPane`) to read the request a live run names
-  again when its last read is old, and every `events.PullRequestState`
-  goes to `RunWatch.OnPullRequestState` → `Store.OnPullRequestMerged`,
-  which, for MERGED and a live run naming that very address, keeps the
-  moment on the run (`merged`, which the models' scorecard counts, cleared
-  when the run's agent names another request; a run
-  from before the column reads it back from that comment at every open,
-  `backfillMerged` in `past.go`, where `RunsSince` lists a period's runs
-  with their tasks' titles), adds the
-  comment "PR #15 merged" by "remuda" (once: a read after a restart
-  finds the comment and stops), moves the task to the done column while
-  it still sits in the start or finish column (`onMerged`; a card the
-  person moved stays) and pushes "Task #N: PR #15 merged → Done", the
-  feed row riding on the push. The worktree and branch stay until the
-  person asks (the workspace menu, `internal/worktrees`). `comments` are
-  markdown, a path in one opening on the run's machine relative to its
-  worktree; the UI re-reads an open task every 10 s while a run is live.
-  **A project's agents** (`automation.go`, tested): `Automation{Machine,
-  Dir, Agent, Model, Args, Queue, Max, Stages}`, one JSON column on the
-  project (`projects.automation`; a damaged or missing one reads as none),
-  replaced whole by `PUT /api/tasks/projects/{id}/automation`
-  (`SetAutomation`: a known agent and a model and arguments its command
-  line takes — `checkStart` over `sessions.StartArgs` / `SplitArgs` — an
-  absolute folder, both machine and folder or neither, at most
-  `MaxQueued` 10 at once, a queue only with a place and a Queued column,
-  at most `MaxStages` 8 stages, each with a prompt unless it is a PR
-  stage and a column of this project). `StartRequest` carries `model` and
-  `args` too (`sessions.StartAgentWith`), and the page's Start dialog
-  begins from the project's machine, repository, agent and model.
-  `Automation.DenyPrompts` ("Don't wait for permissions: deny and carry
-  on", `deny_prompts`): the Claude Code agents the queue starts
-  (`StartRequest.DenyPrompts`, never the page's) and every stage
-  (`StartStage`, whoever started the first run) are started with
-  `sessions.Start.DenyPrompts` — `Denies(kind)`, Claude Code alone; an
-  agent the person starts from a task asks as usual. Settings never
-  saved (an empty column) read it on, the way new settings start;
-  saved ones without it read off; `SetAutomation` keeps the stored
-  value when the request says none (a page from before), and refuses a
-  `--settings` file in the project's arguments while it is on.
-  **The queue** (`queue.go`, tested with fakes): the column flag
-  `on_queue` ("Queued", one per project, like the other four); while the
-  project's switch is on, `Queue.Sweep` (every 30 s, wired in
-  `internal/app/queue.go` over the fleet, the watcher's snapshot, the
-  radar, the plan limits and the budgets) starts the top card of that
-  column — `nextQueued`: open, not refused since it last moved, no run
-  starting or running on it — through `Launcher.Start` with the
-  project's agent, `BranchFor` (the page's `branchFor` in Go) and
-  `Queued` (the run's `by_queue`), once the machine is connected, fewer
-  than `Max` of the project's tasks the queue started still work or ask
-  (`queueWorking`: a start under way, or a pane the radar reads working,
-  blocked or unknown; a pipeline's passed stage counts through the next;
-  `internal/app`'s `readTaskPane` reads a pane its agent left (/exit, a
-  sleep, a reboot) as idle, so it holds no slot for good, and a woken or
-  resumed agent may take the project past `Max`; a machine gone from the
-  fleet holds its slot until the run watch ends the run),
-  the agent kind's plan window holds nothing (`limits.Holding`: under
-  95 % and not forecast to run out within half an hour — held, the card
-  is offered once to the person to run now on the other vendor, `Offer`,
-  see `internal/limits`), no
-  budget over the machine and folder is spent, and a workspace is open on
-  the repository folder to branch off; one start per project per sweep. A
-  machine whose core does not answer waits with its own reason
-  (`Queue.NotAnswering`: its last snapshot came with an error) rather than
-  starting from that snapshot.
-  A refused start notes `tasks.queue_refused` with a comment and a push
-  and is not tried again until the card moves (`Update` clears it). What
-  the queue does is `Project.queue` (`QueueNote{State idle | waiting |
-  started, Reason, Next, Working, Max, Fleet}`, kept in the store's memory);
-  the board draws it under the Queued column's head (`QueueLine`,
-  `.board-col-note`, the clock mark), a refused card a warning chip.
-  **Any machine that has room** (`fleet.go`, tested with fakes;
-  `Automation.Anywhere`, the settings' "The queue starts agents on: Any
-  machine that has room"): the project's machine and folder still name
-  the repository, and `Queue.Place` (`internal/app/fleet.go` over
-  `internal/placement`) weighs every connected machine of the fleet —
-  never a `-server` host — holding a workspace on that very folder (on
-  the home machine) or on a checkout of the same repository by its remote
-  (`placement.Remotes`); a machine whose snapshot came with an error is no
-  candidate (`watch.NotWatched` tells "not polled yet" from a failure); the
-  pick starts the card on its own workspace,
-  `QueueNote.Fleet` says where the next one goes and how the others stood
-  (the page's words in `features/tasks/fleet.ts`, tested), a slot taken
-  still saying where next; none with room is a wait with every reason
-  (`placement.NoRoom`), and when every one was out on the plan window
-  alone the card is offered on the other vendor (machine ""). A project
-  with a fixed machine never asks where. `RunOffered(project, task,
-  agent, model)` is the offer's run: the card still in Queued with no
-  agent on it, started as the queue would on the other agent (its own
-  window must hold nothing), on the project's machine or the one with room
-  for that agent; nothing saved changes.
-  **The pipeline** (`pipeline.go`, tested): `Stage{Name, Agent, Model,
-  Prompt, StatusID, PR}` after the first agent's work; a run started while
-  the project has stages is `pipeline: on`, and every prompt of it ends
-  with `StageAsk` — end with the line `STAGE DONE` (`StageMarker`,
-  `StageDone`: the last line outside a fence, the marks stripped, the
-  marker alone or after a sentence or a label — "Status: STAGE DONE",
-  never "not STAGE DONE"). On a
-  finish `RunWatch.onStageAnswer` checks the card is where the pipeline
-  put it (`expect_status`) and the answer ends with the marker, then
-  `RunWatch.Advance` (`Launcher.StartStage`: `tab.create` in the run's
-  workspace, the stage's agent and model, `StartStageRun` — a new run on
-  the same worktree and branch with `stage` n, the previous one `passed`,
-  the card moved to the stage's column — and the prompt delivered as a
-  start's is) with `StagePrompt` (`{task}`, `{previous}` the answer less
-  the marker, `{branch}`, a PR stage's `PRAsk`); after the last stage
-  `FinishPipeline` (`done`, the card to `on_finish` while it sits where the
-  pipeline left it, so a merge moves it on as usual). An answer without
-  the marker (a question in words too), a failed delivery, a card the
-  person moved or a task done is `stopped: <why>` with a comment by
-  remuda; a permission prompt or a choice dialog (`blocked`) only waits,
-  the answer after it decides. While a run's pipeline is on or passed the
-  card is the pipeline's alone: the usual finish move, a named pull
-  request (`OnPullRequest`) and an earlier stage's tab answering again
-  leave it be. The stage's step comes before the answer is noted as
-  reported, so a restart in between takes it then. **The Queued column**
-  takes only the person's moves: `SetStatuses` refuses it on a done
-  column or with `on_new`, `on_agent`, `on_start` or `on_finish` (the
-  page's `withMark` / `withKind` in `workflow.ts`, tested, take the other
-  mark off), `landing` never picks it (an agent's task, a task undone), a
-  move to another project never lands in it by its name, and an agent's
-  key gets a 403 at `POST /api/tasks/{id}/start` as at the queue, and a
-  stage's column is never it (`SetAutomation` refuses one, `StartStageRun`
-  leaves the card); a start clears the card's `queue_refused`, or sets it
-  when the card stays queued (no column takes a started task), so the
-  queue starts it once until it moves; the queue's `Unusable` says why the
-  host of a `-server` remuda runs no agents. The page:
-  `ProjectSettings.tsx` holds `AgentsSettings.tsx` (machine, repository —
-  `repositories`, the machine's own checkouts — "The queue starts agents
-  on" this machine only or any machine that has room, `.ps-where`, with
-  the rule in words under it, agent, model, arguments,
-  a recipe's fill, the queue's switch with "At most N working at once",
-  "Add a Queued column", the deny switch, `.ps-deny`, disabled with the
-  reason when neither the project's agent nor a stage's is Claude Code)
-  and `PipelineSettings.tsx` (the stages);
-  `autonomy.ts` the pure part, tested: `automationOf` (the deny switch as
-  the server says it, off for settings from before), `denyCovers`, `queueWords`,
-  `stageWords` (the task's run block), `repositories`, `saveable`,
-  `sameAutomation`, `whyNotQueue`, `whyNotSave` (Save held while the
-  queue has no place or Queued column, or a stage no prompt: the columns
-  are saved first, so a refusal after them would leave half a save).
-- `internal/mcp/` + `internal/tasksapi/` — **the agents and the tasks**.
+- `internal/mcp/` + `internal/doorapi/` — **what the agents are doing, for an agent**.
   `remuda mcp` is a Model Context Protocol server over stdio
   (`mcp.Server`: hand-written JSON-RPC 2.0, one message a line, no
   dependency — `initialize` answers the client's protocol version when
   it is a known one, else `Version`; `tools/list`, `tools/call`, `ping`;
   empty resources and prompts; an unknown method is -32601, a bad line
-  -32700, and a notification gets no answer). Its tools (`mcp.Tools`, tested on a fake list: `tasks_list`,
-  `task_get`, `task_create`, `task_update`, `task_comment`,
-  `projects_list`, `labels_list`, and the three read tools of `read.go`
-  — `agents_list`, every agent pane on every connected machine as a
-  table with its state and for how long (`agentState` from the roster's
+  -32700, and a notification gets no answer). Its two tools (`mcp.Tools`,
+  tested): `agents_list`, every agent pane on every connected machine as
+  a table with its state and for how long (`agentState` from the roster's
   `radar`), the first line of its last answer, its PR link and its
   conversation's cost, shells left out, the caller's own pane marked
   "(you)" by `HERDR_PANE_ID`, a machine away named under the count;
   `agent_recap {machine, pane, since?}`, the pane found on the machine
   named by id or label, the recap route's `markdown` under a line saying
-  where the agent is and how it stands; `since` is `midnight`,
-  `24h`, `7d`, a date or an RFC 3339 moment (`sinceOf`), nothing for the
-  tool's own default; `Tools.Now` is the clock for tests — each
-  answering Markdown an agent reads; the `initialize` answer carries
-  `instructions` saying when to use which, the read tools before filing
-  or taking a task, and that a task the agent creates lands in the
-  project's Proposed column until the person accepts it) name a project
-  or a column case-folded (`task_create` answers with the column the task
-  went to — `Made{Task, Column, Notes}`, `Created` — and that a proposal
-  is the person's to accept or decline), read a due date `YYYY-MM-DD` as the end of that day here,
-  send a Markdown description as `markdown` with a paragraphs-only
-  `description` beside it for a list without the renderer, mark a task
-  with the agent's `HERDR_PANE_ID` as `source`, and make a label that is
-  missing. They speak through `tasksapi.Client` (the tasks routes with
-  `Authorization: Bearer <key>`, a refusal as `*tasksapi.Error`, tested
-  on `httptest`; `read.go` is the read side — `Roster()` into
-  `tasksapi.Roster` with `Machine.AgentPanes()`, `Recap(machine, pane,
-  session, since)`, the route's `markdown`)
-  found by `tasksapi.FindDoor()`: `REMUDA_AGENT_URL` /
-  `REMUDA_AGENT_KEY`, else the state dir's `agent-url` and `agent-key`
-  files the remuda holding the list leaves on every machine its agents
-  run on (`http://127.0.0.1:7317` on the cockpit, its door forwarded
-  over ssh on a remote), read again for every call by a running `remuda
-  mcp` (`tasksapi.Following`: a reconnect may leave the door on another
-  port or with another key, or place the first one); without a door the
-  server still answers, every tool saying why, so the agent can tell the
-  person.
-  `remuda tasks list|show|add|move|comment` is the same from a shell
-  (`cmd/remuda/tasks.go`; `-json` is the list's own answer). `remuda mcp
-  install|status|uninstall [-host H]` (`setup.MCP`, `install-mcp.sh`,
-  tested on stand-ins) registers the server through each agent's own
-  command — `claude mcp add --scope user`, `codex mcp add`, `gemini mcp
-  add -s user`, Kimi when its CLI has `mcp` — with remuda's absolute
-  path, removed first so it can run again; the Updates panel offers it as
+  where the agent is and how it stands; `since` is `midnight`, `24h`,
+  `7d`, a date or an RFC 3339 moment (`sinceOf`), nothing for the tool's
+  own default; `Tools.Now` is the clock for tests. Each answers Markdown
+  an agent reads; the `initialize` answer carries `instructions` saying
+  what the roster is for. They speak through `doorapi.Client` (the
+  cockpit's routes with `Authorization: Bearer <key>`, a refusal as
+  `*doorapi.Error`, tested on `httptest`; `read.go` is the read side —
+  `Roster()` into `doorapi.Roster` with `Machine.AgentPanes()`,
+  `Recap(machine, pane, session, since)`, the route's `markdown`)
+  found by `doorapi.FindDoor()`: `REMUDA_AGENT_URL` / `REMUDA_AGENT_KEY`,
+  else the state dir's `agent-url` and `agent-key` files the cockpit
+  leaves on every machine its agents run on (`http://127.0.0.1:7317` on
+  the cockpit, its door forwarded over ssh on a remote), read again for
+  every call by a running `remuda mcp` (`doorapi.Following`: a reconnect
+  may leave the door on another port or with another key, or place the
+  first one); without a door the server still answers, every tool saying
+  why, so the agent can tell the person. `remuda mcp install|status|
+  uninstall [-host H]` (`setup.MCP`, `install-mcp.sh`, tested on
+  stand-ins) registers the server through each agent's own command —
+  `claude mcp add --scope user`, `codex mcp add`, `gemini mcp add -s
+  user`, Kimi when its CLI has `mcp` — with remuda's absolute path,
+  removed first so it can run again; the Updates panel offers it as
   `what = mcp` on every machine with a remuda. Never run the install
   against the person's real agents from a test: `setup_test.go`'s
   stand-ins are the pattern.
@@ -7391,15 +6956,14 @@ components and icons as rules for whoever changes it: @docs/design.md
   `<state>/agent-keys.json`, one per machine, named after it (`Mint(name)`
   replaces the machine's earlier key; only the sha256 is kept; `Check` in
   constant time, `last_used` bumped at most once a minute); a bearer that
-  reads `rk_…` is a key and `Key.Allows(method, path)` keeps it to
-  `/api/tasks` and `/api/tasks/…` with any method and to a GET of
-  `/api/roster` and `/api/recap` (`readRoutes`: what the
-  agents are doing, so a scout sees who is on what) — anything else is a
-  403 "this key is for tasks and reading only" at once, logged once an
-  hour per key (`strayedKey`); the key's
-  name is `auth.CallerName(ctx)` in a handler (a task made through one
-  carries it as its source; "an agent" for a key of a machine with no
-  name, never "", which is the person's). **Viewer links** (the same `Keys` store,
+  reads `rk_…` is a key and `Key.Allows(method, path)` keeps it to a GET of
+  `/api/roster` and `/api/recap` (`readRoutes`: what the agents are doing,
+  so a scout sees who is on what) — anything else is a 403 "this key is
+  for reading the roster and a recap only" at once, logged once an hour
+  per key (`strayedKey`); the key's scope stays `"tasks"` on disk, as the
+  placed files were made with it. The key's name is `auth.CallerName(ctx)`
+  in a handler ("an agent" for a key of a machine with no name, never "",
+  which is the person's). **Viewer links** (the same `Keys` store,
   scope `viewer`, prefix `rv_…`, `MintViewer(name)` — several side by
   side, named for whose screen it is): a read-only sign-in for the TV in
   the office or a colleague watching a run. **remuda's own workspace, the
@@ -7446,8 +7010,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   the token file or an ssh key read through the file viewer
   would open what the link must not; 403 "the file is outside the
   workspaces", and a stat's `dir` and candidates are kept the same way),
-  the health, the push public key, the question, the usage, the models'
-  scorecard (`/api/scorecard`, its rows naming no task), the folders'
+  the health, the push public key, the question, the usage, the folders'
   icon pictures (`/api/icons/…`, `viewerPrefixes`), a pane's timelapses,
   one of them and the search over them (`/api/timelapse/recordings`,
   `…/recordings/{id}`, `/api/timelapse/search`: a screen as it was, as
@@ -7462,7 +7025,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   attaches) —
   or of the page itself and its files (anything outside
   `/api/`, `/ws/` and the code-server proxy `/code/`); never the HTTP
-  terminal, a submit, a key, the tasks or any change: 403 "this link is for
+  terminal, a submit, a key, the Jira issues or any change: 403 "this link is for
   viewing only". A page opened with
   `?viewer=rv_…` (`Guard.viewerLink`) mints a **viewer device**
   (`Device.Viewer`, `Device.Key` the link's id; `Kind()` "viewer · Chrome
@@ -7513,7 +7076,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   keys, name, url)` keeps the cockpit's own `agent-key` / `agent-url`
   files (a key of the local machine's label, minted when the file is
   missing or its key no longer passes; the url `LoopbackURL(-addr)`), the
-  files `remuda mcp` and `remuda tasks` read; a remote machine's are
+  files `remuda mcp` reads; a remote machine's are
   placed by `internal/machines` (`door.go` there). `internal/server/
   keys.go`: `GET /api/agent-keys` (never the hash or the key), `DELETE
   /api/agent-keys/{id}` — `/api/keys` itself is the chat's keystroke
@@ -7522,7 +7085,7 @@ components and icons as rules for whoever changes it: @docs/design.md
 - `internal/server/` — the HTTP adapter: one file per context (`roster.go`,
   `machines.go`, `sessions.go`, `chat.go`, `files.go`, `push.go`,
   `search.go`, `usage.go`, `quick.go`, `schedule.go`, `review.go`,
-  `code.go`, `update.go`, `tasks.go`, `screen.go`, `question.go`, `devices.go`, `keys.go`, `terminal.go` with `termhttp.go`), each registering its routes in a `…Routes(mux)` that
+  `code.go`, `update.go`, `screen.go`, `question.go`, `devices.go`, `keys.go`, `terminal.go` with `termhttp.go`), each registering its routes in a `…Routes(mux)` that
   `Handler()` calls; a handler reads the request, asks one service and
   writes the answer, and the logic lives in the context packages.
   `/api/health` and `/api/login` are mounted outside the token guard;
@@ -7550,7 +7113,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   dictionary's `agent_name_taken`, which the core never gives, is answered
   once more under `UniqueName(kind, pane)`,
   "codex-w1-p3", the restarts' own scheme: two Claude Codes, or an agent
-  on each of ten tasks, run side by side —
+  on each of ten prompts, run side by side —
   `StartArgs` lays the command line out as resume, then the model
   (`ModelArgs`, the one table of model flags: `--model` for claude, codex,
   gemini and kimi; a kind without one refuses a model), then the person's
@@ -7804,7 +7367,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   nothing to show — an icon on a soft tile, one line, and where it helps
   a hint and a button; `small` in a rail or a panel's list:
   a chat with no transcript, which offers the terminal, the
-  files rail's, the pane area with nothing picked, an empty task list,
+  files rail's, the pane area with nothing picked,
   the review with nothing picked or nothing uncommitted, the schedules,
   and the Git lens's `GitEmpty`; a line inside a
   list that is only a note stays a plain `.empty`). **Every loading
@@ -7995,22 +7558,13 @@ components and icons as rules for whoever changes it: @docs/design.md
   reboot start agents through the adapter's `AgentStart` alone, never typing
   into a shell, and a resume runs by itself only once the person switched
   on "Resume automatically next time".
-  A project's queue and pipeline (`internal/tasks`) send prompts only once
-  the person switched them on — the task's own prompt and the stages' the
-  person wrote, like an agent schedule's — and only for cards the person
-  put in the Queued column: an agent's key cannot queue a card, rewrite
-  the title, description or fields of a card in the Queued column or with
-  a pipeline run `on`, or take it to another project, which drops the
-  fields that one lacks (`ErrCardHeld`, judged inside `Store.Update`'s
-  transaction: the next stage's `{task}` reads them too), delete a card, a
-  comment or a label (the routes refuse a key: 403), nor reach any route
-  of a single project — its settings, columns, fields and
-  agents, deleting it (`Key.Allows` refuses `/api/tasks/projects/…`); the
-  move into the column is `queueKept` in the tasks routes.
-  A plan limit's offer (`internal/limits` offers) starts the held card or
-  schedule on the other vendor's agent only when the person presses its
-  button — the toast, the Usage panel's row, the push's — never by itself,
-  and a viewer link or an agent's key can never press it.
+  An agent schedule's prompt (`internal/schedule`) is sent only once the
+  person switched the schedule on — the prompt they wrote — like a plan
+  limit's offer.
+  A plan limit's offer (`internal/limits` offers) starts the held schedule
+  on the other vendor's agent only when the person presses its button — the
+  toast, the Usage panel's row, the push's — never by itself, and a viewer
+  link or an agent's key can never press it.
 - **remuda writes into a project's working tree only at the person's
   word** (the person agreed to this on 2026-11-12, `internal/undo`): an
   agent's turn is undone only when the person presses Undo this turn and
@@ -8129,8 +7683,8 @@ components and icons as rules for whoever changes it: @docs/design.md
   after 500 ms; `REMUDA_TOKEN` must be ≥ 32 characters. A browser's
   cookie holds a device secret of its own, never the token, so one
   device is revoked without rotating the token for every other
-  (`internal/auth`). An agent's key (`rk_…`) opens `/api/tasks…`, and a
-  GET of `/api/roster` and `/api/recap`, nothing else —
+  (`internal/auth`). An agent's key (`rk_…`) opens a GET of `/api/roster`
+  and `/api/recap`, nothing else —
   403 at once past that, logged once an hour — and travels to a remote machine on stdin over the ssh master, never on a
   command line. Session ids from
   a core go through `text.SessionID` before naming a file or following

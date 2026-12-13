@@ -38,9 +38,7 @@ import HandoverDialog from "@/features/chat/HandoverDialog";
 import TeleportDialog from "@/features/teleport/TeleportDialog";
 import ModelDialog from "@/features/chat/ModelDialog";
 import { handedOverWords } from "@/features/chat/handover";
-import ImportIssueDialog from "@/features/tasks/ImportIssueDialog";
 import IssuesPanel from "@/features/issues/IssuesPanel";
-import ImportJiraDialog from "@/features/tasks/ImportJiraDialog";
 import RecipesDialog from "@/features/recipes/RecipesDialog";
 import StartFromRecipeDialog from "@/features/recipes/StartFromRecipeDialog";
 import RunSceneDialog from "@/features/scenes/RunSceneDialog";
@@ -145,7 +143,7 @@ export default function Overlays() {
       )}
       {dialog?.kind === "reopen" && <ReopenDialog onClose={actions.closeDialog} />}
       {dialog?.kind === "resume-after-restart" && !viewOnly && <ResumeDialog machineId={dialog.machineId} onClose={actions.closeDialog} />}
-      {dialog?.kind === "arena" && <ArenaDialog taskId={dialog.taskId} title={dialog.title} prompt={dialog.prompt} at={dialog.at} lanes={dialog.lanes} onClose={actions.closeDialog} />}
+      {dialog?.kind === "arena" && <ArenaDialog title={dialog.title} prompt={dialog.prompt} at={dialog.at} onClose={actions.closeDialog} />}
       {dialog?.kind === "workspace" && (
         <NewWorkspaceDialog
           machines={machines}
@@ -174,6 +172,7 @@ export default function Overlays() {
           repo={dialog.repo}
           title={dialog.title}
           prompt={dialog.prompt}
+          branch={dialog.branch}
           onClose={actions.closeDialog}
           onMade={(made) => {
             actions.closeDialog();
@@ -208,28 +207,6 @@ export default function Overlays() {
       {dialog?.kind === "broadcast" && <BroadcastDialog agents={targets} onClose={actions.closeDialog} />}
       {dialog?.kind === "keys" && <KeysDialog onClose={actions.closeDialog} />}
       {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} onClose={actions.closeDialog} />}
-      {dialog?.kind === "import-issue" && (
-        <ImportIssueDialog
-          projectId={dialog.projectId}
-          url={dialog.url}
-          machineId={dialog.machineId}
-          onClose={actions.closeDialog}
-          onCreated={(task, start) => {
-            actions.closeDialog();
-            actions.openTask(task.project_id, task.id, start);
-          }}
-        />
-      )}
-      {dialog?.kind === "import-jira" && (
-        <ImportJiraDialog
-          projectId={dialog.projectId}
-          onClose={actions.closeDialog}
-          onCreated={(task, start) => {
-            actions.closeDialog();
-            actions.openTask(task.project_id, task.id, start);
-          }}
-        />
-      )}
       {dialog?.kind === "recap" && <RecapDialog machineId={dialog.machineId} paneId={dialog.paneId} session={dialog.session} dir={dialog.dir} title={dialog.title} onClose={actions.closeDialog} />}
       {dialog?.kind === "handover" && (
         <HandoverDialog

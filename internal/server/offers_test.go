@@ -27,7 +27,7 @@ func offerServer(t *testing.T) (h http.Handler, svc *limits.Service, person, scr
 		t.Fatal(err)
 	}
 	svc = limits.New(dir)
-	svc.Offer(limits.Offer{Kind: limits.OfferTask, Project: 1, Task: 12, Ref: "#12", Title: "Fix the login page", Machine: "local", From: "claude", To: "codex", Why: "Claude's 5 h window is at 96 %", Episode: "claude|5h|1", ResetsAt: time.Now().Add(time.Hour)})
+	svc.Offer(limits.Offer{Kind: limits.OfferSchedule, Schedule: "nightly", Title: "Nightly review", Machine: "local", From: "claude", To: "codex", Why: "Claude's 5 h window is at 96 %", Episode: "claude|5h|1", ResetsAt: time.Now().Add(time.Hour)})
 	s := &Server{Guard: auth.NewGuard(deviceTestToken, devices, keys), Keys: keys, Limits: svc}
 	mux := http.NewServeMux()
 	s.limitRoutes(mux)

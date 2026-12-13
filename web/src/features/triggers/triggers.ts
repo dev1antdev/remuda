@@ -14,7 +14,6 @@ export const actionOptions = (): { value: Action; label: string; hint: string }[
   { value: "push", label: t("Send a push"), hint: t("a notification to your devices, and a row in the activity") },
   { value: "feed", label: t("Note it in the activity"), hint: t("a row in the activity, nothing on your devices") },
   { value: "preview", label: t("Offer a preview"), hint: t("the port the line names, offered in the corner once it listens") },
-  { value: "task", label: t("Move the task"), hint: t("the task whose agent runs in the pane, to the column named") },
 ];
 
 export const matchOptions = (): { value: Match; label: string }[] => [
@@ -36,8 +35,6 @@ export function actionWords(rule: Rule): string {
       return t("activity");
     case "preview":
       return t("preview");
-    case "task":
-      return t("task → {column}", { column: rule.column ?? "" });
   }
 }
 
@@ -75,7 +72,6 @@ export function draftCheck(rule: Rule): string {
   if (!rule.pattern.trim()) return t("Say what to look for.");
   if (rule.pattern.length > MAX_PATTERN) return t("A pattern is {n} characters at most.", { n: MAX_PATTERN });
   if (/[\r\n]/.test(rule.pattern)) return t("A pattern matches one line at a time: it holds no line break.");
-  if (rule.action === "task" && !rule.column?.trim()) return t("Name the column the task moves to.");
   if (scopeOf(rule) === "folder" && !absolutePath(rule.dir ?? "")) return t("The folder is an absolute path.");
   return "";
 }

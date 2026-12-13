@@ -81,8 +81,8 @@ that stands out.
 
 ## Layout
 
-- **The rail** down the left: the three modes (Agents, Tasks, Code), then the floating Shell and Settings under a
-  hairline; each an icon on a pill with its name under it, whole. Usage, the Automations, the Repositories, the Server
+- **The rail** down the left: the modes (Agents, Jira — while a site is set — and Code), then the floating Shell and
+  Settings under a hairline; each an icon on a pill with its name under it, whole. Usage, the Automations, the Repositories, the Server
   and the cockpit's other settings live inside Settings, not as places of their own. At 920 px and below it lies along
   the bottom.
 - **A pane's header** is `[burger][title — takes the slack][usage pill][lens switch][activity][search]`. The lens

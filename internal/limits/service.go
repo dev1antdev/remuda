@@ -112,6 +112,12 @@ func New(dir string) *Service {
 	if s.kept.Offers == nil {
 		s.kept.Offers = map[string]Offer{}
 	}
+	// a card's offer went with the task list: only a schedule's is read, and the rest go at the next save
+	for key, o := range s.kept.Offers {
+		if o.Kind != OfferSchedule {
+			delete(s.kept.Offers, key)
+		}
+	}
 	if err := state.LoadJSON(dir, paceFile, &s.paces); err != nil || s.paces == nil {
 		s.paces = map[string][]Sample{} // the pace is read again within the quarter of an hour
 	}

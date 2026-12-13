@@ -25,7 +25,7 @@ func TestLimitContinueRoutes(t *testing.T) {
 	s.limitRoutes(mux)
 	at := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 
-	code, out := taskCall(mux, "POST", "/api/limits/continue", "", `{"machine":"local","pane":"w1:p1","at":"`+at.Format(time.RFC3339)+`"}`)
+	code, out := jsonCall(mux, "POST", "/api/limits/continue", "", `{"machine":"local","pane":"w1:p1","at":"`+at.Format(time.RFC3339)+`"}`)
 	if code != 200 || out["continue_at"] == nil {
 		t.Fatalf("book: %d %v", code, out)
 	}
@@ -42,14 +42,14 @@ func TestLimitContinueRoutes(t *testing.T) {
 		"a shell":    `{"machine":"local","pane":"w1:p2","at":"` + at.Format(time.RFC3339) + `"}`,
 	}
 	for name, body := range refused {
-		code, out := taskCall(mux, "POST", "/api/limits/continue", "", body)
+		code, out := jsonCall(mux, "POST", "/api/limits/continue", "", body)
 		msg, _ := out["error"].(string)
 		if code != 400 || msg == "" {
 			t.Errorf("%s: %d %q, want 400 with a reason", name, code, msg)
 		}
 	}
 
-	code, _ = taskCall(mux, "DELETE", "/api/limits/continue", "", `{"machine":"local","pane":"w1:p1"}`)
+	code, _ = jsonCall(mux, "DELETE", "/api/limits/continue", "", `{"machine":"local","pane":"w1:p1"}`)
 	if code != 200 || svc.PaneOf("local", "w1:p1") != nil {
 		t.Fatalf("cancel: %d", code)
 	}

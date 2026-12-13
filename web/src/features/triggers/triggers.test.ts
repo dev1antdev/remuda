@@ -9,8 +9,8 @@ const label = (id: string) => (id === "gog" ? "GOG" : id);
 describe("triggers", () => {
   it("says a rule in a line", () => {
     expect(ruleWords(rule({}), label)).toBe("“DEPLOYED” · everywhere · push");
-    expect(ruleWords(rule({ match: "regex", pattern: "ready in \\d+ms", machine: "gog", dir: "/home/me/api", action: "task", column: "Testing", enabled: false }), label)).toBe(
-      "/ready in \\d+ms/ · in /home/me/api on GOG · task → Testing · off",
+    expect(ruleWords(rule({ match: "regex", pattern: "ready in \\d+ms", machine: "gog", dir: "/home/me/api", action: "feed", enabled: false }), label)).toBe(
+      "/ready in \\d+ms/ · in /home/me/api on GOG · activity · off",
     );
     expect(ruleWords(rule({ machine: "gog", action: "feed" }), label)).toBe("“DEPLOYED” · everywhere on GOG · activity");
   });
@@ -42,7 +42,6 @@ describe("triggers", () => {
     expect(draftCheck(rule({ name: " " }))).toBe("Name the trigger.");
     expect(draftCheck(rule({ pattern: "" }))).toBe("Say what to look for.");
     expect(draftCheck(rule({ pattern: "a\nb" }))).toContain("one line at a time");
-    expect(draftCheck(rule({ action: "task" }))).toBe("Name the column the task moves to.");
     expect(draftCheck(rule({ machine: "gog", dir: "src" }))).toBe("The folder is an absolute path.");
   });
 

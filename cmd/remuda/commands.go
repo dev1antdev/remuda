@@ -46,7 +46,7 @@ func rootsFor(home string, extra transcript.Roots) transcript.Roots {
 }
 
 // commands are the subcommands beside the server: setup, uninstall and code for people, search and usage for a remuda on a
-// remote machine, mcp and tasks for the coding agents (and a person at a shell) to reach the task list.
+// remote machine, and mcp for the coding agents to see what the others are doing.
 var commands = map[string]func(args []string){
 	"setup":      setupCmd,
 	"uninstall":  uninstallCmd,
@@ -55,7 +55,6 @@ var commands = map[string]func(args []string){
 	"search":     searchCmd,
 	"usage":      usageCmd,
 	"mcp":        mcpCmd,
-	"tasks":      tasksCmd,
 	"statusline": statuslineCmd,
 	"backup":     backupCmd,
 	"restore":    restoreCmd,
@@ -231,7 +230,7 @@ func coreCmd(args []string) {
 }
 
 // terminalSource is what a task an agent makes here is marked with: the core terminal it runs in, else the herdr
-// pane, so a task list read while both run still names the right one.
+// pane, so a roster read while both run still names the right one.
 func terminalSource() string {
 	if id := os.Getenv("RC_TERMINAL_ID"); id != "" {
 		return id

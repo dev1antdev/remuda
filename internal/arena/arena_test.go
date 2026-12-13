@@ -49,7 +49,7 @@ func TestStoreKeepsTheArenasAcrossARestart(t *testing.T) {
 	dir := t.TempDir()
 	st := Open(dir)
 	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
-	a, err := st.Create("Fix it", "Fix it", 0, []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "gog", Workspace: "w2", Agent: "codex", Model: " gpt-6 "}}, now)
+	a, err := st.Create("Fix it", "Fix it", []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "gog", Workspace: "w2", Agent: "codex", Model: " gpt-6 "}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,14 +59,14 @@ func TestStoreKeepsTheArenasAcrossARestart(t *testing.T) {
 	if err := st.SetLane(a.ID, 2, func(l *Lane) { l.State, l.Pane = LaneRunning, "w9:p1" }); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := st.Create("Second", "Second", 7, []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "gemini"}}, now)
+	b, _ := st.Create("Second", "Second", []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "gemini"}}, now)
 
 	again := Open(dir)
 	list := again.List()
-	if len(list) != 2 || list[0].ID != b.ID || list[1].Lanes[1].Pane != "w9:p1" || list[0].TaskID != 7 {
+	if len(list) != 2 || list[0].ID != b.ID || list[1].Lanes[1].Pane != "w9:p1" {
 		t.Fatalf("list = %+v", list)
 	}
-	c, _ := again.Create("Third", "Third", 0, []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}, now)
+	c, _ := again.Create("Third", "Third", []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}, now)
 	if c.ID != 3 {
 		t.Fatalf("the next id after a restart is %d, want 3", c.ID)
 	}
@@ -84,7 +84,7 @@ func TestStoreKeepsTheArenasAcrossARestart(t *testing.T) {
 func TestALateDeliveryMovesOnlyAStartingLane(t *testing.T) {
 	st := Open(t.TempDir())
 	s := &Service{Store: st}
-	a, _ := st.Create("x", "x", 0, []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}, time.Now())
+	a, _ := st.Create("x", "x", []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}, time.Now())
 	_ = st.SetLane(a.ID, 2, func(l *Lane) { l.State = LaneKept })
 	s.settle(a.ID, 1, LaneRunning, "")
 	s.settle(a.ID, 2, LaneFailed, "the agent did not take the prompt")
@@ -101,7 +101,7 @@ func TestStoreKeepsTheNewestOnly(t *testing.T) {
 	st := Open(t.TempDir())
 	lanes := []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}
 	for i := 0; i < Keep+3; i++ {
-		if _, err := st.Create("x", "x", 0, lanes, time.Now()); err != nil {
+		if _, err := st.Create("x", "x", lanes, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -267,5 +267,18 @@ func TestALanesPatchIgnoresThePersonsDiffSettings(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(check, "a.txt")); string(got) != "one\ntwo\n" {
 		t.Fatalf("rebuilt as %q", got)
+	}
+}
+
+// An arena saved while the task list stood carries a task_id the store no longer knows: it reads, and lists, as it is.
+func TestAnArenaSavedWithATaskIDStillLists(t *testing.T) {
+	dir := t.TempDir()
+	stored := `{"next":2,"arenas":[{"id":1,"title":"Draw every screen","prompt":"Draw every screen","task_id":12,"created":"2026-11-01T10:00:00Z","lanes":[{"id":1,"machine":"local","workspace":"w1","agent":"claude","model":"","state":"kept"},{"id":2,"machine":"local","workspace":"w1","agent":"codex","model":"","state":"discarded"}]}]}`
+	if err := os.WriteFile(filepath.Join(dir, fileName), []byte(stored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list := Open(dir).List()
+	if len(list) != 1 || list[0].Title != "Draw every screen" || len(list[0].Lanes) != 2 {
+		t.Fatalf("an arena saved with a task_id: %+v", list)
 	}
 }

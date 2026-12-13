@@ -16,7 +16,7 @@ import { modeOf, readURL } from "./url";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, lensToOpen, openLensOf } from "./openLens";
 
 export type Lens = "chat" | "terminal" | "changes" | "git";
-export type Mode = "herdr" | "tasks" | "code" | "review";
+export type Mode = "herdr" | "jira" | "code" | "review";
 export type Selection = { machineId: string; paneId: string };
 
 // Every "make something" dialog, keyed so only one is open at a time.
@@ -24,7 +24,7 @@ export type AppDialog =
   | { kind: "rename"; machineId: string; what: "tab" | "workspace"; id: string; label: string }
   | { kind: "workspace"; machineId: string; dir?: string } // dir: the folder it opens on, from a folder's own menu
   | { kind: "tab"; machineId: string; session: Session }
-  | { kind: "worktree"; machineId: string; session: Session; issue?: number; repo?: string; title?: string; prompt?: string } // a new worktree of the session's repository, from a branch, an issue, a pull request or a new branch; issue: a GitHub issue of repo it is for (the issues panel's Start)
+  | { kind: "worktree"; machineId: string; session: Session; issue?: number; repo?: string; title?: string; prompt?: string; branch?: string } // a new worktree of the session's repository, from a branch, an issue, a pull request or a new branch; issue: a GitHub issue of repo it is for (the issues panel's Start)
   | { kind: "project-settings"; machineId: string; root: string } // a repository's worktree defaults, setup script and run actions
   | { kind: "remove-worktree"; machineId: string; session: Session } // the workspace's linked worktree removed, with what goes and what would be lost
   | { kind: "machine" }
@@ -34,8 +34,6 @@ export type AppDialog =
   | { kind: "renameMachine"; machine: Machine }
   | { kind: "recap"; machineId: string; paneId: string; session: string | null; dir: string; title: string } // one conversation's recap; paneId "" = a transcript on its own
   | { kind: "budget"; budget: BudgetStatus | null } // a spending limit, new or the one given
-  | { kind: "import-issue"; projectId?: number; url?: string; machineId?: string } // a task from a GitHub issue, into the project named or the one picked in the dialog; url: the issue, already given
-  | { kind: "import-jira"; projectId?: number } // a task from a Jira issue, read from the person's site
   | { kind: "handover"; machineId: string; paneId: string; session: string | null; agent: string; workspace: string } // this conversation continued by another agent in a new tab
   | { kind: "recipes" } // the saved ways to start an agent, edited as a list
   | { kind: "start-recipe"; machineId?: string; dir?: string } // an agent started from a recipe, in the folder at hand unless the recipe has its own
@@ -55,7 +53,7 @@ export type AppDialog =
   | { kind: "fleet-setup" } // how every machine is set up, side by side, the odd one out marked
   | { kind: "reopen" } // the agents whose panes went away, each to be started again on its session
   | { kind: "resume-after-restart"; machineId: string } // the chats a reboot stopped on a machine, each with a tick and the command that brings it back
-  | { kind: "arena"; taskId?: number; title?: string; prompt?: string; at?: { machineId: string; workspaceId: string }; lanes?: { agent: string; model?: string }[] } // one prompt to several agents, each in a worktree of its own; lanes: the agents and models to start with
+  | { kind: "arena"; taskId?: number; title?: string; prompt?: string; at?: { machineId: string; workspaceId: string }} // one prompt to several agents, each in a worktree of its own
   | null;
 
 export type NoticeMsg = { text: string; error?: boolean; brief?: boolean };
@@ -98,7 +96,6 @@ export type AppState = {
   find: Find | null; // the find bar over the chat lens or the transcript viewer, null while closed
   alerts: OnPageAlert[]; // the alerts shown on the page while it is in front (features/alerts/onpage.ts), newest last
   closedOffer: { machineId: string; ids: string[]; text: string } | null; // a close just made through the page: a toast offers its agents back
-  taskAsked: { projectId: number; taskId: number; start: boolean; n: number } | null; // a task the Tasks mode is asked to open, once (one just made from an issue); start = the agent dialog on it too
   split: boolean; // the chat beside the terminal, asked for by a per-device pref; shown only on a wide screen with a mouse (app/split.ts)
   float: { machineId: string } | null; // the floating terminal's drawer, open on that machine's scratch shell; null while hidden
   prAt: PRAt | null; // where the pull request panel looks, null for the pane on screen
@@ -136,7 +133,6 @@ export const app = createStore<AppState>({
   find: null,
   alerts: [],
   closedOffer: null,
-  taskAsked: null,
   split: readPref("split", false),
   float: null,
   prAt: null,
@@ -311,14 +307,6 @@ export const actions = {
   // the toast that offers back the agents a close just stopped; null takes it down
   setClosedOffer(closedOffer: AppState["closedOffer"]) {
     app.set({ closedOffer });
-  },
-  // openTask takes the person to a task in the Tasks mode, with the start-an-agent dialog on it when asked
-  openTask(projectId: number, taskId: number, start = false) {
-    app.set({ mode: "tasks", full: false, taskAsked: { projectId, taskId, start, n: ++taskOpens } });
-    writePref("mode", "tasks");
-  },
-  taskOpened() {
-    app.set({ taskAsked: null });
   },
   // openIssues opens the GitHub issues panel on a folder's repository, or following the pane on screen
   openIssues(at: AppState["issuesAt"] = null) {

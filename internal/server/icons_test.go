@@ -22,11 +22,11 @@ func TestFolderIconRoutes(t *testing.T) {
 	mux := http.NewServeMux()
 	s.iconRoutes(mux)
 
-	code, out := taskCall(mux, "PUT", "/api/folder-icons", "", `{"machine":"gog","folder":"/p/games-db","emoji":"🎮"}`)
+	code, out := jsonCall(mux, "PUT", "/api/folder-icons", "", `{"machine":"gog","folder":"/p/games-db","emoji":"🎮"}`)
 	if icon, _ := out["icon"].(map[string]any); code != 200 || icon["emoji"] != "🎮" {
 		t.Fatalf("emoji: %d %v", code, out)
 	}
-	code, out = taskCall(mux, "PUT", "/api/folder-icons", "", `{"machine":"gog","folder":"/p/user-profiles","image":"`+onePixel+`"}`)
+	code, out = jsonCall(mux, "PUT", "/api/folder-icons", "", `{"machine":"gog","folder":"/p/user-profiles","image":"`+onePixel+`"}`)
 	icon, _ := out["icon"].(map[string]any)
 	hash, _ := icon["image"].(string)
 	if code != 200 || len(hash) != 64 {
@@ -58,13 +58,13 @@ func TestFolderIconRoutes(t *testing.T) {
 		"picture of a lie": `{"machine":"gog","folder":"/p","image":"data:image/gif;base64,` + strings.TrimPrefix(onePixel, "data:image/png;base64,") + `"}`,
 	}
 	for name, body := range refused {
-		code, out := taskCall(mux, "PUT", "/api/folder-icons", "", body)
+		code, out := jsonCall(mux, "PUT", "/api/folder-icons", "", body)
 		if msg, _ := out["error"].(string); code != 400 || msg == "" {
 			t.Errorf("%s: %d %v, want 400 with a reason", name, code, out)
 		}
 	}
 
-	if code, _ := taskCall(mux, "DELETE", "/api/folder-icons", "", `{"machine":"gog","folder":"/p/user-profiles"}`); code != 200 {
+	if code, _ := jsonCall(mux, "DELETE", "/api/folder-icons", "", `{"machine":"gog","folder":"/p/user-profiles"}`); code != 200 {
 		t.Fatalf("clear: %d", code)
 	}
 	if _, ok := store.Of("gog", "/p/user-profiles"); ok {
@@ -90,16 +90,16 @@ func TestFaviconRoute(t *testing.T) {
 	mux := http.NewServeMux()
 	s.iconRoutes(mux)
 
-	code, out := taskCall(mux, "POST", "/api/folder-icons/favicon", "", `{"url":"`+site.URL+`"}`)
+	code, out := jsonCall(mux, "POST", "/api/folder-icons/favicon", "", `{"url":"`+site.URL+`"}`)
 	if data, _ := out["data"].(string); code != 200 || data != onePixel || out["from"] != site.URL+"/i.png" {
 		t.Fatalf("favicon: %d %v", code, out)
 	}
-	if code, out := taskCall(mux, "POST", "/api/folder-icons/favicon", "", `{"url":"ftp://example.com"}`); code != 400 {
+	if code, out := jsonCall(mux, "POST", "/api/folder-icons/favicon", "", `{"url":"ftp://example.com"}`); code != 400 {
 		t.Fatalf("not a web page: %d %v", code, out)
 	}
 	down := httptest.NewServer(http.NotFoundHandler())
 	down.Close()
-	if code, out := taskCall(mux, "POST", "/api/folder-icons/favicon", "", `{"url":"`+down.URL+`"}`); code != 502 || out["error"] == nil {
+	if code, out := jsonCall(mux, "POST", "/api/folder-icons/favicon", "", `{"url":"`+down.URL+`"}`); code != 502 || out["error"] == nil {
 		t.Fatalf("nothing there: %d %v", code, out)
 	}
 }
@@ -139,7 +139,7 @@ func TestIconCandidatesRouteRefusesWithoutAFolder(t *testing.T) {
 		`{"machine":"local","folder":"relative"}`: 400,
 		`{"folder":"/p/web"}`:                     400,
 	} {
-		if code, out := taskCall(mux, "POST", "/api/folder-icons/candidates", "", body); code != want {
+		if code, out := jsonCall(mux, "POST", "/api/folder-icons/candidates", "", body); code != want {
 			t.Errorf("%s: %d %v, want %d", body, code, out, want)
 		}
 	}

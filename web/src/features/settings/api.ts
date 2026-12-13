@@ -20,7 +20,7 @@ export const renameDevice = (id: string, name: string): Promise<Device> => sendJ
 export const revokeDevice = (id: string): Promise<{ revoked: string; self: boolean }> => sendJSON("DELETE", `/api/devices/${encodeURIComponent(id)}`);
 export const revokeOtherDevices = (): Promise<{ revoked: number }> => sendJSON("DELETE", "/api/devices?others=1");
 
-// AgentKey is a machine's tasks-only key as the page sees it: never the key itself
+// AgentKey is a machine's read-only key as the page sees it: never the key itself
 export type AgentKey = {
   id: string;
   name: string; // the machine it was placed on

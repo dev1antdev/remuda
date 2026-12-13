@@ -14,7 +14,7 @@ func (s *Server) agentKeyRoutes(api *http.ServeMux) {
 	api.HandleFunc("DELETE /api/agent-keys/{id}", s.handleAgentKeyRevoke)
 }
 
-// keyView is an agent key as the page sees it: the machine it opens tasks for and when it was used, never the hash.
+// keyView is an agent key as the page sees it: the machine it opens the roster for and when it was used, never the hash.
 type keyView struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
@@ -32,7 +32,7 @@ func (s *Server) keys(w http.ResponseWriter) (*auth.Keys, bool) {
 	return s.Keys, true
 }
 
-// handleAgentKeys is GET /api/agent-keys: every agent key, the most recently used first. A key caller never gets here: the guard keeps it to tasks.
+// handleAgentKeys is GET /api/agent-keys: every agent key, the most recently used first. A key caller never gets here: the guard keeps it to a read of the roster and a recap.
 func (s *Server) handleAgentKeys(w http.ResponseWriter, r *http.Request) {
 	store, ok := s.keys(w)
 	if !ok {
@@ -57,7 +57,7 @@ func (s *Server) handleAgentKeyRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	ok, err := store.RevokeScoped(id, auth.ScopeTasks)
+	ok, err := store.RevokeScoped(id, auth.ScopeAgent)
 	if err != nil {
 		httpErr(w, http.StatusInternalServerError, err)
 		return

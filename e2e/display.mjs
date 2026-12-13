@@ -16,7 +16,8 @@ const cdp = process.env.E2E_CDP;
 const token = process.env.E2E_TOKEN;
 const out = process.env.E2E_OUT;
 const tmp = process.env.E2E_TMP;
-for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TOKEN: token, E2E_OUT: out, E2E_TMP: tmp })) {
+const jiraSite = process.env.E2E_JIRA;
+for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TOKEN: token, E2E_OUT: out, E2E_TMP: tmp, E2E_JIRA: jiraSite })) {
   if (!value) throw new Error(`${name} is not set`);
 }
 
@@ -80,7 +81,6 @@ socket.onmessage = (message) => {
     const url = msg.params.request?.url ?? "";
     if (url.includes("/api/opinion")) void fakeOpinion(msg.params);
     else if (url.includes("/api/pr/")) void fakePullRequests(msg.params, send);
-    else if (url.includes("/api/scorecard")) void fakeScorecard(msg.params);
     else if (/\/api\/(scenes\/|scene-runs\/)/.test(url)) void fakeScenes(msg.params);
     else if (url.includes("/api/review/conflict")) void fakeConflictRead(msg.params);
     else if (/\/api\/review\?/.test(url)) void dressReview(msg.params);
@@ -242,7 +242,7 @@ const CHECKS = `(() => {
   for (const el of document.querySelectorAll(".rail-label")) {
     if (shown(el) && el.scrollWidth > el.clientWidth + 1) problems.push(name(el.parentElement) + " has its name cut: " + el.scrollWidth + " px in " + el.clientWidth);
   }
-  for (const el of document.querySelectorAll(".lens-switch > button, .fv-tabs button, .tasks-view button")) {
+  for (const el of document.querySelectorAll(".lens-switch > button, .fv-tabs button")) {
     if (shown(el) && el.scrollWidth > el.clientWidth + 1) problems.push(name(el) + " spills out of its button: " + el.scrollWidth + " px in " + el.clientWidth);
   }
   // a one-line label whose box clips its text: overflow hidden with a line-height under the font's own height cuts
@@ -394,7 +394,7 @@ const made = [];
 const now = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
 const sessions = async () => (await api("GET", "/api/roster")).machines.find((m) => m.id === "local")?.sessions ?? [];
-let app, tree, notes, inbox, drawTask, paneA1, paneA2, paneB, paneN, paneTree, morningScene, eveningScene;
+let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, eveningScene;
 let DRESS = {};
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
 // the morning's first step lays its tab out as two panes, the agent on the left and a dev server on the right
@@ -410,12 +410,12 @@ async function seed() {
   made.push(tree.id);
   notes = await api("POST", "/api/sessions", { machine: "local", dir: notesDir, name: "notes", agent: "shell" });
   made.push(notes.id);
-  await api("PUT", "/api/jira", { site: "http://127.0.0.1:9", account: "", token: "e2e" }).catch((error) => failed(`a Jira site: ${error.message}`));
+  await api("PUT", "/api/jira", { site: jiraSite, account: "", token: "e2e" }).catch((error) => failed(`a Jira site: ${error.message}`));
   // the person's own triggers, one everywhere and one on the repository's folder, for the triggers dialog; a regex
   // herdr could not read is refused before it reaches a machine's stream
   const rules = await api("PUT", "/api/triggers", [
     { name: "Deployed", match: "substring", pattern: "DEPLOYED", action: "push", enabled: true },
-    { name: "Ready for QA", machine: "local", dir: appDir, match: "regex", pattern: "^ready for qa$", action: "task", column: "Testing", enabled: true },
+    { name: "Ready for QA", machine: "local", dir: appDir, match: "regex", pattern: "^ready for qa$", action: "feed", enabled: true },
   ]);
   if (rules.rules?.length !== 2) failed(`the triggers answered ${JSON.stringify(rules)}`);
   await api("PUT", "/api/triggers", [{ name: "Ahead", match: "regex", pattern: "(?=x)", action: "push", enabled: true }]).then(
@@ -445,30 +445,6 @@ async function seed() {
   await api("PUT", "/api/backups", { machine: "local", at: "03:30", keep: 3 });
   const taken = await api("POST", "/api/backups/run");
   if (!taken.path?.startsWith(`${tmp}/`) || !existsSync(taken.path) || !(taken.size > 0) || !(taken.files > 0)) failed(`a backup now answered ${JSON.stringify(taken)}`);
-  const projects = await api("GET", "/api/tasks/projects");
-  inbox = (projects.find?.((p) => /inbox/i.test(p.title)) ?? projects[0])?.id;
-  drawTask = (await api("POST", "/api/tasks", { project_id: inbox, title: "Draw every screen", markdown: "Every **screen** at two widths.\n\n- [ ] the desk\n- [ ] the phone" })).id;
-  // the Inbox's agents set up: a Queued column, kept empty so the queue (on) starts nothing, and a two-stage pipeline
-  const inboxProject = projects.find((p) => p.id === inbox);
-  const columns = inboxProject.statuses.flatMap((s) => (s.on_new ? [s, { id: 0, project_id: inbox, title: "Queued", hex_color: "f1c40f", kind: "open", position: 0, on_queue: true }] : [s]));
-  const withQueue = await api("PUT", `/api/tasks/projects/${inbox}/statuses`, { statuses: columns, moves: {} });
-  const testing = withQueue.statuses.find((s) => s.on_finish);
-  await api("PUT", `/api/tasks/projects/${inbox}/automation`, {
-    automation: {
-      machine: "local",
-      dir: appDir,
-      anywhere: true, // the queue may start a card on whichever machine has room
-      agent: "claude",
-      model: "claude-opus-4-8", // fast mode on Opus 4.8 goes on 30 Nov 2026: the settings say so, and so does the machine's ⓘ
-      args: `--settings '{"fastMode":true}'`,
-      queue: true,
-      max: 2,
-      stages: [
-        { name: "Tests", agent: "codex", prompt: "Run the tests on {branch} and fix what fails.", status_id: testing?.id ?? 0 },
-        { name: "Pull request", agent: "claude", prompt: "", pr: true },
-      ],
-    },
-  }).catch((error) => failed(`the Inbox's agents: ${error.message}`));
   const ready = await until(async () => {
     const list = await sessions();
     const a = list.find((s) => s.id === app.id);
@@ -513,7 +489,7 @@ async function seed() {
       pr: { url: "https://github.com/example/app/pull/14", label: "PR #14", status: { title: "Rename the flag", state: "MERGED", draft: false, mergeable: "UNKNOWN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: iso(now - 30 * 60e3) } },
     },
   };
-  say(`seeded: app ${app.id} (two tabs), its worktree ${tree.id}, notes ${notes.id}, the Inbox ${inbox}`);
+  say(`seeded: app ${app.id} (two tabs), its worktree ${tree.id}, notes ${notes.id}`);
 }
 // SERVER_HOST is the host of a remuda serving the page only, as rp-orange's vitals read it: a Raspberry Pi 4, warm, its
 // firmware's word unreadable without root, a day of samples for the sparklines
@@ -583,8 +559,8 @@ async function fakeOpinion({ requestId, request }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
-// PLAN_OFFER is a queued card Claude's 5-hour window holds at 96 %, offered to run now on Codex
-const PLAN_OFFER = { id: "e2e-offer-1", kind: "task", project: 1, task: 12, ref: "#12", title: "Draw every screen", machine: "local", from: "claude", to: "codex", why: "Claude's 5 h window is at 96 % until 16:50", window: "5h", used: 96, resets_at: iso(now + 2 * 3600e3), at: iso(now - 60e3) };
+// PLAN_OFFER is an agent schedule Claude's 5-hour window holds at 96 %, offered to run now on Codex
+const PLAN_OFFER = { id: "e2e-offer-1", kind: "schedule", schedule: "s1", title: "Look around", machine: "local", from: "claude", to: "codex", why: "Claude's 5 h window is at 96 % until 16:50", window: "5h", used: 96, resets_at: iso(now + 2 * 3600e3), at: iso(now - 60e3) };
 let planOfferRuns = 0;
 
 // the status bar's machine as the browser is told it: the repository's agents at a third of the cores, the notes'
@@ -732,32 +708,8 @@ async function fakeOffers({ requestId, request }) {
   let body = { offers: [PLAN_OFFER] };
   if (request.method === "POST") {
     planOfferRuns++;
-    body = { ok: true, words: "started #12 on this machine with Codex" };
+    body = { ok: true, words: "started “Look around” on this machine with Codex" };
   } else if (request.method === "DELETE") body = { ok: true };
-  await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
-}
-
-// fakeScorecard answers the Models tab with four models: two that compare (one best of a column each, a tie), one on too
-// few runs, one whose model was never read; the first two offer the seeded task to try them on, in the app repository
-async function fakeScorecard({ requestId }) {
-  const share = (count, of) => ({ count, of, ...(of >= 5 ? { rate: count / of } : {}) });
-  const mean = (value, n) => ({ ...(value === undefined ? {} : { value }), n, ...(n < 5 ? { few: true } : {}) });
-  const tryOn = (lanes) => ({ task_id: drawTask, identifier: `#${drawTask}`, title: "Draw every screen", project_id: inbox, machine: "local", dir: `${tmp}/.herdr/worktrees/app/task-${drawTask}`, ran: iso(now - 86400e3), lanes });
-  const opus = { agent: "claude", model: "Opus 4.5", model_id: "claude-opus-4-5" };
-  const fable = { agent: "claude", model: "Fable 5.1", model_id: "claude-fable-5-1" };
-  const body = {
-    since: iso(now - 30 * 86400e3),
-    days: 30,
-    min_sample: 5,
-    verdicts: 12,
-    unplaced: 2,
-    rows: [
-      { ...opus, runs: 7, finished: share(6, 7), first_approved: share(4, 5), rejected: 1, approved: 5, merged: share(2, 3), kept: share(1, 2), cost_per_run: mean(2.4, 7), cost_per_approved: mean(3.1, 5), minutes_per_run: mean(18.2, 6), last: iso(now - 3600e3), try: tryOn([fable, opus]) },
-      { ...fable, runs: 5, finished: share(5, 5), first_approved: share(4, 5), rejected: 1, approved: 4, merged: share(3, 5), kept: share(2, 2), cost_per_run: mean(3.9, 5), cost_per_approved: mean(4.6, 4), minutes_per_run: mean(11, 5), last: iso(now - 600e3), try: tryOn([opus, fable]) },
-      { agent: "codex", model: "gpt-6.1-sol", model_id: "gpt-6.1-sol", runs: 2, finished: share(2, 2), first_approved: share(1, 2), rejected: 1, approved: 1, merged: share(0, 0), kept: share(1, 2), cost_per_run: mean(undefined, 0), cost_per_approved: mean(undefined, 1), minutes_per_run: mean(7, 2), last: iso(now - 7200e3) },
-      { agent: "claude", model: "", runs: 1, finished: share(0, 1), first_approved: share(0, 0), rejected: 0, approved: 0, merged: share(0, 0), kept: share(0, 0), cost_per_run: mean(0.4, 1), cost_per_approved: mean(undefined, 0), minutes_per_run: mean(undefined, 0), last: iso(now - 86400e3) },
-    ],
-  };
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
@@ -1216,7 +1168,8 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
-  roster.offers = [PLAN_OFFER.id]; // a queued card Claude's plan limit holds, offered on Codex (fakeOffers answers it)
+  roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
+  roster.offers = [PLAN_OFFER.id]; // a schedule Claude's plan limit holds, offered on Codex (fakeOffers answers it)
   roster.server = SERVER_HOST; // the Server place a remuda -server draws: its host's vitals, the readings a Raspberry Pi gives
   const headers = responseHeaders.filter((h) => !/^(etag|content-length|content-encoding)$/i.test(h.name));
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify(roster)).toString("base64") });
@@ -2534,7 +2487,7 @@ async function runPass() {
   await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: pass.phone });
   await send("Emulation.setTouchEmulationEnabled", { enabled: pass.phone, maxTouchPoints: pass.phone ? 5 : 0 });
   fakeOpinionState = null;
-  const prefs = { lang: pass.lang, "tasks.sel": { kind: "project", id: inbox }, "tasks.view": "board", ...pass.look };
+  const prefs = { lang: pass.lang, ...pass.look };
   await evaluate(`(() => { localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem("remuda." + k, JSON.stringify(v)); })()`);
   await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
   if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come up");
@@ -2670,7 +2623,6 @@ async function runPass() {
       await sidebarOpen();
       await tapUntil('[data-health-btn="local"]', ".health-pop");
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".health-pop .health-list li")].some((li) => li.textContent.includes("claude auth login"))`), 6))) failed("the vitals say nothing of the sign-in ending");
-      if (!(await until(() => evaluate(`[...document.querySelectorAll(".health-pop .health-list li")].some((li) => li.textContent.includes("Opus 4.8"))`), 6))) failed("the vitals say nothing of the project's agents on fast Opus 4.8");
       check(await evaluate(`[...document.querySelectorAll(".health-pop dd")].some((dd) => dd.textContent.startsWith("64 % · "))`), "the vitals say nothing of the battery");
       check(await evaluate(`[...document.querySelectorAll(".health-pop .health-limit.is-amber")].some((row) => row.textContent.includes("≈"))`), "the vitals do not say Claude's 5 hours run out early at this pace");
     },
@@ -2863,31 +2815,32 @@ async function runPass() {
       close: async () => (i === 3 ? closeAll() : undefined),
     });
 
-  await screen("tasks-board", { open: async () => palette("mode:tasks"), expect: [".board", ".board-col-note"] });
-  await screen("project-settings", { open: async () => tap(".tasks-settings-btn"), expect: [".project-settings .ps-queue"], settle: 500, close: async () => {} });
-  await screen("project-settings-agents", {
-    open: async () => evaluate(`document.querySelector('.project-settings .ps-queue')?.scrollIntoView({ block: "center" })`),
-    expect: [".project-settings .ps-queue input[type=checkbox]:checked", ".project-settings .retired-notice"],
+  await screen("jira-list", { open: async () => palette("mode:jira"), expect: [".tasks-list .jira-row", ".jira-row .jira-key"] });
+  await screen("jira-detail", { open: async () => tap(".jira-row"), expect: [".jira-detail", ".jira-detail .md"], settle: 400 });
+  await screen("jira-start", {
+    open: async () => {
+      // where the agent starts is the person's pick: nothing is preselected until one was saved for the issue's project
+      await tap(".jira-place .sel");
+      if (!(await until(() => present(".sel-pop .sel-opt"), 4))) failed("the Jira detail offers no repository to start in");
+      await tap(".sel-pop .sel-opt");
+      // the checkout's fetch may leave an error toast over the actions (the seeded remote wants a login): it is put
+      // away first, as a person would, so the press reaches the button under it
+      if (await present(".toast [aria-label=Dismiss]")) await tap(".toast [aria-label=Dismiss]");
+      await tap(".jira-detail .jira-actions .btn.primary");
+      if (!(await until(() => present(".modal"), 6))) failed("Start agent opens no worktree dialog");
+      const branch = await evaluate(`document.querySelector(".modal input.mono")?.value ?? ""`);
+      check(branch.startsWith("rem-1-"), `the dialog's branch is ${JSON.stringify(branch)}, not the issue's`);
+      const repository = await evaluate(`document.querySelector(".modal .sel .sel-label")?.textContent ?? ""`);
+      check(repository === "app", `the dialog opens on ${JSON.stringify(repository)}, not the chosen repository`);
+      const prompt = await evaluate(`document.querySelector(".modal textarea")?.value ?? ""`);
+      check(prompt.startsWith("REM-1: Replace remuda's own task list"), "the dialog's first prompt is not the issue's");
+      check(prompt.includes("## Context"), "the prompt lacks the issue's description");
+      check(prompt.trim().endsWith("Do not change the issue in Jira unless I ask."), "the prompt does not end with the Jira guard");
+    },
+    expect: [".modal"],
+    settle: 600,
     close: async () => {},
   });
-  // the Inbox's queue may use any machine that has room: the choice, and the words of how it picks one
-  await screen("project-settings-fleet", {
-    open: async () => evaluate(`document.querySelector('.project-settings .ps-where')?.scrollIntoView({ block: "center" })`),
-    expect: [".project-settings .ps-where .sel", ".project-settings .ps-where + .modal-hint"],
-    close: async () => {},
-  });
-  // the Inbox's agents were set up after the switch came, so their Claude Code does not wait for permissions
-  await screen("project-settings-deny", {
-    open: async () => evaluate(`document.querySelector('.project-settings .ps-deny')?.scrollIntoView({ block: "center" })`),
-    expect: [".project-settings .ps-deny input[type=checkbox]:checked"],
-    close: async () => {},
-  });
-  await screen("project-settings-pipeline", {
-    open: async () => evaluate(`[...document.querySelectorAll('.project-settings .ps-stage')].pop()?.scrollIntoView({ block: "center" })`),
-    expect: [".project-settings .ps-stage textarea"],
-  });
-  await screen("tasks-list", { open: async () => evaluate(`document.querySelector('.tasks-view button')?.click()`), expect: [".tasks-list .tasks-row"] });
-  await screen("task-detail", { open: async () => tap(".tasks-row"), expect: [".tasks-detail"] });
   await screen("review", { open: async () => palette("mode:review"), expect: [".queue-head", ".queue-item .risk-chip.is-high", ".queue-item .collide-mark"] });
   await screen("code", { open: async () => palette("mode:code"), expect: [".code-mode"] });
 
@@ -2896,7 +2849,7 @@ async function runPass() {
   await screen("usage-plan-limits", {
     open: async () => {
       await palette("usage");
-      if (!(await until(() => present(".plan-limits .limit-offer .btn.primary"), 6))) failed("the Usage panel does not offer the held card on the other vendor");
+      if (!(await until(() => present(".plan-limits .limit-offer .btn.primary"), 6))) failed("the Usage panel does not offer the held schedule on the other vendor");
       check((await count(".plan-limits .limit-forecast")) >= 2, "the plan limits say nothing of when their windows run out");
       check(await present(".plan-limits .limit-forecast.is-amber"), "a window that runs out well before its reset is not told apart");
     },
@@ -2935,28 +2888,6 @@ async function runPass() {
       await evaluate(`document.querySelector('.schedule-editor .deny-switch')?.scrollIntoView({ block: "center" })`);
     },
     expect: [".schedule-editor .deny-switch input[type=checkbox]:checked", ".schedule-editor .deny-switch .schedule-note"],
-    settle: 500,
-  });
-  await screen("usage-scorecard", {
-    open: async () => {
-      await palette("scorecard");
-      if (!(await until(async () => (await count(".scorecard .score-row:not(.score-head)")) === 4, 6))) failed(`the Models tab draws ${await count(".scorecard .score-row:not(.score-head)")} rows, not the four models`);
-      check((await count(".scorecard .score-cell.is-best")) >= 4, "the Models tab marks no best figure of a column");
-      check((await count(".scorecard .score-cell.is-few")) >= 2, "a figure from too few runs is not told apart");
-      check(await present(".usage-tabs button.on"), "the Usage panel's tabs say none is on");
-    },
-    expect: [".scorecard"],
-    settle: 500,
-    close: async () => {},
-  });
-  await screen("usage-scorecard-try", {
-    open: async () => {
-      await tap(".scorecard .score-try .icon-btn");
-      if (!(await until(() => present(".arena-new"), 6))) return failed("Try it on a past task opens no arena");
-      check((await count(".arena-new .arena-lane-row")) === 2, "the arena does not start with the two models side by side");
-      check((await evaluate(`document.querySelector('.arena-new textarea')?.value ?? ""`)).includes("Draw every screen"), "the arena does not carry the past task's prompt");
-    },
-    expect: [".arena-new"],
     settle: 500,
   });
   await alertScreens();
@@ -3066,8 +2997,6 @@ async function runPass() {
   await onAgents();
   for (const [name, id, notice] of [
     ["new-workspace", "workspace:local", ".modal .retired-notice"],
-    ["import-issue", "import-issue"],
-    ["import-jira", "import-jira"],
     ["arena", "arena-new", ".arena-new .retired-notice"],
     ["teleport", "teleport"],
     ["reopen", "reopen"],
@@ -3219,7 +3148,6 @@ try {
       { urlPattern: "*/api/feed*", requestStage: "Response" },
       { urlPattern: "*/api/chat?*", requestStage: "Response" },
       { urlPattern: "*/api/opinion*", requestStage: "Request" },
-      { urlPattern: "*/api/scorecard*", requestStage: "Request" },
       { urlPattern: "*/api/scenes/*", requestStage: "Request" },
       { urlPattern: "*/api/scene-runs/*", requestStage: "Request" },
       { urlPattern: "*/api/review/secrets*", requestStage: "Request" },

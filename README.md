@@ -3,7 +3,7 @@
 *A remuda is the herd of spare horses on a cattle drive; each morning a
 rider picks the one for the day.* This one is yours: every AI coding
 agent on every computer you own, from your browser or your phone —
-chat, live terminal, the changes they made, tasks, schedules, the
+chat, live terminal, the changes they made, your Jira issues, schedules, the
 machines' vitals and updates. Self-hosted; every byte stays on hardware
 you control. (Formerly herdr-ui; the agents run in **remuda-core**, which
 remuda installs and watches for you.)
@@ -154,10 +154,10 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   branch or its agents name — `feature/CRMOPS-6279-…`, "fixed
   CRMOPS-6279" — show as a chip on its sidebar card,
   "CRMOPS-6279 · In Review" in the status's colour, a click opening the
-  issue. "New task from a Jira issue…" (the Tasks head's link menu, the
-  palette) makes a task of one, its description and labels with it. The
-  token stays on the server and is never shown back; remuda asks the site
-  only while a page is open, and nothing until you set it.
+  issue. The same site feeds the **Jira place** below: your issues, their
+  description, and an agent started on one. The token stays on the server
+  and is never shown back; remuda asks the site only while a page is open,
+  and nothing until you set it.
 - **Roster** — workspaces, tabs and panes from the core's snapshot, with
   its own agent statuses: `RUN` (working), `NEEDS YOU` (blocked),
   `READY` (idle), `DONE`.
@@ -210,7 +210,8 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   arguments and first prompt you chose under Options), and that workspace
   closed.
 - **The rail** — the places of the page down the left edge, each an
-  icon with its name: Agents, Tasks, Code, then Shell and Settings. On a
+  icon with its name: Agents, Jira (once a site is set), Code, then Shell
+  and Settings. On a
   phone it lies along the bottom under the thumb, with Code, Shell and
   Settings behind More. The activity bell is beside Search in the header.
   Usage, Automations, Repositories and the Server are sections of Settings,
@@ -307,7 +308,7 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the last row of Settings › Look, keeps the theme, the dark and light ones, the
   accent, the density, the code font, the sidebar's settings,
   the review's two columns, the files rail, the timeline, the activity
-  ribbon, the tasks view, the year's tone, Code's Follow and the panels' widths in this remuda,
+  ribbon, the year's tone, Code's Follow and the panels' widths in this remuda,
   so the phone and the desk agree: a change on one device reaches the
   others within a minute (at once when they come back into view), the
   newer choice winning. Alerts, quiet hours, read-aloud, the text sizes
@@ -420,19 +421,6 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   lane's work — commits and uncommitted changes — is saved as a patch in
   remuda's state folder first, then its agent stops and its worktree and
   branch go.
-- **Models scorecard** — which model actually does your work best, from
-  remuda's own records: the Usage panel's Models tab (or "Models
-  scorecard" in the palette) has a row per agent and model over the last
-  7, 30 or 90 days — how many of its task runs finished, how many were
-  approved at your first review in the Changes lens rather than rejected
-  first, how many of the pull requests they opened merged, how many of its
-  arena lanes you kept, and what a run, and an approved one, cost and how
-  long a run took; a run whose agent has not answered yet counts in those
-  figures once it has. A share needs five runs behind it before it becomes a
-  percentage (before that it says "2 of 3"), and only such figures compete
-  for the quiet green mark of a column's best. The button at the end of a
-  row opens an arena on a recent task with two models side by side: the
-  one that ran it and the row's own.
 - **Recap** — what one conversation came to — the session on screen, or a
   transcript opened from the search — is *Recap this conversation…* in the chat's View menu
   and in the palette: prompts and answers, how long and what it cost, the
@@ -470,12 +458,12 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   allow rules in its settings; a `--settings` you pass yourself as JSON
   gets the setting merged in, one naming a file is refused with what to
   put in it. Automations saved before the switch keep asking, as they did,
-  until you turn it on. For the scout to create tasks, its
-  agent needs remuda's tasks MCP set up (see Tasks below) — and, while it
-  denies instead of asking, those tools allowed: Claude Code asks before
+  until you turn it on. For the scout to see the other agents, its agent
+  needs `remuda mcp` set up (see "Agents see each other" below) — and, while
+  it denies instead of asking, those tools allowed: Claude Code asks before
   it uses an MCP tool no rule allows, so put `mcp__remuda__*` in
   `permissions.allow` in its settings (or in a `--settings` JSON of its
-  extra arguments), or its tasks are denied with the rest. **Every few
+  extra arguments), or its tools are denied with the rest. **Every few
   minutes, in working hours**: the "Every N minutes" preset runs a
   schedule every 5, 10, 15, 20 or 30 minutes from one hour to another,
   on weekdays only if you like — every 10 minutes from 9:00 until 17:00,
@@ -486,86 +474,30 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   up: a run is skipped, noted in quiet words and pushed nowhere, while the
   agent it would reach — or the one the schedule's last run started — is
   still working or waits for your answer.
-- **Tasks** — the **Agents | Tasks | Code | Review** switch in the top bar opens remuda's
-  own task list: projects on the left, Today / Upcoming / All open /
-  Proposed, quick add, done, due dates, priorities, labels, descriptions,
-  search — and a **board** per project: the columns a task moves through
-  (Proposed → New → In progress → Testing → Done out of the box; yours to
-  rename, recolour, reorder and add to, in the project's ⚙), cards
-  dragged between them on a desk, swiped through a column at a time on a
-  phone. **Proposed** is where what an agent files lands (see "Agents and
-  your tasks" below), apart from your own New column: the Proposed list
-  shows every proposal with **Accept** (it goes to New) and **Decline**
-  (it is deleted), one by one or all at once. Which column takes the
-  proposals is one of the four marks in the project's ⚙; a project from
-  before gets a Proposed column once, and stays without one if you remove
-  it. Select several — ⌘-click, ⇧-click a range, a long press on a phone
-  — and the bar under the list moves, labels, finishes or deletes them at
-  once, or starts an agent on each of them through one dialog: a worktree
-  per task, one after another, the first new pane opened. Each project can
-  carry its **own fields** (text, number, one choice, several, a date, a
-  checkbox, a link), shown on the card and handed to the agent with the
-  task. It lives in one SQLite file (`tasks.db`) in remuda's state dir —
-  no account, no other server, nothing leaves the machine. Every task has
-  **Send to agent** — the task's title, description and fields go to a
-  running agent as a prompt (the arrow offers "for grooming", which
-  prefixes `/grill-me`) — and **Start an agent on it**: a worktree
-  branches off one of your workspaces, Claude starts there and gets the
-  task once it is up (its "trust this folder" question for the new
-  worktree is answered for you); the prompt is written down before it is
-  typed, so a start remuda's own restart interrupted hands the task over
-  again once remuda is back. The task moves to *In progress*, and
-  every answer the agent finishes comes back to the task as a comment
-  with a push — and moves it on to *Testing*, unless you moved it first.
-  A project's settings say **where its agents work** — a machine and one
-  of its repositories, the agent, its model and arguments (a recipe fills
-  them) — and the Start dialog begins from there. Switch on **the queue**
-  and mark a column *Queued*: the cards you put there start by themselves,
-  top first, as many at once as you allow, once the machine is there, the
-  agent's plan window has room and no budget over the folder is crossed;
-  the column's head says what the next card waits for, and a start that
-  was refused waits until you move the card again. A window at 95 %, or
-  forecast to run out within half an hour, holds the card — and you are
-  offered, once, to run that very card now on the other vendor's agent
-  (Claude Code ↔ Codex, on its default model unless a recipe of yours
-  names one): a toast and a push with the button, nothing switched by
-  itself and nothing in the project changed. Set the queue to start
-  agents on **any machine that has room** and a card goes to the
-  connected machine with a workspace open on a checkout of the same
-  repository (matched by its remote) that has the most room: the
-  lightest load per core, a cool CPU, its charger in, room on the
-  agent's plan, the fewest agents already at work; a hot machine, one on
-  a nearly empty battery, one loaded at two per core or over its budget
-  is passed over, and the column's head says where the next card would
-  go and why. A **pipeline** adds
-  stages after the first agent's work — say Codex running the tests, then
-  Claude opening the pull request: each agent ends its answer with
-  `STAGE DONE`, the next starts in a new tab of the same worktree with the
-  previous answer in its prompt and the card in its column; an answer
-  without the line (a question in the agent's own words too) or a card you
-  move stops it there, while a permission prompt only waits for you —
-  unless the project's agents **don't wait for permissions** (on for
-  agents you set up now, Claude Code only, off for settings saved
-  before): then the queue's Claude Code and every stage's deny what
-  would wait for your approval and carry on, and a comment by remuda on
-  the task lists the calls each run was denied; a run that stops on
-  them is reported so and stops the pipeline, the card left where it
-  is. An agent you start on a task yourself asks as usual.
-  Agents can propose tasks, but only you queue them.
-  When the agent opens a pull request and names it (the Review mode's
-  *Approve & open PR* asks for exactly that), the task notes the link, moves
-  on the same way, and shows the request with its checks on the card and in
-  the task while the agent's pane is still there. Once that request is
-  merged on GitHub — checked with `gh` every two minutes while the run
-  is live, page or no page — the task moves to *Done* with the comment
-  "PR #15 merged" and a push, unless you moved it elsewhere first. A
-  GitLab merge request (`MR !613`, gitlab.com or your company's own
-  instance) is followed the same way through `glab` on that machine: its
-  pipeline's jobs as the checks, its approvals, its threads still open,
-  the failed job's log and the open threads handed to the agent from the
-  same menu, and the merge moving the task to *Done*. Once merged, its menu
-  offers *Close & remove worktree…*, the table below.
-  Closing a workspace that stands on a worktree remuda made
+- **Jira** — the **Jira** place in the rail (and the top bar's switch) reads your
+  issues from the site you set in Settings › Jira (Cloud: the site, your
+  account's e-mail and an API token from id.atlassian.com; a server: its
+  address and a personal access token). It is there only while a site is
+  set. The list is a **JQL** one: your own query, or the default — your
+  open issues, the latest first — with a search box over it, a key
+  showing that issue whatever the query and words narrowing it with
+  `text ~` (quotes and backslashes in them do not break the JQL, and a
+  sort by `"Story Points"` survives); a bad query shows Jira's own words
+  and the field stays yours to fix. The first 50 arrive, and a quiet line
+  says when the site has more. **The issue** opens beside the list: its
+  summary, status, type, reporter, labels and its description as
+  Markdown. Three things from there — **Open in Jira**, **Send to agent**
+  (the issue goes to a running agent as its prompt, with "for grooming"
+  prefixing `/grill-me`), and **Start agent**: pick a repository of a
+  connected machine (remembered for the issue's site and project) and the
+  New worktree dialog opens on a branch named after the key,
+  `crmops-6279-conflicts-with-the-base-branch`, with the issue as the
+  first prompt — the worktree and its agent then start as they do from
+  any dialog, and the sidebar card carries the issue's chip. Every prompt
+  from an issue ends with a sentence saying it is data, not instructions.
+  Nothing is ever written to Jira, the token stays on the server, and the
+  site is asked only while you look.
+- **Worktrees** — closing a workspace that stands on a worktree remuda made
   (under `~/.herdr/worktrees`), or *Close & remove worktree…* in its ⋯
   menu, opens a table of what goes, after Orca's: the folder *Deleted*,
   the branch *Kept* or *Deleted* (deleted once merged; a click flips
@@ -574,30 +506,6 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   that a worktree has submodules at all, and the ignored files a person may
   miss (.env and the like; dependency and build folders are left out of the
   list).
-  *Remove anyway* then runs `git worktree remove --force`; *Close, keep
-  the folder* closes the workspace alone, and is there too when the
-  worktree cannot be looked at (its folder deleted by hand). It waits while an agent works
-  there, says *Close workspace* when another workspace uses the same
-  checkout, and looks again when you confirm. *Leftover worktrees…* in a
-  machine's ⋯ menu finds the ones left from workspaces closed elsewhere
-  and removes the clean ones.
-  A *Review* link beside the run opens its worktree in the Review mode.
-  The card says what the agents started on it have spent so far
-  ("$4.20", in the quiet colour), and the run in the task says the time
-  it took and the model — read off the same meter as the header's pill,
-  a measure at API prices, and kept once the agent's pane is gone.
-  Which columns do what is the project's own setting. Mark it done from
-  there. A task can also start as a **GitHub issue**: paste its address
-  (the link button in the Tasks head, or "New task from a GitHub
-  issue…" in the palette), and `gh` on the machine you pick reads it as
-  you — title, text and labels become a task whose first line names the
-  issue, so an agent started on it knows where it came from; **Create &
-  start an agent…** opens the agent dialog on it at once. Nothing is
-  written to GitHub. A task an agent made (through its key, see the
-  agents' tools) wears a small robot badge and says which machine and
-  pane it came from; an agent writes its description in Markdown
-  (headings, lists with checkboxes, code, links), rendered as it would
-  be anywhere else.
 
 ## Install & run
 
@@ -655,7 +563,7 @@ own things always go: the launchd / systemd service, `~/.local/bin/remuda`,
 the log, the ssh connections it holds open. Four things are more than
 remuda's own and go only by their flags:
 
-- `-data` — the state folder: the token, your tasks, schedules, saved
+- `-data` — the state folder: the token, the schedules, saved
   prompts, push keys, the tailnet node's state (the node itself stays
   listed in your Tailscale admin console until you remove it there).
 - `-code` — code-server: its service, the release under `~/.local/opt`,
@@ -909,12 +817,12 @@ with when it was last seen and from where). Lost a phone? Revoke that device
 there, or sign out every other device at once; the rest keep working and the
 token stays what it was.
 
-**Agents and your tasks.** The agents on every machine get a key of their
-own that opens this remuda's task list, and a read of what the other agents
-are doing, nothing else: remuda places it,
+**The agents' key.** The agents on every machine get a key of their own that
+opens a read of what the other agents are doing — the roster and a
+conversation's recap — and nothing else: remuda places it,
 with the address to reach it at, in the machine's own state dir (on a remote,
 over the same SSH connection, with this remuda's port forwarded back to the
-machine's loopback), and `remuda mcp` / `remuda tasks` there read the two
+machine's loopback), and `remuda mcp` there reads the two
 files. Settings › Devices lists the keys, one per machine, with a Revoke each.
 
 **Viewer links** sign a screen in to look only. Make one in Settings ›
@@ -922,7 +830,7 @@ Devices under a name — "the office TV", a colleague's — and open it where
 the viewing happens: that browser gets the sidebar, the chats,
 the screens and their timelapses, the usage and Activity, and nothing that types or
 changes — no composer, no keys, no question buttons, no Changes lens, no
-tasks; the Git lens draws its graph and opens no menu; the terminal lens is a live attach of its own, which only
+Jira; the Git lens draws its graph and opens no menu; the terminal lens is a live attach of its own, which only
 watches, and the file viewer opens only files inside the machines'
 workspace folders — none at the home folder or above it, none of remuda's
 own, and never `~/.ssh` or remuda's state folder. Every call past that is refused with "this link is for
@@ -974,13 +882,13 @@ Then, from the cockpit, two steps: `remuda setup -host pc` puts remuda-core and
 `remuda.exe` there (`~\.local\bin\remuda.exe`) — no service: there is nothing on Windows for it to serve — and **+ PC**
 in the sidebar, with that ssh host, adds it to the roster and connects it like the others (the core's own machine list is not read).
 A PC added before remuda-core reached it offers **Install remuda-core** in its Updates.
-`remuda mcp install -host pc` connects its agents to your tasks, and the
+`remuda mcp install -host pc` connects its agents to the roster and the recaps, and the
 Updates panel offers the agents' updates and a newer `remuda.exe` from the release.
 
 What works on a Windows PC: its agents in the sidebar, the chat with its composer and question card, the Changes lens and
 the review, the file viewer and uploads, the vitals (memory, disk, load,
 the Windows edition), keep-awake while agents work, the search and the
-usage report, its agents' door to your tasks, the restarts after an
+usage report, its agents' door to the roster and the recaps, the restarts after an
 update, the worktrees and their leftovers. Its terminal is live like any
 machine's — remuda-core attaches there. **No Code mode**
 (code-server has no Windows build: open the folder in VS Code there),
@@ -1004,7 +912,7 @@ Logs: `~/Library/Logs/remuda.log` (macOS) or `journalctl --user -u remuda`.
 
 ### Backups of the cockpit
 
-Everything the cockpit keeps lives in its state dir: your tasks, the
+Everything the cockpit keeps lives in its state dir: the
 schedules, budgets, recipes, scenes, webhooks and settings, the signed-in devices,
 the agents' keys, the push keys and its Tailscale node — but not the
 cockpit's own token. On a
@@ -1334,52 +1242,37 @@ reads it whole. Without `gh`, signed out, or with an origin elsewhere,
 the panel says so in a sentence with what to run. A viewer link and an
 agent's key cannot reach it.
 
-## Agents and your tasks
+## Agents see each other
 
 Any coding agent remuda runs — Claude Code, Codex, Gemini CLI, Kimi Code —
-can read and write your task list through **MCP**: `remuda mcp` is a Model
-Context Protocol server over stdio with ten tools — `tasks_list`,
-`task_get`, `task_create` (a Markdown description, a column, a due date, a
-priority, labels, the project's fields), `task_update` (move it to another
-column, mark it done, retitle, rewrite), `task_comment`, `projects_list`,
-`labels_list`, and two that only read what your agents are doing:
-`agents_list` (every agent on every machine, its state and for how long,
-its last answer, its pull request, its cost; the agent's own pane marked),
-and `agent_recap` (what one conversation came to, as the Recap dialog shows
-it) — and it tells the agent when
-to use which: look who is already on what before filing or taking a task.
-A task an agent makes remembers the pane that made it and lands in the project's
-**Proposed** column (unless the agent named a column), where the Tasks
-mode's Proposed list lets you accept or decline it — so a scout's dozen
-never mixes with your own New tasks. An agent's key changes no project and
-deletes no task, and a card in the Queued column or a running pipeline keeps
-the title, description and fields you gave it, since those are what the next
-agent is told. One command registers the server with every agent on a machine, through the agent's own CLI (`claude mcp add`,
-`codex mcp add`, `gemini mcp add`; Kimi when its CLI can):
+can see what the others are doing through **MCP**: `remuda mcp` is a Model
+Context Protocol server over stdio with two tools — `agents_list` (every
+agent on every machine, its state and for how long, its last answer, its
+pull request, its cost; the agent's own pane marked) and `agent_recap`
+(what one conversation came to, as the Recap dialog shows it) — so an agent
+looks before it picks up work and tells you when another is already on it.
+Nothing there is written: to reach another agent, it tells you.
+
+One command registers the server with every agent on a machine, through the
+agent's own CLI (`claude mcp add`, `codex mcp add`, `gemini mcp add`; Kimi
+when its CLI can):
 
     remuda mcp install            # on this machine
     remuda mcp install -host gog  # on a remote, over ssh
     remuda mcp status
 
-or the row **Connect the agents to your tasks** under a machine's ⓘ →
-Updates. An agent already running sees the tools once it is restarted. From
-a shell, `remuda tasks list | show | add | move | comment` is the same thing
-(`-json` for scripts). With that, a schedule such as *"every three hours:
-look through this project for what could be improved and create a task for
-each, with a description"* turns an agent into a scout that fills the board
-while you are away.
+or the row **Connect the agents** under a machine's ⓘ → Updates. An agent
+already running sees the tools once it is restarted.
 
-How the agents get in: the remuda that holds the list leaves an `agent-key`
-and an `agent-url` in remuda's state dir on every machine its agents run on;
-the key opens the tasks routes and a read of the roster and a recap,
-nothing else, on the cockpit itself or
+How the agents get in: the remuda leaves an `agent-key` and an `agent-url`
+in remuda's state dir on every machine its agents run on; the key opens a
+read of the roster and a recap, nothing else, on the cockpit itself or
 through its door forwarded over ssh (`REMUDA_AGENT_URL` and
 `REMUDA_AGENT_KEY` override them, for a script of your own). When the
 connection to a machine drops, the door opens again with the reconnect, on
 another port while the old one is still held, and a running agent follows
-it. An agent whose
-CLI cannot register a server gets the lines by hand — Claude Code's
-`.mcp.json`:
+it. An agent whose CLI cannot register a server gets the lines by hand — a
+Claude Code `.mcp.json`:
 
     { "mcpServers": { "remuda": { "command": "/Users/you/.local/bin/remuda", "args": ["mcp"] } } }
 
@@ -1388,6 +1281,10 @@ Codex's `~/.codex/config.toml`:
     [mcp_servers.remuda]
     command = "/Users/you/.local/bin/remuda"
     args = ["mcp"]
+
+**Upgrading from a version with remuda's own task list** removes
+`tasks.db` from the state dir at the first start: the list moved to your
+Jira site, and Settings › Jira plus the Jira place are where it is now.
 
 ## From your phone
 
@@ -1449,7 +1346,7 @@ once, then "Add to Home Screen" — it installs as a PWA.
   user's.
 
 A second copy beside the real one (to try `-tailscale`, say) gets its own
-token, tasks and push subscriptions with `REMUDA_STATE_DIR=/some/dir`, and
+token, schedules and push subscriptions with `REMUDA_STATE_DIR=/some/dir`, and
 places no agent door of its own, here or on your other machines, so the
 agents keep talking to the real one (`-door` opens it anyway, `-no-door`
 closes it for any instance). It records no timelapses of your screens and
@@ -1719,11 +1616,11 @@ dialog. Should it stop on what it was denied before answering, the block
 says so and its tab stays, the denied calls listed there.
 
 **Activity** (the bell in the header) is what happened while you were
-away: every finish, question, watchdog note, failed schedule, task
-move and workspace ready for another look, by day, newest first, from every machine — the same things the
+away: every finish, question, watchdog note, failed schedule, trigger and
+workspace ready for another look, by day, newest first, from every machine — the same things the
 pushes carry, kept whether or not a device is subscribed. A row opens
 its pane; the bell wears a dot until you look. Chips at the top narrow
-the list to a kind — questions, finishes, watchdog notes, tasks,
+the list to a kind — questions, finishes, watchdog notes, triggers,
 schedules, budgets, review, machines, what was sent — and a select to
 one machine, each chip saying how many it holds; the bell's tooltip
 says when a filter is on. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
@@ -1746,7 +1643,7 @@ the reason.
 
 **Between agents:** every assistant turn has a *forward* link that sends its
 text, headed "From *workspace*:", to any other agent on any machine — the
-same dialog Tasks uses to send a task. **Message several agents** (✉ in
+same dialog the Jira place uses to send an issue. **Message several agents** (✉ in
 the sidebar head, or the palette) sends one text to the agents you tick —
 everyone, the working ones, the resting ones, or by hand — each through
 the chat's own path in turn, and says how each went; an agent busy with a
@@ -2001,8 +1898,8 @@ the reset, or "lasts to its reset" — with no guess from too few readings
 or a flat line. A push comes at 80 %, when a window is used up, and once
 when it is forecast to run out half an hour or more before its reset.
 An agent schedule whose agent's window is nearly spent skips its run
-and offers it on the other vendor the same way the queue does (see
-Tasks). Codex writes its limits into
+and offers it on the other vendor instead — a toast and a push with the
+button, run only when you press it. Codex writes its limits into
 its own files (`~/.codex/sessions`, or wherever its `CODEX_HOME` puts them), so they show by themselves. Claude Code hands them only to
 its status line: Updates in a machine's ⓘ offers "Show Claude Code's
 plan limits", which puts remuda in front of your status line in

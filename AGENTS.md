@@ -85,17 +85,10 @@ not style.
   written for an agent is never typed into a pane without one. Never queue, retry or auto-send what a person typed. The
   exceptions are the restart after an update the person ran (CLAUDE.md,
   `internal/restart`), the "continue" a person booked for after a plan
-  limit's reset (`internal/limits`), and a project's queue and pipeline
-  once the person switched them on (`internal/tasks`: queue.go,
-  pipeline.go) — prompts the person configured, like an agent schedule's,
-  for cards the person put in the Queued column; an agent's key can
-  neither queue a card, start an agent on one, rewrite the title,
-  description or fields of a card in the Queued column or a running
-  pipeline, move such a card to another project, delete a card, nor change or delete a project, its columns,
-  its fields or its agents, and no task lands in the Queued column by
-  itself; and, on remuda-core, a send the core refused untyped
-  (`status_mismatch`) goes once more in the same request, only to the
-  same agent under the same pid (`core.Adapter.sendTo`).
+  limit's reset (`internal/limits`), an agent schedule's prompt the person
+  configured (`internal/schedule`), and, on remuda-core, a send the core
+  refused untyped (`status_mismatch`) goes once more in the same request,
+  only to the same agent under the same pid (`core.Adapter.sendTo`).
 - **Never `--takeover`.** herdr allows one attached client per terminal;
   stealing the slot is the person's call only, never remuda's.
 - **A test never stops the person's runtime, herdr or core.** A `Server`
@@ -143,7 +136,8 @@ not style.
   GitHub owner's avatar, each fetched once only when the person asks for
   it in the icon dialog (`internal/icons`), and the person's own Jira site
   once they set it in Settings (`internal/jira`: the issues their work
-  names, read only while a page is open). No sudo anywhere. remuda writes into a project
+  names **and the issues the Jira mode lists, at the person's look**, read
+  only while a page is open). No sudo anywhere. remuda writes into a project
   only at the person's word, in four ways: the uploads folder `<pane dir>/.remuda/uploads`; into a
   worktree remuda itself just made, the ignored files the repository's own
   `.worktreeinclude` lists, copied from its main checkout — never a tracked
@@ -244,7 +238,7 @@ not style.
 - **Contexts, one port, one adapter.** `internal/server` is the HTTP
   adapter and holds no logic: a handler reads the request, asks one
   service and writes the answer; the use case lives in its context
-  package (`sessions`, `chat`, `review`, `updates`, `tasks`, …). A package
+  package (`sessions`, `chat`, `review`, `updates`, `jira`, …). A package
   that only runs scripts on a machine takes a `shell.Host`, never a
   `*machines.Machine`, and builds its scripts with `internal/script`. A
   package that asks a machine takes the `coreapi.API` and `coreapi.Terminals`
@@ -294,7 +288,7 @@ not style.
 | The terminal lens: keys, selection, mouse | `web/src/features/terminal/engine/` (the terminal outside React), `Terminal.tsx`, `KeyBar.tsx` |
 | The Changes lens (review) | `internal/review/`, `web/src/features/review/` |
 | The Git lens: the commit graph, git's writes at the person's press | `internal/gitgraph/`, `internal/gitops/`, `web/src/features/git/` |
-| Tasks mode | `internal/tasks/` (`start.go` starts an agent on a task), `web/src/features/tasks/` |
+| The Jira mode (read-only issues, an agent started on one) | `internal/jira/`, `internal/server/jira.go`, `web/src/features/jira/` |
 | Updates and the restarts after them | `internal/updates/`, `internal/health/`, `internal/jobs/`, `internal/restart/`, `web/src/features/updates/Updates.tsx` |
 | Installing and uninstalling: the installer, setup, the service, code-server | `internal/setup/` (the scripts in `scripts/`, embedded), `cmd/remuda/main.go` for the commands |
 | The look | `docs/design.md` (the rules), `web/src/styles.css`, `web/src/ui/` |

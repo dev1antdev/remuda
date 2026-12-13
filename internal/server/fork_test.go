@@ -21,7 +21,7 @@ func TestForkRefusesBadRequests(t *testing.T) {
 		"bad session": {`{"pane":"w1:p1","session":"../x"}`, "bad session id"},
 	}
 	for name, c := range cases {
-		code, out := taskCall(mux, "POST", "/api/fork", "", c.body)
+		code, out := jsonCall(mux, "POST", "/api/fork", "", c.body)
 		msg, _ := out["error"].(string)
 		if code != 400 || !strings.Contains(msg, c.want) {
 			t.Errorf("%s: %d %q, want 400 with %q", name, code, msg, c.want)

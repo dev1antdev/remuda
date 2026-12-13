@@ -1,5 +1,5 @@
 #!/bin/sh
-# Registers remuda's MCP server (`remuda mcp`: the person's task list for any
+# Registers remuda's MCP server (`remuda mcp`: what the agents are doing, for any
 # coding agent) with each agent found on this machine, through the agent's
 # own command, so nothing of theirs is edited by hand:
 #   - Claude Code   claude mcp add --scope user remuda -- <remuda> mcp
@@ -8,7 +8,7 @@
 #   - Kimi Code     kimi mcp add remuda -- <remuda> mcp, when its CLI has mcp
 # Usage: install-mcp.sh [install|status|uninstall]
 # The binary carries it: `remuda mcp install [-host H]` (also the Updates row
-# "Connect the agents to your tasks").
+# "Connect the agents").
 set -e
 
 ACTION="${1:-install}"

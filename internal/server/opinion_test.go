@@ -31,7 +31,7 @@ func TestAnOpinionIsAskedOnlyOfAnAgentForAFolder(t *testing.T) {
 		// a Claude Code reviewer denies prompts unless told otherwise, which a settings file of the person's cannot take
 		"a settings file": {`{"machine":"local","dir":"/w/app","agent":"claude","args":"--settings /w/s.json"}`, "/w/s.json"},
 	} {
-		code, out := taskCall(mux, "POST", "/api/opinion", "", c.body)
+		code, out := jsonCall(mux, "POST", "/api/opinion", "", c.body)
 		msg, _ := out["error"].(string)
 		if code != 400 || !strings.Contains(msg, c.want) {
 			t.Errorf("%s: %d %q, want 400 with %q", name, code, msg, c.want)
@@ -41,28 +41,28 @@ func TestAnOpinionIsAskedOnlyOfAnAgentForAFolder(t *testing.T) {
 
 func TestAnOpinionIsReadDismissedAndForgotten(t *testing.T) {
 	s, mux := opinionServer(t)
-	if code, out := taskCall(mux, "GET", "/api/opinion?machine=local&dir=/w/app", "", ""); code != 200 || out["opinion"] != nil {
+	if code, out := jsonCall(mux, "GET", "/api/opinion?machine=local&dir=/w/app", "", ""); code != 200 || out["opinion"] != nil {
 		t.Fatalf("no opinion yet: %d %v", code, out)
 	}
 	s.Opinions.Begin(opinion.Opinion{Machine: "local", Dir: "/w/app", Agent: "codex", Pane: "w1:p2", Tab: "w1:t2"})
 	s.Opinions.Hear("local", "w1:p2", "FINDINGS\nsrc/a.go:3: [high] x\nsrc/b.go:9: y\nSUMMARY\nfine")
-	code, out := taskCall(mux, "GET", "/api/opinion?machine=local&dir=/w/app/", "", "")
+	code, out := jsonCall(mux, "GET", "/api/opinion?machine=local&dir=/w/app/", "", "")
 	got, _ := out["opinion"].(map[string]any)
 	if code != 200 || got["state"] != "done" || len(got["comments"].([]any)) != 2 || got["summary"] != "fine" {
 		t.Fatalf("read: %d %v", code, out)
 	}
-	code, out = taskCall(mux, "POST", "/api/opinion/dismiss", "", `{"machine":"local","dir":"/w/app","ids":[1]}`)
+	code, out = jsonCall(mux, "POST", "/api/opinion/dismiss", "", `{"machine":"local","dir":"/w/app","ids":[1]}`)
 	first := out["opinion"].(map[string]any)["comments"].([]any)[0].(map[string]any)
 	if code != 200 || first["dismissed"] != true || first["path"] != "src/a.go" || first["severity"] != "high" {
 		t.Fatalf("dismiss: %d %v", code, out)
 	}
-	if code, _ := taskCall(mux, "POST", "/api/opinion/dismiss", "", `{"machine":"local","dir":"/w/none","ids":[1]}`); code != 404 {
+	if code, _ := jsonCall(mux, "POST", "/api/opinion/dismiss", "", `{"machine":"local","dir":"/w/none","ids":[1]}`); code != 404 {
 		t.Fatalf("a folder without one: %d", code)
 	}
-	if code, _ := taskCall(mux, "GET", "/api/opinion?machine=nowhere&dir=/w/app", "", ""); code != 404 {
+	if code, _ := jsonCall(mux, "GET", "/api/opinion?machine=nowhere&dir=/w/app", "", ""); code != 404 {
 		t.Fatalf("a machine the fleet does not know: %d", code)
 	}
-	if code, _ := taskCall(mux, "DELETE", "/api/opinion?machine=local&dir=/w/app", "", ""); code != 200 {
+	if code, _ := jsonCall(mux, "DELETE", "/api/opinion?machine=local&dir=/w/app", "", ""); code != 200 {
 		t.Fatalf("forget: %d", code)
 	}
 	if _, ok := s.Opinions.Get("local", "/w/app"); ok {

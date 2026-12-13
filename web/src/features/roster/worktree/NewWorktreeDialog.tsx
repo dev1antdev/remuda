@@ -23,7 +23,7 @@ import { baseChoices, emptyWords, items, jumpFor, MODES, repositoriesOf, type It
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-export default function NewWorktreeDialog({ machine, session, agents, issue, title: issueTitle = "", prompt: issuePrompt, onMade, onClose }: {
+export default function NewWorktreeDialog({ machine, session, agents, issue, title: issueTitle = "", prompt: issuePrompt, branch: askedBranch, onMade, onClose }: {
   machine: Machine;
   session: Session; // a workspace of the repository it opens on
   agents: AgentKind[];
@@ -31,6 +31,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   repo?: string; // that issue's repository, owner/repo
   title?: string;
   prompt?: string; // the first prompt the issues panel wrote for that issue, in place of the project's template
+  branch?: string; // the branch a Jira issue asked for: the dialog opens on New with it filled
   onMade: (made: Made) => void;
   onClose: () => void;
 }) {
@@ -46,11 +47,11 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const allLists = useMemo(() => withFound(lists.data, found), [lists.data, found]);
 
   const [savedMode, setSavedMode] = usePref<Mode>("worktree.mode", "new");
-  const [mode, setMode] = useState<Mode>(issue ? "issue" : MODES.includes(savedMode) ? savedMode : "new");
+  const [mode, setMode] = useState<Mode>(issue ? "issue" : askedBranch ? "new" : MODES.includes(savedMode) ? savedMode : "new");
   const [query, setQuery] = useState(issue ? `#${issue}` : "");
   const [at, setAt] = useState(0);
   const [pick, setPick] = useState<Pick>({ kind: "new" });
-  const [branch, setBranch] = useState(suggestBranch);
+  const [branch, setBranch] = useState(() => askedBranch || suggestBranch());
   const [name, setName] = useState("");
   const [base, setBase] = useState("");
   const [run, setRun] = useState<boolean | null>(true);
@@ -63,7 +64,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const field = useRef<HTMLInputElement>(null);
   const filled = useRef(""); // the first prompt as the template last filled it: an edit of the person's is kept
   const [rememberedAgent] = usePref("worktree.agent", "");
-  const start = useStart(defaultAgent(agents, rememberedAgent || "claude"));
+  const start = useStart(defaultAgent(agents, rememberedAgent || "claude"), askedBranch ? issuePrompt ?? "" : "");
   const agentTouched = useRef(false);
 
   const issueBranch = (number: number, title: string) => fill(settings.issue_branch || DEFAULTS.issue_branch, number, title, src?.github ?? "", "");

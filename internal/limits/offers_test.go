@@ -2,6 +2,8 @@ package limits
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -99,7 +101,7 @@ func TestHoldsAtNinetyFiveAndOnARunOutSoon(t *testing.T) {
 	if !ok || !strings.Contains(hold.Why, "runs out ≈") {
 		t.Fatalf("hold on a run-out soon: %+v %v", hold, ok)
 	}
-	if o := hold.Offer(Offer{Kind: OfferTask, Task: 12}); o.Window != "5h" || o.Used != 90 || o.RunsOut == nil || !o.ResetsAt.Equal(resets) || o.Episode != hold.Episode || o.Task != 12 {
+	if o := hold.Offer(Offer{Kind: OfferSchedule, Schedule: "nightly"}); o.Window != "5h" || o.Used != 90 || o.RunsOut == nil || !o.ResetsAt.Equal(resets) || o.Episode != hold.Episode || o.Schedule != "nightly" {
 		t.Fatalf("the offer of a forecast hold: %+v", o)
 	}
 	if o := (Hold{Window: Window{Name: "5h", Used: 97, Forecast: &Outlook{}}}).Offer(Offer{}); o.RunsOut != nil || o.Used != 97 {
@@ -110,11 +112,11 @@ func TestHoldsAtNinetyFiveAndOnARunOutSoon(t *testing.T) {
 	}
 }
 
-func offerFor(task int64, episode string, resets time.Time) Offer {
-	return Offer{Kind: OfferTask, Project: 1, Task: task, Ref: "#" + strconv.FormatInt(task, 10), Title: "Fix the login page", Machine: "gog", From: "claude", To: "codex", Why: "Claude's 5 h window is at 96 %", Episode: episode, ResetsAt: resets}
+func offerFor(schedule, episode string, resets time.Time) Offer {
+	return Offer{Kind: OfferSchedule, Schedule: schedule, Title: "Nightly review", Machine: "gog", From: "claude", To: "codex", Why: "Claude's 5 h window is at 96 %", Episode: episode, ResetsAt: resets}
 }
 
-func TestAnOfferIsMadeOncePerCardAndEpisode(t *testing.T) {
+func TestAnOfferIsMadeOncePerScheduleAndEpisode(t *testing.T) {
 	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	var got pushes
@@ -122,21 +124,21 @@ func TestAnOfferIsMadeOncePerCardAndEpisode(t *testing.T) {
 	s.now = func() time.Time { return now }
 	s.Notify = got.notify
 	resets := now.Add(time.Hour)
-	if !s.Offer(offerFor(12, "claude|5h|1", resets)) {
+	if !s.Offer(offerFor("nightly", "claude|5h|1", resets)) {
 		t.Fatal("no offer made")
 	}
-	if s.Offer(offerFor(12, "claude|5h|1", resets)) {
-		t.Fatal("the same card offered twice in one episode")
+	if s.Offer(offerFor("nightly", "claude|5h|1", resets)) {
+		t.Fatal("the same schedule offered twice in one episode")
 	}
-	if !s.Offer(offerFor(13, "claude|5h|1", resets)) {
-		t.Fatal("the next card was not offered")
+	if !s.Offer(offerFor("weekly", "claude|5h|1", resets)) {
+		t.Fatal("the next schedule was not offered")
 	}
 	if p := got.sent[0]; p.Offer == "" || len(p.Actions) != 1 || p.Actions[0].Action != push.ActionOffer || p.Actions[0].Title != "Run on Codex" || p.Kind != "limits" {
 		t.Fatalf("the push %+v", p)
 	}
 	again := New(dir) // a restart remembers the offers made
 	again.now = s.now
-	if again.Offer(offerFor(12, "claude|5h|1", resets)) || len(again.Offers()) != 2 {
+	if again.Offer(offerFor("nightly", "claude|5h|1", resets)) || len(again.Offers()) != 2 {
 		t.Fatalf("after a restart: %+v", again.Offers())
 	}
 	now = resets.Add(time.Minute)
@@ -150,27 +152,27 @@ func TestAnOfferRunsOnceAndAFailureLeavesItOpen(t *testing.T) {
 	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
 	s := New(t.TempDir())
 	s.now = func() time.Time { return now }
-	s.Offer(offerFor(12, "claude|5h|1", now.Add(time.Hour)))
+	s.Offer(offerFor("nightly", "claude|5h|1", now.Add(time.Hour)))
 	id := s.Offers()[0].ID
-	fail := errors.New("the card left Queued")
+	fail := errors.New("the schedule did not start")
 	var ran []Offer
 	s.Run = func(o Offer) (string, error) {
 		ran = append(ran, o)
 		if len(ran) == 1 {
 			return "", fail
 		}
-		return "started #12 on Codex", nil
+		return "started the nightly review on Codex", nil
 	}
 	if _, err := s.RunOffer(id); !errors.Is(err, fail) || len(s.Offers()) != 1 {
 		t.Fatalf("a failed run: %v, %d open", err, len(s.Offers()))
 	}
-	if words, err := s.RunOffer(id); err != nil || words != "started #12 on Codex" {
+	if words, err := s.RunOffer(id); err != nil || words != "started the nightly review on Codex" {
 		t.Fatalf("run: %q %v", words, err)
 	}
 	if _, err := s.RunOffer(id); !errors.Is(err, ErrNoOffer) || len(s.Offers()) != 0 {
 		t.Fatalf("a taken offer ran again: %v", err)
 	}
-	if ran[1].To != "codex" || ran[1].Task != 12 {
+	if ran[1].To != "codex" || ran[1].Schedule != "nightly" {
 		t.Fatalf("ran %+v", ran[1])
 	}
 }
@@ -179,12 +181,12 @@ func TestADeclinedOfferIsNotMadeAgain(t *testing.T) {
 	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
 	s := New(t.TempDir())
 	s.now = func() time.Time { return now }
-	s.Offer(offerFor(12, "claude|5h|1", now.Add(time.Hour)))
+	s.Offer(offerFor("nightly", "claude|5h|1", now.Add(time.Hour)))
 	id := s.Offers()[0].ID
 	if err := s.DeclineOffer(id); err != nil || len(s.Offers()) != 0 {
 		t.Fatalf("declined: %v", err)
 	}
-	if s.Offer(offerFor(12, "claude|5h|1", now.Add(time.Hour))) {
+	if s.Offer(offerFor("nightly", "claude|5h|1", now.Add(time.Hour))) {
 		t.Fatal("a declined offer came back in the same episode")
 	}
 	if err := s.DeclineOffer(id); !errors.Is(err, ErrNoOffer) {
@@ -195,5 +197,24 @@ func TestADeclinedOfferIsNotMadeAgain(t *testing.T) {
 func TestOtherVendors(t *testing.T) {
 	if Other("claude") != "codex" || Other("codex") != "claude" || Other("gemini") != "" {
 		t.Fatal("the other vendors")
+	}
+}
+
+// A stored card's offer went with the task list: it is dropped on load, and a stored schedule's key still matches.
+func TestOnlySchedulesAreOfferedAfterTheTaskListWent(t *testing.T) {
+	dir := t.TempDir()
+	stored := `{"offers":{
+	 "schedule|0|0|nightly|claude|5h|1":{"id":"a","kind":"schedule","schedule":"nightly","title":"Nightly review","from":"claude","to":"codex","why":"held","resets_at":"2099-01-01T00:00:00Z","at":"2026-11-12T14:00:00Z"},
+	 "task|1|12||claude|5h|1":{"id":"b","kind":"task","project":1,"task":12,"ref":"#12","title":"Fix the page","from":"claude","to":"codex","why":"held","resets_at":"2099-01-01T00:00:00Z","at":"2026-11-12T14:00:00Z"}}}`
+	if err := os.WriteFile(filepath.Join(dir, stateFile), []byte(stored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := New(dir)
+	offers := s.Offers()
+	if len(offers) != 1 || offers[0].Schedule != "nightly" {
+		t.Fatalf("offers %+v", offers)
+	}
+	if s.Offer(offerFor("nightly", "claude|5h|1", time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC))) {
+		t.Fatal("the stored schedule key no longer matched, so it was offered twice")
 	}
 }

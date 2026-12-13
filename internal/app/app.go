@@ -37,7 +37,6 @@ import (
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/opinion"
-	"github.com/dev1antdev/remuda/internal/placement"
 	"github.com/dev1antdev/remuda/internal/ports"
 	"github.com/dev1antdev/remuda/internal/prefs"
 	"github.com/dev1antdev/remuda/internal/preview"
@@ -53,7 +52,6 @@ import (
 	"github.com/dev1antdev/remuda/internal/review"
 	"github.com/dev1antdev/remuda/internal/said"
 	"github.com/dev1antdev/remuda/internal/schedule"
-	"github.com/dev1antdev/remuda/internal/scorecard"
 	"github.com/dev1antdev/remuda/internal/scratch"
 	"github.com/dev1antdev/remuda/internal/sent"
 	"github.com/dev1antdev/remuda/internal/server"
@@ -64,7 +62,6 @@ import (
 	"github.com/dev1antdev/remuda/internal/skillshare"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/subagents"
-	"github.com/dev1antdev/remuda/internal/tasks"
 	"github.com/dev1antdev/remuda/internal/timelapse"
 	"github.com/dev1antdev/remuda/internal/transcript"
 	"github.com/dev1antdev/remuda/internal/triggers"
@@ -120,13 +117,15 @@ func Run(ctx context.Context, o Options) error {
 	} else {
 		defer release()
 	}
+	// the person's tasks live in Jira now: the list this remuda kept is removed, once, before anything reads the dir
+	dropTaskList(o.Dir)
 
 	bus := events.NewBus()
 	keys, err := auth.OpenKeys(o.Dir)
 	if err != nil {
 		return err
 	}
-	// the door: every machine's agents reach the task list here with a tasks-only key, the machine's own when it still passes
+	// the door: every machine's agents read the roster and a recap here with an agent's key, the machine's own when it still passes
 	var door *machines.Door
 	if o.Door {
 		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(name, have string) (string, error) {
@@ -157,12 +156,6 @@ func Run(ctx context.Context, o Options) error {
 		return err
 	}
 	activity := feed.New(o.Dir)
-	taskStore, err := tasks.Open(o.Dir)
-	if err != nil {
-		return fmt.Errorf("tasks: %w", err)
-	}
-	defer taskStore.Close()
-
 	watcher := watch.New(fleet, bus)
 	shells := scratch.Open(o.Dir) // the floating terminal's shell on each machine
 	ownWorkspace := func(machineID, workspaceID string) bool {
@@ -483,13 +476,11 @@ func Run(ctx context.Context, o Options) error {
 	recaps := &recap.Service{Chat: chats}
 	schedules := schedule.New(o.Dir, input.SubmitToFolder, pushSvc.Broadcast)
 	cookbook := recipes.New(o.Dir)
-	retiring := retirements(cookbook, schedules, taskStore, fleet, watcher, meter, vitals)
+	retiring := retirements(cookbook, schedules, fleet, watcher, meter, vitals)
 	scouts := &sessions.Launcher{Machines: fleet, Watch: watcher, Input: input, Notify: pushSvc.Broadcast}
 	// a start the plan window holds is offered on the other vendor, and run once when the person takes it
 	offers := &planOffers{limits: planLimits, vitals: vitals, recipes: cookbook, schedules: schedules}
 	planLimits.Run = offers.Run
-	// a project whose queue may use any machine: the one with room among those holding a checkout of its repository
-	placer := &fleetPlacer{fleet: fleet, watcher: watcher, vitals: vitals, limits: planLimits, budgets: budgets, remotes: placement.OpenRemotes(o.Dir)}
 	schedules.Agents = schedule.Agents{
 		Start: func(s schedule.Schedule) (schedule.Started, error) {
 			start, err := s.Start()
@@ -560,7 +551,6 @@ func Run(ctx context.Context, o Options) error {
 		requests.Forget(e.Machine)
 		restarter.Memory.Forget(e.Machine)
 		planLimits.Forget(e.Machine)
-		placer.remotes.Forget(e.Machine)
 		opinions.ForgetMachine(e.Machine)
 		subagentCounts.Forget(e.Machine)
 		signins.Forget(e.Machine)
@@ -618,13 +608,6 @@ func Run(ctx context.Context, o Options) error {
 		activity.Add(feed.Entry{Kind: "trigger", Machine: machineID, Pane: paneID, Title: title, Body: body})
 		hub.RosterChanged()
 	}
-	paneTriggers.MoveTask = func(machineID, paneID, column, why string) (string, bool, error) {
-		moved, err := taskStore.OnTrigger(machineID, paneID, column, why)
-		if err != nil || moved == nil {
-			return "", false, err
-		}
-		return "Task " + moved.Task.Identifier + " → " + moved.To.Title, true, nil
-	}
 	// someone looking at a pane's terminal through this remuda sees its tests fail: no push for it
 	paneTriggers.Viewed = func(machineID, paneID string) bool {
 		mc, err := fleet.Get(machineID)
@@ -664,48 +647,6 @@ func Run(ctx context.Context, o Options) error {
 		Note:      tracker.SetAlert,
 		Notify:    pushSvc.Notify,
 	}).Run(time.Minute)
-	runWatch := &tasks.RunWatch{
-		Store: taskStore,
-		PaneState: func(machineID, paneID string) (string, time.Time, bool) {
-			display, ok := taskPane(chats, tracker, machineID, paneID, !fleet.Gone(machineID))
-			return display.State, time.UnixMilli(display.Since), ok
-		},
-		LastAnswer: chats.LastAnswer,
-		Denied:     chats.Denied,
-		Usage: func(machineID, paneID string) (float64, int64, string, bool) {
-			d, ok := meter.Display(machineID, paneID)
-			if !ok {
-				return 0, 0, "", false
-			}
-			tokens := d.Tokens
-			return d.Cost, tokens.Input + tokens.Output + tokens.CacheRead + tokens.CacheWrite5m + tokens.CacheWrite1h, d.Name, true
-		},
-		Notify:  pushSvc.Notify,
-		PRTouch: requests.TouchPane,
-	}
-	launcher := &tasks.Launcher{Store: taskStore, Input: input, Watch: watcher, Machines: fleet, Notify: pushSvc.Notify}
-	// a pipeline's next stage: its agent in a new tab of the worktree, through the launcher on the run's machine
-	runWatch.Advance = func(prev tasks.Run, index int, stage tasks.Stage, prompt string) error {
-		mc, err := fleet.Get(prev.Machine)
-		if err != nil {
-			return err
-		}
-		client, _, err := mc.Ready()
-		if err != nil {
-			return err
-		}
-		_, err = launcher.StartStage(mc, client, prev, index, stage, prompt)
-		return err
-	}
-	runWatch.Redeliver = launcher.Redeliver
-	runWatch.ResumeStarting() // a start the restart cut short hands its prompt over again, before the sweep's window
-	go runWatch.Loop(15 * time.Second)
-	offers.queue = taskQueue(taskStore, fleet, watcher, launcher, tracker, chats, planLimits, budgets, placer, offers, pushSvc.Notify)
-	go offers.queue.Loop(30 * time.Second)
-	events.Subscribe(bus, func(e events.PullRequestNamed) { runWatch.OnPullRequest(e.Pane.Machine, e.Pane.Pane, e.URL, e.Label) })
-	events.Subscribe(bus, func(e events.PullRequestState) {
-		runWatch.OnPullRequestState(e.Pane.Machine, e.Pane.Pane, e.URL, e.State)
-	})
 	go schedules.Loop()
 	go hub.Run(ctx)
 	go budgets.Loop(5 * time.Minute)
@@ -731,7 +672,7 @@ func Run(ctx context.Context, o Options) error {
 	gitOps, stage := gitWrites(watcher, turns.Tracker), stageWrites(fleet, watcher, turns)
 	holdCheckoutWrites(gitOps, stage, repoSync, turns, herdrStillThere(fleet))
 	events.Subscribe(bus, func(e events.MachineRemoved) { repoSync.Forget(e.Machine, true) })
-	arenas := &arena.Service{Store: arena.Open(o.Dir), Machines: fleet, Watch: watcher, Input: input, Tasks: taskStore, Notify: pushSvc.Notify, Dir: o.Dir,
+	arenas := &arena.Service{Store: arena.Open(o.Dir), Machines: fleet, Watch: watcher, Input: input, Notify: pushSvc.Notify, Dir: o.Dir,
 		ModelOf: func(machineID, paneID string) string {
 			d, _ := meter.Display(machineID, paneID)
 			return d.Name
@@ -742,8 +683,6 @@ func Run(ctx context.Context, o Options) error {
 		Input:       input,
 		Chat:        chats,
 		Updates:     updater,
-		Tasks:       taskStore,
-		Launcher:    launcher,
 		Push:        pushSvc,
 		Feed:        activity,
 		Said:        sayings,
@@ -778,7 +717,6 @@ func Run(ctx context.Context, o Options) error {
 		SelfPort:    auth.PortOf(o.Addr),
 		Opinions:    opinions,
 		Subagents:   subagentCounts,
-		Scorecard:   &scorecard.Service{Tasks: taskStore, Review: reviews, Arenas: arenas.Store},
 		Timelapse:   recorder,
 		Triggers:    paneTriggers,
 		Drift:       fleetSetup,

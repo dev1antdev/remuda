@@ -6,7 +6,6 @@ import (
 
 	"github.com/dev1antdev/remuda/internal/recipes"
 	"github.com/dev1antdev/remuda/internal/schedule"
-	"github.com/dev1antdev/remuda/internal/tasks"
 )
 
 var fast48 = Table[0]
@@ -174,13 +173,5 @@ func TestSources(t *testing.T) {
 	})
 	if len(s) != 1 || s[0].ID != "on" {
 		t.Fatalf("an agent schedule switched on alone: %+v", s)
-	}
-	p := Projects([]tasks.Project{
-		{ID: 3, Automation: tasks.Automation{Machine: "gog", Agent: "claude", Model: "m", Args: "x", Stages: []tasks.Stage{{Agent: "codex", Model: "gpt"}, {Model: "n"}}}},
-		{ID: 4, Automation: tasks.Automation{Max: 1, Stages: []tasks.Stage{}}},
-		{ID: 5, Archived: true, Automation: tasks.Automation{Machine: "gog", Model: "m"}},
-	})
-	if len(p) != 3 || p[0] != (Setting{Kind: "project", ID: "3", Machine: "gog", Agent: "claude", Model: "m", Args: "x"}) || p[2] != (Setting{Kind: "stage", ID: "3/2", Machine: "gog", Model: "n"}) {
-		t.Fatalf("projects: %+v", p)
 	}
 }

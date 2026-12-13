@@ -6,12 +6,12 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dev1antdev/remuda/internal/doorapi"
 	"github.com/dev1antdev/remuda/internal/mcp"
 	"github.com/dev1antdev/remuda/internal/setup"
-	"github.com/dev1antdev/remuda/internal/tasksapi"
 )
 
-// mcpCmd is `remuda mcp`: the task list served over stdio to the coding agent that started it, or
+// mcpCmd is `remuda mcp`: the roster and the recaps served over stdio to the coding agent that started it, or
 // `remuda mcp install|status|uninstall [-host H]`, which registers the server with each agent through the agent's own command.
 func mcpCmd(args []string) {
 	action := ""
@@ -30,7 +30,7 @@ func mcpCmd(args []string) {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprint(os.Stderr, `usage: remuda mcp                          serve the task list to an agent over stdio (what the agents run)
+		fmt.Fprint(os.Stderr, `usage: remuda mcp                          serve what the agents are doing over stdio (what the agents run)
        remuda mcp install [-host H]       register it with every coding agent on the machine
        remuda mcp status|uninstall [-host H]
 `)
@@ -41,8 +41,8 @@ func mcpCmd(args []string) {
 // serveMCP answers one agent until its input ends; while there is no door every tool says why, so the agent can tell
 // the person, and the first one placed serves.
 func serveMCP() {
-	door, _ := tasksapi.FindDoor()
-	tools := mcp.Tools{Client: tasksapi.Following(door), Source: terminalSource()}
+	door, _ := doorapi.FindDoor()
+	tools := mcp.Tools{Client: doorapi.Following(door), Source: terminalSource()}
 	if err := mcp.New(&tools, version).Serve(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "mcp:", err)
 		os.Exit(1)

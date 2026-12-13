@@ -26,7 +26,7 @@ func keyServer(t *testing.T) (http.Handler, *auth.Keys, *http.Cookie, string) {
 	s := &Server{Guard: auth.NewGuard(deviceTestToken, devices, keys), Keys: keys}
 	mux := http.NewServeMux()
 	s.agentKeyRoutes(mux)
-	mux.HandleFunc("GET /api/tasks", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "by "+auth.CallerName(r.Context())) })
+	mux.HandleFunc("GET /api/roster", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "by "+auth.CallerName(r.Context())) })
 	cookie, _, _ := devices.Mint("10.0.0.1", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
 	key, _, _ := keys.Mint("GOG")
 	return s.Guard.Middleware(mux), keys, &http.Cookie{Name: auth.CookieName, Value: cookie}, key
@@ -59,10 +59,10 @@ func TestKeysListedWithoutTheirHashAndRevoked(t *testing.T) {
 		t.Fatalf("the view: %v", list[0])
 	}
 
-	if code, body := keyCall(h, "GET", "/api/tasks", nil, key); code != 200 || body != "by GOG" {
+	if code, body := keyCall(h, "GET", "/api/roster", nil, key); code != 200 || body != "by GOG" {
 		t.Fatalf("tasks with the key: %d %s", code, body)
 	}
-	if code, body := keyCall(h, "GET", "/api/agent-keys", nil, key); code != 403 || body != "this key is for tasks and reading only" {
+	if code, body := keyCall(h, "GET", "/api/agent-keys", nil, key); code != 403 || body != "this key is for reading the roster and a recap only" {
 		t.Fatalf("the keys with a key: %d %s", code, body)
 	}
 
@@ -73,7 +73,7 @@ func TestKeysListedWithoutTheirHashAndRevoked(t *testing.T) {
 	if code, _ := keyCall(h, "DELETE", "/api/agent-keys/"+id, mine, ""); code != 404 {
 		t.Fatalf("revoke twice: %d", code)
 	}
-	if code, _ := keyCall(h, "GET", "/api/tasks", nil, key); code != 401 {
+	if code, _ := keyCall(h, "GET", "/api/roster", nil, key); code != 401 {
 		t.Fatalf("a revoked key on tasks: %d", code)
 	}
 	if code, body := keyCall(h, "GET", "/api/agent-keys", mine, ""); code != 200 || body != "[]" {
