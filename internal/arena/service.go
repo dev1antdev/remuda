@@ -16,7 +16,6 @@ import (
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/shell"
 	"github.com/dev1antdev/remuda/internal/state"
-	"github.com/dev1antdev/remuda/internal/tasks"
 	"github.com/dev1antdev/remuda/internal/text"
 	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/worktrees"
@@ -36,7 +35,6 @@ type Service struct {
 	Machines *machines.Manager
 	Watch    *watch.Watcher
 	Input    *sessions.Input
-	Tasks    *tasks.Store
 	Notify   func(push.Payload)
 	Dir      string // the state dir; the patches go under its arenas/
 	Now      func() time.Time
@@ -86,11 +84,9 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// Request is a new arena as the page asks for it: a prompt, or a task whose prompt it becomes, and its lanes.
+// Request is a new arena as the page asks for it: a prompt and its lanes.
 type Request struct {
 	Prompt string        `json:"prompt"`
-	TaskID int64         `json:"task_id"`
-	Groom  bool          `json:"groom"`
 	Lanes  []LaneRequest `json:"lanes"`
 }
 
@@ -106,22 +102,11 @@ func (s *Service) Start(req Request) (Arena, error) {
 		}
 	}
 	prompt := strings.TrimSpace(req.Prompt)
-	title := TitleOf(prompt)
-	if req.TaskID != 0 {
-		task, err := s.Tasks.Get(req.TaskID)
-		if err != nil {
-			return Arena{}, err
-		}
-		if prompt == "" {
-			project, _ := s.Tasks.Project(task.ProjectID)
-			prompt = tasks.Prompt(task, project, req.Groom)
-		}
-		title = task.Identifier + " " + task.Title
-	}
 	if prompt == "" {
-		return Arena{}, invalid("an arena needs a prompt or a task")
+		return Arena{}, invalid("an arena needs a prompt")
 	}
-	a, err := s.Store.Create(title, prompt, req.TaskID, req.Lanes, s.now())
+	title := TitleOf(prompt)
+	a, err := s.Store.Create(title, prompt, req.Lanes, s.now())
 	if err != nil {
 		return Arena{}, err
 	}
@@ -141,9 +126,6 @@ func (s *Service) startLanes(a Arena) {
 			}
 		}
 		lock.Unlock()
-	}
-	if a.TaskID != 0 {
-		_, _ = s.Tasks.AddComment(a.TaskID, "remuda", fmt.Sprintf("Arena #%d: the task went to %d agents side by side, each in a worktree of its own.", a.ID, len(a.Lanes)))
 	}
 }
 
@@ -174,11 +156,6 @@ func (s *Service) startLane(a Arena, lane Lane) error {
 		return fmt.Errorf("the worktree %s is there, but the agent did not start: %w", res.Worktree.Branch, err)
 	}
 	s.Watch.Refresh(mc)
-	if a.TaskID != 0 {
-		if run, err := s.Tasks.StartRun(tasks.Run{TaskID: a.TaskID, Machine: mc.ID(), Workspace: res.Workspace.WorkspaceID, Pane: pane, Dir: res.Worktree.Path, Branch: res.Worktree.Branch, Agent: lane.Agent}); err == nil {
-			_ = s.Store.SetLane(a.ID, lane.ID, func(l *Lane) { l.RunID = run.ID })
-		}
-	}
 	go s.deliver(mc, client, a, lane.ID, pane, res.Worktree.Path)
 	return nil
 }
@@ -317,14 +294,6 @@ func (s *Service) Keep(id, laneID int) (Arena, error) {
 			l.State = LaneKept
 		}
 	})
-	if a.TaskID != 0 && a.Kept == 0 {
-		kept := a.Lane(laneID)
-		msg := fmt.Sprintf("Arena #%d: kept %s%s in `%s`.", a.ID, kept.Agent, modelWords(kept.Model), kept.Dir)
-		if len(saved) > 0 {
-			msg += " The other lanes' work is saved as patches: `" + strings.Join(saved, "`, `") + "`."
-		}
-		_, _ = s.Tasks.AddComment(a.TaskID, "remuda", msg)
-	}
 	if err == nil {
 		err = s.Store.Decide(out, models, s.now())
 	}

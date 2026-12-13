@@ -14,8 +14,6 @@ import { useQuery } from "@/lib/query";
 import { usePref } from "@/lib/prefs";
 import Select from "@/ui/Select";
 import { t } from "@/lib/i18n";
-import ScorecardTab from "./ScorecardTab";
-import { DEFAULT_SCORE_PERIOD, SCORE_PERIOD_KEY, SCORE_PERIODS, USAGE_TAB_KEY, periodOf, type UsageTab } from "./scorecard";
 import { Budgets, PlanLimits } from "./UsageSections";
 import YearSection from "./YearSection";
 
@@ -37,16 +35,13 @@ export default function Usage({ machines, onClose, onOpenSession, embedded = fal
 }) {
   const [days, setDays] = useState("7");
   const [machine, setMachine] = useState("all");
-  const [tab, setTab] = usePref<UsageTab>(USAGE_TAB_KEY, "spend");
-  const [scoreDays, setScoreDays] = usePref<number>(SCORE_PERIOD_KEY, DEFAULT_SCORE_PERIOD);
   const { budgets, viewOnly, refresh } = useRoster();
   // the providers' windows are asked again as the report opens, not left to the roster's next poll
   useEffect(() => {
     refresh();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const spend = tab !== "models";
-  const { data, error, loading } = useQuery(() => fetchUsage(Number(days), machine === "all" ? "" : machine, tz), [days, machine, tz], { keep: true, enabled: spend });
+  const { data, error, loading } = useQuery(() => fetchUsage(Number(days), machine === "all" ? "" : machine, tz), [days, machine, tz], { keep: true });
   const several = connected(machines).length > 1;
 
   const sum = useMemo(() => {
@@ -114,43 +109,8 @@ export default function Usage({ machines, onClose, onOpenSession, embedded = fal
   const maxDay = Math.max(1e-9, ...sum.days.map((d) => d.cost));
   const read = sum.total.input + sum.total.cache_read + sum.total.cache_write;
   const who = (id: string) => (sum.perMachine.length > 1 ? ` · ${machineLabel(machines, id)}` : "");
-  const tabs = (
-    <div className="fv-tabs usage-tabs" role="tablist" aria-label={t("What the panel shows")}>
-      <button type="button" role="tab" aria-selected={spend} className={spend ? "on" : ""} onClick={() => setTab("spend")}>
-        {t("Spend")}
-      </button>
-      <button type="button" role="tab" aria-selected={!spend} className={spend ? "" : "on"} onClick={() => setTab("models")}>
-        {t("Models")}
-      </button>
-    </div>
-  );
-
-  if (!spend) {
-    const scoreControls = (
-      <>
-        {tabs}
-        <Select value={String(periodOf(scoreDays))} onChange={(value) => setScoreDays(Number(value))} options={SCORE_PERIODS.map((n) => PERIODS.find((p) => p.value === String(n))!)} />
-      </>
-    );
-    const scoreBody = <ScorecardTab days={periodOf(scoreDays)} machines={machines} viewOnly={viewOnly} />;
-    if (embedded) {
-      return (
-        <section className="settings-section usage-settings">
-          <h3>{t("Usage")}</h3>
-          <div className="settings-controls">{scoreControls}</div>
-          {scoreBody}
-        </section>
-      );
-    }
-    return (
-      <Dialog title={t("Usage")} icon="chart" size="lg" className="usage" onClose={onClose} controls={scoreControls}>
-        {scoreBody}
-      </Dialog>
-    );
-  }
   const spendControls = (
     <>
-      {tabs}
       <Select value={days} onChange={setDays} options={PERIODS} />
       {several && <Select value={machine} onChange={setMachine} options={machineOptions(machines, { all: t("All machines") })} />}
       {loading && <span className="search-busy" />}

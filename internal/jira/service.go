@@ -11,6 +11,8 @@ import (
 )
 
 var (
+	// ErrNotConfigured: no Jira site is set, so nothing is contacted.
+	ErrNotConfigured = errors.New("no Jira site is set: set one in Settings › Jira")
 	// Every is the least time between two reads of one issue.
 	Every = 3 * time.Minute
 	// WantedFor is how long a key stays worth reading after a roster last named it.
@@ -274,7 +276,33 @@ func (s *Service) Test(ctx context.Context) (string, int, error) {
 // Full reads one issue whole, for a task.
 func (s *Service) Full(ctx context.Context, key string) (Full, error) {
 	if !s.Configured() {
-		return Full{}, errors.New("no Jira site is set: add it in Settings")
+		return Full{}, ErrNotConfigured
 	}
 	return NewClient(s.Store.Config(), s.http).Full(ctx, key)
+}
+
+// Found is what one look at the list answers: the JQL sent, the issues it named, and whether the site has more.
+type Found struct {
+	JQL    string `json:"jql"`
+	Issues []Item `json:"issues"`
+	More   bool   `json:"more"`
+}
+
+// Search reads the list once: the person's JQL, narrowed by the text they searched for. Nothing is kept.
+func (s *Service) Search(ctx context.Context, jql, q string) (Found, error) {
+	if !s.Configured() {
+		return Found{}, ErrNotConfigured
+	}
+	query, err := Compose(jql, q)
+	if err != nil {
+		return Found{}, err
+	}
+	items, more, err := NewClient(s.Store.Config(), s.http).Search(ctx, query, SearchMax)
+	if err != nil {
+		return Found{}, err
+	}
+	if items == nil {
+		items = []Item{}
+	}
+	return Found{JQL: query, Issues: items, More: more}, nil
 }

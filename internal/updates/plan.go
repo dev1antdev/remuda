@@ -121,10 +121,10 @@ func Plan(what string, r *health.Report) (Update, error) {
 		return u, nil
 	case "mcp":
 		if r == nil || r.Remuda == "" {
-			return Update{}, fmt.Errorf("remuda is not installed there to serve the tasks")
+			return Update{}, fmt.Errorf("remuda is not installed there to serve the roster")
 		}
-		return Update{What: what, Title: "Connect the agents to your tasks (MCP)", Command: path + remudaThere + `"$r" mcp install`,
-			Note: "Registers remuda's MCP server with every coding agent on the machine through the agent's own command (claude mcp add, codex mcp add, gemini mcp add; Kimi when its CLI can): the agents can then list, create, move and comment on your tasks. Safe to run again; an agent already running sees the server once restarted."}, nil
+		return Update{What: what, Title: "Connect the agents (MCP)", Command: path + remudaThere + `"$r" mcp install`,
+			Note: "Registers remuda's MCP server with every coding agent on the machine through the agent's own command (claude mcp add, codex mcp add, gemini mcp add; Kimi when its CLI can): the agents can then see what the others are doing. Safe to run again; an agent already running sees the server once restarted."}, nil
 	case "statusline":
 		if r == nil || r.Claude == "" {
 			return Update{}, fmt.Errorf("Claude Code is not installed there")

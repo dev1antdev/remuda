@@ -79,13 +79,13 @@ export function rowExplain(row: FleetRow): string {
     case "agent.via":
       return t("How {agent} was installed there — Homebrew, npm or its own installer — which decides how it is updated.", { agent });
     case "remuda.version":
-      return t("The remuda on each machine: it keeps the agents' door to your tasks there.");
+      return t("The remuda on each machine: it keeps the agents' door to the roster there.");
     case "code.version":
       return t("The code-server the Code mode opens on each machine.");
     case "core.version":
       return t("The remuda-core on each machine: the terminal runtime remuda's agents run in.");
     case "mcp":
-      return t("Whether remuda's MCP server — your task list for the agents — is registered in {agent}'s own config there.", { agent });
+      return t("Whether remuda's MCP server — what the agents are doing, for the agents — is registered in {agent}'s own config there.", { agent });
     case "statusline":
       return t("Whether Claude Code's status line goes through remuda there, which keeps its plan limits for the meter.");
     case "claude.model":

@@ -8,8 +8,8 @@ import (
 )
 
 func TestCheckRefusesWhatHerdrCouldNotWatch(t *testing.T) {
-	good := Rule{Name: " Deployed ", Match: "substring", Pattern: "DEPLOYED", Action: ActionPush, Column: "x"}
-	if err := Check(&good); err != nil || good.Name != "Deployed" || good.Column != "" {
+	good := Rule{Name: " Deployed ", Match: "substring", Pattern: "DEPLOYED", Action: ActionPush}
+	if err := Check(&good); err != nil || good.Name != "Deployed" {
 		t.Fatalf("a good rule: %v %+v", err, good)
 	}
 	cases := map[string]Rule{
@@ -23,7 +23,6 @@ func TestCheckRefusesWhatHerdrCouldNotWatch(t *testing.T) {
 		"octal escape":                   {Name: "n", Match: "regex", Pattern: `exit \12`, Action: ActionPush},
 		"a word's start":                 {Name: "n", Match: "regex", Pattern: `\<error\>`, Action: ActionPush},
 		"unknown action":                 {Name: "n", Match: "substring", Pattern: "x", Action: "shell"},
-		"name the column":                {Name: "n", Match: "substring", Pattern: "x", Action: ActionTask},
 		"the folder is an absolute path": {Name: "n", Match: "substring", Pattern: "x", Action: ActionPush, Machine: "local", Dir: "src"},
 		"a folder belongs to a machine":  {Name: "n", Match: "substring", Pattern: "x", Action: ActionPush, Dir: "/src"},
 		"bytes at most":                  {Name: "n", Match: "substring", Pattern: strings.Repeat("x", MaxPattern+1), Action: ActionPush},
@@ -47,7 +46,7 @@ func TestTheRulesAreKeptPrivateAndReplacedWhole(t *testing.T) {
 	}
 	out, err := st.Replace([]Rule{
 		{ID: "a", Name: "Deployed", Match: "substring", Pattern: "DEPLOYED", Action: ActionFeed, Enabled: true},
-		{ID: "a", Name: "Ready", Machine: "gog", Dir: "/home/me/api/", Match: "regex", Pattern: `ready in \d+ms`, Action: ActionTask, Column: "Testing", Enabled: true},
+		{ID: "a", Name: "Ready", Machine: "gog", Dir: "/home/me/api/", Match: "regex", Pattern: `ready in \d+ms`, Action: ActionFeed, Enabled: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +58,7 @@ func TestTheRulesAreKeptPrivateAndReplacedWhole(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("triggers.json: %v %v", info, err)
 	}
-	if again := Open(dir).List(); len(again) != 2 || again[1].Column != "Testing" {
+	if again := Open(dir).List(); len(again) != 2 || again[1].Action != ActionFeed {
 		t.Fatalf("read back: %+v", again)
 	}
 	if _, err := st.Replace([]Rule{{Name: "bad", Match: "regex", Pattern: "(", Action: ActionPush}}); err == nil {
@@ -125,5 +124,21 @@ func TestTryRunsARuleOverAPanesRows(t *testing.T) {
 	many := strings.Repeat("hit\n", MaxShown+5)
 	if got, _ := Try(Rule{Match: "substring", Pattern: "hit", Action: ActionFeed}, many); got.Count != MaxShown+5 || len(got.Lines) != MaxShown {
 		t.Fatalf("the last rows are shown, all are counted: %d %d", got.Count, len(got.Lines))
+	}
+}
+
+// A rule kept from before the task list went loads as a feed rule, so the triggers dialog can still save the list.
+func TestARuleThatMovedATaskLoadsAsAFeedRule(t *testing.T) {
+	dir := t.TempDir()
+	stored := `[{"id":"t","name":"Ready for QA","match":"regex","pattern":"^ready for qa$","action":"task","column":"Testing","enabled":true}]`
+	if err := os.WriteFile(filepath.Join(dir, "triggers.json"), []byte(stored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list := Open(dir).List()
+	if len(list) != 1 || list[0].Action != ActionFeed {
+		t.Fatalf("a stored task rule: %+v", list)
+	}
+	if _, err := Open(dir).Replace(list); err != nil {
+		t.Fatalf("saving the list back: %v", err)
 	}
 }

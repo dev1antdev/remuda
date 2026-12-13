@@ -4,7 +4,7 @@
 import { getJSON, sendJSON } from "@/lib/http";
 
 export type Match = "substring" | "regex";
-export type Action = "push" | "preview" | "task" | "feed";
+export type Action = "push" | "preview" | "feed";
 
 export type Rule = {
   id?: string;
@@ -14,7 +14,6 @@ export type Rule = {
   match: Match;
   pattern: string;
   action: Action;
-  column?: string; // a task action's column, by its title
   enabled: boolean;
 };
 

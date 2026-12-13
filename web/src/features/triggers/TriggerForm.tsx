@@ -74,14 +74,6 @@ export default function TriggerForm({ rule, machineId, dir, workspace, blocked, 
           {t("Then")}
           <Select value={rule.action} onChange={(action) => set({ action })} options={actionOptions()} />
         </label>
-        {rule.action === "task" && (
-          <label className="grow">
-            <span>
-              {t("Column")} <small>{t("by its title, in the task's own project")}</small>
-            </span>
-            <input value={rule.column ?? ""} placeholder="Testing" onChange={(e) => set({ column: e.target.value })} />
-          </label>
-        )}
       </div>
       <label className="trigger-on">
         <input type="checkbox" checked={rule.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("On")}

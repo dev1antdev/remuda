@@ -7,14 +7,13 @@ const HistoryKeep = 300
 
 // Outcome is one lane of a decided arena: which agent and model ran it and whether the person kept it.
 type Outcome struct {
-	Arena  int       `json:"arena"`
-	Lane   int       `json:"lane"`
-	Agent  string    `json:"agent"`
-	Model  string    `json:"model,omitempty"` // the model its answers came from when the meter read one, else the one asked for
-	Kept   bool      `json:"kept,omitempty"`
-	RunID  int64     `json:"run_id,omitempty"` // the task run the lane was, for a task's arena
-	TaskID int64     `json:"task_id,omitempty"`
-	At     time.Time `json:"at"` // when the arena was decided
+	Arena int       `json:"arena"`
+	Lane  int       `json:"lane"`
+	Agent string    `json:"agent"`
+	Model string    `json:"model,omitempty"` // the model its answers came from when the meter read one, else the one asked for
+	Kept  bool      `json:"kept,omitempty"`
+	RunID int64     `json:"run_id,omitempty"` // the task run the lane was, for a task's arena
+	At    time.Time `json:"at"`               // when the arena was decided
 }
 
 // outcomesOf are an arena's lanes that ran an agent, with the model read for each lane where there is one.
@@ -28,7 +27,7 @@ func outcomesOf(a Arena, models map[int]string, at time.Time) []Outcome {
 		if read := models[lane.ID]; read != "" {
 			model = read
 		}
-		out = append(out, Outcome{Arena: a.ID, Lane: lane.ID, Agent: lane.Agent, Model: model, Kept: lane.ID == a.Kept, RunID: lane.RunID, TaskID: a.TaskID, At: at})
+		out = append(out, Outcome{Arena: a.ID, Lane: lane.ID, Agent: lane.Agent, Model: model, Kept: lane.ID == a.Kept, RunID: lane.RunID, At: at})
 	}
 	return out
 }

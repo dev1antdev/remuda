@@ -41,7 +41,7 @@ func TestThePullRequestPanelIsNeitherAViewersNorAKeys(t *testing.T) {
 	withKeys := NewGuard(testToken, devices, keys).Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "reached") }))
 	key, _, _ := keys.Mint("GOG")
 	for _, try := range prPanelRoutes {
-		if code, body := withKeyMethod(withKeys, try.method, try.path, key); code != 403 || body != "this key is for tasks and reading only" {
+		if code, body := withKeyMethod(withKeys, try.method, try.path, key); code != 403 || body != "this key is for reading the roster and a recap only" {
 			t.Fatalf("%s %s with an agent's key: %d %s", try.method, try.path, code, body)
 		}
 		if code, body := withKeyMethod(withKeys, try.method, try.path, testToken); code != 200 || body != "reached" {

@@ -6,6 +6,7 @@ import { useRoster } from "@/features/roster/useRoster";
 import { keyWords } from "@/features/terminal/float/float";
 import { toggleFloat } from "@/features/terminal/float/useFloatKey";
 import { useCurrent } from "./current";
+import { modeShown } from "./modeShown";
 import { viewerPlaces } from "./viewOnly";
 import { isMac } from "@/lib/prefs";
 import { Icon, Menu, Tip, type IconName, type MenuItem } from "@/ui";
@@ -16,7 +17,7 @@ import { t } from "@/lib/i18n";
 type Place = { label: string; short?: string; icon: IconName; about: string };
 const MODES: (Place & { mode: Mode; desk?: boolean })[] = [
   { mode: "herdr", label: t("Agents"), icon: "terminal", about: t("Your agents and terminals, in remuda-core") },
-  { mode: "tasks", label: t("Tasks"), icon: "list", about: t("Your tasks, kept on this remuda") },
+  { mode: "jira", label: t("Jira"), icon: "list", about: t("Your issues, read from your Jira site") },
   { mode: "code", label: t("Code"), icon: "code", about: t("VS Code on a machine, through remuda"), desk: true },
 ];
 const SETTINGS: Place = { label: t("Settings"), icon: "sliders", about: t("The theme, the sidebar, the panels, the alerts, the keys") };
@@ -26,12 +27,13 @@ export default function Rail() {
   const mode = app.use((s) => s.mode);
   const dialog = app.use((s) => s.dialog);
   const float = app.use((s) => s.float);
-  const { machines, viewOnly } = useRoster();
+  const { machines, viewOnly, jiraSite } = useRoster();
   const current = useCurrent();
   const onFloat = () => toggleFloat(machines, current?.machine.id ?? null);
-  const modes = viewerPlaces(MODES, viewOnly);
+  const shown = modeShown(mode, jiraSite);
+  const modes = viewerPlaces(MODES, viewOnly).filter((m) => m.mode !== "jira" || !!jiraSite);
   const more: MenuItem[] = [
-    ...modes.filter((m) => m.desk).map((m) => ({ label: m.label, icon: m.icon, hint: m.about, checked: mode === m.mode, onSelect: () => actions.setMode(m.mode) })),
+    ...modes.filter((m) => m.desk).map((m) => ({ label: m.label, icon: m.icon, hint: m.about, checked: shown === m.mode, onSelect: () => actions.setMode(m.mode) })),
     { sep: true },
     ...(viewOnly
       ? []
@@ -45,7 +47,7 @@ export default function Rail() {
     <nav className="rail" aria-label={t("Places")}>
       <div className="rail-group">
         {modes.map((m) => (
-          <RailButton key={m.mode} place={m} on={mode === m.mode} desk={m.desk} onClick={() => actions.setMode(m.mode)} />
+          <RailButton key={m.mode} place={m} on={shown === m.mode} desk={m.desk} onClick={() => actions.setMode(m.mode)} />
         ))}
         <Menu
           label={t("More places")}

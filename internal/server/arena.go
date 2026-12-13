@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/dev1antdev/remuda/internal/arena"
-	"github.com/dev1antdev/remuda/internal/tasks"
 )
 
 // Arenas: one prompt to several agents side by side, each in a worktree of its own (internal/arena).
@@ -76,7 +75,7 @@ func (s *Server) arenaReply(w http.ResponseWriter, a arena.Arena, err error) {
 		writeJSON(w, a)
 	case errors.Is(err, arena.ErrInvalid):
 		httpErr(w, http.StatusBadRequest, err)
-	case errors.Is(err, arena.ErrNotFound), errors.Is(err, tasks.ErrNotFound):
+	case errors.Is(err, arena.ErrNotFound):
 		httpErr(w, http.StatusNotFound, err)
 	default:
 		httpErr(w, http.StatusInternalServerError, err)

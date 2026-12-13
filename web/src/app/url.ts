@@ -7,7 +7,7 @@ import { readTurnLink, type TurnLinkTarget } from "@/features/chat/turnLink";
 import type { Lens, Mode, Panel, Selection } from "./store";
 
 const LENSES: Lens[] = ["chat", "terminal", "changes", "git"];
-const MODES: Mode[] = ["herdr", "tasks", "code", "review"];
+const MODES: Mode[] = ["herdr", "jira", "code", "review"];
 const PANELS: Panel[] = ["search", "alerts", "activity", "pr", "issues"];
 
 // panelOf keeps a value only when it names a panel a link may open
@@ -15,9 +15,9 @@ export function panelOf(value: unknown): Panel {
   return PANELS.includes(value as Panel) ? (value as Panel) : null;
 }
 
-// modeOf keeps a mode the page has; any other — "agents" (the Mac app's word), the Wall's from an old link, a device or
-// an older Mac app that remembered it — is Agents
-export const modeOf = (value: unknown): Mode => (MODES.includes(value as Mode) ? (value as Mode) : "herdr");
+// modeOf keeps a mode the page has; "tasks" was this page's own list, now Jira's; any other — "agents" (the Mac app's
+// word), the Wall's from an old link, a device or an older Mac app that remembered it — is Agents
+export const modeOf = (value: unknown): Mode => (value === "tasks" ? "jira" : MODES.includes(value as Mode) ? (value as Mode) : "herdr");
 
 export function readURL(): { requested: Selection | null; mode?: Mode; lens?: Lens; turn: TurnLinkTarget | null; panel: Panel } {
   const q = new URLSearchParams(location.search);

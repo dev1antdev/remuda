@@ -109,7 +109,7 @@ func TestAnswerRefusesBadRequests(t *testing.T) {
 		"no label":       `{"pane":"w1:p1","index":0}`,
 	}
 	for name, body := range cases {
-		code, out := taskCall(mux, "POST", "/api/question/answer", "", body)
+		code, out := jsonCall(mux, "POST", "/api/question/answer", "", body)
 		msg, _ := out["error"].(string)
 		if code != 400 || !strings.Contains(msg, "pane, index and label") {
 			t.Errorf("%s: %d %q, want 400", name, code, msg)

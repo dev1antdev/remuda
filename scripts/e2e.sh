@@ -71,6 +71,7 @@ stop() {
   status=$?
   trap - EXIT INT TERM
   [ -n "${cpid:-}" ] && kill "$cpid" 2>/dev/null || true
+  [ -n "${jpid:-}" ] && kill "$jpid" 2>/dev/null || true
   # remuda goes first and is waited for: a remuda still up reaches for its runtime again, and `remuda-core connect`
   # starts a core where none answers
   if [ -n "${rpid:-}" ]; then
@@ -117,6 +118,19 @@ while ! curl -sf "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; do
 done
 token=$(HOME=$home REMUDA_STATE_DIR=$tmp/state "$bin" -print-token)
 
+# The Jira of the run's own: a server-flavoured site on this machine, so the Jira mode has a list to read and the
+# person's own site is never reached. The smoke runs before the display checks, so it is set up before both.
+jiraport=${E2E_JIRA_PORT:-7441}
+say "starting a Jira of the run's own on 127.0.0.1:$jiraport"
+E2E_JIRA_PORT=$jiraport node "$root/e2e/fakejira.mjs" >"$tmp/jira.log" 2>&1 &
+jpid=$!
+i=0
+while ! curl -sf -o /dev/null -H 'Authorization: Bearer e2e' "http://127.0.0.1:$jiraport/rest/api/2/myself"; do
+  i=$((i + 1))
+  [ "$i" -lt 40 ] || fail "the Jira of the run did not answer: $(cat "$tmp/jira.log")"
+  sleep 0.25
+done
+
 say "starting Chrome"
 sandbox=
 [ -n "${CI:-}" ] && sandbox=--no-sandbox
@@ -130,11 +144,11 @@ while ! curl -sf "http://127.0.0.1:$cdp/json/version" >/dev/null 2>&1; do
   sleep 0.5
 done
 
-E2E_URL="http://127.0.0.1:$port" E2E_CDP="http://127.0.0.1:$cdp" E2E_TOKEN=$token E2E_OUT=$out E2E_WS_DIR=$tmp/ws \
+E2E_URL="http://127.0.0.1:$port" E2E_CDP="http://127.0.0.1:$cdp" E2E_TOKEN=$token E2E_OUT=$out E2E_WS_DIR=$tmp/ws E2E_JIRA="http://127.0.0.1:$jiraport" \
   node "$root/e2e/smoke.mjs"
 if [ -z "${E2E_SMOKE_ONLY:-}" ]; then
   say "the display checks: every screen at a desk's width and a phone's, in English and Russian"
-  E2E_URL="http://127.0.0.1:$port" E2E_CDP="http://127.0.0.1:$cdp" E2E_TOKEN=$token E2E_OUT=$out E2E_TMP=$tmp \
+  E2E_URL="http://127.0.0.1:$port" E2E_CDP="http://127.0.0.1:$cdp" E2E_TOKEN=$token E2E_OUT=$out E2E_TMP=$tmp E2E_JIRA="http://127.0.0.1:$jiraport" \
     node "$root/e2e/display.mjs"
 fi
 say "ok"

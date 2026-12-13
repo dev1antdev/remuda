@@ -1,5 +1,5 @@
-// The plan limits' offers as the page shows them: a queued card or an agent schedule whose vendor's window is nearly
-// spent waits, and the person may run that very one now on the other vendor's agent — the toast's button, a row of the
+// The plan limits' offers as the page shows them: an agent schedule whose vendor's window is nearly spent waits, and
+// the person may run that very one now on the other vendor's agent — the toast's button, a row of the
 // Usage panel, the push's. The server decides and runs (internal/limits offers.go); this is the words. Pure.
 
 import { t } from "@/lib/i18n";
@@ -8,13 +8,10 @@ import { agentName, resetTime, windowName } from "./limits";
 // PlanOffer is one open offer as the server keeps it; why is the hold in the server's words
 export type PlanOffer = {
   id: string;
-  kind: "task" | "schedule";
-  project?: number;
-  task?: number;
-  ref?: string; // "#12"
+  kind: "schedule";
   schedule?: string;
   title: string;
-  machine?: string; // "" for a project whose queue picks the machine
+  machine?: string; // where it would run
   from: string;
   to: string;
   model?: string; // a recipe's model for the other agent, else its default
@@ -42,8 +39,8 @@ export const MAX_SEEN = 30;
 // agentLabel is an agent kind as the offers name it
 export const agentLabel = (kind: string): string => (kind === "claude" ? "Claude Code" : kind === "codex" ? "Codex" : kind);
 
-// whatWaits is the held work in words: "Task #12 “Fix the login page”", "Schedule “Look around”"
-export const whatWaits = (o: PlanOffer): string => (o.kind === "task" ? t("Task {ref} “{title}”", { ref: o.ref ?? "", title: o.title }) : t("Schedule “{title}”", { title: o.title }));
+// whatWaits is the held schedule in words: "Schedule “Look around”"
+export const whatWaits = (o: PlanOffer): string => t("Schedule “{title}”", { title: o.title });
 
 // offerWords is the toast's line: what waits on whose plan limit
 export const offerWords = (o: PlanOffer): string => t("{what} waits for {agent}'s plan limit.", { what: whatWaits(o), agent: agentLabel(o.from) });

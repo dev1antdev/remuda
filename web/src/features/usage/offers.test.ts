@@ -3,11 +3,9 @@ import { agentLabel, holdWords, MAX_SEEN, modelWords, offersToShow, offerWords, 
 
 const offer = (over: Partial<PlanOffer> = {}): PlanOffer => ({
   id: "a1",
-  kind: "task",
-  project: 1,
-  task: 12,
-  ref: "#12",
-  title: "Fix the login page",
+  kind: "schedule",
+  schedule: "s1",
+  title: "Look around",
   machine: "gog",
   from: "claude",
   to: "codex",
@@ -19,9 +17,9 @@ const offer = (over: Partial<PlanOffer> = {}): PlanOffer => ({
 
 describe("an offer's words", () => {
   it("says what waits on whose limit and whom it would run on", () => {
-    expect(offerWords(offer())).toBe("Task #12 “Fix the login page” waits for Claude Code's plan limit.");
+    expect(offerWords(offer())).toBe("Schedule “Look around” waits for Claude Code's plan limit.");
     expect(runLabel(offer())).toBe("Run on Codex");
-    expect(whatWaits(offer({ kind: "schedule", schedule: "s1", title: "Look around", from: "codex", to: "claude" }))).toBe("Schedule “Look around”");
+    expect(whatWaits(offer({ title: "Nightly review" }))).toBe("Schedule “Nightly review”");
     expect(runLabel(offer({ to: "claude" }))).toBe("Run on Claude Code");
     expect(agentLabel("gemini")).toBe("gemini");
   });

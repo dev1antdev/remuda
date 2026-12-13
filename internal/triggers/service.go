@@ -27,11 +27,10 @@ type Service struct {
 	Notify      func(push.Payload)                                     // a push, and its row in the activity
 	Feed        func(machine, pane, title, body string)                // a row in the activity alone
 	Listening   func(machine string, port int) (label string, ok bool) // the port found listening by the previews
-	MoveTask    func(machine, pane, column, why string) (string, bool, error)
-	Viewed      func(machine, pane string) bool // someone has the pane's terminal open through this remuda now
-	Muted       func(machine, pane string) bool // the pane's folder is muted now: no row in the activity, as no push
-	Changed     func()                          // an offer came: the roster moved
-	Resubscribe func()                          // the rules moved: the streams' watches with them
+	Viewed      func(machine, pane string) bool                        // someone has the pane's terminal open through this remuda now
+	Muted       func(machine, pane string) bool                        // the pane's folder is muted now: no row in the activity, as no push
+	Changed     func()                                                 // an offer came: the roster moved
+	Resubscribe func()                                                 // the rules moved: the streams' watches with them
 
 	mu       sync.Mutex
 	machines map[string]map[string]*paneView // machine → pane
@@ -222,15 +221,6 @@ func (s *Service) do(rule Rule, machine, paneID string, pane paneView, row strin
 		}
 	case ActionPreview:
 		s.offer(machine, paneID, row, rule.Name)
-	case ActionTask:
-		if s.MoveTask == nil {
-			return
-		}
-		words, moved, err := s.MoveTask(machine, paneID, rule.Column, "trigger “"+rule.Name+"”: the pane printed "+line)
-		if err != nil || !moved || s.Feed == nil || s.muted(machine, paneID) {
-			return // a muted folder's task still moves: the person's rule is work, the row only news
-		}
-		s.Feed(machine, paneID, words, "Trigger “"+rule.Name+"”: "+line)
 	}
 }
 

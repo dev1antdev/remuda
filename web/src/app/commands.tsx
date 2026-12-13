@@ -38,7 +38,6 @@ import { folderOf, useCurrent } from "./current";
 import { enterFull, leaveFull } from "./full";
 import { NEXT_KEY, useNextNeedingMe } from "./next";
 import { REOPEN_KEY } from "@/features/reopen/closed";
-import { USAGE_TAB_KEY, type UsageTab } from "@/features/usage/scorecard";
 import { useScenes } from "@/features/scenes/api";
 import { isCheckout } from "@/features/git/checkout";
 import { actions, app, type Lens, type Mode } from "./store";
@@ -53,7 +52,6 @@ const FIND_KEY = isMac ? "⌘F" : "Ctrl+F";
 
 const MODES: { mode: Mode; title: string; hint: string; icon: IconName }[] = [
   { mode: "herdr", title: t("Go to Agents"), hint: t("your agents and terminals, in remuda-core"), icon: "terminal" },
-  { mode: "tasks", title: t("Go to Tasks"), hint: t("your tasks, kept on this remuda"), icon: "list" },
   { mode: "code", title: t("Go to Code"), hint: t("VS Code on a machine, through remuda"), icon: "code" },
   { mode: "review", title: t("Go to Review"), hint: t("every workspace with changes to review, in one list"), icon: "circle-check" },
 ];
@@ -113,6 +111,7 @@ function useCommands(): (query: string) => Entry[] {
 
       command("next-needs", t("Go to the next agent that needs you"), goNext, { hint: `${NEXT_KEY} · ${t("a question open, a watchdog note, a finish not looked at")}`, icon: "arrow-right", keywords: ["next", "needs", "attention", "waiting", "blocked", "question", "done", "jump"] });
       for (const m of MODES) if (m.mode !== mode) command(`mode:${m.mode}`, m.title, () => actions.setMode(m.mode), { hint: m.hint, icon: m.icon, keywords: ["mode", m.mode] });
+      if (jiraSite && mode !== "jira") command("mode:jira", t("Go to Jira"), () => actions.setMode("jira"), { hint: t("your issues, read from your Jira site"), icon: "list", keywords: ["mode", "jira", "issues", "tickets"] });
       command("update-everywhere", t("Update everywhere…"), () => actions.openDialog({ kind: "update-everywhere" }), { hint: t("every connected machine's pending updates, one after another"), icon: "refresh-cw", keywords: ["update", "upgrade", "all", "machines", "remuda-core", "claude", "codex", "release"] });
       command("fleet-setup", t("Fleet setup…"), () => actions.openDialog({ kind: "fleet-setup" }), { hint: t("how every machine is set up, side by side, the odd one out marked"), icon: "columns", keywords: ["fleet", "setup", "config", "drift", "compare", "machines", "mcp", "claude.md", "agents.md"] });
       if (server) command("server", t("Server · {name}", { name: server.label }), () => actions.openDialog({ kind: "settings", section: "server" }), { hint: t("its load, memory, temperature and throttling"), icon: "server", keywords: ["server", "host", "pi", "raspberry", "vitals", "temperature", "memory", "throttle"] });
@@ -216,12 +215,7 @@ function useCommands(): (query: string) => Entry[] {
       command("schedules", t("Automations"), () => actions.openDialog({ kind: "settings", section: "automations" }), { hint: t("prompts sent to agents on a timetable"), icon: "calendar", keywords: ["cron", "timer", "prompt", "automation", "schedules"] });
       command("repos", t("Repositories"), () => actions.openDialog({ kind: "settings", section: "repos" }), { hint: t("every repository on every machine: not pushed, not pulled; fetch, pull, push"), icon: "folder-git", keywords: ["git", "repository", "repo", "fetch", "pull", "push", "sync", "ahead", "behind", "manygit", "репозиторий"] });
       command("skillshare", t("skillshare dashboard"), () => actions.openDialog({ kind: "settings", section: "skillshare" }), { hint: t("skills, agents, MCP servers and hooks synced into every agent, from skillshare's own dashboard"), icon: "layers", keywords: ["skillshare", "skills", "mcp", "hooks", "plugins", "agents", "sync"] });
-      const usageOn = (tab: UsageTab) => () => {
-        writePref(USAGE_TAB_KEY, tab);
-        actions.openDialog({ kind: "settings", section: "usage" });
-      };
-      command("usage", t("Usage report"), usageOn("spend"), { hint: t("what the agents cost, by day, project and session"), icon: "chart", keywords: ["cost", "tokens", "context", "money"] });
-      command("scorecard", t("Models scorecard"), usageOn("models"), { hint: t("which model does your work best: finished runs, first-time approvals, merged pull requests, arenas kept, cost and time"), icon: "chart", keywords: ["model", "models", "compare", "best", "score", "quality", "approve", "merge", "opus", "sonnet", "fable", "gpt", "codex"] });
+      command("usage", t("Usage report"), () => actions.openDialog({ kind: "settings", section: "usage" }), { hint: t("what the agents cost, by day, project and session"), icon: "chart", keywords: ["cost", "tokens", "context", "money"] });
       command("arena-new", t("Arena: one prompt to several agents…"), () => actions.openDialog({ kind: "arena", at: current ? { machineId: current.machine.id, workspaceId: current.session.id } : undefined }), { hint: t("each in a worktree of its own, their work side by side, the best kept"), icon: "columns", keywords: ["arena", "compare", "best", "race", "parallel", "agents", "worktree", "versus"] });
       command("arenas", t("Arenas"), () => actions.openPanel("arena"), { hint: t("the lanes of every arena: how each agent stands, its changes, keep the best"), icon: "columns", keywords: ["arena", "compare", "lanes", "keep"] });
       command("open-lens-terminal", t("Notifications open: the terminal"), () => writePref(OPEN_LENS_KEY, "terminal"), { hint: `${openLens === "terminal" ? t("now · ") : ""}${t("a tapped notification, the Mac app's menu, an Activity row or Alt+N shows the pane's terminal")}`, icon: "terminal", keywords: ["notification", "alert", "open", "terminal", "lens"] });
@@ -237,7 +231,7 @@ function useCommands(): (query: string) => Entry[] {
         keywords: ["terminal", "shell", "float", "scratch", "console", "quake", "drawer"],
       });
       command("machine", t("Add a PC…"), () => actions.openDialog({ kind: "machine" }), { hint: t("a remote machine over SSH"), icon: "monitor", keywords: ["machine", "remote", "ssh", "host"] });
-      command("budgets", t("Budgets…"), usageOn("spend"), { hint: t("a spending limit per day, week or month, with a push when it is near"), icon: "chart", keywords: ["budget", "limit", "cost", "spend", "money"] });
+      command("budgets", t("Budgets…"), () => actions.openDialog({ kind: "settings", section: "usage" }), { hint: t("a spending limit per day, week or month, with a push when it is near"), icon: "chart", keywords: ["budget", "limit", "cost", "spend", "money"] });
       if (current && !viewer && current.pane.agent === "claude") command("model", t("Switch this agent's model…"), () => actions.openDialog({ kind: "model", machineId: current.machine.id, paneId: current.pane.id, current: current.pane.usage?.name }), { hint: t("Opus, Sonnet, Haiku or an id, through Claude Code's own /model"), icon: "sparkles", keywords: ["model", "opus", "sonnet", "haiku", "switch", "cheaper", "faster"] });
       for (const row of themeCommands({ mode: themePref, dark: darkFlavor, light: lightFlavor }, { mode: setThemePref, dark: setDarkFlavorPref, light: setLightFlavorPref })) command(row.id, row.title, row.run, row.meta);
       for (const size of TEXT_SIZES) {
@@ -261,8 +255,6 @@ function useCommands(): (query: string) => Entry[] {
       }
       const typed = query.trim();
       command("issues", t("GitHub issues…"), () => actions.openIssues(null), { hint: t("the repository's issues, read and written with gh as you"), icon: "circle-dot", keywords: ["github", "issues", "gh", "bug", "tracker", "triage"] });
-      command("import-issue", t("New task from a GitHub issue…"), () => actions.openDialog({ kind: "import-issue" }), { hint: t("read with gh on the machine, as you; an agent can start on it at once"), icon: "link", keywords: ["github", "issue", "import", "task", "new", "gh"] });
-      if (jiraSite) command("import-jira", t("New task from a Jira issue…"), () => actions.openDialog({ kind: "import-jira" }), { hint: t("read from your Jira site; an agent can start on it at once"), icon: "link", keywords: ["jira", "issue", "ticket", "import", "task", "new"] });
       command("search", typed ? t("Search every conversation for “{typed}”", { typed }) : t("Search every conversation…"), () => actions.openSearch(typed), { hint: t("what you or an agent said, on every machine"), icon: "search", keywords: ["find", "transcript"], always: true });
       const shown = share.on ? commands.map((entry) => ({ ...entry, title: share.redact(entry.title), hint: entry.hint && share.redact(entry.hint) })) : commands;
       return [...panes, ...(viewOnly ? shown.filter((entry) => viewerCommand(entry.id)) : shown)];

@@ -24,7 +24,7 @@ func TestNoteRoutesKeepANotePerCheckout(t *testing.T) {
 	mux := http.NewServeMux()
 	s.noteRoutes(mux)
 
-	code, out := taskCall(mux, "PUT", "/api/notes", "", `{"machine":"local","dir":"/w/app","text":"Waiting on the API team"}`)
+	code, out := jsonCall(mux, "PUT", "/api/notes", "", `{"machine":"local","dir":"/w/app","text":"Waiting on the API team"}`)
 	if code != 200 || out["text"] != "Waiting on the API team" {
 		t.Fatalf("put: %d %v", code, out)
 	}
@@ -41,7 +41,7 @@ func TestNoteRoutesKeepANotePerCheckout(t *testing.T) {
 		"no machine": `{"machine":"gog","dir":"/w/app","text":"x"}`,
 	}
 	for name, body := range refused {
-		code, out := taskCall(mux, "PUT", "/api/notes", "", body)
+		code, out := jsonCall(mux, "PUT", "/api/notes", "", body)
 		msg, _ := out["error"].(string)
 		want := 400
 		if name == "no machine" {
@@ -52,14 +52,14 @@ func TestNoteRoutesKeepANotePerCheckout(t *testing.T) {
 		}
 	}
 
-	if code, out := taskCall(mux, "PUT", "/api/notes", "", `{"machine":"local","dir":"/w/app","text":"  "}`); code != 200 || out["text"] != "" {
+	if code, out := jsonCall(mux, "PUT", "/api/notes", "", `{"machine":"local","dir":"/w/app","text":"  "}`); code != 200 || out["text"] != "" {
 		t.Fatalf("an empty save: %d %v", code, out)
 	}
 	if s.Notes.Of("local", "/w/app") != "" {
 		t.Fatal("saving it empty kept the note")
 	}
-	taskCall(mux, "PUT", "/api/notes", "", `{"machine":"local","dir":"/w/app","text":"again"}`)
-	if code, _ := taskCall(mux, "DELETE", "/api/notes", "", `{"machine":"local","dir":"/w/app"}`); code != 200 || s.Notes.Of("local", "/w/app") != "" {
+	jsonCall(mux, "PUT", "/api/notes", "", `{"machine":"local","dir":"/w/app","text":"again"}`)
+	if code, _ := jsonCall(mux, "DELETE", "/api/notes", "", `{"machine":"local","dir":"/w/app"}`); code != 200 || s.Notes.Of("local", "/w/app") != "" {
 		t.Fatalf("delete: %d", code)
 	}
 }
@@ -88,19 +88,19 @@ func TestPRRefreshReadsTheCardsRequestsAgain(t *testing.T) {
 		t.Fatal("the first read never ended")
 	}
 
-	if code, out := taskCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"local","panes":["w1:p1","w1:p9"]}`); code != 200 || out["reading"] != float64(0) {
+	if code, out := jsonCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"local","panes":["w1:p1","w1:p9"]}`); code != 200 || out["reading"] != float64(0) {
 		t.Fatalf("a fresh read asked again: %d %v", code, out)
 	}
 	was := prstatus.FreshFor
 	prstatus.FreshFor = 0
 	t.Cleanup(func() { prstatus.FreshFor = was })
-	if code, out := taskCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"local","panes":["w1:p1"]}`); code != 200 || out["reading"] != float64(1) {
+	if code, out := jsonCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"local","panes":["w1:p1"]}`); code != 200 || out["reading"] != float64(1) {
 		t.Fatalf("refresh: %d %v", code, out)
 	}
-	if code, _ := taskCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"local","panes":[]}`); code != 400 {
+	if code, _ := jsonCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"local","panes":[]}`); code != 400 {
 		t.Fatalf("no panes: %d", code)
 	}
-	if code, _ := taskCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"gog","panes":["w1:p1"]}`); code != 404 {
+	if code, _ := jsonCall(mux, "POST", "/api/pr/refresh", "", `{"machine":"gog","panes":["w1:p1"]}`); code != 404 {
 		t.Fatalf("an unknown machine: %d", code)
 	}
 	for i := 0; i < 200 && !settled(); i++ {

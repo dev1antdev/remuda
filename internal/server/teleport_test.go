@@ -17,11 +17,11 @@ func TestTeleportRefusals(t *testing.T) {
 		"relative folder": `{"machine":"local","pane":"w1:p1","target":"gog","folder":"w/app","agent":"claude"}`,
 		"bad arguments":   `{"machine":"local","pane":"w1:p1","target":"gog","folder":"/w/app","agent":"claude","args":"--x 'open"}`,
 	} {
-		if code, out := taskCall(mux, "POST", "/api/teleport", "", body); code != 400 {
+		if code, out := jsonCall(mux, "POST", "/api/teleport", "", body); code != 400 {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
 	}
-	if code, _ := taskCall(mux, "GET", "/api/teleport/nope", "", ""); code != 404 {
+	if code, _ := jsonCall(mux, "GET", "/api/teleport/nope", "", ""); code != 404 {
 		t.Errorf("a move nobody started: %d", code)
 	}
 }

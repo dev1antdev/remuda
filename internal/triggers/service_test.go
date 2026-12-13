@@ -19,7 +19,6 @@ type heard struct {
 	mu      sync.Mutex
 	pushes  []push.Payload
 	feed    []string
-	moves   []string
 	asked   []int // the ports the previews were asked about
 	viewed  bool
 	listens int // the try on which the port is found listening, 0 for never
@@ -43,12 +42,6 @@ func (h *heard) service(t *testing.T) *Service {
 		h.asked = append(h.asked, port)
 		return "vite", h.listens > 0 && len(h.asked) >= h.listens
 	}
-	s.MoveTask = func(machine, pane, column, why string) (string, bool, error) {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		h.moves = append(h.moves, pane+" → "+column+" ("+why+")")
-		return "Task #4 → " + column, true, nil
-	}
 	s.Viewed = func(machine, pane string) bool { h.mu.Lock(); defer h.mu.Unlock(); return h.viewed }
 	return s
 }
@@ -59,10 +52,10 @@ func (h *heard) ports() []int {
 	return append([]int(nil), h.asked...)
 }
 
-func (h *heard) counts() (pushes, feed, moves int) {
+func (h *heard) counts() (pushes, feed int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.pushes), len(h.feed), len(h.moves)
+	return len(h.pushes), len(h.feed)
 }
 
 func snapshot(first bool, at time.Time, panes ...coreapi.PaneInfo) events.Snapshot {
@@ -98,31 +91,31 @@ func TestWhatStoodBeforeIsNoNewsAndWhatAppearsIs(t *testing.T) {
 
 	s.OnMatch(match("w1:p1", WatchTests, failed, true, false, now))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 0 {
+	if p, _ := h.counts(); p != 0 {
 		t.Fatal("a failure standing on a pane there before remuda looked is where things stood, not news")
 	}
 	s.OnMatch(match("w1:p1", WatchTests, failed, true, true, now.Add(time.Minute)))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 0 {
+	if p, _ := h.counts(); p != 0 {
 		t.Fatal("the same row again when the stream opened anew is no news")
 	}
 	s.OnMatch(match("w1:p1", WatchTests, "FAIL    github.com/acme/api 0.2s", false, false, now.Add(2*time.Minute)))
-	eventually(t, "the push", func() bool { p, _, _ := h.counts(); return p == 1 })
+	eventually(t, "the push", func() bool { p, _ := h.counts(); return p == 1 })
 	if got := h.pushes[0]; got.Kind != "tests" || got.Title != "Tests failed in api" || got.Pane != "w1:p1" || !strings.Contains(got.Body, "FAIL") {
 		t.Fatalf("the push: %+v", got)
 	}
 	s.OnMatch(match("w1:p1", WatchTests, failed, false, false, now.Add(10*time.Minute)))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 1 {
+	if p, _ := h.counts(); p != 1 {
 		t.Fatal("within the quiet spell a pane's tests say nothing more")
 	}
 	s.OnMatch(match("w1:p1", WatchTests, failed, false, false, now.Add(TestsQuiet+3*time.Minute)))
-	eventually(t, "the next episode's push", func() bool { p, _, _ := h.counts(); return p == 2 })
+	eventually(t, "the next episode's push", func() bool { p, _ := h.counts(); return p == 2 })
 
 	// a pane born while watched: what it prints first is news, even as its watch begins
 	s.Observe(snapshot(false, now.Add(time.Hour), shell("w1:p1"), shell("w1:p2")))
 	s.OnMatch(match("w1:p2", WatchTests, failed, true, false, now.Add(time.Hour+time.Second)))
-	eventually(t, "the new pane's push", func() bool { p, _, _ := h.counts(); return p == 3 })
+	eventually(t, "the new pane's push", func() bool { p, _ := h.counts(); return p == 3 })
 }
 
 func TestTestsSayNothingWhileTheAgentWorksOrThePersonLooks(t *testing.T) {
@@ -133,7 +126,7 @@ func TestTestsSayNothingWhileTheAgentWorksOrThePersonLooks(t *testing.T) {
 	s.Observe(snapshot(true, now, agent))
 	s.OnMatch(match("w1:p1", WatchTests, failed, false, false, now))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 0 {
+	if p, _ := h.counts(); p != 0 {
 		t.Fatal("the agent is on it")
 	}
 	agent.AgentStatus = coreapi.StatusDone
@@ -143,14 +136,14 @@ func TestTestsSayNothingWhileTheAgentWorksOrThePersonLooks(t *testing.T) {
 	h.mu.Unlock()
 	s.OnMatch(match("w1:p1", WatchTests, "FAIL    github.com/acme/api 0.2s", false, false, now.Add(time.Second)))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 0 {
+	if p, _ := h.counts(); p != 0 {
 		t.Fatal("the person has its terminal open")
 	}
 	h.mu.Lock()
 	h.viewed = false
 	h.mu.Unlock()
 	s.OnMatch(match("w1:p1", WatchTests, "FAIL    github.com/acme/web 0.2s", false, false, now.Add(2*time.Second)))
-	eventually(t, "the push at rest, unwatched", func() bool { p, _, _ := h.counts(); return p == 1 })
+	eventually(t, "the push at rest, unwatched", func() bool { p, _ := h.counts(); return p == 1 })
 }
 
 func TestADevServerIsOfferedOnceItsPortListens(t *testing.T) {
@@ -192,40 +185,35 @@ func TestThePersonsRulesDoWhatTheySay(t *testing.T) {
 	rules, err := s.Replace([]Rule{
 		{ID: "p", Name: "Deployed", Match: "substring", Pattern: "DEPLOYED", Action: ActionPush, Enabled: true},
 		{ID: "f", Name: "Migrated", Match: "substring", Pattern: "migrated", Action: ActionFeed, Enabled: true},
-		{ID: "t", Name: "Ready for QA", Match: "regex", Pattern: `^ready for qa$`, Action: ActionTask, Column: "Testing", Enabled: true},
 		{ID: "v", Name: "Storybook", Match: "regex", Pattern: `Storybook .* started`, Action: ActionPreview, Enabled: true},
 		{ID: "off", Name: "Off", Match: "substring", Pattern: "x", Action: ActionPush},
 	})
-	if err != nil || len(rules) != 5 || resubscribed != 1 {
+	if err != nil || len(rules) != 4 || resubscribed != 1 {
 		t.Fatalf("replace: %v %d", err, resubscribed)
 	}
 	now := time.Now()
 	s.Observe(snapshot(true, now, shell("w1:p1")))
 	s.OnMatch(match("w1:p1", "rule:p", "DEPLOYED to staging", false, false, now))
 	s.OnMatch(match("w1:p1", "rule:f", "12 tables migrated", false, false, now))
-	s.OnMatch(match("w1:p1", "rule:t", "ready for qa", false, false, now))
 	s.OnMatch(match("w1:p1", "rule:v", "Storybook 8.0 for react-vite started at http://localhost:6006/", false, false, now))
 	s.OnMatch(match("w1:p1", "rule:off", "x", false, false, now))
 	s.OnMatch(match("w1:p1", "rule:gone", "x", false, false, now))
 	eventually(t, "every action", func() bool {
-		p, f, m := h.counts()
-		return p == 1 && f == 2 && m == 1 && s.OfferOf("gog", "w1:p1") != nil
+		p, f := h.counts()
+		return p == 1 && f == 1 && s.OfferOf("gog", "w1:p1") != nil
 	})
 	if got := h.pushes[0]; got.Kind != "trigger" || got.Title != "Deployed · api" || got.Body != "DEPLOYED to staging" {
 		t.Fatalf("the push: %+v", got)
 	}
-	if got := strings.Join(h.feed, "\n"); !strings.Contains(got, "Migrated · api | 12 tables migrated") || !strings.Contains(got, "Task #4 → Testing | Trigger “Ready for QA”: ready for qa") {
+	if got := strings.Join(h.feed, "\n"); !strings.Contains(got, "Migrated · api | 12 tables migrated") {
 		t.Fatalf("the activity: %s", got)
-	}
-	if got := h.moves[0]; !strings.HasPrefix(got, "w1:p1 → Testing (trigger “Ready for QA”") {
-		t.Fatalf("the move: %s", got)
 	}
 	if o := s.OfferOf("gog", "w1:p1"); o.Port != 6006 || o.By != "Storybook" {
 		t.Fatalf("the rule's offer: %+v", o)
 	}
 	s.OnMatch(match("w1:p1", "rule:p", "DEPLOYED to production", false, false, now.Add(10*time.Second)))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 1 {
+	if p, _ := h.counts(); p != 1 {
 		t.Fatal("a rule says one thing a pane in its quiet spell")
 	}
 }
@@ -239,7 +227,7 @@ func TestTheSameRowThroughTwoStreamsIsOneMatch(t *testing.T) {
 	s.OnMatch(match("w1:p1", WatchTests, failed, false, false, now.Add(time.Second)))         // the stream before, as it closes
 	s.OnMatch(match("w1:p1", WatchTests, failed, true, true, now.Add(1500*time.Millisecond))) // the one after, as it opens
 	time.Sleep(50 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 1 {
+	if p, _ := h.counts(); p != 1 {
 		t.Fatalf("one failure, %d pushes", p)
 	}
 }
@@ -252,18 +240,18 @@ func TestRowsThatStoodAreNoNewsWhenAStreamToldThemAgainButOneFromTheGapIs(t *tes
 	summary := "FAIL    github.com/acme/api 0.2s"
 	s.OnMatch(match("w1:p1", WatchTests, failed, false, false, now))
 	s.OnMatch(match("w1:p1", WatchTests, summary, false, false, now.Add(time.Second)))
-	eventually(t, "the run's push", func() bool { p, _, _ := h.counts(); return p == 1 })
+	eventually(t, "the run's push", func() bool { p, _ := h.counts(); return p == 1 })
 	// past the quiet spell a new stream begins, and remuda-core tells every row standing: the two seen, then one the
 	// pane printed while no stream stood
 	later := now.Add(TestsQuiet + time.Minute)
 	s.OnMatch(match("w1:p1", WatchTests, failed, true, true, later))
 	s.OnMatch(match("w1:p1", WatchTests, summary, true, true, later))
 	time.Sleep(30 * time.Millisecond)
-	if p, _, _ := h.counts(); p != 1 {
+	if p, _ := h.counts(); p != 1 {
 		t.Fatalf("rows told again as a stream opened are no news: %d pushes", p)
 	}
 	s.OnMatch(match("w1:p1", WatchTests, "--- FAIL: TestLogout (0.01s)", true, true, later))
-	eventually(t, "the push for the row from the gap", func() bool { p, _, _ := h.counts(); return p == 2 })
+	eventually(t, "the push for the row from the gap", func() bool { p, _ := h.counts(); return p == 2 })
 }
 
 func TestRefusalsAreKeptByMachine(t *testing.T) {

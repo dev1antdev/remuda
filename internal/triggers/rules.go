@@ -23,9 +23,11 @@ const file = "triggers.json"
 const (
 	ActionPush    = "push"    // a notification, and its row in the activity
 	ActionPreview = "preview" // the port the line names offered as a preview
-	ActionTask    = "task"    // the task whose agent runs in the pane moved to a column
 	ActionFeed    = "feed"    // a row in the activity, nothing more
 )
+
+// removedTask is the action a rule kept from before the task list went; it reads as a feed rule.
+const removedTask = "task"
 
 // Limits on what the person keeps.
 const (
@@ -43,14 +45,13 @@ type Rule struct {
 	Match   string `json:"match"`             // substring | regex
 	Pattern string `json:"pattern"`
 	Action  string `json:"action"`
-	Column  string `json:"column,omitempty"` // the column a task action moves the task to, by its title
 	Enabled bool   `json:"enabled"`
 }
 
 // Check trims a rule and says what is wrong with it; herdr reads the regex in Rust's dialect, so what Go's reads and
 // Rust's does not, or reads otherwise, is refused here, before it could refuse the person's watches on a machine.
 func Check(r *Rule) error {
-	r.Name, r.Pattern, r.Column = strings.TrimSpace(r.Name), strings.TrimRight(r.Pattern, "\r\n"), strings.TrimSpace(r.Column)
+	r.Name, r.Pattern = strings.TrimSpace(r.Name), strings.TrimRight(r.Pattern, "\r\n")
 	r.Machine, r.Dir = strings.TrimSpace(r.Machine), strings.TrimSpace(r.Dir)
 	switch {
 	case r.Name == "":
@@ -75,14 +76,6 @@ func Check(r *Rule) error {
 	}
 	switch r.Action {
 	case ActionPush, ActionPreview, ActionFeed:
-		r.Column = ""
-	case ActionTask:
-		if r.Column == "" {
-			return fmt.Errorf("trigger %q: name the column the task moves to", r.Name)
-		}
-		if utf8.RuneCountInString(r.Column) > MaxName {
-			return fmt.Errorf("trigger %q: a column's name is %d characters at most", r.Name, MaxName)
-		}
 	default:
 		return fmt.Errorf("trigger %q: unknown action %q", r.Name, r.Action)
 	}
@@ -118,12 +111,19 @@ type Store struct {
 	rules []Rule
 }
 
-// Open reads triggers.json from the state dir; a damaged file is no rules, said once.
+// Open reads triggers.json from the state dir; a damaged file is no rules, said once. A rule kept with the action that
+// moved a task reads as a feed rule, since there is no task list any more, and the field it used is gone with it.
 func Open(dir string) *Store {
 	st := &Store{dir: dir}
 	if err := state.LoadJSON(dir, file, &st.rules); err != nil {
 		log.Printf("%s is unreadable (%v): no triggers until it is fixed", file, err)
 		st.rules = nil
+	}
+	for i, rule := range st.rules {
+		if rule.Action == removedTask {
+			log.Printf("trigger %q moved a task; it now notes the line in the activity", rule.Name)
+			st.rules[i].Action = ActionFeed
+		}
 	}
 	return st
 }

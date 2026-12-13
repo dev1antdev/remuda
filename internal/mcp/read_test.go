@@ -4,29 +4,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dev1antdev/remuda/internal/tasksapi"
+	"github.com/dev1antdev/remuda/internal/doorapi"
 )
 
 func TestAgentStateWords(t *testing.T) {
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	ms := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
 	cases := []struct {
-		radar *tasksapi.Radar
+		radar *doorapi.Radar
 		want  string
 	}{
 		{nil, "unknown"},
-		{&tasksapi.Radar{State: "working", Since: ms(12 * time.Minute)}, "working 12 min"},
-		{&tasksapi.Radar{State: "working", Since: ms(20 * time.Second)}, "working just now"},
-		{&tasksapi.Radar{State: "working"}, "working"},
-		{&tasksapi.Radar{State: "blocked", Since: ms(90 * time.Minute)}, "waiting for the person 1 h 30 min"},
-		{&tasksapi.Radar{State: "done", Since: ms(2 * time.Hour)}, "finished 2 h ago"},
-		{&tasksapi.Radar{State: "done", Since: ms(5 * time.Second)}, "finished just now"},
-		{&tasksapi.Radar{State: "done"}, "finished"},
-		{&tasksapi.Radar{State: "idle", LastActive: ms(3 * 24 * time.Hour)}, "idle, last worked 3 d ago"},
-		{&tasksapi.Radar{State: "idle", LastActive: ms(10 * time.Second)}, "idle, last worked just now"},
-		{&tasksapi.Radar{State: "idle"}, "idle"},
-		{&tasksapi.Radar{State: "working", Since: ms(time.Minute), Alert: "stuck for 20 min"}, "needs the person: stuck for 20 min"},
-		{&tasksapi.Radar{State: "unknown"}, "unknown"},
+		{&doorapi.Radar{State: "working", Since: ms(12 * time.Minute)}, "working 12 min"},
+		{&doorapi.Radar{State: "working", Since: ms(20 * time.Second)}, "working just now"},
+		{&doorapi.Radar{State: "working"}, "working"},
+		{&doorapi.Radar{State: "blocked", Since: ms(90 * time.Minute)}, "waiting for the person 1 h 30 min"},
+		{&doorapi.Radar{State: "done", Since: ms(2 * time.Hour)}, "finished 2 h ago"},
+		{&doorapi.Radar{State: "done", Since: ms(5 * time.Second)}, "finished just now"},
+		{&doorapi.Radar{State: "done"}, "finished"},
+		{&doorapi.Radar{State: "idle", LastActive: ms(3 * 24 * time.Hour)}, "idle, last worked 3 d ago"},
+		{&doorapi.Radar{State: "idle", LastActive: ms(10 * time.Second)}, "idle, last worked just now"},
+		{&doorapi.Radar{State: "idle"}, "idle"},
+		{&doorapi.Radar{State: "working", Since: ms(time.Minute), Alert: "stuck for 20 min"}, "needs the person: stuck for 20 min"},
+		{&doorapi.Radar{State: "unknown"}, "unknown"},
 	}
 	for _, c := range cases {
 		if got := agentState(c.radar, now); got != c.want {

@@ -110,7 +110,7 @@ func TestOnlyTheGitLensReadsAreAViewersAndNoneAnAgentKeys(t *testing.T) {
 	if auth.ViewerAllows("POST", "/api/git/op") {
 		t.Error("a viewer may run git's writes")
 	}
-	key := auth.Key{Scope: auth.ScopeTasks}
+	key := auth.Key{Scope: auth.ScopeAgent}
 	if key.Allows("POST", "/api/git/op") || key.Allows("GET", "/api/git/log") {
 		t.Error("an agent's key reaches the Git lens")
 	}

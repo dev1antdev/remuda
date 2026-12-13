@@ -1,7 +1,7 @@
 // A page a viewer link signed in: it draws what the full page draws and hides every control that would type or change
 // anything. The server refuses those calls anyway (403); this keeps the buttons from being there. The pure part.
 
-// VIEWER_MODES are the modes a viewer has: the agents; the tasks, the code and the review all write
+// VIEWER_MODES are the modes a viewer has: the agents; the Jira list, the code and the review all need the person
 const VIEWER_MODES = new Set(["herdr"]);
 
 // VIEWER_PANELS are the panels a viewer has: the usage, the feed and a server's vitals (its panel hides its buttons for
@@ -17,7 +17,7 @@ export function viewerPlaces<T extends { mode?: string; panel?: string | null }>
 // VIEWER_COMMANDS are the palette's commands a viewer keeps: moving about, what a lens shows, the usage, the keys; the
 // look's rows and the screen-sharing mode go by their prefixes. Every other one types, starts, closes, renames or saves
 // something on the server.
-const VIEWER_COMMANDS = new Set(["next-needs", "mode:herdr", "lens:chat", "lens:terminal", "lens:git", "find", "timeline", "prompts", "export", "recap", "pins", "timelapse", "find-viewer", "timeline-viewer", "prompts-viewer", "ribbon", "export-viewer", "recap-viewer", "full", "rail", "panels", "split", "activity", "usage", "scorecard", "budgets", "keys", "server"]);
+const VIEWER_COMMANDS = new Set(["next-needs", "mode:herdr", "lens:chat", "lens:terminal", "lens:git", "find", "timeline", "prompts", "export", "recap", "pins", "timelapse", "find-viewer", "timeline-viewer", "prompts-viewer", "ribbon", "export-viewer", "recap-viewer", "full", "rail", "panels", "split", "activity", "usage", "budgets", "keys", "server"]);
 const VIEWER_COMMAND_PREFIXES = ["theme-", "text-", "lang-", "open-lens-", "sharing"];
 
 // viewerCommand says whether a viewer's palette lists the command with this id

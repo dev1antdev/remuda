@@ -29,7 +29,7 @@ func TestLeftoversAndTeleportAreNotRefusedForBeingOnRemudaCore(t *testing.T) {
 		{"POST", "/api/machines/gone/leftovers/remove?machine=local", `{"paths":["/w/x"]}`},
 		{"POST", "/api/teleport", `{"machine":"local","pane":"w1:p1","target":"local","folder":"/w/app","agent":"claude"}`},
 	} {
-		code, out := taskCall(mux, call.method, call.path, "", call.body)
+		code, out := jsonCall(mux, call.method, call.path, "", call.body)
 		if code == http.StatusConflict || strings.Contains(out["error"].(string), "remuda-core") {
 			t.Errorf("%s %s on remuda-core: %d %v", call.method, call.path, code, out)
 		}

@@ -2101,10 +2101,6 @@ body.is-resizing iframe {
   padding-bottom: 12px;
 }
 
-.tasks-sidebar {
-  width: var(--tasks-sidebar-w, 268px);
-}
-
 .sidebar-head {
   display: flex;
   justify-content: space-between;
@@ -5786,69 +5782,13 @@ ul.pick-list {
   background: var(--red-soft);
 }
 
-.tasks-tree {
-  padding: 0 8px;
-}
-
-.tasks-nav {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: calc(100% - 16px);
-  margin: 0 8px;
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--fg);
-  text-align: left;
-  transition: background var(--fast) var(--ease);
-}
-
-.tasks-tree .tasks-nav {
-  width: 100%;
-  margin: 0;
-}
-
-.tasks-nav:hover {
-  background: var(--bg-hover);
-}
-
 .tasks-nav.on {
   background: var(--bg-input);
   box-shadow: var(--shadow-sm);
 }
 
-.tasks-nav-glyph {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  color: var(--fg-dim);
-}
-
 .tasks-nav.on .tasks-nav-glyph {
   color: var(--accent);
-}
-
-.tasks-nav-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tasks-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-.tasks-star {
-  color: var(--amber);
 }
 
 .tasks-main {
@@ -5874,54 +5814,11 @@ ul.pick-list {
   white-space: nowrap;
 }
 
-.tasks-toggle {
-  color: var(--fg-dim);
-  font-size: var(--fs-13);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
 .tasks-search {
   width: 200px;
   max-width: 40vw;
   border-radius: 99px;
   padding: 0 14px;
-}
-
-.tasks-add {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 2px 20px 10px;
-  padding: 0 10px 0 12px;
-  height: 38px;
-  background: var(--bg-field);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
-}
-
-.tasks-add:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.tasks-add-plus {
-  display: inline-grid;
-  place-items: center;
-  color: var(--fg-faint);
-}
-
-.tasks-add input {
-  flex: 1;
-  border: 0;
-  background: none;
-  color: var(--fg);
-  padding: 0;
-  height: 100%;
-  outline: none;
 }
 
 .tasks-list {
@@ -5960,23 +5857,12 @@ ul.pick-list {
   text-decoration: line-through;
 }
 
-.tasks-check {
-  flex-shrink: 0;
-}
-
 .tasks-row-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tasks-prio {
-  font-weight: 700;
-  font-size: var(--fs-12);
-  font-family: var(--mono);
-  color: var(--amber);
 }
 
 .tasks-prio.p4,
@@ -6006,32 +5892,8 @@ ul.pick-list {
   background: none;
 }
 
-.tasks-due {
-  font-size: var(--fs-12);
-  color: var(--fg-dim);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .tasks-due.over {
   color: var(--red);
-}
-
-.tasks-row-project {
-  font-size: var(--fs-12);
-  color: var(--fg-faint);
-  white-space: nowrap;
-}
-
-.tasks-pager {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-variant-numeric: tabular-nums;
 }
 
 .tasks-detail {
@@ -6063,37 +5925,6 @@ ul.pick-list {
   color: var(--fg-dim);
 }
 
-.tasks-title {
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  color: var(--fg);
-  font-size: var(--fs-15);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  padding: 6px 8px;
-  margin: 0 -8px;
-  width: calc(100% + 16px);
-  min-width: 0;
-  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
-}
-
-.tasks-title:hover,
-.tasks-title:focus {
-  border-color: var(--line-strong);
-  background: var(--bg-input);
-  outline: none;
-}
-
-.tasks-field {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--fs-13);
-  min-height: var(--ctl-sm);
-  min-width: 0;
-}
-
 .tasks-field.labels {
   align-items: flex-start;
 }
@@ -6109,32 +5940,6 @@ ul.pick-list {
   align-items: center;
 }
 
-.tasks-field input[type="datetime-local"] {
-  height: var(--ctl-sm);
-  max-width: 100%;
-}
-
-.tasks-labels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  position: relative;
-  min-height: var(--ctl-sm);
-}
-
-.tasks-label-pick {
-  position: relative;
-}
-
-.tasks-label-pick input {
-  height: var(--ctl-xs);
-  padding: 0 9px;
-  font-size: var(--fs-12);
-  width: 150px;
-  border-radius: 99px;
-}
-
 .row-menu.label-menu {
   position: absolute;
   left: 0;
@@ -6144,13 +5949,6 @@ ul.pick-list {
 
 .row-menu.label-menu button {
   font-size: var(--fs-13);
-}
-
-.tasks-send {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
 }
 
 .tasks-send > .linkish {
@@ -6208,35 +6006,8 @@ ul.pick-list {
   overflow-wrap: anywhere;
 }
 
-.tasks-desc {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: var(--fs-13);
-}
-
 .tasks-desc .tasks-field-name {
   width: auto;
-}
-
-.tasks-html {
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-
-.tasks-html p {
-  margin: 0 0 8px;
-}
-
-.tasks-html ul,
-.tasks-html ol {
-  margin: 0 0 8px;
-  padding-left: 20px;
-}
-
-.tasks-html input[type="checkbox"] {
-  margin-right: 6px;
-  vertical-align: -3px;
 }
 
 .tasks-detail-foot {
@@ -7122,149 +6893,6 @@ button.usage-row:hover {
   text-align: right;
 }
 
-/* ---- the models' scorecard (features/usage/ScorecardTab.tsx): the Usage panel's Models tab, a row per agent and model,
-   the best figure of a column in green, one that stands on too few runs faint; on a phone each row is a card ---- */
-
-.scorecard-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.scorecard {
-  display: flex;
-  flex-direction: column;
-  font-size: var(--fs-13);
-}
-
-.score-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 2fr) repeat(7, minmax(0, 1fr)) var(--ctl-sm);
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--r-md);
-}
-
-.score-row:nth-child(even) {
-  background: var(--bg-input);
-}
-
-.score-head {
-  align-items: end;
-  font-size: var(--fs-11);
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--fg-faint);
-}
-
-.score-head > span:not(:first-child),
-.score-cell {
-  text-align: right;
-}
-
-.score-model {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.score-model-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.score-model-title,
-.score-runs {
-  overflow-wrap: anywhere;
-}
-
-.score-runs {
-  font-size: var(--fs-11);
-  color: var(--fg-faint);
-}
-
-.score-cell {
-  color: var(--fg);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.score-cell.is-few .score-figure {
-  color: var(--fg-faint);
-}
-
-.score-cell.is-best .score-figure {
-  color: var(--green);
-  font-weight: 600;
-}
-
-.score-label {
-  display: none;
-}
-
-.score-try {
-  display: flex;
-  justify-content: flex-end;
-}
-
-@media (max-width: 768px) {
-  .score-head {
-    display: none;
-  }
-
-  .score-row {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 4px 16px;
-    padding: 10px;
-  }
-
-  .score-model {
-    grid-column: 1 / -1;
-    margin-bottom: 4px;
-    padding-right: calc(var(--ctl-sm) + 8px);
-  }
-
-  .score-try {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-  }
-
-  .score-cell {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-    white-space: normal;
-  }
-
-  .score-label {
-    display: inline;
-    min-width: 0;
-    color: var(--fg-dim);
-    font-size: var(--fs-12);
-    text-align: left;
-  }
-
-  .score-figure {
-    white-space: nowrap;
-  }
-}
-
-/* ---- the board: a project's columns side by side, its tasks as cards ---- */
-
-.board-host {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  transition: opacity var(--base) var(--ease);
-}
-
 .board-host.loading {
   opacity: 0.6;
 }
@@ -7281,81 +6909,13 @@ button.usage-row:hover {
   overflow-y: hidden;
 }
 
-.board-col {
-  flex: 0 0 272px;
-  max-height: 100%;
-  min-height: 120px;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-raised);
-  border: 1px solid transparent;
-  border-radius: var(--r-lg);
-  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
-}
-
 .board-col.over {
   border-color: var(--accent);
   background: var(--bg-elev);
 }
 
-.board-col-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 6px 6px 12px;
-  font-size: var(--fs-13);
-  font-weight: 600;
-}
-
-.board-col-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.board-col.kind-done .board-col-title {
-  color: var(--fg-dim);
-}
-
-.board-col-body {
-  flex: 1;
-  min-height: 40px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 8px 8px;
-}
-
-.board-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 11px;
-  background: var(--bg-input);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease), opacity var(--fast) var(--ease), transform var(--fast) var(--ease);
-}
-
-/* a card lifts a little under the pointer */
-.board-card:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
-}
-
 .board-card.is-open {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.board-card:focus-visible {
-  outline: none;
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
@@ -7368,93 +6928,8 @@ button.usage-row:hover {
   text-decoration: line-through;
 }
 
-.board-card.drop-before::before {
-  content: "";
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  top: -5px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent);
-}
-
-.board-drop-end {
-  height: 2px;
-  margin: 0 4px;
-  border-radius: 1px;
-  background: var(--accent);
-}
-
-.board-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.board-card-title {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-13);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.board-card-menu {
-  position: relative;
-  margin: -4px -6px -4px 0;
-  opacity: 0;
-  transition: opacity var(--fast) var(--ease);
-}
-
-.board-card:hover .board-card-menu,
-.board-card:focus-within .board-card-menu,
-.board-card-menu:has([aria-expanded="true"]) {
-  opacity: 1;
-}
-
-.board-card-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-12);
-}
-
 .board-card-chips .tasks-ident {
   flex: none;
-}
-
-.board-add input {
-  width: 100%;
-  height: var(--ctl-sm);
-}
-
-.tasks-fieldv {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tasks-fieldv-name {
-  color: var(--fg-faint);
-}
-
-.tasks-field .field-text {
-  flex: 1;
-  min-width: 0;
-  height: var(--ctl-sm);
-}
-
-.tasks-field input[type="date"] {
-  height: var(--ctl-sm);
-  max-width: 100%;
 }
 
 .field-link {
@@ -7475,15 +6950,6 @@ button.usage-row:hover {
   flex: 1 1 160px;
   min-width: 120px;
   height: var(--ctl-sm);
-}
-
-.tasks-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  white-space: nowrap;
 }
 
 /* ---- project settings: the columns, each with its marks ---- */
@@ -8209,38 +7675,9 @@ rect.ribbon-s.is-shown {
   }
 }
 
-/* ---- an agent on a task ---- */
-.tasks-row-run {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--r-sm);
-  background: var(--bg-elev);
-  flex-shrink: 0;
-}
-
 .tasks-row-run .radar-logo {
   width: 12px;
   height: 12px;
-}
-
-.tasks-row-run.is-finished {
-  background: var(--green-soft);
-}
-
-.tasks-run {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--bg-input);
-}
-
-.tasks-run.is-finished {
-  border-color: var(--green-ring);
 }
 
 .tasks-run.is-failed,
@@ -8248,72 +7685,9 @@ rect.ribbon-s.is-shown {
   opacity: 0.75;
 }
 
-.tasks-run-logo {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-md);
-  background: var(--bg-elev);
-  flex-shrink: 0;
-}
-
 .tasks-run-logo .radar-logo {
   width: 16px;
   height: 16px;
-}
-
-.tasks-run-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-  font-size: var(--fs-13);
-}
-
-.tasks-run-title code {
-  font: var(--fs-12) var(--mono);
-  background: var(--bg);
-  padding: 1px 5px;
-  border-radius: var(--r-xs);
-}
-
-.tasks-run-sub {
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  overflow-wrap: anywhere;
-}
-
-.tasks-comments {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tasks-comment {
-  padding: 8px 10px;
-}
-
-.tasks-comment.by-agent {
-  border-color: var(--line-strong);
-}
-
-.tasks-comment-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-  font-size: var(--fs-12);
-  color: var(--fg-dim);
-}
-
-.tasks-comment-who {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 500;
-  color: var(--fg);
 }
 
 .tasks-label .icon-btn {
@@ -8334,11 +7708,6 @@ rect.ribbon-s.is-shown {
   height: 13px;
 }
 
-.tasks-comment-when {
-  color: var(--fg-faint);
-  flex: 1;
-}
-
 .tasks-comment-head .icon-btn {
   width: 22px;
   height: 22px;
@@ -8347,42 +7716,6 @@ rect.ribbon-s.is-shown {
 
 .tasks-comment:hover .tasks-comment-head .icon-btn {
   opacity: 1;
-}
-
-.tasks-comment-body {
-  font-size: var(--fs-13-5);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.tasks-comment-body > :first-child {
-  margin-top: 0;
-}
-
-.tasks-comment-body > :last-child {
-  margin-bottom: 0;
-}
-
-.tasks-comment-done {
-  align-self: flex-start;
-}
-
-.tasks-comment-add {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-.tasks-comment-add textarea {
-  flex: 1;
-  min-width: 0;
-}
-
-.tasks-start .tasks-toggle {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  align-self: flex-start;
 }
 
 /* ---- what an answer spent, forward, quick prompts, dictation ---- */
@@ -13079,79 +12412,11 @@ body:has(.status-bar) .toasts {
   font-weight: 500;
 }
 
-/* ---- tasks: who made a task (an agent's key and pane), and the Markdown an agent writes a description in
-   (internal/tasks/markdown.go): headings, quotes and rules the editor never wrote before ---- */
+/* ---- the Markdown an agent writes in a description of its own (internal/markdown): headings, quotes and rules the
+   editor never wrote before ---- */
 .task-source {
   padding: 0 4px;
   color: var(--fg-dim);
-}
-
-.tasks-source {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--fs-11);
-  color: var(--fg-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 40%;
-}
-
-.tasks-html h1,
-.tasks-html h2,
-.tasks-html h3,
-.tasks-html h4 {
-  margin: 10px 0 6px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.tasks-html h1 {
-  font-size: var(--fs-15);
-}
-
-.tasks-html h2 {
-  font-size: var(--fs-13-5);
-}
-
-.tasks-html h3,
-.tasks-html h4 {
-  font-size: var(--fs-13);
-}
-
-.tasks-html > :first-child {
-  margin-top: 0;
-}
-
-.tasks-html blockquote {
-  margin: 0 0 8px;
-  padding: 2px 0 2px 10px;
-  border-left: 2px solid var(--line-strong);
-  color: var(--fg-dim);
-}
-
-.tasks-html blockquote p:last-child {
-  margin-bottom: 0;
-}
-
-.tasks-html hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 10px 0;
-}
-
-.tasks-html pre code {
-  display: block;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-}
-
-.tasks-html li > ul,
-.tasks-html li > ol {
-  margin: 2px 0 0;
 }
 
 /* ---- an agent schedule (features/schedules/ScheduleEditor.tsx, Schedules.tsx): the agent's mark before the label, the
@@ -13682,19 +12947,6 @@ body:has(.status-bar) .toasts {
   min-width: 0;
 }
 
-.tasks-row-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-  margin-left: 4px;
-}
-
-.board-col-mark {
-  display: inline-grid;
-  place-items: center;
-  color: var(--fg-dim);
-}
-
 @media (max-width: 920px) {
   .proposed-bar {
     margin: 2px 12px 8px;
@@ -13708,10 +12960,6 @@ body:has(.status-bar) .toasts {
 
   .tasks-row.with-actions .tasks-row-title {
     min-width: 60%;
-  }
-
-  .tasks-row-actions {
-    margin-left: auto;
   }
 }
 
@@ -13728,26 +12976,6 @@ body:has(.status-bar) .toasts {
   border-color: var(--accent-ring);
 }
 
-/* the count and the actions keep to the left: the toasts live in the bottom right corner, over the bar's other end */
-.bulk-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 20px 0;
-  padding: 8px 10px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  font-size: var(--fs-13);
-}
-
-.bulk-count {
-  flex: none;
-  margin-right: 6px;
-  color: var(--fg-dim);
-  font-variant-numeric: tabular-nums;
-}
-
 /* a finger held on a row starts the selection: the browser's own callout and text selection stay out of it */
 @media (pointer: coarse) {
   .tasks-row,
@@ -13758,29 +12986,6 @@ body:has(.status-bar) .toasts {
 }
 
 @media (max-width: 920px) {
-  .bulk-bar {
-    margin: 8px 12px 0;
-    flex-wrap: wrap;
-  }
-
-  .bulk-count {
-    flex-basis: 100%;
-    margin-right: 0;
-  }
-}
-
-/* #8 Task cost: what a task's agents spent, on the chips and under the run */
-.tasks-cost {
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tasks-run-spent {
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-variant-numeric: tabular-nums;
 }
 
 .tasks-run-spent.is-amber {
@@ -13791,8 +12996,8 @@ body:has(.status-bar) .toasts {
   color: var(--red);
 }
 
-/* ---- a project's agents on their own (internal/tasks: queue.go, pipeline.go): the Queued column's line, a card the
-   queue could not start, a run's place in its pipeline, and the settings' sections ---- */
+/* ---- a project's agents on their own: the Queued column's line, a card the queue could not start, a run's place in
+   its pipeline, and the settings' sections ---- */
 .board-col-note {
   margin: -2px 10px 6px;
   color: var(--fg-faint);
@@ -13803,21 +13008,6 @@ body:has(.status-bar) .toasts {
 
 .board-col-note.is-amber {
   color: var(--amber);
-}
-
-.board-col-note.is-green {
-  color: var(--green);
-}
-
-.tasks-refused {
-  padding: 0 4px;
-  background: var(--amber-soft);
-  color: var(--amber);
-}
-
-.tasks-run-stage {
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
 }
 
 .tasks-run-stage.is-amber {
@@ -13985,19 +13175,6 @@ body:has(.status-bar) .toasts {
 .modal .verdict-ask span {
   flex: 1;
   min-width: 0;
-}
-
-.tasks-run-pr {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 3px;
-}
-
-.tasks-pr {
-  padding: 0;
-  border: 0;
 }
 
 .tasks-pr .pr-state {
@@ -15003,30 +14180,6 @@ button.pr-line:hover {
   color: var(--fg-faint);
 }
 
-/* ---- bulk start: the tasks named in the dialog that starts an agent on each ---- */
-.tasks-start-list {
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--fs-12);
-  max-height: 9em;
-  overflow-y: auto;
-}
-
-.tasks-start-list li {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tasks-start-list li code {
-  color: var(--fg-faint);
-  margin-right: 4px;
-}
-
 .tasks-start-list li.quiet {
   color: var(--fg-faint);
 }
@@ -15486,6 +14639,69 @@ button.pr-line:hover {
   display: flex;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* ---- the Jira mode (features/jira/Jira.tsx): the issues, the one open and the ways to hand it to an agent ---- */
+.jira-jql {
+  flex: 1;
+  min-width: 120px;
+  font-family: var(--mono);
+}
+
+.jira-row .jira-chip {
+  max-width: none;
+  flex-shrink: 0;
+}
+
+.jira-row-type,
+.jira-row-who {
+  font-size: var(--fs-11);
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+.jira-more {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--fs-12);
+  color: var(--fg-faint);
+}
+
+.jira-title {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.jira-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jira-description {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jira-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.jira-place {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--fs-12);
+  color: var(--fg-dim);
+}
+
+.jira-actions {
+  flex-wrap: wrap;
 }
 
 /* ---- backups (features/settings/BackupSection.tsx): the cockpit's state copied to another machine ---- */

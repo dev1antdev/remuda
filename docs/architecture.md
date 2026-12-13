@@ -20,7 +20,7 @@ Three rings, and a dependency may only point inwards.
 │  chat       the conversation behind a pane                           │
 │  review     the Changes lens                                         │
 │  updates    what a machine can update, and running it as a job       │
-│  tasks      the task list, and starting an agent on a task           │
+│  jira       the person's issues (read only), and an agent on one     │
 │  health · jobs · restart · watch · radar · watchdog · push ·         │
 │  schedule · search · usage · quick · recipes · scenes · code         │
 ├─ the floor ──────────────────────────────────────────────────────────┤
@@ -47,7 +47,7 @@ The contexts are the bounded contexts of the product, in its own words:
 | Transcripts | what an agent said, read-only | `transcript`, `chat`, `search`, `usage` |
 | Review | a folder's uncommitted work since the last look, its risk, the secret check before its commit, and the checkouts of one repository changing the same files | `review`, `secrets`, `collisions` |
 | Updates | updating remuda-core, the agents, remuda; the restarts after | `updates`, `jobs`, `restart` |
-| Tasks | remuda's own list, and an agent started on a task | `tasks` |
+| Jira | the person's issues, read only, and an agent started on one | `jira` |
 | Alerts | pushes to the phone | `push` |
 | Schedules | prompts on a timetable | `schedule` |
 | Recipes | the saved ways to start an agent | `recipes` |
@@ -108,7 +108,7 @@ down through, and one folder per lens.
 │         the overlays), the URL that follows it, Header, PaneArea,    │
 │         Overlays — the only place features compose                   │
 ├─ features ───────────────────────────────────────────────────────────┤
-│  roster · chat · terminal · review · tasks · updates · usage ·       │
+│  roster · chat · terminal · review · jira · updates · usage ·        │
 │  search · schedules · alerts · files · code · agents · quick ·       │
 │  recipes · scenes                                                    │
 │  one folder each: api.ts (its routes), pure modules with their       │
@@ -154,10 +154,10 @@ down through, and one folder per lens.
 ## Why it is cut this way
 
 The product is a set of lenses on remuda-core and the transcripts: the roster,
-the chat, the terminal, the Changes lens, the updates, the tasks. Each
+the chat, the terminal, the Changes lens, the updates, the Jira issues. Each
 lens is a context with a vocabulary of its own, and the code uses that
 vocabulary (`Input.Submit`, `Conversation`, `Baseline`, `Update`,
-`Launcher`). The domain is thin — the state lives in remuda-core, git and the
+`Issue`). The domain is thin — the state lives in remuda-core, git and the
 session files — so there are no aggregates, repositories or command
 buses: a service with methods, ports for the two things every context
 needs (a shell on a machine, and its core), and a bus for the few things they tell

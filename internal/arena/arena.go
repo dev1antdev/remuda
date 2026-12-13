@@ -61,7 +61,6 @@ type Arena struct {
 	ID      int       `json:"id"`
 	Title   string    `json:"title"`
 	Prompt  string    `json:"prompt"`
-	TaskID  int64     `json:"task_id,omitempty"`
 	Created time.Time `json:"created"`
 	Lanes   []Lane    `json:"lanes"`
 	Kept    int       `json:"kept,omitempty"` // the lane kept, 0 while undecided
@@ -174,10 +173,10 @@ func (st *Store) save() error {
 }
 
 // Create keeps a new arena with its lanes starting, and gives it its id.
-func (st *Store) Create(title, prompt string, taskID int64, lanes []LaneRequest, now time.Time) (Arena, error) {
+func (st *Store) Create(title, prompt string, lanes []LaneRequest, now time.Time) (Arena, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	a := Arena{ID: st.next, Title: title, Prompt: prompt, TaskID: taskID, Created: now}
+	a := Arena{ID: st.next, Title: title, Prompt: prompt, Created: now}
 	for i, l := range lanes {
 		a.Lanes = append(a.Lanes, Lane{ID: i + 1, Machine: l.Machine, Workspace: l.Workspace, Agent: l.Agent, Model: strings.TrimSpace(l.Model), State: LaneStarting})
 	}
