@@ -460,3 +460,21 @@ func parts(v string) []int {
 	}
 	return out
 }
+
+// Has says whether a version was read for that agent on the machine: claude, codex, gemini or kimi, and no other.
+func (r *Report) Has(agent string) bool {
+	if r == nil {
+		return false
+	}
+	switch agent {
+	case "claude":
+		return r.Claude != ""
+	case "codex":
+		return r.Codex != ""
+	case "gemini":
+		return r.Gemini != ""
+	case "kimi":
+		return r.Kimi != ""
+	}
+	return false
+}

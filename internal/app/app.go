@@ -479,8 +479,23 @@ func Run(ctx context.Context, o Options) error {
 	retiring := retirements(cookbook, schedules, fleet, watcher, meter, vitals)
 	scouts := &sessions.Launcher{Machines: fleet, Watch: watcher, Input: input, Notify: pushSvc.Broadcast}
 	// a start the plan window holds is offered on the other vendor, and run once when the person takes it
-	offers := &planOffers{limits: planLimits, vitals: vitals, recipes: cookbook, schedules: schedules}
-	planLimits.Run = offers.Run
+	// a start the plan window holds is offered on the other vendor, and run once when the person takes it
+	planLimits.Lacks = func(machine, agent string) bool {
+		r := vitals.Report(machine)
+		return r != nil && !r.Has(agent)
+	}
+	planLimits.ModelFor = cookbook.ModelFor
+	planLimits.Run = func(off limits.Offer) (string, error) {
+		switch off.Kind {
+		case limits.OfferSchedule:
+			ran, err := schedules.RunAs(off.Schedule, schedule.Swap{Agent: off.To, Model: off.Model})
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("“%s” %s", ran.Label, ran.LastResult), nil
+		}
+		return "", errors.New("an offer of no known kind")
+	}
 	schedules.Agents = schedule.Agents{
 		Start: func(s schedule.Schedule) (schedule.Started, error) {
 			start, err := s.Start()
@@ -507,8 +522,10 @@ func Run(ctx context.Context, o Options) error {
 			return answer
 		},
 		Denied: func(machine, pane string) transcript.Denials { return chats.Denied(machine, pane, "") },
-		Hold:   offers.Hold,
-		Offer:  offers.Schedule,
+		Hold:   func(s schedule.Schedule) string { return planLimits.HeldWhy(s.Machine, s.Agent) },
+		Offer: func(s schedule.Schedule, why string) {
+			planLimits.OfferInstead(limits.Offer{Kind: limits.OfferSchedule, Schedule: s.ID, Title: s.Label, Machine: s.Machine}, s.Agent, s.Machine, s.Dir, why)
+		},
 		Status: func(machine, pane string) string {
 			info, snap := chats.Pane(machine, pane)
 			switch {

@@ -50,6 +50,48 @@ func offerKey(o Offer) string {
 	return fmt.Sprintf("%s|0|0|%s|%s", o.Kind, o.Schedule, o.Episode)
 }
 
+// HeldWhy is why the agent's window holds it on the machine, "" when it does not.
+func (s *Service) HeldWhy(machine, agent string) string {
+	if hold, held := s.Holding(machine, agent); held {
+		return hold.Why
+	}
+	return ""
+}
+
+// other is the vendor that could run what the window holds for agent, "" when none can: not installed on the machine
+// (any machine, when machine is ""), or held by its own window.
+func (s *Service) other(machine, agent string) string {
+	to := Other(agent)
+	if to == "" {
+		return ""
+	}
+	if machine != "" && s.Lacks != nil && s.Lacks(machine, to) {
+		return ""
+	}
+	if _, held := s.Holding(machine, to); held {
+		return ""
+	}
+	return to
+}
+
+// OfferInstead is the person's chance to run work the plan window holds on the other vendor's agent now, when that
+// agent is on the machine and its own windows hold nothing: from is the agent the limit holds, at where it would run,
+// dir the folder a recipe's model is looked up for, why the hold in the caller's words. True when it was made now.
+func (s *Service) OfferInstead(o Offer, from, at, dir, why string) bool {
+	to := s.other(o.Machine, from)
+	hold, held := s.Holding(at, from)
+	if to == "" || !held {
+		return false
+	}
+	offer := hold.Offer(o)
+	offer.From, offer.To = from, to
+	if s.ModelFor != nil {
+		offer.Model = s.ModelFor(to, at, dir)
+	}
+	offer.Why = why // the caller's own words: a schedule's are its label's
+	return s.Offer(offer)
+}
+
 // Offer keeps an offer and pushes it, unless one stands already for the same schedule and episode; true when it was
 // made now.
 func (s *Service) Offer(o Offer) bool {

@@ -68,3 +68,31 @@ func TestCheckRefusesWhatTheCreateRoutesRefuse(t *testing.T) {
 		t.Errorf("the error names the recipe: %v", err)
 	}
 }
+
+// ModelFor is the model a recipe of the agent names: the folder's first, one for any folder after it, "" for none.
+func TestModelForPrefersTheFoldersRecipe(t *testing.T) {
+	st := New(t.TempDir())
+	if _, err := st.Replace([]Recipe{
+		{ID: "a", Name: "general", Agent: "codex", Model: "gpt-general"},
+		{ID: "b", Name: "app", Agent: "codex", Dir: "/code/app", Model: "gpt-app"},
+		{ID: "c", Name: "gog app", Agent: "codex", Machine: "gog", Dir: "/code/gogapp", Model: "gpt-app-on-gog"},
+		{ID: "d", Name: "claude", Agent: "claude", Model: "opus"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.ModelFor("codex", "local", "/code/app"); got != "gpt-app" {
+		t.Errorf("the folder's recipe: %q", got)
+	}
+	if got := st.ModelFor("codex", "gog", "/code/gogapp"); got != "gpt-app-on-gog" {
+		t.Errorf("a recipe for the folder on its machine: %q", got)
+	}
+	if got := st.ModelFor("codex", "local", "/code/gogapp"); got != "gpt-general" {
+		t.Errorf("a machine's recipe asked for another machine: %q", got)
+	}
+	if got := st.ModelFor("codex", "local", "/code/other"); got != "gpt-general" {
+		t.Errorf("any folder's recipe: %q", got)
+	}
+	if got := st.ModelFor("gemini", "local", "/code/app"); got != "" {
+		t.Errorf("no recipe at all: %q", got)
+	}
+}
