@@ -257,10 +257,16 @@ not style.
   `features/<name>/` (one folder per lens or panel: its server calls in
   its own `api.ts`, its pure logic in modules with tests beside them, its
   screen in pieces), `app/` (the shell: the store, the URL, the header,
-  the pane area, the overlays). A dependency points down that list; a
-  feature never imports another feature's screens; `app/` is the only
-  place that composes them. The terminal is an engine outside React
-  (`features/terminal/engine/`) with `Terminal.tsx` as its mount.
+  the pane area, the overlays). The layers point one way: `lib/` takes
+  nothing from above; `ui/` takes `lib/`, `ui/` and `features/files/target`;
+  a feature takes `lib/`, `ui/`, its own files, other features' pure
+  modules, the page state from `app/` (`store`, `act`, `current`, `theme`,
+  `lang`, `openLens`, `nextKey`, `escape`) and the feature components
+  `web/src/app/layers.test.ts` lists with a reason; `app/` and
+  `features/settings/` compose screens. That test fails on an import
+  outside the rule and on a listed piece no longer used. The terminal is
+  an engine outside React (`features/terminal/engine/`) with
+  `Terminal.tsx` as its mount.
 - **Commit messages are one plain sentence** about what changed for the
   person, not a list of files: *"Chats follow an agent update: restarted
   with their sessions resumed"*, *"Machines can be renamed, the local one

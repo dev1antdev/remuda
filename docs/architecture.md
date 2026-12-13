@@ -139,10 +139,22 @@ down through, and one folder per lens.
    notice, the confirm, the viewers. `actions` are the only writes, the
    URL follows it (`app/url.ts`), and nothing fixes selection up in
    effects — `current.ts` derives the shown pane every render.
-3. **A feature never imports another feature's screens.** Its `api.ts`
-   and pure modules are fair game, and the few pieces shared on purpose
-   live where they are named (`agents/SendToAgent`, `files/target`).
-   `app/` composes.
+3. **The layers point one way, and a test holds the line**
+   (`app/layers.test.ts`): `lib/` takes nothing from above itself; `ui/`
+   takes `lib/`, `ui/` and the one shared `features/files/target`; a
+   feature takes `lib/`, `ui/`, its own files, other features' pure
+   modules (their `api.ts` and other lowercase modules), the page state
+   and actions from `app/` — `store`, `act`, `current`, `theme`, `lang`,
+   `openLens`, `nextKey`, `escape`, nothing else there — and the few
+   feature components listed in the test with the reason each is shared
+   (`agents/SendToAgent`, `agents/DenySwitch`, `usage/RetiredNotice`,
+   `roster/CollisionMark`, `recipes/RecipeMark`, `recipes/RecipesDialog`,
+   `review/Hunk`, `repos/PushHeldDialog`, `updates/Updates`). `app/` and
+   `features/settings/` compose screens: settings may draw any feature's
+   component, and the updates dialog is shared because it opens on top of
+   Settings. An import outside the rule fails the test and names the file
+   and the import; a listed piece no longer used fails it too, so the list
+   does not rot.
 4. **The terminal is an engine outside React.** `features/terminal/
    engine/` is plain TypeScript — the transport, the intercepted modes,
    the mouse reports, the selection that stays with the text, the layer,
