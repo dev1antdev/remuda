@@ -1,4 +1,4 @@
-package server
+package roster
 
 import (
 	"encoding/json"
@@ -45,8 +45,8 @@ func TestRosterCarriesThePanesSubagents(t *testing.T) {
 	for counts.Count("local", "w1:p1") == nil && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	s := &Server{Radar: radar.New(t.TempDir(), nil), Usage: usage.NewTracker(), Review: review.New(t.TempDir()), Subagents: counts}
-	sessions := s.sessionsFromSnapshot("local", snap)
+	src := &Sources{Radar: radar.New(t.TempDir(), nil), Usage: usage.NewTracker(), Review: review.New(t.TempDir()), Subagents: counts}
+	sessions := src.Sessions("local", snap)
 	panes := map[string]string{}
 	for _, pane := range sessions[0].Tabs[0].Panes {
 		body, err := json.Marshal(pane)

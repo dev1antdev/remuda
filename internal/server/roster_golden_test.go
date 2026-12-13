@@ -1,10 +1,14 @@
 package server
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"flag"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +116,19 @@ func rosterFixture(t *testing.T) *Server {
 // moves packages.
 func TestRosterGolden(t *testing.T) {
 	s := rosterFixture(t)
+	mc, err := s.Machines.Get(machines.LocalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the answer names this machine and this system: the golden keeps those two as placeholders, so it pins the model
+	// and not the runner
+	pin := func(body []byte) []byte {
+		text := strings.ReplaceAll(string(body), `"label":"`+mc.Label()+`"`, `"label":"${label}"`)
+		return []byte(strings.ReplaceAll(text, `"os":"`+runtime.GOOS+`"`, `"os":"${os}"`))
+	}
+	unpin := func(body []byte) []byte {
+		return []byte(strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS).Replace(string(body)))
+	}
 	cases := []struct {
 		name       string
 		viewer     bool
@@ -123,17 +140,15 @@ func TestRosterGolden(t *testing.T) {
 		{name: "roster-restricted.json", restricted: true},
 		{name: "roster-server.json", server: true},
 	}
-	etags := map[string]string{}
 	for _, c := range cases {
 		s.Machines.SetServer(c.server)
 		body, etag := s.rosterFor(c.viewer, c.restricted)
-		etags[c.name] = etag
 		path := filepath.Join("testdata", c.name)
 		if *updateGolden {
 			if err := os.MkdirAll("testdata", 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, append(body, '\n'), 0o644); err != nil {
+			if err := os.WriteFile(path, append(pin(body), '\n'), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			continue
@@ -142,28 +157,15 @@ func TestRosterGolden(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v (run with -update to record it)", c.name, err)
 		}
-		if got, want := string(body), string(want); got+"\n" != want && got != want {
+		expected := bytes.TrimSuffix(unpin(want), []byte("\n"))
+		if got, want := string(body), string(expected); got != want {
 			t.Errorf("%s differs from the golden:\n got %s\nwant %s", c.name, got, want)
+			continue
 		}
-	}
-	if *updateGolden {
-		raw, _ := json.MarshalIndent(etags, "", "  ")
-		if err := os.WriteFile(filepath.Join("testdata", "roster-etags.json"), append(raw, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	want, err := os.ReadFile(filepath.Join("testdata", "roster-etags.json"))
-	if err != nil {
-		t.Fatalf("roster-etags.json: %v (run with -update to record it)", err)
-	}
-	var saved map[string]string
-	if err := json.Unmarshal(want, &saved); err != nil {
-		t.Fatal(err)
-	}
-	for name, etag := range etags {
-		if saved[name] != etag {
-			t.Errorf("%s: ETag %q, want %q", name, etag, saved[name])
+		// the ETag is the server's own hash of that very answer, so it is computed from the expected bytes
+		sum := sha256.Sum256(expected)
+		if want := `"` + hex.EncodeToString(sum[:12]) + `"`; etag != want {
+			t.Errorf("%s: ETag %q, want %q", c.name, etag, want)
 		}
 	}
 }

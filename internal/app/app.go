@@ -50,6 +50,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/resources"
 	"github.com/dev1antdev/remuda/internal/restart"
 	"github.com/dev1antdev/remuda/internal/review"
+	"github.com/dev1antdev/remuda/internal/roster"
 	"github.com/dev1antdev/remuda/internal/said"
 	"github.com/dev1antdev/remuda/internal/schedule"
 	"github.com/dev1antdev/remuda/internal/scratch"
@@ -264,7 +265,7 @@ func Run(ctx context.Context, o Options) error {
 			return screen.Text, err
 		},
 		Folder: func(machineID, dir string, ws *coreapi.WorkspaceInfo) string {
-			return server.FolderOf(ws.Worktree, reviews.Root(machineID, dir), dir)
+			return roster.FolderOf(ws.Worktree, reviews.Root(machineID, dir), dir)
 		},
 		Own: ownWorkspace,
 	})

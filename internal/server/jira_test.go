@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/jira"
+	"github.com/dev1antdev/remuda/internal/roster"
 )
 
 var jiraToken = strings.Repeat("fake-token-", 3) // plainly fake: a secret scanner reads a hex run as a key
@@ -39,7 +40,7 @@ func jiraSite(t *testing.T) *httptest.Server {
 func TestTheRosterNamesTheIssuesOfAWorkspacesBranch(t *testing.T) {
 	site := jiraSite(t)
 	s := &Server{Jira: jira.New(t.TempDir())}
-	session := rosterSession{Branch: "feature/crmops-6279-conflicts"}
+	session := roster.Session{Branch: "feature/crmops-6279-conflicts"}
 	if got := s.issuesOf("local", session); got != nil {
 		t.Fatalf("issues with no site set: %v", got)
 	}
