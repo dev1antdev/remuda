@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/feed"
 	"github.com/dev1antdev/remuda/internal/machines"
@@ -14,6 +15,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/scratch"
 	"github.com/dev1antdev/remuda/internal/sent"
 	"github.com/dev1antdev/remuda/internal/sessions"
+	"github.com/dev1antdev/remuda/internal/undo"
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/worktrees"
@@ -23,6 +25,7 @@ import (
 type sceneMachine struct {
 	mc    *machines.Machine
 	watch *watch.Watcher
+	busy  func(folder string) string // why git must not write in the folder now, as the shared holder says
 }
 
 func (m sceneMachine) ID() string    { return m.mc.ID() }
@@ -48,7 +51,7 @@ func (m sceneMachine) Leftovers(open []string) ([]worktrees.Leftover, error) {
 }
 
 func (m sceneMachine) Tidy(folder string) worktrees.Outcome {
-	return worktrees.Tidy(m.mc, folder, nil)
+	return worktrees.Tidy(m.mc, folder, nil, m.busy)
 }
 
 func (m sceneMachine) Folder(dir string) bool {
@@ -89,7 +92,7 @@ func sceneSchedules(runner *scenes.Service) schedule.Scenes {
 
 // sceneRunner is the scenes over the fleet: the recipes they name, each pane's radar and meter readings, the floating
 // terminal's shells left alone, a first prompt not delivered pushed, a /compact a quiet row of the activity.
-func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, watcher *watch.Watcher, input *sessions.Input, tracker *radar.Tracker, meter *usage.Tracker, shells *scratch.Store, notify func(push.Payload), activity *feed.Service) *scenes.Service {
+func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, watcher *watch.Watcher, input *sessions.Input, tracker *radar.Tracker, turns *undo.Tracker, meter *usage.Tracker, shells *scratch.Store, notify func(push.Payload), activity *feed.Service) *scenes.Service {
 	recipe := func(id string) (recipes.Recipe, bool) {
 		for _, r := range cookbook.List() {
 			if r.ID == id {
@@ -103,13 +106,19 @@ func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, w
 		_, ok := recipe(id)
 		return ok
 	}
+	busy := func(mc *machines.Machine) func(string) string {
+		holding := holderOf(fleet, watcher, turns, herdrStillThere(fleet))
+		return func(folder string) string {
+			return holding(mc.ID(), checkout.Place{Top: folder}).BusyWords()
+		}
+	}
 	return &scenes.Service{
 		Store:  store,
 		Recipe: recipe,
 		Machines: func() []scenes.Machine {
 			var out []scenes.Machine
 			for _, mc := range fleet.List() {
-				out = append(out, sceneMachine{mc: mc, watch: watcher})
+				out = append(out, sceneMachine{mc: mc, watch: watcher, busy: busy(mc)})
 			}
 			return out
 		},
@@ -118,7 +127,7 @@ func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, w
 			if err != nil {
 				return nil, err
 			}
-			return sceneMachine{mc: mc, watch: watcher}, nil
+			return sceneMachine{mc: mc, watch: watcher, busy: busy(mc)}, nil
 		},
 		Readings: scenes.Readings{
 			State: tracker.Display,

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -91,9 +92,14 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{store: OpenStore(t.TempDir())}
 	f.service = &Service{
-		Store:   f.store,
-		Host:    func(string) (Host, error) { return local{shell.Local{Name: "local"}}, nil },
-		Working: func(string, string) string { return f.working },
+		Store: f.store,
+		Host:  func(string) (Host, error) { return local{shell.Local{Name: "local"}}, nil },
+		Working: func(string, string) checkout.Holder {
+			if f.working == "" {
+				return checkout.Holder{}
+			}
+			return checkout.Holder{Name: f.working, Doing: checkout.Working}
+		},
 	}
 	return f
 }

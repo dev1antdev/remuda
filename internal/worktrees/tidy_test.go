@@ -95,7 +95,7 @@ func TestOnlyAWorktreeUnderTheRootIsMade(t *testing.T) {
 
 func TestTidyTakesACleanMergedWorktreeDownWithItsBranch(t *testing.T) {
 	host, main, trees := madeRepo(t, "done")
-	got := Tidy(host, trees["done"], nil)
+	got := Tidy(host, trees["done"], nil, nil)
 	if !got.Removed || !got.BranchDeleted || got.Kept != "" || got.BranchKept != "" || got.Branch != "done" {
 		t.Fatalf("outcome %+v", got)
 	}
@@ -112,7 +112,7 @@ func TestTidyKeepsTheBranchOfWorkNotMerged(t *testing.T) {
 	write(t, filepath.Join(trees["work"], "b.txt"), "b\n")
 	gitIn(t, trees["work"], "add", "b.txt")
 	gitIn(t, trees["work"], "commit", "-qm", "work")
-	got := Tidy(host, trees["work"], nil)
+	got := Tidy(host, trees["work"], nil, nil)
 	if !got.Removed || got.BranchDeleted || got.BranchKept == "" {
 		t.Fatalf("outcome %+v", got)
 	}
@@ -124,7 +124,7 @@ func TestTidyKeepsTheBranchOfWorkNotMerged(t *testing.T) {
 		gitIn(t, trees["squashed"], "add", "c.txt")
 		gitIn(t, trees["squashed"], "commit", "-qm", "squashed")
 		landed := []Landed{{Branch: "squashed", Commit: gitOut(t, trees["squashed"], "rev-parse", "HEAD")}}
-		if got := Tidy(host, trees["squashed"], landed); !got.Removed || !got.BranchDeleted {
+		if got := Tidy(host, trees["squashed"], landed, nil); !got.Removed || !got.BranchDeleted {
 			t.Fatalf("a branch whose request was merged stayed: %+v", got)
 		}
 		if strings.Contains(branches(t, main), "squashed") {
@@ -155,7 +155,7 @@ func TestAMergedRequestVouchesOnlyForItsOwnBranchAtItsOwnCommit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			host, main, trees := madeRepo(t, "work")
 			merged := commit(t, trees["work"], "b.txt")
-			got := Tidy(host, trees["work"], landedOf(trees["work"], merged))
+			got := Tidy(host, trees["work"], landedOf(trees["work"], merged), nil)
 			if !got.Removed || got.BranchDeleted || got.BranchKept == "" {
 				t.Fatalf("outcome %+v", got)
 			}
@@ -212,7 +212,7 @@ func TestABranchThatMovedStays(t *testing.T) {
 	write(t, filepath.Join(trees["work"], "later.txt"), "x\n")
 	gitIn(t, trees["work"], "add", "later.txt")
 	gitIn(t, trees["work"], "commit", "-qm", "later")
-	got := RemoveAsShown(host, look, true)
+	got := RemoveAsShown(host, look, true, nil)
 	if !got.Removed || got.BranchDeleted || got.BranchKept == "" || !strings.Contains(branches(t, main), "work") {
 		t.Fatalf("outcome %+v", got)
 	}
@@ -224,7 +224,7 @@ func TestDeletingABranchByItsCommitLeavesNothingBehind(t *testing.T) {
 	gitIn(t, trees["work"], "add", "b.txt")
 	gitIn(t, trees["work"], "commit", "-qm", "b")
 	gitIn(t, main, "config", "branch.work.remote", "origin")
-	got := Tidy(host, trees["work"], []Landed{{Branch: "work", Commit: gitOut(t, trees["work"], "rev-parse", "HEAD")}})
+	got := Tidy(host, trees["work"], []Landed{{Branch: "work", Commit: gitOut(t, trees["work"], "rev-parse", "HEAD")}}, nil)
 	if !got.BranchDeleted || strings.Contains(branches(t, main), "work") {
 		t.Fatalf("outcome %+v", got)
 	}
@@ -238,7 +238,7 @@ func TestABranchCheckedOutElsewhereStays(t *testing.T) {
 	tip := gitOut(t, trees["work"], "rev-parse", "HEAD")
 	gitIn(t, trees["work"], "switch", "-q", "--detach")
 	gitIn(t, main, "switch", "-q", "work")
-	got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true)
+	got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true, nil)
 	if !strings.Contains(got.BranchKept, "in use in another worktree") || !strings.Contains(branches(t, main), "work") {
 		t.Fatalf("%+v", got)
 	}
@@ -258,7 +258,7 @@ func TestABranchBeingRebasedElsewhereStays(t *testing.T) {
 	if out, err := rebase.CombinedOutput(); err == nil {
 		t.Fatalf("the rebase was to stop on its conflict: %s", out)
 	}
-	got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true)
+	got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true, nil)
 	if !strings.Contains(got.BranchKept, "in use in another worktree") || gitOut(t, main, "rev-parse", "refs/heads/work") != tip {
 		t.Fatalf("%+v", got)
 	}
@@ -282,7 +282,7 @@ func TestABranchAStackedRebaseWillMoveStays(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(record, "update-refs"), []byte("refs/heads/work\n"+tip+"\n"+tip+"\n"), mode); err != nil {
 				t.Fatal(err)
 			}
-			got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true)
+			got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true, nil)
 			if !strings.Contains(got.BranchKept, "in use in another worktree") {
 				t.Fatalf("%+v", got)
 			}
@@ -297,7 +297,7 @@ func TestABranchBeingBisectedElsewhereStays(t *testing.T) {
 	gitIn(t, trees["other"], "switch", "-q", "work")
 	gitIn(t, trees["other"], "bisect", "start")
 	gitIn(t, trees["other"], "switch", "-q", "--detach")
-	got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true)
+	got := RemoveAsShown(host, Look{Path: trees["work"], Repo: main, Branch: "work", Tip: tip}, true, nil)
 	if !strings.Contains(got.BranchKept, "in use in another worktree") {
 		t.Fatalf("%+v", got)
 	}
@@ -341,7 +341,7 @@ func TestALookNamesTheCommitTheBranchEndsOn(t *testing.T) {
 func TestTidyKeepsAWorktreeWithUncommittedChanges(t *testing.T) {
 	host, main, trees := madeRepo(t, "dirty")
 	write(t, filepath.Join(trees["dirty"], "a.txt"), "edited\n")
-	got := Tidy(host, trees["dirty"], nil)
+	got := Tidy(host, trees["dirty"], nil, nil)
 	if got.Removed || !strings.Contains(got.Kept, "uncommitted changes") || !strings.Contains(got.Kept, "a.txt") {
 		t.Fatalf("outcome %+v", got)
 	}
@@ -412,7 +412,7 @@ func TestTidyKeepsNewFilesThatGitStatusIsToldToHide(t *testing.T) {
 	if list, _ := Leftovers(host, nil); len(list) != 1 || list[0].Dirty == "" {
 		t.Fatalf("the leftover with a new file reads clean: %+v", list)
 	}
-	got := Tidy(host, trees["t1"], nil)
+	got := Tidy(host, trees["t1"], nil, nil)
 	if got.Removed || !strings.Contains(got.Kept, "uncommitted") {
 		t.Fatalf("a worktree with a new file was taken down: %+v", got)
 	}
@@ -448,5 +448,50 @@ func TestARemovalWaitsWhileHerdrsServerRunsThere(t *testing.T) {
 	}
 	if why := Hold(herdrDown{homeAt{machine: shell.Local{}, home: t.TempDir()}}); why != "" {
 		t.Fatalf("Hold with herdr's server stopped = %q", why)
+	}
+}
+
+// A worktree taken down after its look still asks who holds it: an agent that began while the look ran keeps the folder.
+func TestATidyAsksWhoHoldsItAfterItsLook(t *testing.T) {
+	host, main, trees := madeRepo(t, "done")
+	got := Tidy(host, trees["done"], nil, func(folder string) string {
+		if folder != trees["done"] {
+			t.Errorf("the holder asked about %q", folder)
+		}
+		return "Claude Code works or asks there"
+	})
+	if got.Removed || got.Kept != "Claude Code works or asks there, so it stays" {
+		t.Fatalf("outcome %+v", got)
+	}
+	if _, err := os.Stat(trees["done"]); err != nil {
+		t.Fatalf("the folder went while an agent worked there: %v", err)
+	}
+	if !strings.Contains(branches(t, main), "done") {
+		t.Fatal("the branch went with it")
+	}
+}
+
+// A worktree removed as confirmed asks the holder again right before git runs: an agent that began while the close went
+// through keeps it.
+func TestARemovalAsConfirmedAsksWhoHoldsIt(t *testing.T) {
+	host, main, trees := madeRepo(t, "done")
+	look, err := LookAt(host, trees["done"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := RemoveAsShown(host, look, false, func(folder string) string {
+		if folder != trees["done"] {
+			t.Errorf("the holder asked about %q", folder)
+		}
+		return "Claude Code works or asks there"
+	})
+	if got.Removed || got.Kept != "Claude Code works or asks there, so it stays" {
+		t.Fatalf("outcome %+v", got)
+	}
+	if _, err := os.Stat(trees["done"]); err != nil {
+		t.Fatalf("the folder went under the agent: %v", err)
+	}
+	if !strings.Contains(branches(t, main), "done") {
+		t.Fatal("the branch went with it")
 	}
 }

@@ -20,6 +20,7 @@ describe("outcomeWords", () => {
     expect(busy.error).toBe(true);
     expect(busy.text).toContain("Claude Code is at work in app");
     expect(said({ action: "pull", state: "refused", reason: "busy", agent: "codex", doing: "asking" }).text).toContain("Codex is asking you something");
+    expect(said({ action: "pull", state: "refused", reason: "busy", doing: "unknown" }).text).toBe("The machine has not said what its agents do yet: pull again in a moment.");
     expect(said({ action: "pull", state: "refused", reason: "diverged", ahead: 1, behind: 2 }).text).toContain("1 commit of its own, 2 commits not pulled");
     expect(said({ action: "fetch", state: "refused", reason: "away", output: "GOG is away: no route" }).text).toBe("GOG is away: no route");
     expect(said({ action: "push", state: "failed", output: "! [rejected] main -> main (fetch first)" }).text).toBe("The push of app failed: ! [rejected] main -> main (fetch first)");

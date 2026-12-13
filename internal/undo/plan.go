@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -22,8 +23,8 @@ type Service struct {
 	Store   *Store
 	Tracker *Tracker
 	Host    func(machineID string) (Host, error)
-	// Working is the agent at work in the folder, "" when none: an undo then would land under its feet
-	Working func(machineID, dir string) string
+	// Working is who holds the folder: an undo then would land under its feet
+	Working func(machineID, dir string) checkout.Holder
 
 	mu      sync.Mutex
 	undoing map[string]bool // by machine|folder: one undo at a time
@@ -73,8 +74,8 @@ func (s *Service) Plan(machineID, id string) (Plan, error) {
 	case turn.Why != "":
 		return refuse(turn.Why)
 	}
-	if agent := s.working(turn); agent != "" {
-		return refuse(agent + " is working in this folder: undo once it has stopped")
+	if why := s.working(turn); why != "" {
+		return refuse(why)
 	}
 	host, err := s.Host(machineID)
 	if err != nil {
@@ -123,15 +124,19 @@ func (s *Service) Plan(machineID, id string) (Plan, error) {
 }
 
 func (s *Service) working(turn Turn) string {
-	if s.Working != nil {
-		if agent := s.Working(turn.Machine, turn.Dir); agent != "" {
-			return agent
-		}
+	if s.Working == nil {
+		return ""
 	}
-	if s.Tracker != nil && s.Tracker.Going(turn.Machine, turn.Dir) {
-		return "an agent"
+	holder := s.Working(turn.Machine, turn.Dir)
+	switch holder.Doing {
+	case "":
+		return ""
+	case checkout.Ending:
+		return "an agent is working in this folder: undo once it has stopped"
+	case checkout.NotSaid:
+		return checkout.NotSaidWords
 	}
-	return ""
+	return holder.Name + " is working in this folder: undo once it has stopped"
 }
 
 // changedSince names the turn's files that no longer hold what it left: changed in the working tree, or committed

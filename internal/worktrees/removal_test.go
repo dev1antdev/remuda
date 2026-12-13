@@ -101,7 +101,7 @@ func TestARemovalAsShownForcesPastWhatThePersonWasTold(t *testing.T) {
 	gitIn(t, trees["ahead"], "commit", "-qm", "ahead")
 
 	dirty, _ := LookAt(host, trees["dirty"])
-	out := RemoveAsShown(host, dirty, false)
+	out := RemoveAsShown(host, dirty, false, nil)
 	if !out.Removed || out.BranchDeleted {
 		t.Errorf("the dirty worktree's removal answered %+v", out)
 	}
@@ -113,7 +113,7 @@ func TestARemovalAsShownForcesPastWhatThePersonWasTold(t *testing.T) {
 	}
 
 	ahead, _ := LookAt(host, trees["ahead"])
-	out = RemoveAsShown(host, ahead, true)
+	out = RemoveAsShown(host, ahead, true, nil)
 	if !out.Removed || !out.BranchDeleted {
 		t.Errorf("the removal with its branch answered %+v", out)
 	}
@@ -145,7 +145,7 @@ func TestAWorktreeWithSubmodulesIsRemovedPastGitsRefusal(t *testing.T) {
 	if !look.HasSubmodules || len(look.Submodules) != 1 || look.Submodules[0] != "lib" {
 		t.Errorf("the worktree with a submodule looks %+v", look)
 	}
-	if out := RemoveAsShown(host, look, false); !out.Removed {
+	if out := RemoveAsShown(host, look, false, nil); !out.Removed {
 		t.Errorf("the removal answered %+v", out)
 	}
 	_ = main
@@ -161,7 +161,7 @@ func TestWorkSavedAfterTheConfirmationStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, draft, "saved since\n")
-	got := RemoveAsShown(host, look, false)
+	got := RemoveAsShown(host, look, false, nil)
 	if got.Removed || !strings.Contains(got.Kept, "changed since you confirmed") {
 		t.Fatalf("outcome %+v", got)
 	}
@@ -172,7 +172,7 @@ func TestWorkSavedAfterTheConfirmationStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := RemoveAsShown(host, look, false); !got.Removed {
+	if got := RemoveAsShown(host, look, false, nil); !got.Removed {
 		t.Errorf("work unchanged since the look stays: %+v", got)
 	}
 }
@@ -400,7 +400,7 @@ func TestADetachedHeadKeepsItsOnlyCommits(t *testing.T) {
 	if look.Branch != "" || look.Unpushed != 1 || look.Unmerged != 1 || !look.Loses() {
 		t.Fatalf("the detached worktree looks %+v", look)
 	}
-	out := Tidy(host, detached, nil)
+	out := Tidy(host, detached, nil, nil)
 	if out.Removed || !strings.Contains(out.Kept, "detached HEAD") {
 		t.Fatalf("the tidy of a detached worktree answered %+v", out)
 	}
@@ -414,7 +414,7 @@ func TestADetachedHeadKeepsItsOnlyCommits(t *testing.T) {
 	if err != nil || reach.Unpushed != 0 || reach.Loses() {
 		t.Fatalf("a detached HEAD at a branch's commit looks %+v %v", reach, err)
 	}
-	if got := Tidy(host, reachable, nil); !got.Removed {
+	if got := Tidy(host, reachable, nil, nil); !got.Removed {
 		t.Fatalf("a detached HEAD whose commits a branch holds stayed: %+v", got)
 	}
 }
@@ -425,7 +425,7 @@ func TestTidyKeepsValuableIgnoredFiles(t *testing.T) {
 	host, main, trees := madeRepo(t, "kept")
 	write(t, filepath.Join(main, ".git", "info", "exclude"), ".env\nnode_modules/\n")
 	write(t, filepath.Join(trees["kept"], ".env"), "SECRET=1\n")
-	out := Tidy(host, trees["kept"], nil)
+	out := Tidy(host, trees["kept"], nil, nil)
 	if out.Removed || !strings.Contains(out.Kept, "ignored files") {
 		t.Fatalf("a worktree with a local .env was tidied: %+v", out)
 	}
@@ -436,7 +436,7 @@ func TestTidyKeepsValuableIgnoredFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(trees["kept"], "node_modules", "x", "index.js"), "x\n")
-	if got := Tidy(host, trees["kept"], nil); !got.Removed {
+	if got := Tidy(host, trees["kept"], nil, nil); !got.Removed {
 		t.Fatalf("a worktree whose ignored files are build output stayed: %+v", got)
 	}
 }
