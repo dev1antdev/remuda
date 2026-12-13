@@ -157,3 +157,17 @@ func TestForgettingAMachineDropsItsVitalsAndItsDay(t *testing.T) {
 		t.Fatal("the removed machine is still on disk")
 	}
 }
+
+// Has says which agents a machine's vitals read a version for.
+func TestHasSaysWhatTheMachineHas(t *testing.T) {
+	r := &Report{Claude: "2.1", Codex: "0.9", Gemini: "", Kimi: "1.2"}
+	for agent, want := range map[string]bool{"claude": true, "codex": true, "gemini": false, "kimi": true, "shell": false, "nope": false} {
+		if got := r.Has(agent); got != want {
+			t.Errorf("Has(%q) = %v, want %v", agent, got, want)
+		}
+	}
+	var none *Report
+	if none.Has("claude") {
+		t.Error("a report that is nil has an agent")
+	}
+}

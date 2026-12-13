@@ -6237,21 +6237,25 @@ components and icons as rules for whoever changes it: @docs/design.md
   own windows of the agent, else the freshest reading of any machine's
   (one subscription, one account) — holds at `HoldAt` 95 % or when the
   forecast runs out within `RunAhead` 30 min (the run would stop half
-  way), with the words and the window's key as its episode; the queue and
-  the agent schedules ask it. **The offers** (`offers.go`, tested): a
-  start so held is offered to the person, once per card or schedule and
-  episode, to run now on the other vendor (`Other`: Claude Code ↔ Codex,
-  no other agent's limits are read) — `Offer` keeps it in `limits.json`
-  and pushes `OfferPush` (kind `limits`, panel usage, one button
-  `push.ActionOffer` "Run on Codex", `Payload.Offer` its id); `RunOffer`
-  claims it (one run at a time, `ErrOfferRunning`), runs it through `Run`
-  (the app's `planOffers.Run`) and marks it taken, a failure leaving it
-  open; `DeclineOffer` lets it be for every device; `Tick` drops the ones
-  whose window reset. The app (`internal/app/offers.go`) offers only when
-  the other agent is on the machine (the vitals) and its own windows hold
-  nothing, with the model a recipe of that agent names for the folder (or
-  any folder), else its default; the run is `tasks.Queue.RunOffered` or
-  `schedule.Store.RunAs`, nothing saved changing. Routes (the person's
+  way), with the words and the window's key as its episode; the agent
+  schedules ask it. **The offers** (`offers.go`, tested): a
+  start so held is offered to the person, once per schedule and episode, to
+  run now on the other vendor (`Other`: Claude Code ↔ Codex, no other
+  agent's limits are read) — `OfferInstead(o, from, at, dir, why)` decides:
+  `other(machine, agent)` answers the vendor when it is on the machine
+  (`Lacks`, from the vitals: nil is "not known", which stands in no one's
+  way) and its own windows hold nothing, then `Holding` must hold the agent,
+  and `ModelFor` gives a recipe's model for the folder (or any folder), else
+  its default; `HeldWhy(machine, agent)` is the hold in words, for a
+  schedule's `Hold`. `Offer` keeps the offer in `limits.json` and pushes
+  `OfferPush` (kind `limits`, panel usage, one button `push.ActionOffer`
+  "Run on Codex", `Payload.Offer` its id); `RunOffer` claims it (one run at a
+  time, `ErrOfferRunning`), runs it through `Run` (the app's closure,
+  `schedule.Store.RunAs`) and marks it taken, a failure leaving it open;
+  `DeclineOffer` lets it be for every device; `Tick` drops the ones whose
+  window reset. The app wires `Lacks` (the machine's vitals
+  `Report.Has`) and `ModelFor` (the recipes' `Store.ModelFor`) and offers
+  from `schedule.Agents`' `Offer`, nothing saved changing. Routes (the person's
   only: not a viewer route, and an agent's key never reaches
   `/api/limits`): `GET /api/limits/offers`, `POST
   /api/limits/offers/{id}/run` (404 gone, 409 refused with why), `DELETE

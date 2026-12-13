@@ -218,3 +218,80 @@ func TestOnlySchedulesAreOfferedAfterTheTaskListWent(t *testing.T) {
 		t.Fatal("the stored schedule key no longer matched, so it was offered twice")
 	}
 }
+
+// OfferInstead is the same chance as Offer, decided by limits itself: the window holds, the other vendor is on the
+// machine and free, and a recipe's model for the folder goes with it; it never matters when the machine is "".
+func TestOfferInsteadRunsHeldWorkOnTheOtherVendor(t *testing.T) {
+	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
+	resets := now.Add(2 * time.Hour)
+	s, _ := paced(t, t.TempDir(), &now, resets, 96, 0, nil) // gog's Claude 5h at 96 %
+	var asked []string
+	s.Lacks = func(machine, agent string) bool {
+		asked = append(asked, machine+"|"+agent)
+		return false
+	}
+	s.ModelFor = func(agent, machine, dir string) string { return agent + "|" + machine + "|" + dir }
+
+	if !s.OfferInstead(Offer{Kind: OfferSchedule, Schedule: "nightly", Title: "Nightly review", Machine: "gog"}, "claude", "gog", "/code/app", "the window holds it") {
+		t.Fatal("no offer made")
+	}
+	o := s.Offers()
+	if len(o) != 1 || o[0].From != "claude" || o[0].To != "codex" || o[0].Model != "codex|gog|/code/app" || o[0].Why != "the window holds it" || o[0].Schedule != "nightly" {
+		t.Fatalf("the offer: %+v", o)
+	}
+	if len(asked) != 1 || asked[0] != "gog|codex" {
+		t.Fatalf("the installed check: %v", asked)
+	}
+
+	free, _ := paced(t, t.TempDir(), &now, resets, 10, 0, nil) // nothing held
+	free.Lacks = s.Lacks
+	if free.OfferInstead(Offer{Kind: OfferSchedule, Schedule: "nightly", Machine: "gog"}, "claude", "gog", "/code/app", "why") {
+		t.Fatal("an offer with no window held")
+	}
+
+	lacks, _ := paced(t, t.TempDir(), &now, resets, 96, 0, nil)
+	lacks.Lacks = func(string, string) bool { return true }
+	if lacks.OfferInstead(Offer{Kind: OfferSchedule, Schedule: "nightly", Machine: "gog"}, "claude", "gog", "/code/app", "why") {
+		t.Fatal("an offer where the other agent is not installed")
+	}
+
+	taken, _ := paced(t, t.TempDir(), &now, resets, 96, 0, nil)
+	taken.Lacks = func(string, string) bool { return false }
+	taken.mu.Lock()
+	taken.readings["gog"] = Reading{Windows: []Window{
+		{Agent: "claude", Name: "5h", Used: 96, ResetsAt: resets},
+		{Agent: "codex", Name: "5h", Used: 96, ResetsAt: resets},
+	}}
+	taken.mu.Unlock()
+	if taken.OfferInstead(Offer{Kind: OfferSchedule, Schedule: "nightly", Machine: "gog"}, "claude", "gog", "/code/app", "why") {
+		t.Fatal("an offer while the other agent's own window holds")
+	}
+
+	anywhere, _ := paced(t, t.TempDir(), &now, resets, 96, 0, nil)
+	var askedAnywhere int
+	anywhere.Lacks = func(string, string) bool { askedAnywhere++; return true }
+	if !anywhere.OfferInstead(Offer{Kind: OfferSchedule, Schedule: "nightly", Machine: ""}, "claude", "gog", "/code/app", "why") {
+		t.Fatal("an offer for a machine the caller did not name")
+	}
+	if askedAnywhere != 0 {
+		t.Fatalf("the installed check was asked with no machine: %d", askedAnywhere)
+	}
+
+	none, _ := paced(t, t.TempDir(), &now, resets, 96, 0, nil)
+	none.Lacks = func(string, string) bool { return false }
+	if none.OfferInstead(Offer{Kind: OfferSchedule, Machine: "gog"}, "gemini", "gog", "", "why") {
+		t.Fatal("an agent with no counterpart was offered one")
+	}
+}
+
+func TestHeldWhySaysWhatHoldsTheMachine(t *testing.T) {
+	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
+	resets := now.Add(2 * time.Hour)
+	s, _ := paced(t, t.TempDir(), &now, resets, 96, 0, nil)
+	if why := s.HeldWhy("gog", "claude"); !strings.Contains(why, "is at 96 %") {
+		t.Fatalf("a held window: %q", why)
+	}
+	if why := s.HeldWhy("gog", "codex"); why != "" {
+		t.Fatalf("a free window: %q", why)
+	}
+}

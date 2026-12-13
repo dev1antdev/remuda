@@ -64,7 +64,11 @@ type Service struct {
 	Check   func(machine, pane string) (Hit, bool)   // whether the pane's agent stopped on a limit, from its transcript
 	Submit  func(machine, pane, text string) error   // a booking's word, through the chat's own path
 	Pane    func(machine, pane string) (Place, bool) // the pane as the watcher last saw it
-	Run     func(o Offer) (string, error)            // an offer taken: the held card or schedule started on the other vendor
+	Run     func(o Offer) (string, error)            // an offer taken: the held schedule started on the other vendor
+	// Lacks says the machine's vitals read no version of the agent; nil for "not known", which stands in no one's way
+	Lacks func(machine, agent string) bool
+	// ModelFor is a recipe's model for the agent on that folder, "" for its default
+	ModelFor func(agent, machine, dir string) string
 
 	mu        sync.Mutex
 	readings  map[string]Reading
