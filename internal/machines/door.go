@@ -36,8 +36,9 @@ const (
 func doorURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
 // DoorScript places the door at url in the machine's state dir under a lock, the key read on stdin, each file replaced
-// whole, and answers how it went: a door that answers, or that cannot be asked, may stay (CLAUDE.md, "Cockpits sharing a
-// machine"). sh has no lock that dies with its process on both macOS and Linux, hence locks named by the time.
+// whole, and answers how it went: a door that answers, or that cannot be asked, may stay
+// (internal/machines/CLAUDE.md, "Cockpits sharing a machine"). sh has no lock that dies with its process on both macOS
+// and Linux, hence locks named by the time.
 func DoorScript(url string) string {
 	return "umask 077\n" + script.StateDir("d") + `
 url=` + script.Quote(url) + `

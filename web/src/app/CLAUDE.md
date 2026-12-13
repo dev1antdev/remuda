@@ -1,0 +1,192 @@
+# web/src/app
+
+- **Nothing in a bar moves when state changes.** The page's places are
+  **the rail** (`app/Rail.tsx`) down the left edge: the three modes
+  (Agents, Tasks, Code — Code at a desk alone), then the floating Shell and
+  Settings, each an icon on a pill (`.rail-icon`: a soft one under the
+  pointer, the accent's for the place the page is on) with its name under it
+  and a tooltip, the tools at the rail's foot under a hairline (the name
+  whole: a language whose word is too long there gives a shorter one through
+  `tc("rail", …)`, and the e2e display suite fails a cut one; `.rail-label`'s
+  own line-height 1.25 under the button's 1, so g, y, р and у keep their
+  descenders — the suite fails any one-line `overflow: hidden` label whose
+  glyphs, a text range's box, overrun it); under 920 px it lies along the
+  bottom with Agents, Jira and More (a menu with Code, the Shell and
+  Settings), and yields while the composer has the keyboard. The Jira place
+  is there only while the person set a Jira site. **Usage, the Automations,
+  the Repositories, the Server and the cockpit's other settings live inside
+  Settings** (`features/settings`): its sections carry the Usage report, the
+  Automations list, the
+  Repositories panel and, on a `-server` host, the Server's vitals, each
+  embedded in the settings pane (`Usage`, `Schedules`, `ReposPanel`,
+  `ServerPanel` take `embedded`); their palette rows and the header's usage
+  pill open Settings on that section, not a panel of their own. The activity
+  feed keeps its own panel, opened by the bell beside Search. The header is `[burger][title — takes the
+  slack][usage pill][lens switch][activity][search]`: the lens group is
+  anchored right, the pill grows leftwards into the title's slack, the
+  four lens buttons (Chat, Terminal, Changes, Git) keep the room of the
+  Changes count while there is none (`.lens-badge.empty`), so a count
+  widens nothing — equal at a desk, as wide as their words on a phone — and
+  the Changes button is disabled (not removed) when there is no folder, the
+  Git button when the folder is not a checkout (`features/git/checkout.ts`:
+  the roster's `session.branch` or the core's `worktree`; a workspace made a
+  moment ago gets its button once the review's sweep has read its branch).
+  **A shell has its terminal alone** (`app/paneLens.ts`, tested:
+  `lensesOf(agent)`, `lensOn(asked, agent)`): a pane with no agent shows
+  the terminal lens whatever the store asks — the store keeps the lens
+  asked for, so an agent's tab comes back on it after a shell's, and a
+  `?lens=chat` link to a shell lands on its terminal, the address saying
+  so — its lens switch keeps its room unseen (`.lens-switch.is-vacant`,
+  inert) so the header moves nothing between the two, the palette offers
+  it no Show the chat, Show the changes, Show the Git history or split, the View menu no files
+  rail or split rows. An agent started at a shell's prompt (`claude`
+  typed there) keeps the terminal in view rather than turning to the lens
+  kept for agents (`keepsTerminal`: only for a pane that came on screen
+  as a shell, so an agent's pane a restart passes through a shell goes
+  back to its lens); a search hit in a folder where only a shell is open
+  opens the transcript on its own. The tab strip's right slot (`TabStrip tools=`) holds the lens's one
+  control — Find for the chat, the key bar switch for the terminal — and
+  **the View menu** (`app/ViewMenu.tsx`): the lens's own rows
+  (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, the
+  activity ribbon, Recap…,
+  Export as Markdown, Timelapse…; `useTerminalViewItems` in
+  `terminal/TerminalLens.tsx`: the size mode, the minimum width,
+  selection mode, smaller / larger text that keep the menu open, the key
+  bar, then for an agent's pane Timelapse… — `timelapseRows` in
+  `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the files rail and full screen; the viewer
+  bar has the same pair for a transcript on its own. Never a row of icons
+  in the header. Transient status — offline,
+  a newer server, errors, "Copied N" — is a toast in the bottom corner
+  (`Toasts` in `ui/Toasts.tsx`, fed by `app/toasts.tsx`), never a pill in a bar. Lenses stay mounted once the
+  selected pane has shown them (`.lens-pane[hidden]`, scoped to that pane
+  — a lens never mounts hidden, since a terminal opened unseen would
+  attach at 80×24 and resize the shared pane): the terminal keeps its
+  attach, the chat its scroll and no refetch, Changes its draft; a lens
+  gets `active` and polls or refits only when on screen. **The split
+  view** (`app/split.ts`, tested: `canSplit`, `splitOn`, `shownLenses`):
+  the pref `split` — the View menu row "Chat beside the terminal" and a
+  palette command, per device — shows the chat on the left and the
+  terminal on the right on a screen of `SPLIT_MIN_WIDTH` 1180 px with a
+  mouse, the chat's width a panel (`PANELS.split`, `--split-w`) with a
+  `Resizer` between; both are `active`, the store's `lens` is the focused
+  side — the lens switch, a click or a focus in either side set it — and
+  only the focused one runs its find and gets the tab strip's tools
+  (`focused` on `Chat` and `TerminalLens`); the Changes lens and the Git
+  lens replace both; the terminal is the same mounted lens, so it attaches once.
+
+- `web/src/app/` — the shell. `store.ts` is the one page store: the
+  *requested* pane (a deep link, a notification, a click), the lens, the
+  mode, the drawer, the open dialog / panel (the panels: the
+  palette, search, alerts, activity, schedules, usage, the
+  release install), the notice, the
+  confirm, the file viewer, the search viewer, a jump, the find bar; `actions` are the
+  only writes. `current.ts` derives the shown pane from the requested
+  one, falling back to the first agent pane, never the floating
+  terminal's shell (`shownPane.ts`, tested) — nothing fixes selection up
+  in effects. `url.ts`: the address bar follows the store once the roster has answered (before that a link's pane stays in the address rather than being dropped for a moment)
+  (`?machine=&pane=&mode=&lens=`, `history.replaceState`; `addressFor`, tested, reads the query as text, since Safari 16's URLSearchParams has no `size` and every address there once came out as `/`) and is read
+  once at load, so a link or a reload lands on the same pane in the same
+  lens; `?panel=` (one of `panelOf`'s, a push's tap) opens that panel
+  once and is never written back; `&session=&turn=` (a turn's link,
+  `chat/turnLink.ts`) becomes the store's initial `jump` with the lens on
+  chat and is dropped by the first write. `act.ts` (`act(promise)`: refresh the roster, else toast the
+  error), `toasts.tsx`, `diag.ts` (`startDiagnostics`, from App: every
+  stall of the main thread goes to the console as `[remuda] The page
+  stalled 4.2 s in Agents, chat lens, local w1:p1` with the mode, the
+  lens and the pane — and one from 2 s up becomes
+  a toast, a minute apart at most), `Shell.tsx` (URL sync, ⌘K → the palette, ⌘F → the find bar, the service worker's
+  select-pane, mark-seen, the four modes, and **the tab's badge** through `useBadge.ts`: `document.title` reads
+  "(2) remuda" while agents need the person — `needsMe` — and `<link rel="icon">` gets the icon redrawn
+  on a canvas with a dot in the most pressing one's colour, red for a question, amber for a watchdog note, green for a
+  finish not looked at, from the page's own tokens so it follows the theme; `badge.ts` is the pure part, tested:
+  `needsMe`, `needingMe`, `titleFor`, `toneOf`, `pressing`, `badgeOf`, `sameBadge`), `Rail.tsx` (the places),
+  `Header.tsx`, `PaneArea.tsx`
+  (the lenses, mounted once seen, and the files rail beside them in
+  `.pane-body` — store field `footprint` from the pref of that name,
+  default on with a mouse, a row of the View menu whatever the lens,
+  absent for a shell pane, hidden with the rail under 920 px and not polling there; **full screen** is the View menu's last row, `app/full.tsx` — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools, the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`app/escape.ts`, tested) — so does the browser's exit, and a mode change clears it; the palette has it); **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — a question open, a watchdog note, a finish not looked at (`needsMe`) — in the roster's order, round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
+  confirm, the file viewer; the keyboard sheet behind **?** — Shift and the slash key by position, never over a field or another dialog, the same key closes it — is `features/help/KeysDialog.tsx` over `help/keys.ts`, the one list of every key the page answers, tested; the palette has it as "Keyboard shortcuts"), `commands.tsx` (the **command
+  palette** on ⌘K / Ctrl+K, by key code so any layout works: every pane
+  as a row to jump to — each machine's liveliest first, shells at its
+  end, the current one marked — and every command the page has a button
+  or a menu item for: the other modes, the other lenses of the pane, new
+  workspace / tab / worktree, the renames, close workspace, the
+  files rail, the panels' widths back to usual, alerts, schedules,
+  usage, add a PC, and last, whatever was
+  typed, "Search every conversation…", which opens the search panel with
+  the query (`actions.openSearch`, store field `search`); in another
+  language a command's English title is one of its keywords
+  (`english` in `lib/i18n.ts`), so English words find it too. `commands.tsx`
+  is the one list; `features/palette/Palette.tsx` shows it — ↑ ↓ ↵ Esc,
+  the mouse — and `features/palette/rank.ts` is the pure part, tested:
+  `paneEntries` builds the rows from the roster through `radar.ts`
+  (`rowLabel`, `stateWords`, `markOf`), `rank` keeps the entries every
+  typed word hits and orders them — the whole title, its start, a word's
+  start, anywhere, a title's initials ("gt" → Go to Tasks); a title
+  counts double, a shell half — panes before commands, ties in the given
+  order). The roster is read once for the
+  page: `features/roster/useRoster.tsx` (`RosterProvider`: `useQuery`
+  with the ETag, reloaded on every `roster` event of the socket and
+  polled every 15 s with it up, 3 s without; `stale` when the server is
+  newer; `useRoster()` hands out machines, agents, latest, tailscale,
+  version, offline). Its answer is checked against the page's types by
+  `features/roster/contract.test.ts`: the golden JSON of
+  `internal/server/roster_golden_test.go`, walked level by level
+  (`Roster`, `Machine`, `Session`, `Tab`, `Pane`), must declare every key
+  Go sends and carry every field `api.ts` requires; the `Shape` constants
+  make `tsc` fail when a field is added, removed or turns optional, and a
+  key sent on purpose that the page does not read is listed in `unread`
+  with its reason (`machines[].core`). A roster JSON change fixes the
+  type, the list and the golden together.
+
+- **The status bar** (`web/src/app/StatusBar.tsx`, after Orca's status bar
+  and over9k's usage rows): 28 px along the foot of `.app-main` on a desk
+  (`useStatusBarScreen`: `STATUS_BAR_QUERY`, `(min-width: 921px)`, on no
+  touch screen — `isTouch`, the page's one rule for a mouse; a browser with
+  no pointer at all, headless Chrome on CI's Linux, is a desk too — rendered
+  only there, so nothing polls on a phone, where the rail lies at the
+  bottom), gone in full screen, the pref `statusbar {on,
+  remaining}` (`features/statusbar/prefs.ts`, on the sync allow-list) a row
+  of the View menu and two of Settings › Look; the floating terminal's
+  drawer and the toasts sit above it. Segments of fixed room with tabular
+  figures, so nothing moves when a value does. **Plan limits** (left,
+  `LimitsSegment.tsx` over `pace.ts`, tested): "Used" or "Remaining", then
+  per agent whose windows remuda reads (`accountWindows`) its logo and "5h
+  38% · wk 54%" in `limitTone` (amber from 80 %, red at the limit — the
+  colour keyed to what is used when what remains is shown); hovering one is
+  a `Tip` dressed as a card (`Tip`'s `className`, `.tip-card`): each
+  window's 96 px bar with a tick at the share of its time gone
+  (`elapsedShare` over `windowMs`, 5 h or a week), the verdict (`verdict`,
+  ±`PACE_MARGIN` 10 points: "you are using it faster than the time passes" /
+  "on pace" / "under pace") and `timeGone`, the reset, remuda's forecast,
+  and "last reading 12 min ago" faded past `STALE_MS` 15 min; a click opens
+  the Usage panel. **The pane's place** (middle, `PlaceSegment.tsx` over
+  `place.ts`, tested): the workspace's branch, the pane's pull request
+  (else the workspace's first) with its icon in its state's colour
+  (`prTone`: open green, a draft dim, merged mauve, closed red) and the
+  first Jira issue, quiet; nothing for a folder the screen-sharing mode
+  hides. **The machine's load** (right, `LoadSegment.tsx` over `load.ts`,
+  tested): the pane's machine's "CPU 12 % · 3.8 GB" — `GET
+  /api/resources?machine` every 5 s while the window has the focus
+  (`useFocused`) or the popup is open, 30 s while it only shows, never two
+  at once — amber and red where Orca puts them (`cpuLevel` 30 / 60 % of all
+  the cores, `memLevel` 30 / 50 % of the RAM); its popup is the machine's
+  workspaces by memory, each "node 512 MB · 3 terminals" and unfolding to
+  its terminals (`terminalName`), a click opening it (`paneToOpen`), Sleep
+  or Wake beside it (`features/sleep/flows.ts`' `askSleep` / `wake`, its
+  room kept empty where neither applies), the core's
+  own row, and the foot "CPU is a share of all 8 cores · 16 GB"; "not on
+  Windows yet" for a Windows PC. **Live ports** (`PortsSegment.tsx` over
+  `ports.ts`, tested): the count of the pane's machine's workspaces' ports
+  off the roster's `session.ports`; its popup (`GET /api/ports?machine`,
+  every 5 s while open) groups them by workspace in the sidebar's order
+  (`portGroups`), each the port in mono, what listens over where, Preview
+  (`previewServed`, the previews' own Open) and **Stop** behind the page's
+  confirm naming the process, its pid, the port and the machine (`stopAsk`)
+  → `POST /api/ports/stop`, the machine's other listeners folded. Then the
+  machine's name with its hue's dot. A viewer link sees the limits, the
+  place and the name alone. The display suite dresses the roster with ports,
+  fakes the load and the ports, opens the bar, the card with its tick, both
+  popups and a stop's confirm, cancelled, and checks the phones have no bar;
+  its ports flow lists the dev server on the roster, reads the real load
+  and stops a server it started.

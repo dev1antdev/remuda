@@ -1,0 +1,59 @@
+# internal/chat
+
+- `internal/chat/` — the conversation behind a pane: `Service.Open` (which
+  file the chat lens shows: the pane's live one followed through
+  compactions, a session of its folder by id, or a transcript on its own
+  by folder and id — a `NotFoundError` for an unknown one), `SessionFile`,
+  `LastWrite` / `LastWriteOfPane`, `SessionVersion`, `LastTurn`,
+  `LastToolCalls`, `LastAnswer`: the radar's recovery, the watchdog and the
+  said tracker read through it (the pane itself comes from
+  `watch.Watcher.Pane`, the snapshot cache's one way to it); `Denied(machine,
+  pane, after)` (`transcript.DeniedAfter` over the pane's conversation:
+  the calls Claude Code refused without asking, for the schedules and
+  the task watch), and the lens's whole answer (never a `last=N` tail)
+  carries them as `denied` for its notice; `ParseQuestion`
+  (question.go, pure, tested) reads an agent's dialog and its choices off
+  a pane's visible screen for the chat's question card. Every answer carries `subagents`, the conversation's agents the answered turns have a use for, as they stand (`Conversation.SubagentsOf(turns)`: the ones the turns' Agent calls spawned and the ones that may still be at work — `Reader.SubagentsFor`; never the session's every subagent, which `Open` once listed whole: a long session's two hundred weigh a gigabyte of transcripts, read over ssh at every opening of the chat they never arrived, and no row showed under any call; the ETag still moves with every subagent's file, `SubagentsStamp`), and `subagent=<id>` answers one of them on its own (`Conversation.Subagent`: read-only, no sessions, nothing marked seen, an ETag of its file). `GET /api/chat?last=N` (1..200) answers the last N turns only
+  — `Conversation.LastTurns`, the `Tail` (the slice, and the agent's
+  plan over the whole file, `transcript.Plan`, which every answer carries
+  as `plan` while it has items, so a tail sees a plan set thirty turns
+  ago) kept per file version in
+  `tailCache`, so the tails and the lens on the same pane parse a
+  file once per change (the cached slice is a copy, so the cache never pins
+  a whole parsed file); the ETag is the same either way, a tail lists no
+  sessions, and every GET with a pane but a tail marks it seen. A 200
+  answer is gzipped (`writeChatJSON`, `gzip.BestSpeed`, `Vary:
+  Accept-Encoding`) for a client whose `Accept-Encoding` takes it, since a
+  long conversation's answer is megabytes; the ETag and a 304 are as they
+  were, and no other route is compressed. In the UI a tab is renamed in
+  place by double-click, or from the workspace's ⋯ menu (touch). The roster carries an ETag (304 when unchanged) and
+  the agent list. Local files stream through `http.ServeContent` (Range for
+  video); the WS uses per-message compression and coalesces queued chunks.
+  **The permission mode** (`mode.go`, pure, tested): `ParseMode` reads
+  Claude Code's mode off the footer under the input box — "⏵⏵ accept
+  edits on (shift+tab to cycle)", "⏸ plan mode on", "⏵⏵ auto mode on",
+  "⏸ manual mode on" (the default), "⏵⏵ bypass permissions on", the
+  words read off a 2.1.312 pane — in the screen's last `modeRows` rows and
+  only on a row that starts with the mode glyph, so a quote in the
+  conversation never counts and a dialog over the footer reads nothing;
+  `GET /api/question` carries it as `mode` on the same screen read, and
+  `features/chat/ModeChip.tsx` (over `mode.ts`, tested) draws it beside
+  the composer's tools for a Claude Code pane in the lens — a quiet `btn`
+  with the mode's words, amber for bypass, off the chat's one read of the
+  screen (`useScreenRead.ts`: 10 s while the lens is on, 15 s with the
+  socket up, 5 s while the agent works) — and a tap sends `shift+tab`
+  through `/api/keys`, the key a phone cannot send; nothing is drawn for
+  another agent or while no footer is on screen. **The spinner's
+  progress** (`progress.go`, tested): `ParseProgress` reads Claude Code's
+  spinner — "✻ Refactoring… (2m 14s · ↓ 6.8k tokens · thinking)", its
+  shapes read off 2.1.323's own spinner: a glyph of `·✢✳✶✻✽*`, the verb
+  before an ellipsis, in brackets the elapsed time as its formatDuration
+  writes it ("45s", "2m 14s", "1h 0m 5s"), the tokens in compact notation
+  ("840", "6.8k", "1.2m", ↑ while a request goes out), a narrow pane
+  dropping the brackets' parts, an older one ending them with "esc to
+  interrupt" — only in the `progressRows` 20 rows over the input box
+  (`inputBoxTop`: the rule or rounded edge over the box, the box's bottom
+  edge found first from the screen's foot), so a line of the conversation
+  never counts and a dialog over the box reads nothing; `GET
+  /api/question` carries it as `progress {verb, seconds, tokens}` on the
+  same screen read — no other read of the screen was added.

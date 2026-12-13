@@ -3,9 +3,10 @@
 remuda is a Go server with an embedded React SPA: a browser and phone
 cockpit for the AI coding agents that **remuda-core** runs on the user's
 machines. This file is *how to work here*, for any agent. `CLAUDE.md` is
-the record of *what lives where and why* — every package, every
-invariant — read its bullet before touching a package and change the
-bullet when you change the behaviour. `README.md` is the user story.
+the record of *what lives where and why*: the root has the map and the
+invariants; each folder's `CLAUDE.md` has what lives there and why — read
+it before touching the folder and change it when you change the
+behaviour. `README.md` is the user story.
 
 ## Build and check
 
@@ -83,8 +84,7 @@ not style.
   naming a picture with the Enter `sessions/settle.go` adds after it —
   serialized per pane by `sessions.Input`. What is
   written for an agent is never typed into a pane without one. Never queue, retry or auto-send what a person typed. The
-  exceptions are the restart after an update the person ran (CLAUDE.md,
-  `internal/restart`), the "continue" a person booked for after a plan
+  exceptions are the restart after an update the person ran (`internal/restart/CLAUDE.md`), the "continue" a person booked for after a plan
   limit's reset (`internal/limits`), an agent schedule's prompt the person
   configured (`internal/schedule`), and, on remuda-core, a send the core
   refused untyped (`status_mismatch`) goes once more in the same request,
@@ -265,8 +265,9 @@ not style.
   person, not a list of files: *"Chats follow an agent update: restarted
   with their sessions resumed"*, *"Machines can be renamed, the local one
   too"*.
-- **Docs move with the code.** A behaviour change edits the matching
-  bullet in `CLAUDE.md` in the same commit; a user-facing one touches
+- **Docs move with the code.** A behaviour change edits the folder's
+  `CLAUDE.md` in the same commit (a new package gets one, and a line in
+  the root map); a user-facing one touches
   `README.md` too; one that changes how the page looks or speaks — a
   token, a component family, a rule of words or layout — edits
   `docs/design.md` (`web/src/lib/designDoc.test.ts` fails on a token or

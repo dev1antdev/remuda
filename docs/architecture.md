@@ -2,8 +2,9 @@
 
 remuda is one Go binary with the React page inside. This is the map of
 both: what the pieces are, how they may depend on each other, and where a
-change goes. `CLAUDE.md` says what each package does in detail;
-`AGENTS.md` says how to work here.
+change goes. `CLAUDE.md` at the root is the map and the invariants; each
+package's `CLAUDE.md` says what lives there and why. `AGENTS.md` says how
+to work here.
 
 ## The shape
 
@@ -96,7 +97,7 @@ The contexts are the bounded contexts of the product, in its own words:
 | a decision about a pane, an agent, a folder | the context package, as a method on its service |
 | a script a machine runs | the context package, built with `internal/script`, tested on `shell.Fake` |
 | something one part must tell another | an event type in `internal/events`, a `Subscribe` line in `app.go` |
-| a new feature | a package with its use cases, a file in `server` with its routes, a line in `app.go`, a bullet in `CLAUDE.md` |
+| a new feature | a package with its use cases, a file in `server` with its routes, a line in `app.go`, a `CLAUDE.md` in the package and a line in the root map |
 
 ## The page
 
