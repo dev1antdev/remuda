@@ -190,3 +190,10 @@
   popups and a stop's confirm, cancelled, and checks the phones have no bar;
   its ports flow lists the dev server on the roster, reads the real load
   and stops a server it started.
+  `layers.test.ts` holds the page's layer rule: `lib` takes nothing from
+  above, `ui` takes `lib`, `ui` and `features/files/target`, a feature
+  takes `lib`, `ui`, its own files, other features' pure modules, the page
+  state from `app/` (`store`, `act`, `current`, `theme`, `lang`,
+  `openLens`, `nextKey`, `escape`) and the components its `SHARED` list
+  names with a reason; `app` and `features/settings` compose screens, and
+  an import outside the rule or a listed piece no longer used fails it.
