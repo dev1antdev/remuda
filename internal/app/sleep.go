@@ -23,13 +23,7 @@ func sleeper(dir string, bus *events.Bus, fleet *machines.Manager, watcher *watc
 	store := sleep.Open(dir)
 	service := &sleep.Service{Store: store, Watch: watcher, Jobs: runner, Lock: input.Hold}
 	service.Typed = func(machineID, paneID, text string, keys bool) {
-		workspace := ""
-		if snap, _ := watcher.Snapshot(machineID); snap != nil {
-			if pane := snap.Pane(paneID); pane != nil {
-				workspace = snap.WorkspaceLabel(pane.WorkspaceID)
-			}
-		}
-		activity.Add(sent.Entry(sent.Remuda, text, keys, machineID, paneID, workspace))
+		activity.Add(sent.Entry(sent.Remuda, text, keys, machineID, paneID, watcher.WorkspaceLabel(machineID, paneID)))
 	}
 	restarter.Memory.Asleep = store.Holds
 	// a workspace that slept in herdr has its agents carried on through Resume after restart once the fleet is on remuda-core

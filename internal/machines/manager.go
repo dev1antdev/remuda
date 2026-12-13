@@ -497,6 +497,20 @@ func (m *Manager) Get(id string) (*Machine, error) {
 	return mc, nil
 }
 
+// Ready is a machine and what a caller asks it with: its client and its terminals, or the error Get or the machine's
+// own Ready answers.
+func (m *Manager) Ready(id string) (*Machine, coreapi.API, coreapi.Terminals, error) {
+	mc, err := m.Get(id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	client, attach, err := mc.Ready()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return mc, client, attach, nil
+}
+
 // List is the fleet the cockpit works with: every machine, the host too unless it serves the page only, in the order
 // the person gave them (SetOrder), the ones it does not name after those as they arrived.
 func (m *Manager) List() []*Machine {

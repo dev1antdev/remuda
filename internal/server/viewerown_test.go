@@ -216,7 +216,7 @@ func TestAViewerNeverReachesRemudasOwnWorkspaces(t *testing.T) {
 	}
 
 	s.Feed.Own = func(machineID, paneID string) *bool {
-		if _, pane := s.paneOf(machineID, paneID); pane == nil {
+		if pane, _ := s.Watch.Pane(machineID, paneID); pane == nil {
 			return nil
 		}
 		return new(s.ownPane(machineID, paneID))

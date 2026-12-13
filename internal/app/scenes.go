@@ -134,13 +134,7 @@ func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, w
 		Input:  input,
 		Notify: notify,
 		Sent: func(by, machine, pane, text string) {
-			workspace := ""
-			if snap, _ := watcher.Snapshot(machine); snap != nil {
-				if info := snap.Pane(pane); info != nil {
-					workspace = snap.WorkspaceLabel(info.WorkspaceID)
-				}
-			}
-			activity.Add(sent.Entry(by, text, false, machine, pane, workspace))
+			activity.Add(sent.Entry(by, text, false, machine, pane, watcher.WorkspaceLabel(machine, pane)))
 		},
 	}
 }

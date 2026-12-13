@@ -15,7 +15,7 @@ func (s *Server) noteSent(ctx context.Context, machineID, paneID, text string, k
 	if s.Feed == nil {
 		return
 	}
-	s.Feed.Add(sent.Entry(s.senderName(ctx), text, keys, machineID, paneID, s.workspaceOf(machineID, paneID)))
+	s.Feed.Add(sent.Entry(s.senderName(ctx), text, keys, machineID, paneID, s.Watch.WorkspaceLabel(machineID, paneID)))
 }
 
 // senderName is the caller as a person would name it: the device's name, an agent key's name, else an API client.
@@ -29,13 +29,4 @@ func (s *Server) senderName(ctx context.Context) string {
 		return name
 	}
 	return sent.APIClient
-}
-
-// workspaceOf is the pane's workspace as the sidebar names it, from the watcher's snapshot; "" when unknown.
-func (s *Server) workspaceOf(machineID, paneID string) string {
-	snap, pane := s.paneOf(machineID, paneID)
-	if pane == nil {
-		return ""
-	}
-	return snap.WorkspaceLabel(pane.WorkspaceID)
 }

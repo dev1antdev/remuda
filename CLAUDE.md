@@ -735,7 +735,10 @@ components and icons as rules for whoever changes it: @docs/design.md
   `cd -P … && pwd -P`, `cygpath -w` on a Windows PC, the folder as given
   when it cannot be reached — which the documents on its core, the
   triggers, the repository settings and a schedule's folder are keyed by);
-  `Machine.Transcripts` is a `transcript.Reader`. `local` is always present,
+  `Machine.Transcripts` is a `transcript.Reader`; `Manager.Ready(id)` is the
+  machine with its client and its terminals, or the error of `Get` or of
+  `Machine.Ready()` — the one lookup `internal/app`'s closures use, in place
+  of a `Get` then a `Ready` of their own. `local` is always present,
   named "This Mac · <host>" on a Mac and "This machine · <host>" on
   anything else (`localLabel`, tested) until the person renames it.
   **Server mode** (`remuda -server`, `Manager.SetServer`, tested): the
@@ -4220,8 +4223,11 @@ components and icons as rules for whoever changes it: @docs/design.md
   stream before held that watch too, looking for the same thing: a rule
   edited is a new watch), the row read again in the core's dialect
   (`coreapi.CompileRegex`). Handlers read its cache
-  (`Snapshot` returns the last good snapshot plus the last error) and never
-  ask the core inline; mutations call `Refresh`.
+  (`Snapshot` returns the last good snapshot plus the last error, `Pane` one
+  pane with the snapshot it stands in — nil for a pane or a machine it does
+  not know, and for a watcher that is nil — `LookupPane` the same in one
+  read with the watcher's own error, and `WorkspaceLabel` its workspace's
+  name) and never ask the core inline; mutations call `Refresh`.
   It publishes `events.Snapshot` — once the snapshot is in its cache, so
   an ear asking `Snapshot` about the panes is told of the same one (tested)
   — and one `events.PaneStatus` per pane
@@ -7228,8 +7234,9 @@ components and icons as rules for whoever changes it: @docs/design.md
   compactions, a session of its folder by id, or a transcript on its own
   by folder and id — a `NotFoundError` for an unknown one), `SessionFile`,
   `LastWrite` / `LastWriteOfPane`, `SessionVersion`, `LastTurn`,
-  `LastToolCalls`, `LastAnswer`: the radar's recovery, the watchdog, the
-  task watch and the said tracker read through it; `Denied(machine,
+  `LastToolCalls`, `LastAnswer`: the radar's recovery, the watchdog and the
+  said tracker read through it (the pane itself comes from
+  `watch.Watcher.Pane`, the snapshot cache's one way to it); `Denied(machine,
   pane, after)` (`transcript.DeniedAfter` over the pane's conversation:
   the calls Claude Code refused without asking, for the schedules and
   the task watch), and the lens's whole answer (never a `last=N` tail)

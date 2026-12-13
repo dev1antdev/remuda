@@ -33,15 +33,6 @@ type Service struct {
 	tails tailCache
 }
 
-// Pane is a pane from the watcher's cache with its snapshot; the pane is nil when unknown, both when the machine has no snapshot.
-func (c *Service) Pane(machineID, paneID string) (*coreapi.PaneInfo, *coreapi.Snapshot) {
-	snap, _ := c.Watch.Snapshot(machineID)
-	if snap == nil {
-		return nil, nil
-	}
-	return snap.Pane(paneID), snap
-}
-
 // SessionFile is the file a pane's conversation lives in now, with the machine it is on.
 func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
 	if pane.AgentSession == nil {
@@ -79,7 +70,7 @@ func (c *Service) LastWriteOf(machineID string, pane *coreapi.PaneInfo) time.Tim
 
 // SessionVersion is the version of the pane's session file, for a reader that skips an unchanged file.
 func (c *Service) SessionVersion(machineID, paneID string) (string, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return "", false
 	}
@@ -96,7 +87,7 @@ func (c *Service) SessionVersion(machineID, paneID string) (string, bool) {
 
 // ConversationVersion is what the chat's ETag follows — the live file's version and its subagents' stamp — false without a session file.
 func (c *Service) ConversationVersion(machineID, paneID string) (string, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return "", false
 	}
@@ -118,7 +109,7 @@ func (c *Service) ConversationVersion(machineID, paneID string) (string, bool) {
 // RecentSubagents: the ones silent past QuietAfter are not read), and the id of the file they belong to, which the
 // transcript viewer opens a subagent of; none when the pane has no session file.
 func (c *Service) RecentSubagents(machineID, paneID string, now time.Time) (string, []transcript.Subagent, error) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return "", nil, nil
 	}
@@ -132,7 +123,7 @@ func (c *Service) RecentSubagents(machineID, paneID string, now time.Time) (stri
 
 // LastWriteOfPane is LastWrite by pane id, for the watchdog.
 func (c *Service) LastWriteOfPane(machineID, paneID string) (time.Time, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return time.Time{}, false
 	}
@@ -151,7 +142,7 @@ func (c *Service) LastTurn(machineID, paneID string) (transcript.Turn, bool) {
 
 // paneTurns parses a pane's live conversation whole; false when the pane or its file is unknown.
 func (c *Service) paneTurns(machineID, paneID string) ([]transcript.Turn, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return nil, false
 	}
@@ -214,7 +205,7 @@ func (c *Service) LastToolCalls(machineID, paneID string, n int) []string {
 // RateLimited says whether the pane's conversation ends in the harness's note that a subscription limit stopped the
 // agent, read off the last 64 KB of its live file, with when it was written and its words.
 func (c *Service) RateLimited(machineID, paneID string) (time.Time, string, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return time.Time{}, "", false
 	}
@@ -442,7 +433,7 @@ func (c *Service) open(mc *machines.Machine, paneID, sessionID, dir string, tail
 		}
 		conv.Dir, conv.Path = dir, path
 	} else {
-		pane, _ := c.Pane(mc.ID(), paneID)
+		pane, _ := c.Watch.Pane(mc.ID(), paneID)
 		if pane == nil {
 			return conv, &NotFoundError{fmt.Errorf("pane %s not found", paneID)}
 		}

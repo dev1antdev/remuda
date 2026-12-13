@@ -290,3 +290,21 @@ func TestTwoAddsAtOnceMakeOneMachine(t *testing.T) {
 		}
 	}
 }
+
+// Ready is the machine with what asks it — its client and its terminals — and the errors of Get and of the machine's
+// own Ready come back as they are.
+func TestReadyAnswersTheMachineAndItsClient(t *testing.T) {
+	m := newTestManager(t.TempDir())
+	mc, client, _, err := m.Ready(LocalID)
+	if err != nil || mc == nil || mc.ID() != LocalID || client == nil {
+		t.Fatalf("the local machine: %+v %v %v", mc, client, err)
+	}
+	if _, _, _, err := m.Ready("nope"); err == nil || !strings.Contains(err.Error(), `machine "nope" not found`) {
+		t.Fatalf("an unknown machine: %v", err)
+	}
+	pageOnly := NewManager(t.TempDir(), nil, true)
+	t.Cleanup(pageOnly.Close)
+	if _, _, _, err := pageOnly.Ready(LocalID); !errors.Is(err, ErrServerHost) {
+		t.Fatalf("a host that serves the page only: %v", err)
+	}
+}
