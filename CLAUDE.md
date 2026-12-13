@@ -2861,7 +2861,15 @@ components and icons as rules for whoever changes it: @docs/design.md
   with the ETag, reloaded on every `roster` event of the socket and
   polled every 15 s with it up, 3 s without; `stale` when the server is
   newer; `useRoster()` hands out machines, agents, latest, tailscale,
-  version, offline).
+  version, offline). Its answer is checked against the page's types by
+  `features/roster/contract.test.ts`: the golden JSON of
+  `internal/server/roster_golden_test.go`, walked level by level
+  (`Roster`, `Machine`, `Session`, `Tab`, `Pane`), must declare every key
+  Go sends and carry every field `api.ts` requires; the `Shape` constants
+  make `tsc` fail when a field is added, removed or turns optional, and a
+  key sent on purpose that the page does not read is listed in `unread`
+  with its reason (`machines[].core`). A roster JSON change fixes the
+  type, the list and the golden together.
 - `internal/review/` — the **Changes lens**: a workspace folder's
   uncommitted work, what `git diff HEAD` shows — files changed against
   HEAD, staged or not, plus untracked ones — with the ones that moved

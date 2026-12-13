@@ -151,6 +151,13 @@ down through, and one folder per lens.
    DOM): what a label says, how a diff is cut, where the screen is in the
    selection's memory. A piece that would need the DOM is split until the
    logic does not.
+6. **The roster's shape is checked against the Go answer**
+   (`features/roster/contract.test.ts`): the golden JSON written by
+   `internal/server/roster_golden_test.go` is walked level by level and
+   must declare every key the server sends and carry every field `api.ts`
+   requires; a key Go sends that the page ignores is listed with its
+   reason. Changing the roster JSON means changing the type, the test's
+   list and the golden together.
 
 ## Why it is cut this way
 
