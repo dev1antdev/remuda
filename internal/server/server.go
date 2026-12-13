@@ -375,13 +375,14 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request, bodyID string) (*
 	return mc, client, attach, true
 }
 
-// findPane is a pane from the watcher's cache, or why not.
+// findPane is a pane from the watcher's cache, or why not: its own "no snapshot yet" is the answer the routes give
+// when the machine has not been read.
 func (s *Server) findPane(mc *machines.Machine, paneID string) (*coreapi.PaneInfo, error) {
-	snap, err := s.Watch.Snapshot(mc.ID())
-	if snap == nil {
+	pane, _, err := s.Watch.LookupPane(mc.ID(), paneID)
+	if err != nil {
 		return nil, err
 	}
-	if pane := snap.Pane(paneID); pane != nil {
+	if pane != nil {
 		return pane, nil
 	}
 	return nil, fmt.Errorf("pane %s not found", paneID)

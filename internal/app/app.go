@@ -162,11 +162,7 @@ func Run(ctx context.Context, o Options) error {
 		return shells.Is(machineID, workspaceID) || shells.Ended(machineID, workspaceID)
 	}
 	ownMark := func(machineID, paneID string) *bool { // nil for a pane the last snapshot does not know
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return nil
-		}
-		pane := snap.Pane(paneID)
+		pane, _ := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return nil
 		}
@@ -188,11 +184,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	// a muted workspace: the pane's folder from the watcher's last snapshot, for the push service's silence check
 	pushSvc.Folder = func(machineID, paneID string) string {
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return ""
-		}
-		pane := snap.Pane(paneID)
+		pane, snap := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return ""
 		}
@@ -204,11 +196,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	// a question push carries the dialog's choices as buttons, read off the pane's screen as the push goes out
 	pushSvc.Question = func(machineID, paneID string) (push.Asked, bool) {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return push.Asked{}, false
-		}
-		client, _, err := mc.Ready()
+		_, client, _, err := fleet.Ready(machineID)
 		if err != nil {
 			return push.Asked{}, false
 		}
@@ -259,11 +247,7 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.MachineRemoved) { githubIssues.Forget(e.Machine) })
 	// how many subagents each Claude Code pane's live conversation runs, read while a page reads the roster, for the sidebar's tree
 	subagentCounts := subagents.New(chats.RecentSubagents, func(machineID string) bool {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return false
-		}
-		_, _, err = mc.Ready()
+		_, _, _, err := fleet.Ready(machineID)
 		return err == nil
 	})
 	subagentCounts.OnChange = hub.RosterChanged
@@ -272,11 +256,7 @@ func Run(ctx context.Context, o Options) error {
 	// turn written once it ends; the turns still going are written as stopped when remuda stops
 	recorder := timelapse.Open(o.Dir, timelapse.Inputs{
 		Screen: func(machineID, paneID string) (string, error) {
-			mc, err := fleet.Get(machineID)
-			if err != nil {
-				return "", err
-			}
-			client, _, err := mc.Ready()
+			_, client, _, err := fleet.Ready(machineID)
 			if err != nil {
 				return "", err
 			}
@@ -313,11 +293,7 @@ func Run(ctx context.Context, o Options) error {
 		return opinion.Request(mc, mc.Transcripts, op)
 	}
 	opinions.Close = func(machineID, tabID, paneID string) error {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return err
-		}
-		client, _, err := mc.Ready()
+		mc, client, _, err := fleet.Ready(machineID)
 		if err != nil {
 			return err
 		}
@@ -335,11 +311,7 @@ func Run(ctx context.Context, o Options) error {
 		if opinions.Reviewer(machineID, paneID) {
 			return
 		}
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return
-		}
-		pane := snap.Pane(paneID)
+		pane, snap := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return
 		}
@@ -389,13 +361,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	// what the restarts type by themselves is a quiet activity row too, like anything a device sends
 	restarter.Typed = func(machineID, paneID, text string) {
-		workspace := ""
-		if snap, err := watcher.Snapshot(machineID); err == nil && snap != nil {
-			if pane := snap.Pane(paneID); pane != nil {
-				workspace = snap.WorkspaceLabel(pane.WorkspaceID)
-			}
-		}
-		activity.Add(sent.Entry(sent.Remuda, text, false, machineID, paneID, workspace))
+		activity.Add(sent.Entry(sent.Remuda, text, false, machineID, paneID, watcher.WorkspaceLabel(machineID, paneID)))
 	}
 	// the sleep record and the restart memory's word of it are set before anything observes a snapshot: a pane's sleep
 	// state read while it is still nil would be taken for awake
@@ -411,11 +377,7 @@ func Run(ctx context.Context, o Options) error {
 		return limits.Hit{At: at, Text: text}, ok
 	}
 	planLimits.Pane = func(machineID, paneID string) (limits.Place, bool) {
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return limits.Place{}, false
-		}
-		pane := snap.Pane(paneID)
+		pane, snap := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return limits.Place{}, false
 		}
@@ -426,11 +388,7 @@ func Run(ctx context.Context, o Options) error {
 		return place, true
 	}
 	planLimits.Submit = func(machineID, paneID, text string) error {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return err
-		}
-		client, _, err := mc.Ready()
+		_, client, _, err := fleet.Ready(machineID)
 		if err != nil {
 			return err
 		}
@@ -465,7 +423,7 @@ func Run(ctx context.Context, o Options) error {
 			}
 			return mc, nil // a file written here needs no herdr
 		}
-		if _, _, err := mc.Ready(); err != nil {
+		if _, _, _, err := fleet.Ready(id); err != nil {
 			return nil, fmt.Errorf("%s is not connected: %w", mc.Label(), err)
 		}
 		return mc, nil
@@ -527,7 +485,7 @@ func Run(ctx context.Context, o Options) error {
 			planLimits.OfferInstead(limits.Offer{Kind: limits.OfferSchedule, Schedule: s.ID, Title: s.Label, Machine: s.Machine}, s.Agent, s.Machine, s.Dir, why)
 		},
 		Status: func(machine, pane string) string {
-			info, snap := chats.Pane(machine, pane)
+			info, snap := watcher.Pane(machine, pane)
 			switch {
 			case snap == nil:
 				return ""
@@ -627,12 +585,8 @@ func Run(ctx context.Context, o Options) error {
 	}
 	// someone looking at a pane's terminal through this remuda sees its tests fail: no push for it
 	paneTriggers.Viewed = func(machineID, paneID string) bool {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return false
-		}
-		_, attach, err := mc.Ready()
-		pane, _ := chats.Pane(machineID, paneID)
+		_, _, attach, err := fleet.Ready(machineID)
+		pane, _ := watcher.Pane(machineID, paneID)
 		return err == nil && pane != nil && attach.Viewers(pane.TerminalID) > 0
 	}
 	// a dev server is offered only once the previews find its port listening; srv is set before any match comes
@@ -653,7 +607,7 @@ func Run(ctx context.Context, o Options) error {
 	go watchdog.New(watchdog.Inputs{
 		Episodes: tracker.Episodes,
 		Pane: func(machineID, paneID string) (watchdog.PaneInfo, bool) {
-			pane, snap := chats.Pane(machineID, paneID)
+			pane, snap := watcher.Pane(machineID, paneID)
 			if pane == nil {
 				return watchdog.PaneInfo{}, false
 			}
@@ -786,11 +740,7 @@ func Run(ctx context.Context, o Options) error {
 			return out
 		},
 		ShellPID: func(machineID, paneID string) (int, error) {
-			mc, err := fleet.Get(machineID)
-			if err != nil {
-				return 0, err
-			}
-			client, _, err := mc.Ready()
+			_, client, _, err := fleet.Ready(machineID)
 			if err != nil {
 				return 0, err
 			}

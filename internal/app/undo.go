@@ -13,14 +13,8 @@ import (
 // machine's shell, and the undo itself, refused while an agent works in the folder as the watcher last saw it.
 func turnUndo(dir string, fleet *machines.Manager, watcher *watch.Watcher, record bool) *undo.Service {
 	connected := func(machineID string) (*machines.Machine, error) {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return nil, err
-		}
-		if _, _, err := mc.Ready(); err != nil {
-			return nil, err
-		}
-		return mc, nil
+		mc, _, _, err := fleet.Ready(machineID)
+		return mc, err
 	}
 	store := undo.OpenStore(dir)
 	tracker := undo.NewTracker(store, undo.Inputs{Host: func(machineID string) (shell.Host, error) {
