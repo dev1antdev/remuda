@@ -268,7 +268,6 @@ func (s *Service) Keep(id, laneID int) (Arena, error) {
 		return Arena{}, invalid("that lane has no worktree to keep")
 	}
 	models := s.lanesModels(a) // read while every lane's pane is still there
-	var saved []string
 	for _, lane := range a.Lanes {
 		if lane.ID == laneID || lane.State == LaneDiscarded {
 			continue
@@ -284,9 +283,6 @@ func (s *Service) Keep(id, laneID int) (Arena, error) {
 				l.Patch = patch
 			}
 		})
-		if patch != "" {
-			saved = append(saved, patch)
-		}
 	}
 	out, _, err := s.Store.Update(a.ID, func(x *Arena) {
 		x.Kept = laneID
@@ -312,13 +308,6 @@ func (s *Service) lanesModels(a Arena) map[int]string {
 		}
 	}
 	return models
-}
-
-func modelWords(model string) string {
-	if model == "" {
-		return ""
-	}
-	return " (" + model + ")"
 }
 
 // discard closes one lane: the patch first, then its workspace, then its worktree; the note says what stopped it.

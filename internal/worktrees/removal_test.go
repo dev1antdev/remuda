@@ -258,7 +258,8 @@ func TestTheStampFollowsWorkInANewRepositoryAndFailsOnWhatItCannotRead(t *testin
 	if err := os.Chmod(tracked, 0); err != nil {
 		t.Fatal(err)
 	}
-	if stamp() == stamp() {
+	first, second := stamp(), stamp()
+	if first == second {
 		t.Error("a changed file that cannot be read reads as unchanged")
 	}
 	if err := os.Chmod(tracked, 0o644); err != nil {
@@ -267,7 +268,8 @@ func TestTheStampFollowsWorkInANewRepositoryAndFailsOnWhatItCannotRead(t *testin
 	if err := os.WriteFile(filepath.Join(tree, "sealed.txt"), []byte("x\n"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if stamp() == stamp() {
+	first, second = stamp(), stamp()
+	if first == second {
 		t.Error("a new file that cannot be read reads as unchanged")
 	}
 }

@@ -37,8 +37,7 @@ func row(t *testing.T, s *Section, id, arg string) *Row {
 	return nil
 }
 
-func dirty(v bool) *bool { return &v }
-func count(n int) *int   { return &n }
+func count(n int) *int { return &n }
 
 func TestNoSkillshareAnywhereIsNoSection(t *testing.T) {
 	table := Build([]Machine{

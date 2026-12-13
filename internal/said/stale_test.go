@@ -14,7 +14,6 @@ type heldReader struct {
 	entered chan struct{}
 	release chan struct{}
 	mu      sync.Mutex
-	answers []string
 	version string
 }
 

@@ -329,15 +329,6 @@ func Lines(r io.Reader, max int, fn func(line []byte)) error {
 	}
 }
 
-// Stat reads the local file's version.
-func Stat(path string) (Version, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return Version{}, err
-	}
-	return Version{Size: fi.Size(), MTime: fi.ModTime().UnixNano()}, nil
-}
-
 // record is the JSONL envelope; message holds Anthropic API content blocks.
 type record struct {
 	UUID        string          `json:"uuid"`
