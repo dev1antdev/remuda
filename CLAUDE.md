@@ -5848,16 +5848,26 @@ components and icons as rules for whoever changes it: @docs/design.md
   `Start` with the worktree. Nothing goes through a remote — no push, so
   no CI and no branch on a shared server — and `~/.claude` is never
   written on either machine: the conversation travels as the handover's
-  text. Routes (`internal/server/teleport.go`): `GET
-  /api/teleport/targets?machine&pane` (the source's words and every
-  connected machine's checkouts), `POST /api/teleport {machine, pane,
-  target, folder, agent, model?, args?, turns?}` → a job on the target
-  (`jobs.Runner.Run`, followed through `GET /api/jobs/{id}`) whose
-  `Start` is `sessions.StartIn` in the new worktree and the first prompt
-  `Preamble` (where the work came from, how it arrived) plus
-  `handover.Text`; `GET /api/teleport/{job}` is where the agent carrying
-  on is; a feed row (kind `teleport`). The source pane, its agent and its
-  checkout are left as they are. The page:
+  text. The flow itself is `internal/teleport/service.go`'s `Service`:
+  `Targets(source, pane)` (the source's words and every connected
+  machine's checkouts, read in parallel), `Move(source, Request)` (the
+  agent label through `sessions.AgentLabel`, the source pane and folder,
+  the gist, the job on the target, `sessions.StartIn` in the new
+  worktree, the first prompt `Preamble` — where the work came from, how
+  it arrived — plus `handover.Text`, the feed row kind `teleport`) and
+  `Result(job)`, kept `Keep` 10 minutes after the move ends and swept.
+  Refusals are tagged without changing their words: `ErrInvalid` (400),
+  `ErrNotFound` (404), `*HeldError` (409, herdr on either machine),
+  `ErrUnreachable` (502), `ErrNoRunner` (503).
+  `internal/server/teleport.go` is the three thin handlers over it (`GET
+  /api/teleport/targets?machine&pane`, `POST /api/teleport {machine,
+  pane, target, folder, agent, model?, args?, turns?}` → a job followed
+  through `GET /api/jobs/{id}`, `GET /api/teleport/{job}`), the service
+  built once per `Server` so both mounts of `Handler` share the results;
+  `service_test.go` moves real work between two clones of one repository
+  with `HOME` in a temp folder and checks the worktree, the started agent
+  and the Preamble. The source pane, its agent and its checkout are left
+  as they are. The page:
   `features/teleport/TeleportDialog.tsx` (dialog kind `teleport`: "Move
   the work to another machine…" in the workspace's ⋯ menu and the
   palette, never for a viewer — the machine, a clone of the repository
