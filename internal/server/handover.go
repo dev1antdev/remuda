@@ -97,7 +97,7 @@ func (s *Server) handleHandover(w http.ResponseWriter, r *http.Request) {
 	}
 	from := pane.AgentName()
 	text := handover.Text(from, recap.Of(turns, time.Time{}), turns, lastN)
-	to := agentLabel(req.Agent)
+	to := sessions.AgentLabel(req.Agent)
 	label := to + " handover"
 	res, err := client.TabCreate(pane.WorkspaceID, label)
 	if err != nil {
@@ -132,14 +132,4 @@ func handoverWords(from string, lastN, exchanges, size int) string {
 		what += fmt.Sprintf(" and the last %d exchanges", lastN)
 	}
 	return fmt.Sprintf("from %s · %s · %d KB", from, what, (size+512)/1024)
-}
-
-// agentLabel is the agent's name as the page shows it, the kind itself when the table lacks it.
-func agentLabel(kind string) string {
-	for _, agent := range sessions.Agents {
-		if agent.ID == kind {
-			return agent.Label
-		}
-	}
-	return kind
 }

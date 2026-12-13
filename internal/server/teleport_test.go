@@ -2,7 +2,10 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/dev1antdev/remuda/internal/teleport"
 )
 
 // A move refuses what it cannot do before it reaches a machine, and a move nobody started has no result.
@@ -23,5 +26,25 @@ func TestTeleportRefusals(t *testing.T) {
 	}
 	if code, _ := jsonCall(mux, "GET", "/api/teleport/nope", "", ""); code != 404 {
 		t.Errorf("a move nobody started: %d", code)
+	}
+}
+
+// Every refusal keeps the code the API has always given it.
+func TestTeleportErrorsAreTheCodesTheApiGave(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		code int
+	}{
+		"bad request": {teleport.ErrInvalid, 400},
+		"not found":   {teleport.ErrNotFound, 404},
+		"herdr":       {&teleport.HeldError{Reason: "herdr runs there"}, 409},
+		"not ready":   {teleport.ErrUnreachable, 502},
+		"no runner":   {teleport.ErrNoRunner, 503},
+	} {
+		rec := httptest.NewRecorder()
+		teleportErr(rec, c.err)
+		if rec.Code != c.code {
+			t.Errorf("%s: %d, want %d", name, rec.Code, c.code)
+		}
 	}
 }

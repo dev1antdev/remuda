@@ -67,6 +67,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/skillshare"
 	"github.com/dev1antdev/remuda/internal/sleep"
 	"github.com/dev1antdev/remuda/internal/subagents"
+	"github.com/dev1antdev/remuda/internal/teleport"
 	"github.com/dev1antdev/remuda/internal/timelapse"
 	"github.com/dev1antdev/remuda/internal/triggers"
 	"github.com/dev1antdev/remuda/internal/tsnetx"
@@ -137,10 +138,11 @@ type Server struct {
 	Issues      *ghissues.Service   // a GitHub repository's issues, read and written through gh on the machine as the person
 	Sync        *gitsync.Service    // every repository at a glance, fetched, pulled and pushed at the person's press
 
-	streams   termStreams
-	trees     filetree.Service // the project tree's folders, each checkout's git status read once for a few seconds
-	teleports sync.Map         // the moves of work to another machine, by job id: where the agent carrying on is
-	removing  removing         // the worktrees a removal is taking, so no workspace opens on one meanwhile
+	streams      termStreams
+	trees        filetree.Service // the project tree's folders, each checkout's git status read once for a few seconds
+	teleportOnce sync.Once        // the move's service is built once, both mounts of Handler sharing its results
+	teleport     *teleport.Service
+	removing     removing // the worktrees a removal is taking, so no workspace opens on one meanwhile
 }
 
 // Handler mounts every route: each context registers its own, the static page comes last, and the guard wraps all but two.

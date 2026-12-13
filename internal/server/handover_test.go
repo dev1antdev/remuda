@@ -45,7 +45,4 @@ func TestHandoverWords(t *testing.T) {
 	if got := handoverWords("Codex", 50, 40, 2000); got != "from Codex · the recap and the last 10 exchanges · 2 KB" {
 		t.Errorf("more than a handover carries: %q", got)
 	}
-	if agentLabel("codex") != "Codex" || agentLabel("odd") != "odd" {
-		t.Errorf("agentLabel: %q %q", agentLabel("codex"), agentLabel("odd"))
-	}
 }

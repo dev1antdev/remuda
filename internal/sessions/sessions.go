@@ -27,6 +27,16 @@ var Agents = []Agent{
 	{"opencode", "OpenCode"}, {"cursor", "Cursor"}, {"amp", "Amp"}, {"grok", "Grok"}, {"qwen", "Qwen"},
 }
 
+// AgentLabel is the agent's name as the page shows it, the kind itself when the table lacks it.
+func AgentLabel(kind string) string {
+	for _, agent := range Agents {
+		if agent.ID == kind {
+			return agent.Label
+		}
+	}
+	return kind
+}
+
 // KnownAgent accepts a kind remuda starts, or "shell" / "" for no agent.
 func KnownAgent(kind string) bool {
 	if kind == "" || kind == "shell" {
