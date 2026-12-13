@@ -5,13 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
-	"github.com/dev1antdev/remuda/internal/coreapi"
-	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/repos"
-	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
@@ -143,8 +140,8 @@ type newWorktreeReq struct {
 	Setup string         `json:"setup"` // run | skip; "" leaves it to the project's settings
 }
 
-// handleNewWorktree is POST /api/worktrees: with a pick, the dialog's create (newWorktree); without one, the plain
-// worktree.create of a branch on a base, as the API has always taken it.
+// handleNewWorktree is POST /api/worktrees: with a pick, the dialog's create (worktrees.Service.New); without one, the
+// plain worktree.create of a branch on a base, as the API has always taken it.
 func (s *Server) handleNewWorktree(w http.ResponseWriter, r *http.Request) {
 	var req newWorktreeReq
 	if !decode(w, r, &req) {
@@ -157,11 +154,19 @@ func (s *Server) handleNewWorktree(w http.ResponseWriter, r *http.Request) {
 	s.newWorktree(w, r, &req)
 }
 
-func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWorktreeReq) {
-	if !sessions.KnownAgent(req.Agent) {
-		httpErr(w, 400, fmt.Errorf("unknown agent %q", req.Agent))
-		return
+// worktrees is the create's service over the server's own parts; it holds no state, so a call may build one.
+func (s *Server) worktrees() *worktrees.Service {
+	var notify func(push.Payload)
+	if s.Push != nil {
+		notify = s.Push.Notify
 	}
+	return &worktrees.Service{
+		Repos: s.Repos, Watch: s.Watch, Input: s.Input, Notify: notify, FirstPrompt: s.firstPrompt,
+	}
+}
+
+// newWorktree is the dialog's create: the request as worktrees.Service takes it, and its refusals as the API gives them.
+func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWorktreeReq) {
 	start, err := req.start()
 	if err != nil {
 		httpErr(w, 400, err)
@@ -171,98 +176,20 @@ func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWor
 	if !ok {
 		return
 	}
-	if req.Workspace == "" {
-		httpErr(w, 400, errors.New("a workspace of the repository is needed to branch off"))
-		return
-	}
-	src, err := repos.Read(mc, req.Root)
+	answer, err := s.worktrees().New(mc, client, worktrees.Request{
+		Root: req.Root, Workspace: req.Workspace, Name: req.Name, Branch: req.Branch, Base: req.Base,
+		Setup: req.Setup, Agent: req.Agent, Prompt: req.Prompt, Pick: req.Pick, Start: start,
+	})
 	if err != nil {
-		httpErr(w, http.StatusBadGateway, err)
-		return
-	}
-	settings := s.repoSettings(mc.ID(), req.Root)
-	base := strings.TrimSpace(req.Base)
-	if base == "" {
-		base = settings.Base
-	}
-	plan, err := worktrees.MakePlan(src, req.Branch, base, req.Pick)
-	if err != nil {
-		httpErr(w, 400, err)
-		return
-	}
-	setup := worktrees.SetupScript(teamScript(src), settings.Setup)
-	runSetup, setupNote, err := worktrees.SetupChoice(setup, req.Setup, settings.SetupWhen, plan.Action == "open", mc.Windows())
-	if err != nil {
-		httpErr(w, 400, err)
-		return
-	}
-	answerOpened := func(ws *coreapi.WorkspaceInfo, pane string) {
-		if name := strings.TrimSpace(req.Name); name != "" && name != ws.Label {
-			_ = client.WorkspaceRename(ws.WorkspaceID, name)
+		switch {
+		case errors.Is(err, worktrees.ErrInvalid):
+			httpErr(w, 400, err)
+		case errors.Is(err, worktrees.ErrUnreachable):
+			httpErr(w, http.StatusBadGateway, err)
+		default: // herdr's own refusal of the create: its code, as rpcErr gives it
+			rpcErr(w, err)
 		}
-		s.Watch.Refresh(mc)
-		writeJSON(w, map[string]any{"id": ws.WorkspaceID, "pane": pane, "opened": true, "path": plan.Path, "branch": plan.Branch})
-	}
-	if plan.Action == "open" {
-		if ws := standingOn(s, mc, plan.Path); ws != nil {
-			answerOpened(ws, firstPaneOf(s, mc, ws.WorkspaceID))
-			return
-		}
-	}
-	made, err := worktrees.Create(mc, client, src.Root, req.Workspace, plan, strings.TrimSpace(req.Name), worktrees.FolderFor(settings.Location, plan.Branch))
-	if err != nil {
-		rpcErr(w, err)
 		return
 	}
-	if made.AlreadyOpen { // a workspace herdr has open on the checkout that the snapshot did not show yet: its panes are the person's
-		answerOpened(&made.Workspace, made.RootPane.PaneID)
-		return
-	}
-	path := made.Worktree.Path
-	if path == "" && made.Workspace.Worktree != nil {
-		path = made.Workspace.Worktree.CheckoutPath
-	}
-	pane := made.RootPane.PaneID
-	resp := map[string]any{"id": made.Workspace.WorkspaceID, "pane": pane, "path": path, "branch": plan.Branch, "action": plan.Action}
-	if len(made.Notes) > 0 {
-		resp["notes"] = made.Notes
-	}
-	if plan.Action != "open" {
-		if included, err := worktrees.Include(mc, path); err != nil {
-			resp["include_error"] = err.Error()
-		} else if included.Listed {
-			resp["included"] = included
-		}
-	}
-	if setupNote != "" {
-		resp["setup_error"] = setupNote
-	}
-	agent := req.Agent != "" && req.Agent != "shell"
-	prompt := strings.TrimSpace(req.Prompt)
-	ref := events.PaneRef{Machine: mc.ID(), Pane: pane}
-	firstSetup := runSetup && (settings.SetupWait || !agent)
-	switch {
-	case firstSetup:
-		resp["setup"] = "first"
-		go s.setupThenAgent(mc, client, ref, setup, src.Root, path, plan.Branch, req.Agent, start, prompt)
-	case agent:
-		if err := sessions.StartAgentWith(client, pane, req.Agent, start); err != nil {
-			resp["agent_error"] = err.Error()
-		} else if prompt != "" {
-			go s.firstPrompt(client, ref, prompt, plan.Branch)
-		}
-	}
-	if runSetup && !firstSetup {
-		resp["setup"] = "tab"
-		go s.setupInTab(mc, client, made.Workspace.WorkspaceID, setup, src.Root, path, plan.Branch)
-	}
-	s.Watch.Refresh(mc)
-	writeJSON(w, resp)
-}
-
-func teamScript(src repos.Source) string {
-	if src.Team == nil {
-		return ""
-	}
-	return src.Team.Script
+	writeJSON(w, answer)
 }

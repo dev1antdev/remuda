@@ -5518,7 +5518,19 @@ components and icons as rules for whoever changes it: @docs/design.md
   named `main` is not this repository's main, which a bare head opened),
   anything else `new` from the picked branch or the base (`--unset-upstream`
   when that is origin's, so its first push makes its own, as Orca's
-  `--no-track`); `BadBranch` refuses what check-ref-format would. the core's
+  `--no-track`); `BadBranch` refuses what check-ref-format would. **The
+  create itself is `worktrees.Service.New`** (`internal/worktrees/open.go`):
+  the agent and workspace checks, `repos.Read`, the project's settings,
+  `MakePlan`, `SetupChoice`, the open / `already_open` answer,
+  `worktrees.Create`, `.worktreeinclude`, and the order
+  `order(runSetup, settings.SetupWait, agent)` — the setup in the
+  worktree's own terminal before the agent (`setup: first`) when the
+  project waits for it or no agent follows, else in a Setup tab beside it
+  (`setup: tab`) — with the background `setupThenAgent` / `setupInTab`
+  and the note on what did not happen; refusals are tagged `ErrInvalid`
+  (400) and `ErrUnreachable` (502, `repos.Read`), and a create's own
+  refusal goes through `rpcErr`. The handler with a `pick` is `decode`,
+  `createReq.start()`, `s.ready`, `New` and the code. the core's
   `WorktreeCreateAt` makes the checkout (on a remuda-core machine the core
   adapter's own git script, `internal/core/worktree.go`, the same way), in
   the project's location

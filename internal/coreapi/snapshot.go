@@ -1,5 +1,7 @@
 package coreapi
 
+import "github.com/dev1antdev/remuda/internal/rpath"
+
 // The questions remuda asks of a snapshot, beside PaneSize: a pane by id, a
 // workspace's folder, the agent that works in a folder.
 
@@ -60,6 +62,45 @@ func (s *Snapshot) WorkspaceDir(ws *WorkspaceInfo) string {
 		}
 	}
 	return ""
+}
+
+// WorkspaceAt is the workspace whose checkout is the folder, nil when none has it open. The folder is matched the way
+// the machine spells it: a Windows PC's C:\Users\me\app and a Mac's /Users/me/app each against their own.
+func (s *Snapshot) WorkspaceAt(folder string) *WorkspaceInfo {
+	if s == nil {
+		return nil
+	}
+	style := rpath.For(folder)
+	for i := range s.Workspaces {
+		ws := &s.Workspaces[i]
+		if dir := s.WorkspaceDir(ws); dir != "" && style.Equal(dir, folder) {
+			return ws
+		}
+	}
+	return nil
+}
+
+// FirstPane is the pane a workspace shows first: its active tab's focused one, else its first; "" for a workspace with
+// none.
+func (s *Snapshot) FirstPane(workspaceID string) string {
+	if s == nil {
+		return ""
+	}
+	ws := s.Workspace(workspaceID)
+	first := ""
+	for i := range s.Panes {
+		p := &s.Panes[i]
+		if p.WorkspaceID != workspaceID {
+			continue
+		}
+		if ws != nil && p.TabID == ws.ActiveTabID && p.Focused {
+			return p.PaneID
+		}
+		if first == "" {
+			first = p.PaneID
+		}
+	}
+	return first
 }
 
 // WorkspaceDirs lists the folders of the snapshot's workspaces, each once.
