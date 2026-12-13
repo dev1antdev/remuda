@@ -38,7 +38,6 @@ type Service struct {
 	acted    map[string]time.Time            // "machine|pane|watch" → the last action, for the quiet spells
 	offers   map[string]Offer                // "machine|pane"
 	refused  map[string]string               // machine → why herdr refused the person's watches
-	watched  map[string]map[string]bool      // machine → the watches the last set kept, by pane and key
 }
 
 // rowKey is a row as a watch told it: its text and, when the server says, its place in the terminal, so two rows of the

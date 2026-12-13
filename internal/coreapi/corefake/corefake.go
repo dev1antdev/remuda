@@ -254,8 +254,8 @@ func NewStream(n int) *Stream {
 var _ coreapi.EventStream = (*Stream)(nil)
 
 var (
-	herdrErrClosed     = net.ErrClosed
-	herdrErrNoTerminal = errors.New("no terminal here")
+	herdrErrClosed = net.ErrClosed
+	errNoTerminal  = errors.New("no terminal here")
 )
 
 // Next hands the next event over, then the error the stream ended on; net.ErrClosed once it is closed here.
@@ -322,7 +322,7 @@ var _ coreapi.Terminals = (*Terminals)(nil)
 
 func (t *Terminals) Open(termID string, view coreapi.View) (coreapi.Viewer, error) {
 	if t.OpenF == nil {
-		return nil, herdrErrNoTerminal
+		return nil, errNoTerminal
 	}
 	return t.OpenF(termID, view)
 }

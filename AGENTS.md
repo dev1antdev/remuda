@@ -18,7 +18,7 @@ once after cloning and after every change under `web/`.
 | Build the SPA (before any Go compile) | `make web` |
 | One binary with the SPA inside | `make build` → `bin/remuda` |
 | Develop | `make server` (API on :7317) and `make dev` (Vite on :5173, proxies `/api` and `/ws`) |
-| Go checks | `gofmt -l ./cmd ./internal` (must print nothing), `go vet ./...`, `GOOS=windows GOARCH=amd64 go vet ./...` (remuda.exe, the helper on a Windows PC), `go test ./...` |
+| Go checks | `gofmt -l ./cmd ./internal` (must print nothing), `go vet ./...`, `GOOS=windows GOARCH=amd64 go vet ./...` (remuda.exe, the helper on a Windows PC), `go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...` and `go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./...` (both must print nothing), `go test ./...` |
 | TypeScript check | `make typecheck` (`tsc --noEmit` + `go vet`) |
 | The page's unit tests (Vitest on the pure modules) | `make webtest` (`npm test` in `web/`; `make test` runs it too) |
 | Everything, as CI does (`.github/workflows/ci.yml`) | `make test && make typecheck`, or `docker build --target test .` |
@@ -54,7 +54,7 @@ side runs Vitest on its pure modules, a `*.test.ts` beside each (`lib/`,
 nothing under test touches the DOM, and a piece that would is split so
 the logic sits in a module without React.
 
-**Done means**: gofmt clean, `go vet`, `go test`, `tsc` and `npm test` all pass, and
+**Done means**: gofmt clean, `go vet`, staticcheck and deadcode silent, `go test`, `tsc` and `npm test` all pass, and
 for anything a person sees, `make build && ./bin/remuda` and a look in
 the browser. Nothing is done on compile alone. In Claude Code, `/verify`
 runs the whole list.
@@ -204,8 +204,12 @@ not style.
 
 - **Go 1.27, standard library first.** `net/http` method patterns
   (`"GET /api/x"`), no framework. Errors go out through `httpErr` /
-  `rpcErr`, JSON through `decode` / `writeJSON`. `go vet` is the linter,
-  gofmt the formatter (a hook runs it in Claude Code). Tabs.
+  `rpcErr`, JSON through `decode` / `writeJSON`. `go vet` and staticcheck are
+  the linters (`staticcheck.conf`: ST1005 off — errors are shown to the person
+  as they are and begin with proper nouns); `deadcode -test ./...` prints
+  nothing. A finding is fixed, and suppressed only through `//lint:ignore
+  CHECK reason`, as `internal/timelapse/store.go` does for SA2001. gofmt the
+  formatter (a hook runs it in Claude Code). Tabs.
 - **TypeScript, React 19 function components**, 2-space indent, double
   quotes, semicolons. Dependencies are react, react-dom, xterm with its
   search addon (`@xterm/addon-search`, the find over the terminal's

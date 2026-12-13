@@ -288,6 +288,7 @@ func (r *Recorder) DeleteAll() (int, error) {
 	r.mu.Unlock()
 	for _, tk := range dropped {
 		tk.writing.Lock() // a checkpoint being written lands first, then goes with the rest
+		//lint:ignore SA2001 waits for a checkpoint being written: it lands first, then goes with the rest
 		tk.writing.Unlock()
 	}
 	r.mu.Lock()
