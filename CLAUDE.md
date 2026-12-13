@@ -1754,7 +1754,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   script per machine — the main folder (`script.MainFolder`, only for a
   folder in git: alone it answers a plain folder itself) of every folder
   `Service.Folders` names (each workspace's folder as the sidebar groups it,
-  `server.FolderOf`: the core's repo_root, else `review.Store.Root`, else the
+  `roster.FolderOf`: the core's repo_root, else `review.Store.Root`, else the
   folder; never the floating terminal's), then what the machine's
   scan finds (`Scan{Folder, Depth 1–5}`, `repos.json` in the state dir,
   `Scans`; `CheckScan` reads `~/` against the machine's home and refuses a
@@ -4339,7 +4339,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   `Recorder.Observe` hears every `events.Snapshot`: an agent pane the core
   reports working gets a `take` (named `<start>-<6 hex>` by `newID`, its
   workspace, `Dir` — `Snapshot.WorkspaceDir` — and `Folder`, the
-  sidebar's folder through `Inputs.Folder` = `server.FolderOf`, for the
+  sidebar's folder through `Inputs.Folder` = `roster.FolderOf`, for the
   screen-sharing mode — the agent kind, the title, the widest grid seen)
   and a read of its screen every `Interval` (4 s, one waiting at a time;
   between snapshots — the core's stream brings one only when something
@@ -6614,7 +6614,7 @@ components and icons as rules for whoever changes it: @docs/design.md
   none) by `machine|folder` — the folder the sidebar groups by, which
   the roster names as `session.folder`: the repository's main checkout
   (the core's `repo_root`, else the folder holding the shared `.git` of
-  `repo_key`), else the workspace's own folder; `server.FolderOf`.
+  `repo_key`), else the workspace's own folder; `roster.FolderOf`.
   `Store.Of` / `SetEmoji` / `SetImage` / `Clear` / `Image`; an emoji is
   checked by `CheckEmoji` (at most 32 bytes, no letters, digits but a
   keycap's, no control characters), a picture by `ParseImage` (a
@@ -7104,7 +7104,17 @@ components and icons as rules for whoever changes it: @docs/design.md
   /api/agent-keys/{id}` — `/api/keys` itself is the chat's keystroke
   route; Settings' Devices section ends with the keys
   (`features/settings/AgentKeys.tsx`, `keys.ts` tested), a Revoke each.
-- `internal/server/` — the HTTP adapter: one file per context (`roster.go`,
+- `internal/roster/` — **the model the sidebar draws**, out of the HTTP adapter (tested from the golden files in
+  `internal/server/testdata`, which its move did not change): `Sources` holds the services it reads (`Machines`,
+  `Watch`, `Radar`, `Said`, `PRs`, `Usage`, `Limits`, `Subagents`, `Triggers`, `Review`, `Icons`, `Push`, `Notes`,
+  `Jira`, `Ports`, `Collisions`, `Sleep`, `Scratch`, `Health`, `Awake`, `Updates`, `Retire`, `Feed`, `Budgets`,
+  `Tailscale`, and `Hidden` for remuda's own workspaces a viewer never gets). `Sessions(machineID, snap)` keeps herdr's
+  hierarchy workspace → tabs → panes with the review badges, the issues, the notes and the icons; `Body(viewer,
+  restricted)` is the JSON and its ETag; `Issues`, `FolderOf` and the viewer's pane filter are here too. The server's
+  `handleRoster` calls `s.roster().Body(...)` and keeps the headers, the 304 and the `Touch` calls — the caches are
+  "somebody is looking", an HTTP matter.
+- `internal/server/` — the HTTP adapter: one file per context (`roster.go` is the route and the ETag only, over
+  `roster.Sources`,
   `machines.go`, `sessions.go`, `chat.go`, `files.go`, `push.go`,
   `search.go`, `usage.go`, `quick.go`, `schedule.go`, `review.go`,
   `code.go`, `update.go`, `screen.go`, `question.go`, `devices.go`, `keys.go`, `terminal.go` with `termhttp.go`), each registering its routes in a `…Routes(mux)` that
