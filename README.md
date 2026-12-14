@@ -168,7 +168,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   full screen) gets the drag and copies its own selection into this browser's
   clipboard; Shift+drag selects in remuda, and only text is highlighted.
   A URL or path the terminal wraps stays one link, and a link an app draws
-  itself opens without a prompt.
+  itself opens without a prompt. Codex copies a selection on release only with
+  `[tui] copy_on_select = "always"` in `~/.codex/config.toml`; with remuda-core
+  0.4.1 or newer that copy also reaches this browser from another macOS or Linux
+  machine, and from a Windows PC no app's copy reaches it — the ConPTY there
+  keeps OSC 52 to itself.
 - **Chat lens** — the transcript remuda finds for the pane (the agent's own
   session, resolved on its machine), parsed
   into turns (text, thinking, tool calls with outputs), polled with ETags.
