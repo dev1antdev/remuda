@@ -37,32 +37,69 @@
 - Terminal mouse and selection (`features/terminal/engine/`: `modes.ts`
   intercepts, `mouse.ts` encodes the reports, `pointer.ts` listens,
   `selection.ts` keeps the selection, `layer.ts` is the ⬚ layer, `copy.ts`
-  reads whichever selection there is): Claude Code's full-screen
-  mode keeps its own scrollback and tracks the mouse; its DECSETs are
-  intercepted so xterm never tracks (a drag selects), and the wheel / a
-  finger on a phone become mouse reports — the pixels add up, one report
-  per cell height, as a native terminal does (`wheelTicks`: a turn the
-  other way starts over, an event that leaves the axis still keeps what was
-  carried). Because the app repaints the
-  screen on every scroll, the **selection is kept in content rows** and
-  every row seen while it exists is remembered by text: each settled
-  repaint is located in that memory (the offset most unique rows agree on,
-  and at least 30% of the screen must be recognised — the app's own header
-  and status rows always vote for the old place), the selection is drawn
-  there or hidden when the screen is somewhere unseen, a drag past the
-  top/bottom edge scrolls the app and grows the selection, and copy reads
-  the remembered rows (trailing spaces trimmed) wherever the screen went.
-  xterm drops its own selection on any user input or a buffer switch; the
-  content selection survives that and ends only on a new mousedown or
-  typing. A drag is ours from its first move (xterm reports a selection
-  only on mouseup, so a wheel under a held button would go unseen): the
-  anchor is set on mousedown, the head follows the pointer, our select()
-  ends xterm's own drag; a click that never moves is left to xterm. The ⬚ selection layer (phone long-press) is screen-only.
+  reads whichever selection there is, `osc52.ts` takes the app's copy): an
+  app that tracks the mouse with motion (DECSET 1002/1003) in SGR reports
+  (1006) — Claude Code's full screen, OpenCode — owns a drag: without Shift
+  it goes to the app as SGR press/motion/release reports, the app selects
+  only its own text and copies it, and **Shift+drag** is the override that
+  selects in remuda (as in Ghostty and VS Code); a double or triple click is
+  the app's too, and xterm's word or line it made is dropped. An app without
+  motion tracking (a shell, a 1000/9-only one, 1002 without 1006) gets
+  remuda's own selection, which is what a viewer link always gets. The DECSETs
+  are intercepted so xterm never tracks, and the wheel / a finger on a phone
+  become mouse reports — the pixels add up, one report per cell height, as a
+  native terminal does (`wheelTicks`: a turn the other way starts over, an
+  event that leaves the axis still keeps what was carried). Because the app
+  repaints the screen on every scroll, remuda's **selection is kept in
+  content rows** and every row seen while it exists is remembered by text:
+  each settled repaint is located in that memory (the offset most unique rows
+  agree on, and at least 30% of the screen must be recognised — the app's own
+  header and status rows always vote for the old place), the selection is
+  drawn there or hidden when the screen is somewhere unseen, a drag past the
+  top/bottom edge scrolls the app and grows the selection, and copy reads the
+  remembered rows (trailing spaces trimmed) wherever the screen went. xterm
+  drops its own selection on any user input or a buffer switch; the content
+  selection survives that and ends only on a new mousedown or typing. A drag
+  is ours from its first move (xterm reports a selection only on mouseup, so
+  a wheel under a held button would go unseen): the anchor is set on
+  mousedown, the head follows the pointer, our select() ends xterm's own
+  drag; a click that never moves is left to xterm. The ⬚ selection layer
+  (phone long-press) is screen-only.
 
-- **The mouse model** (`terminal/engine/pointer.ts`, the reports encoded in `mouse.ts`): the core enables mouse tracking in
-  every attach stream, so the DECSET for the tracking modes is intercepted
-  and xterm never tracks — a plain drag selects. What the app asked for is
-  synthesized instead: the wheel as scroll reports, and a click (press and
-  release within 4px) as a press+release report at its cell, sent after
-  xterm's mouseup so a click that opened a link is not also an app click.
-  Drags never reach the app.
+- **The mouse model** (`terminal/engine/pointer.ts`, the reports encoded in `mouse.ts`): the tracking DECSETs are
+  intercepted and xterm never tracks, so the pointer's reports are synthesized by
+  hand: the wheel as scroll reports, a click (press and release within 4px) as
+  a press+release report at its cell sent after xterm's mouseup so a click that
+  opened a link is not also an app click, and a drag as press, a motion report
+  per cell it crosses, and a release when the app asked for motion (1002/1003,
+  SGR only: an X10 report's coordinate is a wide character in a string that
+  reaches the pane as two UTF-8 bytes). A gesture that moved or held Shift
+  never opens a link (`flags.dragged`): xterm's Linkifier activates on a press
+  and release on one link however far the pointer went. A drag the app owns
+  ends on its release, or is cancelled — a move with the button no longer
+  held, the window losing focus, the engine going — with a release at its last
+  cell, so the app is not left with a button held.
+
+- **The app's copy** (`terminal/engine/osc52.ts`): a program's OSC 52 reaches
+  the browser's clipboard only after the person's own drag release forwarded
+  to it and within two seconds — one write, 1.4 MB at most, never a read, and
+  never unsolicited (a program can print it whenever it likes). A mouse press
+  prepares a `ClipboardItem` whose content is still pending (the browser
+  grants the clipboard at the press, and Firefox and WebKit check it there),
+  a drag release authorizes it, a click or a cancelled gesture drops it; a
+  refused write falls back to `copyText`, and if that fails too a toast says
+  the app's selection did not reach the clipboard. A touch tap never
+  prepares. xterm's OSC 8 provider opens links through `oscLinkHandler`
+  (`links.ts`): http(s) as remuda's own URL links, `file:` in the viewer in an
+  agent's pane, any other scheme left to the app, and no `confirm()` prompt.
+  A row the terminal soft-wrapped (`isWrapped`) is read with its continuation
+  rows (at most 64), so a URL or path broken at the wrap is one link.
+
+- **The selection is painted on text only**: xterm draws a selection as
+  full-width rectangles (`.xterm-selection`) as well as a tint per cell, and
+  the stylesheet hides the rectangles, so only cells with content — and cells
+  an app gave a background — are tinted; empty cells after the text and empty
+  rows are not. A copy trims each row's trailing spaces and the blank lines a
+  selection of the screen picks up at its edges; a selection of blank rows
+  alone still takes the copy chord (Ctrl+C off a Mac never becomes the
+  interrupt).

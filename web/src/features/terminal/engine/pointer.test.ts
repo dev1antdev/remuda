@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { gridScrolls, panOf, type GridBox } from "./pointer";
+import { dragStep, gridScrolls, panOf, type GridBox } from "./pointer";
+
+const at = (x: number, y: number) => ({ clientX: x, clientY: y });
+const cell = (col: number, row: number) => ({ col, row });
 
 const fits: GridBox = { scrollWidth: 390, clientWidth: 390, scrollHeight: 600, clientHeight: 600, keep: true };
 const wide: GridBox = { ...fits, scrollWidth: 960 };
@@ -30,5 +33,19 @@ describe("panOf", () => {
     expect(panOf(2, 18, wide)).toBe("app");
     expect(panOf(20, 3, tall)).toBe("app");
     expect(panOf(0, 0, fits)).toBe("app");
+  });
+});
+
+describe("dragStep", () => {
+  it("sends nothing while the pointer is still inside the click's 4 px", () => {
+    expect(dragStep(at(10, 10), cell(1, 1), false, cell(1, 1), at(12, 12), cell(1, 1))).toEqual({ press: false, motion: null });
+  });
+  it("presses once past them, moving to a new cell in the same report", () => {
+    expect(dragStep(at(10, 10), cell(1, 1), false, cell(1, 1), at(20, 10), cell(1, 1))).toEqual({ press: true, motion: null });
+    expect(dragStep(at(10, 10), cell(1, 1), false, cell(1, 1), at(20, 10), cell(3, 1))).toEqual({ press: true, motion: cell(3, 1) });
+  });
+  it("reports a motion only when the cell changed", () => {
+    expect(dragStep(at(10, 10), cell(1, 1), true, cell(3, 1), at(21, 10), cell(3, 1))).toEqual({ press: false, motion: null });
+    expect(dragStep(at(10, 10), cell(1, 1), true, cell(3, 1), at(30, 10), cell(5, 1))).toEqual({ press: false, motion: cell(5, 1) });
   });
 });

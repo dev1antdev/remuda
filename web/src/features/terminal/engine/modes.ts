@@ -1,6 +1,7 @@
-// herdr enables mouse tracking in every attach stream; honoured by xterm, every drag would be mouse reports.
+// remuda-core forwards the program's own mouse tracking; honoured by xterm, every drag would be mouse reports.
 // The tracking DECSETs are intercepted so xterm never tracks — the mouse stays ours and what the app asked
-// for is synthesized by hand (mouse.ts) — and the modes that matter later are noted on the way.
+// for is synthesized by hand (mouse.ts, pointer.ts: the wheel, a click, and a drag when the app asked for
+// motion with 1002/1003 in SGR) — and the modes that matter later are noted on the way.
 
 import type { Terminal } from "@xterm/xterm";
 

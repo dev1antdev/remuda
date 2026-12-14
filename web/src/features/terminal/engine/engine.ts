@@ -16,9 +16,10 @@ import { applyGeometry, keepFollower, type Geometry } from "./geometry";
 import { atGrid } from "./grid";
 import { applyModifier } from "./keys";
 import { createLayer } from "./layer";
-import { provideLinks } from "./links";
+import { provideLinks, oscLinkHandler } from "./links";
 import { interceptModes, splitTracking } from "./modes";
 import { createReporter } from "./mouse";
+import { installOsc52 } from "./osc52";
 import { installPaste } from "./paste";
 import { installSearch } from "./search";
 import { installWidths } from "./widths";
@@ -68,6 +69,11 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(mount);
+  // a program's OSC 52 copy: taken only after the person's own drag release in this pane (osc52.ts)
+  const osc52 = installOsc52(term, {
+    onCopied: (n) => props().onCopied(n),
+    onFailed: () => actions.notify(t("The app's selection did not reach this browser's clipboard. Shift+drag to copy it here."), { error: true }),
+  });
   let forgetSelection = () => {};
   let selectionHeld = () => false;
   const search = installSearch(term, () => flavorNow, () => forgetSelection(), () => selectionHeld());
@@ -131,7 +137,9 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
   forgetSelection = () => selection.forget();
   selectionHeld = () => selection.active();
   const layer = createLayer(term);
-  const flags: Flags = { linkUsed: false };
+  const flags: Flags = { linkUsed: false, dragged: false };
+  // a link an app draws itself (OSC 8) opens with remuda's rules, no xterm confirm prompt
+  term.options.linkHandler = oscLinkHandler(props, flags);
   const follow = keepFollower(mount);
 
   // paint writes a chunk from either transport; one streaming decoder, so a character cut by a chunk boundary joins.
@@ -181,9 +189,9 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
     selection.forget();
     input(data);
   });
-  const uninstallPointer = installPointer(term, mount, { modes, reporter, selection, layer: layer.el, flags });
+  const uninstallPointer = installPointer(term, mount, { modes, reporter, selection, layer: layer.el, flags, readOnly, clipboard: osc52 });
   const uninstallCopy = installCopy(term, mount, { layer: layer.el, selection, sendInput, onCopied: (n) => props().onCopied(n) });
-  const links = provideLinks(term, props, flags);
+  const links = provideLinks(term, props, flags, reporter.cellAt);
   const uninstallPaste = installPaste(term, mount, { upload: (files) => uploadFiles(machineId, paneId, files), sendInput, pasteModeSeen: modes.pasteModeSeen });
 
   // debounced: a window-edge drag would flood the agent with resizes, and Claude Code repaints its whole conversation per resize
@@ -239,6 +247,7 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
       if (settle) clearTimeout(settle);
       transport?.close();
       transport = null;
+      osc52.dispose();
       search.dispose();
       term.dispose();
     },

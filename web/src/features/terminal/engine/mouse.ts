@@ -36,6 +36,7 @@ export type Reporter = {
   wheel: (e: WheelEvent, sideways: boolean) => number; // the ticks this wheel event amounts to
   scroll: (ticks: number, sideways: boolean, cell: Cell, mods?: number) => void;
   click: (code: number, cell: Cell) => void;
+  button: (code: number, cell: Cell, release: boolean) => void; // one press, motion or release, as a drag sends them
 };
 
 export function createReporter(term: Terminal, modes: Modes, sendInput: (data: string) => void): Reporter {
@@ -64,5 +65,6 @@ export function createReporter(term: Terminal, modes: Modes, sendInput: (data: s
     sendInput(report(modes.sgrMouse(), code + mods, cell, false).repeat(Math.min(40, Math.abs(ticks))));
   };
   const click = (code: number, cell: Cell) => sendInput(report(modes.sgrMouse(), code, cell, false) + report(modes.sgrMouse(), code, cell, true));
-  return { cellAt, wheel, scroll, click };
+  const button = (code: number, cell: Cell, release: boolean) => sendInput(report(modes.sgrMouse(), code, cell, release));
+  return { cellAt, wheel, scroll, click, button };
 }

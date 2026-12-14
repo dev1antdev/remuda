@@ -4212,6 +4212,12 @@ body.is-resizing iframe {
   overflow: hidden;
 }
 
+/* xterm paints a selection as full-width rectangles too — blank rows and the space past the text included; its
+   per-cell highlight is the one that stops at the text, so only that one is drawn */
+.term-mount .xterm-selection {
+  display: none;
+}
+
 .term-mount.app-mouse .xterm:not(.xterm-cursor-pointer) {
   cursor: default;
 }

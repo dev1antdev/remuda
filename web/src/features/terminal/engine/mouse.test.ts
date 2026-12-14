@@ -14,8 +14,18 @@ describe("report", () => {
   });
 });
 
-describe("wheelTicks", () => {
-  it("adds the pixels up, one tick per unit, the rest carried", () => {
+// a drag sends the left button's press, its motion with the button held, and its release, all in SGR
+describe("a drag's reports", () => {
+  it("presses, moves and releases the left button in SGR, the modifiers in the code", () => {
+    expect(report(true, 0, { col: 5, row: 3 }, false)).toBe("\x1b[<0;5;3M");
+    expect(report(true, 32, { col: 6, row: 3 }, false)).toBe("\x1b[<32;6;3M");
+    expect(report(true, 0, { col: 6, row: 3 }, true)).toBe("\x1b[<0;6;3m");
+    expect(report(true, 16, { col: 5, row: 3 }, false)).toBe("\x1b[<16;5;3M");
+    expect(report(true, 40, { col: 6, row: 4 }, false)).toBe("\x1b[<40;6;4M");
+  });
+});
+
+describe("wheelTicks", () => {  it("adds the pixels up, one tick per unit, the rest carried", () => {
     const acc: WheelAcc = { x: 0, y: 0 };
     expect(wheelTicks(acc, 10, false, 20)).toBe(0);
     expect(wheelTicks(acc, 10, false, 20)).toBe(1);
