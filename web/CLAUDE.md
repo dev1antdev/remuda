@@ -51,7 +51,7 @@
   `app/` a feature takes only `store`, `current`, `act`, `pip`, `theme`).
   `features/terminal/engine/` is the terminal outside React (`engine.ts`
   wires `transport`, `modes`, `mouse`, `pointer`, `selection`, `layer`,
-  `copy`, `links`, `paste`, `geometry`, `keys`, `search`); `Terminal.tsx` is the
+  `copy`, `osc52`, `links`, `paste`, `geometry`, `keys`, `search`); `Terminal.tsx` is the
   mount that owns one engine per pane (its `flavor`, `fontFamily` — the
   page's `--mono` stack from the pref `font.mono`, `monoStack` in
   `lib/look.ts` — and `fontSize` props re-apply live, the grid fitted

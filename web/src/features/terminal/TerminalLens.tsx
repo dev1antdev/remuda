@@ -91,7 +91,7 @@ export function useTerminalViewItems(pane: Pane): MenuItem[] {
     { heading: t("Minimum width") },
     ...MIN_WIDTHS.map((n) => ({ label: n ? t("At least {n} columns", { n }) : t("Fit the screen"), hint: n ? (n === minCols ? t("a narrower screen scrolls sideways") : undefined) : undefined, checked: n === minCols, disabled: sizeMode !== "fit", onSelect: () => setMinCols(n) })),
     { sep: true },
-    { label: t("Selection mode"), icon: "text-select", hint: selectMode ? t("drag selects and copies; off gives the mouse back to the agent")  : t("drag selects and copies text (or hold Option/Alt while dragging)"), checked: selectMode, onSelect: () => terminal.set({ selectMode: !selectMode }) },
+    { label: t("Selection mode"), icon: "text-select", hint: selectMode ? t("drag selects and copies; off gives the mouse back to the agent")  : t("drag selects and copies text (or hold Shift while dragging)"), checked: selectMode, onSelect: () => terminal.set({ selectMode: !selectMode }) },
     { sep: true },
     ...textSize,
     { sep: true },

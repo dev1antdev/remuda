@@ -164,7 +164,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
 - **Terminal lens** — xterm.js fed by a live attach of remuda-core per pane
   (every viewer its own; the screen painted on attach, so a late joiner has it).
   A Windows PC's lens is the same live attach, there as everywhere else,
-  its text selectable.
+  its text selectable. An app that takes the mouse (OpenCode, Claude Code's
+  full screen) gets the drag and copies its own selection into this browser's
+  clipboard; Shift+drag selects in remuda, and only text is highlighted.
+  A URL or path the terminal wraps stays one link, and a link an app draws
+  itself opens without a prompt.
 - **Chat lens** — the transcript remuda finds for the pane (the agent's own
   session, resolved on its machine), parsed
   into turns (text, thinking, tool calls with outputs), polled with ETags.

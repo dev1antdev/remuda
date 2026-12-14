@@ -149,9 +149,11 @@
   document of the page as `<style id="remuda-legible">`.
 
 - `web/src/lib/paths.ts` — `findPaths` / `findUrls`, shared by the terminal link
-  provider (`terminal/engine/links.ts`, which reads its row cell by cell, so
-  a wide character or a surrogate pair before or inside a link leaves the
-  underline on the link's own cells; tested) and the chat linkifier; keeps a
+  provider (`terminal/engine/links.ts`, which reads its row cell by cell — a
+  wide character or a surrogate pair before or inside a link leaves the
+  underline on the link's own cells — and joins a row the terminal
+  soft-wrapped with its continuation rows, so a link broken at the wrap is
+  one; tested) and the chat linkifier; keeps a
   `:line` suffix, drops trailing punctuation, never a path inside a URL.
   On a Windows machine's pane (`findPaths(text, true)`; the Markdown hears
   it through the `WindowsPaths` context of `ui/Markdown.tsx`, which
