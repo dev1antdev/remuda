@@ -94,6 +94,12 @@
   agent's pane, any other scheme left to the app, and no `confirm()` prompt.
   A row the terminal soft-wrapped (`isWrapped`) is read with its continuation
   rows (at most 64), so a URL or path broken at the wrap is one link.
+  **Codex** sends OSC 52 only when herdr-core's `HC_TERMINAL_ID` is set, which
+  remuda-core 0.4.1 and newer put in every terminal; under a core, which says it
+  is Ghostty 1.2+, Codex copies on release only with `copy_on_select = "always"`
+  in `~/.codex/config.toml` (`auto` waits for a Cmd/Ctrl+C the page keeps for
+  itself). On a **Windows** machine the shipped ConPTY (v1.24.11911.0) consumes
+  OSC 52, so no app's copy reaches the page there.
 
 - **The selection is painted on text only**: xterm draws a selection as
   full-width rectangles (`.xterm-selection`) as well as a tint per cell, and

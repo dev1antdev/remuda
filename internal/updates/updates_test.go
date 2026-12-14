@@ -232,9 +232,15 @@ func TestCoreIsOfferedWhereItIsMissingOrOlder(t *testing.T) {
 	if u := find(&older); u == nil || u.Title != "Update remuda-core" || !strings.Contains(u.Note, "0.1.9 → "+setup.CoreVersion) {
 		t.Fatalf("an older remuda-core: %+v", u)
 	}
+	// the pin this remuda moved from: still older, still offered, now as 0.4.0 → 0.4.1
+	previous := mac
+	previous.RemudaCore = "0.4.0"
+	if u := find(&previous); u == nil || u.Title != "Update remuda-core" || !strings.Contains(u.Note, "0.4.0 → "+setup.CoreVersion) {
+		t.Fatalf("the remuda-core this pin left behind: %+v", u)
+	}
 	for name, r := range map[string]health.Report{
 		"current":         {Remuda: "v0.16.0", OS: "Linux 6.12", Arch: "arm64", RemudaCore: setup.CoreVersion},
-		"newer":           {Remuda: "v0.16.0", OS: "Linux 6.12", Arch: "amd64", RemudaCore: "0.4.0"},
+		"newer":           {Remuda: "v0.16.0", OS: "Linux 6.12", Arch: "amd64", RemudaCore: "99.0.0"},
 		"Windows on arm":  {Remuda: "v0.16.0", OS: "Windows 11 Pro", Arch: "arm64"},
 		"a 32-bit Linux":  {Remuda: "v0.16.0", OS: "Linux 6.1", Arch: "armv7l"},
 		"vitals not read": {},
