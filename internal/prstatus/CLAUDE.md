@@ -40,16 +40,49 @@
   `/-/merge_requests/N` (gitlab.com's or a company's own, subgroups too),
   and `MergeScript` asks GitLab's API with `glab api --hostname <host>`
   — the request, its approvals and its discussions in three sections —
-  then `JobsScript` lists its head pipeline's jobs; `ParseMerge` /
+  then `JobsScript` lists its head pipeline's jobs, and in a second
+  section its trigger jobs (`bridges?per_page=100`, falling back to
+  `trigger_jobs?per_page=100` only on a 404); `ParseMerge` /
   `ParseJobs` put the answers in gh's words: opened/merged/closed as
   OPEN/MERGED/CLOSED, draft, conflicts as CONFLICTING, approved (someone
   approved and none are left) / REVIEW_REQUIRED (approvals left) /
   CHANGES_REQUESTED (GitLab's own "requested changes"), the threads still
   open as `threads`, the jobs as the checks (a failure allowed to fail
-  and a manual job skipped, a cancel failed, as GitHub counts them);
+  and a manual job skipped, a cancel failed, as GitHub counts them), and
+  each trigger job by the graver of its own status and its downstream
+  pipeline's (`bridgeBucket`, `allow_failure` applied last), so a failed
+  child pipeline turns the chip red; a trigger list that does not parse
+  fails the whole read (`errTriggersUnread`: the last status stands with
+  the reason beside it, never a green count from the head pipeline);
   `Readable` / `Tool` say which command reads a link. No gh or glab, not
   signed in or a machine away leaves the status absent with its reason,
-  logged once an hour per machine. The roster's `pane.pr.status {title,
+  logged once an hour per machine. **A merge request's failed jobs are
+  their own walk** (`pipeline.go`, tested on `shell.Fake`):
+  `ReadPipelines` reads the head pipeline and every same-host pipeline
+  its trigger jobs started, one script per pipeline (its failed jobs,
+  its canceled jobs — failed first, so cancellations never hide a
+  failure — then its trigger jobs), breadth-first to `MaxDepth` 3 and
+  `MaxPipelines` 20 pipelines in `WalkBudget` 60 s; a pipeline whose
+  script times out carries `error` and the walk goes on, a downstream on
+  another host is `elsewhere` and never asked, a list of 100 sets `more`,
+  unreadable jobs or trigger jobs are `error` / `triggers_error`, and
+  what was not read is `unread` with `cut`. `ReadTrace` reads the end of
+  one job's log: `TraceRead` 60 KB sent by the machine, `TraceShown` 8 KB
+  shown, `traceLines` stripping ANSI, CR overwrites and GitLab's section
+  markers, a non-zero exit status after the RS line kept as glab's words;
+  `ErrBadJob` for a project path that is not one (`../x` too) or a job
+  below 1. `GET /api/pr/pipeline?machine&pane` and `GET
+  /api/pr/trace?machine&pane&project&job` (`internal/server/pr.go`);
+  `mergeLink` takes the pane's link from `Said.Link`, never the body,
+  and both routes are the person's alone. `mergeFailure` walks the same
+  tree: each job named by the trigger jobs that led to it (`tests ›
+  unit`), the message carrying the head pipeline's commit, up to
+  `MaxRuns` logs headed with the pipeline each ran in, and glab's words
+  rather than `ErrNothingFailed` when nothing failed in a tree that was
+  not read whole. The page: `features/pr/Pipeline.tsx` (`PipelineDialog`,
+  `PipelineFailures` its body for a panel to show one day) and
+  `failedJobs.ts` the pure part tested, `api.ts`'s `fetchPipeline` /
+  `fetchTrace`. The roster's `pane.pr.status {title,
   state, draft, mergeable, merge_state, review, threads, checks {total,
   pass, fail, pending, skipped}, closes, at}` beside `pane.pr.reading` and
   `pane.pr.error` (a GitLab merge request's title too, and `merge_state`
@@ -393,13 +426,18 @@
   The page:
   `features/roster/prActions.ts` (tested: `canHandFailure` an open
   request with a failed check, `canSendReview` an open request,
-  `canRemoveWorktree` a linked worktree whose request is merged,
-  `actionsFor`, the rows' and toasts' words), `prMenu.tsx`
-  (`prMenuItems`, `handPR` with its two toasts, `askRemoveWorktree`
-  opening the remove dialog): the card's badge opens a `Menu` — Open with
-  the state as its hint, then (after the separator, so a viewer's menu
-  ends before them, `viewerMenu`) "Pull request panel" for a GitHub one
-  (`prPanelRow`) and the hand-offs the state allows — and the workspace's ⋯
-  menu carries the same rows after "Open PR #15", with "Remove the
-  worktree and its branch…" for a merged linked worktree, and
-  "Pull requests…" for any workspace on a branch.
+  `canInspectPipeline` a GitLab merge request read once whatever its
+  state and counts — the roster's count looks one level down while the
+  dialog walks the whole tree — `canRemoveWorktree` a linked worktree
+  whose request is merged, `actionsFor`, the rows' and toasts' words),
+  `prMenu.tsx` (`prMenuItems`, `pipelineRow`, `handPR` with its two
+  toasts, `askRemoveWorktree` opening the remove dialog): the card's
+  badge opens a `Menu` — Open with the state as its hint, then (after the
+  separator, so a viewer's menu ends before them, `viewerMenu`) "Pull
+  request panel" for a GitHub one (`prPanelRow`), "Failed jobs of MR
+  !9…" for a GitLab merge request (`pipelineRow`, opening the `pipeline`
+  dialog; never for a folder the screen-sharing mode hides), and the
+  hand-offs the state allows — and the workspace's ⋯ menu carries the
+  same rows after "Open PR #15", with "Remove the worktree and its
+  branch…" for a merged linked worktree, and "Pull requests…" for any
+  workspace on a branch.

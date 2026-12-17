@@ -28,6 +28,7 @@ export type AppDialog =
   | { kind: "worktree"; machineId: string; session: Session; issue?: number; repo?: string; title?: string; prompt?: string; branch?: string } // a new worktree of the session's repository, from a branch, an issue, a pull request or a new branch; issue: a GitHub issue of repo it is for (the issues panel's Start)
   | { kind: "project-settings"; machineId: string; root: string } // a repository's worktree defaults, setup script and run actions
   | { kind: "remove-worktree"; machineId: string; session: Session } // the workspace's linked worktree removed, with what goes and what would be lost
+  | { kind: "pipeline"; machineId: string; paneId: string; label: string } // a GitLab merge request's failed jobs, its child pipelines' too, each job's log on demand
   | { kind: "machine" }
   | { kind: "broadcast" } // one message to several agents
   | { kind: "keys" } // the keyboard sheet
