@@ -5,6 +5,8 @@
 // start as the project says.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCurrent } from "@/app/current";
+import { actions } from "@/app/store";
 import { usePref, writePref } from "@/lib/prefs";
 import { useQuery } from "@/lib/query";
 import { errMsg } from "@/lib/text";
@@ -61,6 +63,14 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const done = useRef(false);
+  const alive = useRef(true);
+  const shown = useCurrent();
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const field = useRef<HTMLInputElement>(null);
   const filled = useRef(""); // the first prompt as the template last filled it: an edit of the person's is kept
   const [rememberedAgent] = usePref("worktree.agent", "");
@@ -208,14 +218,18 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
     if (done.current || !ready || !src || !repo) return;
     if (setup && run === null) return setError(t("Choose whether to run the setup script."));
     done.current = true;
+    // the pane on screen is kept as the selection when nothing was asked for, so the background create never takes it
+    actions.holdShown(shown);
     setBusy(true);
     setError("");
     try {
       const extras = start.options();
       writePref("worktree.agent", start.agent);
       const made = await createFrom({ machine: machine.id, workspace: repo.workspace, root, branch: branch.trim(), base, name: name.trim(), agent: start.agent, pick, setup: setup ? (run ? "run" : "skip") : "", ...extras });
+      if (!alive.current) return; // closed meanwhile: the create goes on in the sidebar, and nothing here is touched
       onMade(made);
     } catch (e) {
+      if (!alive.current) return;
       done.current = false;
       setError(errMsg(e));
       setBusy(false);

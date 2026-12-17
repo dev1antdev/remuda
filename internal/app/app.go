@@ -72,6 +72,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/watchdog"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 	"github.com/dev1antdev/remuda/web"
 )
 
@@ -645,6 +646,9 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.MachineRemoved) { fleetSetup.Forget(e.Machine) })
 	projectSettings := repos.Open(o.Dir) // each repository's worktree defaults, setup script and run actions
 	events.Subscribe(bus, func(e events.MachineRemoved) { projectSettings.Forget(e.Machine) })
+	creations := worktrees.NewCreations() // the worktrees made in the background, shown on the roster until done
+	creations.OnChange = hub.RosterChanged
+	events.Subscribe(bus, func(e events.MachineRemoved) { creations.Forget(e.Machine) })
 	herdr := herdrStillThere(fleet)
 	holding := holderOf(fleet, watcher, turns.Tracker, herdr)
 	repoSync := repositories(o.Dir, fleet, watcher, reviews, holding, ownWorkspace)
@@ -706,6 +710,7 @@ func Run(ctx context.Context, o Options) error {
 		Stage:      stage,
 		Scenes:     sceneSet,
 		Repos:      projectSettings,
+		Creations:  creations,
 		Sleep:      sleeps,
 		Issues:     githubIssues,
 		Sync:       repoSync,

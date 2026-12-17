@@ -59,6 +59,21 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   from origin. A line under the branch says exactly what *Create* will do
   before you press it, and the agent's first prompt for an issue or a
   pull request is filled in from the project's template, there to edit.
+  **Create carries out in the background**: the dialog closes once the
+  request is checked, and the sidebar shows the progress — a row in the
+  repository's folder while the fetch and the checkout run, then on the
+  workspace's own card the files `.worktreeinclude` names, the setup
+  script (to its end, whether it runs in the terminal or in a Setup tab)
+  and the agent. A ready worktree never takes the focus. A fetch or
+  checkout that fails leaves the row red with its step and git's own
+  words, **Retry** (the create made again from a fresh read: a checkout
+  of the branch that already stands there is opened as it is, with no
+  `.worktreeinclude` copy and no setup, and never a second worktree or
+  branch) and **Dismiss** (the row goes; nothing on disk is touched);
+  a second Create of the same branch while one goes or has failed is
+  refused. What does not go through after the workspace is open — an
+  agent that did not start, a setup that ended with a non-zero code —
+  is a notice in the activity and a push; success is silent.
   **Project settings…** in the folder's ⋯ keeps, per repository, the base,
   where worktrees go, the issue's branch name, the agent and prompts they
   start with, and a **setup script** — the repository's own `herdr.yaml`
@@ -1680,6 +1695,13 @@ the inbox button) keeps the text as a note above the box instead of
 sending it. Each note has its own *Send*, *Send all as one message* sends
 them numbered, a click on one puts it back in the box, × drops it. Nothing
 in the queue ever goes by itself; the notes stay on this device, per pane.
+**A send whose answer was lost** (the connection dropped, the page reloaded, remuda restarted) is followed up over
+the composer instead of leaving you to guess: a quiet "Checking whether the agent got it…" turns into "The agent got
+it" and clears the draft once the server's receipt or the conversation's own transcript confirms delivery, or into
+"did not reach the agent" with *Send again* when it certainly never was typed (or into a warning to look at the
+conversation or the terminal before sending again when nothing can tell). Nothing is sent a second time by itself:
+an unsubmitted paste is said so without *Send again*, and the attempts stay on this device, per pane, until you
+dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.
 **Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.

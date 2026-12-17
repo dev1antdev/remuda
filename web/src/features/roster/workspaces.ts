@@ -4,7 +4,9 @@
 
 import { basename } from "@/lib/text";
 import { t, tn } from "@/lib/i18n";
-import type { FolderIconRef, Machine, Progress, Session } from "./api";
+import type { Creation, FolderIconRef, Machine, Progress, Session } from "./api";
+import { stepWords } from "./creating";
+
 import { agentRows, orderRows, rowLabel, type AgentRow, type RadarPrefs } from "./radar";
 import { prefixSections, prioritySections, type Section } from "./sections";
 
@@ -12,13 +14,13 @@ import { prefixSections, prioritySections, type Section } from "./sections";
 export type WorkspaceItem = { session: Session; rows: AgentRow[]; lead: AgentRow | null; best: number };
 
 // Folder is a repository — or a folder outside git — with every workspace open on it: the main checkout's and its
-// worktrees', as Orca shows a project
-export type Folder = { key: string; path: string; name: string; icon?: FolderIconRef; items: WorkspaceItem[]; best: number };
+// worktrees', as Orca shows a project; its creating are the background worktrees not on the roster yet
+export type Folder = { key: string; path: string; name: string; icon?: FolderIconRef; items: WorkspaceItem[]; creating: Creation[]; best: number };
 
-export type Entry = { kind: "workspace"; item: WorkspaceItem } | { kind: "folder"; folder: Folder } | { kind: "section"; section: Section };
+export type Entry = { kind: "workspace"; item: WorkspaceItem } | { kind: "folder"; folder: Folder } | { kind: "section"; section: Section } | { kind: "creating"; creation: Creation };
 
 // entryItems is every workspace an entry holds
-export const entryItems = (entry: Entry): WorkspaceItem[] => (entry.kind === "folder" ? entry.folder.items : entry.kind === "section" ? entry.section.items : [entry.item]);
+export const entryItems = (entry: Entry): WorkspaceItem[] => (entry.kind === "folder" ? entry.folder.items : entry.kind === "section" ? entry.section.items : entry.kind === "creating" ? [] : [entry.item]);
 
 // foldKey is the key an entry's fold is kept under in the pref wsFolded, none for a lone workspace
 export const foldKey = (machineId: string, entry: Entry): string | null =>
@@ -39,11 +41,12 @@ function itemOf(s: Session, prefs: RadarPrefs): WorkspaceItem {
 // workspaces the screen-sharing mode hides (masked) gathered under no prefix
 export function entries(m: Machine, prefs: RadarPrefs, masked?: (s: Session) => boolean): Entry[] {
   const items = m.sessions.filter((s) => !s.scratch).map((s) => itemOf(s, prefs)); // the floating terminal's shell is the drawer's
-  if (prefs.order === "priority") return prioritySections(items).map((section) => ({ kind: "section", section }));
-  if (prefs.order === "prefix") return prefixSections(items, masked).map((section) => ({ kind: "section", section }));
+  const creating = (m.creating ?? []).map((creation) => ({ kind: "creating" as const, creation }));
+  if (prefs.order === "priority") return [...creating, ...prioritySections(items).map((section) => ({ kind: "section" as const, section }))];
+  if (prefs.order === "prefix") return [...creating, ...prefixSections(items, masked).map((section) => ({ kind: "section" as const, section }))];
   if (prefs.order === "recent") {
     const order = new Map(items.map((item, i) => [item, i]));
-    return [...items].sort((a, b) => b.best - a.best || order.get(a)! - order.get(b)!).map((item) => ({ kind: "workspace", item }));
+    return [...creating, ...[...items].sort((a, b) => b.best - a.best || order.get(a)! - order.get(b)!).map((item) => ({ kind: "workspace" as const, item }))];
   }
   const folders = new Map<string, Folder>();
   for (const item of items) {
@@ -51,12 +54,20 @@ export function entries(m: Machine, prefs: RadarPrefs, masked?: (s: Session) => 
     const key = path || `workspace:${item.session.id}`;
     let folder = folders.get(key);
     if (!folder) {
-      folder = { key, path, name: basename(path) || item.session.worktree?.repo_name || item.session.name, items: [], best: 0 };
+      folder = { key, path, name: basename(path) || item.session.worktree?.repo_name || item.session.name, items: [], creating: [], best: 0 };
       folders.set(key, folder);
     }
     folder.icon ??= item.session.icon;
     folder.items.push(item);
     folder.best = Math.max(folder.best, item.best);
+  }
+  for (const c of m.creating ?? []) {
+    let folder = folders.get(c.root);
+    if (!folder) {
+      folder = { key: c.root, path: c.root, name: basename(c.root) || c.branch, items: [], creating: [], best: 0 };
+      folders.set(c.root, folder);
+    }
+    folder.creating.push(c);
   }
   const list = [...folders.values()];
   const main = (item: WorkspaceItem, folder: Folder) => !item.session.worktree?.linked && (item.session.dir || "") === folder.path;
@@ -164,6 +175,7 @@ export function progressOf(session: Session, paneId: string | undefined): Progre
 // speaks for needs, is doing or said — a watchdog note, a question, a plan limit, its progress line while it works or
 // its last answer once finished; an outdated progress line is never said here
 export function cardWords(item: WorkspaceItem): string {
+  if (item.session.creating) return stepWords(item.session.creating);
   const lead = item.lead;
   if (!item.rows.some((r) => r.pane.agent)) {
     const tabs = item.session.tabs.length;

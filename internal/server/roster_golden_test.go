@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +38,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/triggers"
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
 // updateGolden rewrites the roster golden files from the fixture: go test ./internal/server -run RosterGolden -update
@@ -166,6 +169,27 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 	if offer == nil {
 		t.Fatal("the dev server offer never came")
 	}
+	// background creates: one waiting on its fetch, one failed at its checkout, one whose workspace w1 already stands
+	// open and is on its setup step
+	creations := worktrees.NewCreations()
+	tick := time.Date(2031, 1, 2, 3, 0, 0, 0, time.UTC)
+	creations.Clock = func() time.Time { v := tick; tick = tick.Add(time.Second); return v }
+	first, err := creations.Begin(machines.LocalID, worktrees.Request{Root: "/code/app", Branch: "feature-y"}, "feature-y", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creations.Step(first, worktrees.StepFetch)
+	second, err := creations.Begin(machines.LocalID, worktrees.Request{Root: "/code/app", Branch: "broken"}, "broken", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creations.Fail(second, worktrees.StepCheckout, errors.New("git worktree add: fatal: invalid reference: nope"))
+	third, err := creations.Begin(machines.LocalID, worktrees.Request{Root: "/code/app", Branch: "review"}, "review", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creations.Opened(third, "w1")
+	creations.Step(third, worktrees.StepSetup)
 	return &Server{
 		Machines:  fleet,
 		Watch:     watcher,
@@ -185,6 +209,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		Triggers:  watches,
 		Subagents: minions,
 		Health:    health.New(dir, fleet, "v0.0.0-test", false),
+		Creations: creations,
 	}, offer.At
 }
 
@@ -203,13 +228,26 @@ func TestRosterGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the creations' ids are random, so the golden keeps them as placeholders, in the order the records started
+	creationIDs := []string{}
+	for _, c := range s.Creations.Of(machines.LocalID) {
+		creationIDs = append(creationIDs, c.ID)
+	}
 	pin := func(body []byte) []byte {
 		text := strings.ReplaceAll(string(body), `"label":"`+mc.Label()+`"`, `"label":"${label}"`)
 		text = strings.ReplaceAll(text, `"os":"`+runtime.GOOS+`"`, `"os":"${os}"`)
-		return []byte(strings.ReplaceAll(text, string(served), `"${served_at}"`))
+		text = strings.ReplaceAll(text, string(served), `"${served_at}"`)
+		for i, id := range creationIDs {
+			text = strings.ReplaceAll(text, `"id":"`+id+`"`, `"id":"${creation_`+strconv.Itoa(i+1)+`}"`)
+		}
+		return []byte(text)
 	}
 	unpin := func(body []byte) []byte {
-		return []byte(strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS, "\"${served_at}\"", string(served)).Replace(string(body)))
+		text := strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS, "\"${served_at}\"", string(served)).Replace(string(body))
+		for i, id := range creationIDs {
+			text = strings.ReplaceAll(text, `"id":"${creation_`+strconv.Itoa(i+1)+`}"`, `"id":"`+id+`"`)
+		}
+		return []byte(text)
 	}
 	cases := []struct {
 		name       string
