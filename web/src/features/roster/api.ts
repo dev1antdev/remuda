@@ -85,6 +85,8 @@ export type PaneUsage = {
   updated?: number;
   unknown?: boolean;
   speed?: string; // what the last response ran at: "fast" in fast mode
+  cache_at?: number; // unix ms: when the request behind the last response began, which starts its prompt cache entry's lifetime
+  cache_ttl?: number; // seconds that entry lives (300 or 3600); with cache_at, or neither
 };
 
 export type Tab = {

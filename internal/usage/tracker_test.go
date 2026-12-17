@@ -151,3 +151,108 @@ func TestTheMeterSaysTheSpeedOfTheLastResponse(t *testing.T) {
 		t.Fatalf("fast mode turned off since: %+v", d)
 	}
 }
+
+func TestTheCacheClockStartsAtTheRequest(t *testing.T) {
+	files := memFiles{liveFile: []byte(apiRequest("2026-10-06T10:00:00.000Z") + cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false))}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{liveFile})
+	d, ok := tr.Display("m", "p1")
+	if !ok || d.CacheAt != clockTime("2026-10-06T10:00:00.000Z").UnixMilli() || d.CacheTTL != 3600 {
+		t.Fatalf("display %+v %v", d, ok)
+	}
+	if d.Updated != clockTime("2026-10-06T10:00:40Z").UnixMilli() {
+		t.Fatalf("updated %d, want the response's own time", d.Updated)
+	}
+}
+
+func TestNoCacheClockWithoutARequestRecord(t *testing.T) {
+	files := memFiles{liveFile: []byte(rec("m1", "claude-fable-5-1", "2026-10-06T10:00:00Z", 10))}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{liveFile})
+	if d, ok := tr.Display("m", "p1"); !ok || d.CacheAt != 0 || d.CacheTTL != 0 {
+		t.Fatalf("display %+v %v", d, ok)
+	}
+}
+
+func TestNoCacheClockAfterAReadOnlyHit(t *testing.T) {
+	files := memFiles{liveFile: []byte(
+		apiRequest("2026-10-06T10:00:00Z") + cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false) +
+			apiRequest("2026-10-06T10:10:00Z") + cacheRec("m2", "2026-10-06T10:10:40Z", 9000, 0, 0, false))}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{liveFile})
+	if d, ok := tr.Display("m", "p1"); !ok || d.CacheAt != 0 || d.CacheTTL != 0 {
+		t.Fatalf("display %+v %v", d, ok)
+	}
+}
+
+func TestACompactionLeavesTheCacheCold(t *testing.T) {
+	base := apiRequest("2026-10-06T10:00:00Z") + cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false)
+	files := memFiles{liveFile: []byte(base + compactBoundary("2026-10-06T10:02:00Z"))}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{liveFile})
+	if d, ok := tr.Display("m", "p1"); !ok || d.CacheAt != 0 || d.CacheTTL != 0 {
+		t.Fatalf("after a compaction: %+v %v", d, ok)
+	}
+	after := memFiles{liveFile: []byte(base + compactBoundary("2026-10-06T10:02:00Z") +
+		apiRequest("2026-10-06T10:03:00Z") + cacheRec("m2", "2026-10-06T10:03:40Z", 9000, 0, 600, false))}
+	tr2 := NewTracker()
+	tr2.Observe("m", after, "p1", []string{liveFile})
+	if d, ok := tr2.Display("m", "p1"); !ok || d.CacheAt != clockTime("2026-10-06T10:03:00Z").UnixMilli() || d.CacheTTL != 3600 {
+		t.Fatalf("after a new request: %+v %v", d, ok)
+	}
+}
+
+func TestAContinuationDoesNotLendItsPredecessorsCache(t *testing.T) {
+	old := apiRequest("2026-10-06T10:00:00Z") + cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false)
+	live := cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false) + compactSummary("2026-10-06T21:17:49Z")
+	files := memFiles{oldFile: []byte(old), liveFile: []byte(live)}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{oldFile, liveFile})
+	d, ok := tr.Display("m", "p1")
+	if !ok || d.CacheAt != 0 || d.CacheTTL != 0 {
+		t.Fatalf("display %+v %v, want no predecessor's cache", d, ok)
+	}
+	if d.Updated != clockTime("2026-10-06T10:00:40Z").UnixMilli() || d.Context != 10+9000+500 {
+		t.Fatalf("display %+v, want the predecessor's last response kept for the meter", d)
+	}
+}
+
+func TestACodexRolloutHasNoCacheClock(t *testing.T) {
+	codexFile := "/h/.codex/sessions/2026/10/08/rollout-2026-10-08T09-00-00-x.jsonl"
+	content := rollout("/p/a", "gpt-5-codex", codexResponse("r1", "2026-10-08T09:00:05Z", 1000, 500, 10))
+	files := memFiles{codexFile: []byte(content)}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{codexFile})
+	if d, ok := tr.Display("m", "p1"); !ok || d.CacheAt != 0 || d.CacheTTL != 0 {
+		t.Fatalf("display %+v %v", d, ok)
+	}
+}
+
+func TestTheCacheClockCarriesAcrossReads(t *testing.T) {
+	request := apiRequest("2026-10-06T10:00:00Z")
+	files := memFiles{liveFile: []byte(request)}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{liveFile})
+	files[liveFile] = []byte(request + cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false))
+	v, _ := files.Version(liveFile)
+	tr.read("m", files, liveFile, v, func() map[string]bool { return nil })
+	d, ok := tr.Display("m", "p1")
+	if !ok || d.CacheAt != clockTime("2026-10-06T10:00:00Z").UnixMilli() || d.CacheTTL != 3600 {
+		t.Fatalf("display %+v %v", d, ok)
+	}
+}
+
+func TestARewrittenFileStartsTheCacheClockOver(t *testing.T) {
+	files := memFiles{liveFile: []byte(apiRequest("2026-10-06T10:00:00Z") + cacheRec("m1", "2026-10-06T10:00:40Z", 9000, 0, 500, false))}
+	tr := NewTracker()
+	tr.Observe("m", files, "p1", []string{liveFile})
+	if d, ok := tr.Display("m", "p1"); !ok || d.CacheTTL != 3600 {
+		t.Fatalf("before the rewrite: %+v %v", d, ok)
+	}
+	files[liveFile] = []byte(cacheRec("m2", "2026-10-06T10:01:00Z", 9000, 0, 500, false))
+	v, _ := files.Version(liveFile)
+	tr.read("m", files, liveFile, v, func() map[string]bool { return nil })
+	if d, ok := tr.Display("m", "p1"); !ok || d.CacheAt != 0 || d.CacheTTL != 0 {
+		t.Fatalf("after the rewrite: %+v %v", d, ok)
+	}
+}

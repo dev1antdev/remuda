@@ -6687,7 +6687,8 @@ ul.pick-list {
 }
 
 /* ---- cost and context ---- */
-.radar-ctx {
+.radar-ctx,
+.radar-cache {
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--fs-11);
@@ -6698,7 +6699,14 @@ ul.pick-list {
   background: var(--bg-elev);
 }
 
+.radar-cache {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .radar-ctx.is-amber,
+.radar-cache.is-amber,
 .usage-pill.is-amber {
   color: var(--amber);
 }

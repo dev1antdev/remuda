@@ -1882,7 +1882,14 @@ cost (or by its responses), and beside it the favourite model, the
 tokens, the sessions and the longest one, the active days and the
 streaks, the busiest day. A day that ended is read once and kept, so
 the first look on a long history reads in the background ("Reading
-365 days…") and every later one reads only today. While the screen is
+365 days…") and every later one reads only today. An idle Claude Code
+agent's line also shows about how long its prompt cache still lives
+(`~48m`, amber in the last five minutes, gone once it has run out or after
+a compaction): an estimate from the start of the last request and the
+lifetime of what it cached (1 h or 5 min), not shown when the transcript
+does not tell. A prompt after that may have to write part or all of the
+context to the cache again, which costs more. "Show the prompt cache
+countdown" in Settings › Sidebar turns it off. While the screen is
 shared, a hidden folder is left out of the year.
 
 **Budgets:** at the top of that report, a limit per day, week or month

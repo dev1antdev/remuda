@@ -199,7 +199,13 @@
   see `internal/core/CLAUDE.md`); nothing under `~/.claude` or `~/.codex` is written. `NewUsageScanner(path)` is the
   per-line usage reader of each format (the tracker keeps one per file
   across its delta reads); `InputField` is the input-key reader the recap
-  and `ShellCommand` share.
+  and `ShellCommand` share. `CacheEventOf` (`cache.go`) reads a Claude Code
+  line for what it says of the prompt cache: an `api-request` record — written
+  before each main-conversation request from 2.1.310 on — for its start time
+  alone (its `cacheControl` is intent, not evidence), and a compaction
+  (`compact_boundary`, `isCompactSummary`). It decides by top-level fields
+  only, so a record quoted in a tool result is not read as one, and it writes
+  nothing.
   **Compaction moves the conversation to a new file** (the old one ends
   with a `continued-in` record naming the new session, `continuedIn` reads
   the old file's last 64 KB for it; a Claude Code that writes none is

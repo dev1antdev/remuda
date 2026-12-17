@@ -4,8 +4,9 @@
 
 import type { CSSProperties } from "react";
 import { Icon } from "@/ui";
-import type { Session } from "./api";
+import type { Pane, Session } from "./api";
 import { muteWords, mutedUntil } from "./mute";
+import { cacheLeft, cacheTone, cacheTip, cacheWords } from "./promptCache";
 import { markOf } from "./radar";
 import { needWords, workingWords, type Shape, type Tally } from "./sidebarAgents";
 import { t } from "@/lib/i18n";
@@ -83,6 +84,19 @@ export function HeadSummary({ tally, step }: { tally: Tally; step: number }) {
           <Icon name="check" size={12} /> {tally.done}
         </span>
       )}
+    </span>
+  );
+}
+
+// CacheMark is an idle agent's estimated prompt cache time left: the clock and "~48m", amber in its last five minutes
+export function CacheMark({ pane, now }: { pane: Pane; now: number }) {
+  if (!pane.usage) return null;
+  const left = cacheLeft(pane, now);
+  if (left === null) return null;
+  return (
+    <span className={`radar-cache${cacheTone(left)}`} title={cacheTip(pane.usage, left)}>
+      <Icon name="clock" size={12} />
+      {cacheWords(left)}
     </span>
   );
 }
