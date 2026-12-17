@@ -71,8 +71,9 @@
   holds linked worktrees (`primaryOf`), on the selected card alone its
   distance from its upstream, "↑2 ↓1" (`session.sync`, `syncWords` /
   `syncTip`), and what the agent it speaks for needs or said
-  (`cardWords`: its note, "waiting for your answer", a plan limit, the
-  first line of what it answered; nothing while it only works — the line
+  (`cardWords` with `progressOf`: its note, "waiting for your answer", a plan limit, the lead agent's current progress
+  line while it works, else the first line of what it answered — an outdated progress line never there; nothing while
+  it only works — the line
   keeps its height empty, `.ws-sub` always drawn, so no card grows or
   shrinks as its agent works and rests, and an issue's chip stands there
   whatever else does); a workspace of shells alone shows `$` and its tabs. **Under every card a
@@ -159,7 +160,9 @@
   card speaks for first, the rest "+1" with them in its Tip): ⌘-click
   (Ctrl-click off a Mac, `isLinkClick`) opens it on its site, a click
   opens the PR menu with a mouse (`prMenuItems` and, for a merged linked
-  worktree, its removal; a viewer's Open alone) and the card's details on
+  worktree, its removal; a GitLab merge request read once also offers
+  "Failed jobs of MR !9…" there and in the workspace's ⋯ menu; a
+  viewer's Open alone) and the card's details on
   a touch screen. A line with badges gives the room from its words first,
   then the Jira chip (its status words go, the dot stays), then the
   branch, and a workspace of several agents drops its "2 agents" there;
@@ -174,7 +177,9 @@
   px beside it, its sections, each only when it has something — the card's
   own tooltip lines quietly above them (the row then wears no `title`,
   which would open over the card), the **Note** in full (a click edits
-  it), the **Pull request(s)** (state icon, title, "#212 · Open ·
+  it), the **Progress** section (one read-only row per agent update — its logo, the text, the agent and the relative
+  time, current first and outdated last, dimmed and tagged "Outdated"; after the Note and apart from it), the
+  **Pull request(s)** (state icon, title, "#212 · Open ·
   owner/repo", the checks and review chips, copy the link, open it on its
   site), the **Issue(s)** (the Jira issues the roster carries and the
   GitHub issues the request closes, `cardIssues`), the **Live ports** (a
@@ -244,8 +249,8 @@
   the status bar's two switches; the switch that syncs those between devices, `internal/prefs`), Sidebar, General
   (`GeneralSection.tsx`: the language, `lib/i18n`, the way to the alerts and the keys, the version) — and
   **This cockpit**, never for a viewer — Sleep and resume, Jira, Backups,
-  Timelapse, and Devices (the signed-in devices and, under them, the agents' read-only keys and the viewer
-  links, a soft-red Revoke each);
+  Timelapse, and Devices (the signed-in devices and, under them, the agents' keys — they read the roster and a recap
+  and post their agents' progress lines — and the viewer links, a soft-red Revoke each);
   one spinner clock for
   the braille frames and the pulsing question). A finished or
   idle workspace's second line says what the agent answered

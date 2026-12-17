@@ -4,7 +4,7 @@
 import { issueTone } from "@/features/jira/jira";
 import { t, tn } from "@/lib/i18n";
 import { ago } from "@/lib/time";
-import type { JiraIssue, LivePort, Session } from "./api";
+import type { JiraIssue, LivePort, Progress, Session } from "./api";
 import { cardPRs, prHost, type CardPR } from "./cardPR";
 
 // NOTE_MAX is the most a note holds, in bytes, as the server keeps it
@@ -48,17 +48,18 @@ export function cardIssues(jira: JiraIssue[] | undefined, prs: CardPR[]): CardIs
 }
 
 // Details are what a workspace's hover card holds; any says whether there is anything to open it for
-export type Details = { note: string; prs: CardPR[]; issues: CardIssue[]; ports: LivePort[]; any: boolean };
+export type Details = { note: string; prs: CardPR[]; issues: CardIssue[]; ports: LivePort[]; progress: Progress[]; any: boolean };
 
 // detailsOf is a workspace's card details, the request of the pane its card speaks for first; a folder the
 // screen-sharing mode hides has none
 export function detailsOf(session: Session, leadPaneId: string | undefined, hidden: boolean): Details {
-  if (hidden) return { note: "", prs: [], issues: [], ports: [], any: false };
+  if (hidden) return { note: "", prs: [], issues: [], ports: [], progress: [], any: false };
   const prs = cardPRs(session, leadPaneId);
   const issues = cardIssues(session.jira, prs);
   const note = session.note ?? "";
   const ports = session.ports ?? [];
-  return { note, prs, issues, ports, any: !!note || prs.length > 0 || issues.length > 0 || ports.length > 0 };
+  const progress = session.progress ?? [];
+  return { note, prs, issues, ports, progress, any: !!note || prs.length > 0 || issues.length > 0 || ports.length > 0 || progress.length > 0 };
 }
 
 // Freshness is how the card's requests stand with their site: being read, the last read failed, or when it answered

@@ -180,6 +180,16 @@ func TestAViewerNeverReachesRemudasOwnWorkspaces(t *testing.T) {
 			t.Errorf("%s of a pane with no session: %d %s", route, code, body)
 		}
 	}
+	// the identity route: a pane naming no session is unknown (""), never the folder's newest file /api/chat showed
+	if code, body := fileCall(reads, "/api/chat/conversation?machine=local&pane="+url.QueryEscape(appPane), false); code != 200 || !strings.Contains(body, `"conversation":""`) {
+		t.Errorf("the conversation of a pane naming no session: %d %s", code, body)
+	}
+	if code, _ := fileCall(reads, "/api/chat/conversation?machine=local", false); code != 400 {
+		t.Errorf("a conversation read without a pane: %d", code)
+	}
+	if code, _ := fileCall(reads, "/api/chat/conversation?machine=local&pane=w99:p9", false); code != 404 {
+		t.Errorf("the conversation of a pane the roster never showed: %d", code)
+	}
 	// a client that takes gzip gets the same conversation compressed; a 304 carries no body and no encoding
 	path := "/api/chat?machine=local&look=0&pane=" + url.QueryEscape(appPane)
 	zipped := httptest.NewRequest("GET", path, nil)

@@ -42,6 +42,7 @@ const machine: Shape<Machine> = {
   limits: "optional",
   retiring: "optional",
   resuming: "optional",
+  creating: "optional",
 };
 
 const session: Shape<Session> = {
@@ -56,6 +57,7 @@ const session: Shape<Session> = {
   folder: "optional",
   icon: "optional",
   note: "optional",
+  progress: "optional",
   review: "optional",
   collisions: "optional",
   muted_until: "optional",
@@ -63,6 +65,7 @@ const session: Shape<Session> = {
   jira: "optional",
   ports: "optional",
   asleep: "optional",
+  creating: "optional",
   tabs: "required",
 };
 

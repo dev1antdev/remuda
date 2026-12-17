@@ -28,7 +28,7 @@ func keyServer(t *testing.T) (http.Handler, *auth.Keys, *http.Cookie, string) {
 	s.agentKeyRoutes(mux)
 	mux.HandleFunc("GET /api/roster", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "by "+auth.CallerName(r.Context())) })
 	cookie, _, _ := devices.Mint("10.0.0.1", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
-	key, _, _ := keys.Mint("GOG")
+	key, _, _ := keys.Mint("GOG", "GOG")
 	return s.Guard.Middleware(mux), keys, &http.Cookie{Name: auth.CookieName, Value: cookie}, key
 }
 
@@ -62,7 +62,7 @@ func TestKeysListedWithoutTheirHashAndRevoked(t *testing.T) {
 	if code, body := keyCall(h, "GET", "/api/roster", nil, key); code != 200 || body != "by GOG" {
 		t.Fatalf("tasks with the key: %d %s", code, body)
 	}
-	if code, body := keyCall(h, "GET", "/api/agent-keys", nil, key); code != 403 || body != "this key is for reading the roster and a recap only" {
+	if code, body := keyCall(h, "GET", "/api/agent-keys", nil, key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 		t.Fatalf("the keys with a key: %d %s", code, body)
 	}
 

@@ -93,6 +93,7 @@ The folders, in the order this file lists them; what lives in each and why is in
 - `internal/arena` — one prompt to several agents side by side
 - `internal/icons` — the icon the person gave a folder of the sidebar
 - `internal/notes` — a note per checkout
+- `internal/progress` — each agent pane's own progress line on its workspace's card
 - `internal/jira` — the Jira issues the agents' work names
 - `internal/ghissues` — a GitHub repository's issues inside remuda
 - `internal/prefs` — settings that follow the person between devices
@@ -177,6 +178,10 @@ The folders, in the order this file lists them; what lives in each and why is in
   on the other vendor's agent only when the person presses its button — the
   toast, the Usage panel's row, the push's — never by itself, and a viewer
   link or an agent's key can never press it.
+  A composer send carries a random id whose in-memory receipt (`internal/sessions/receipt.go`) answers a page that
+  lost the answer; a check of an id the server never admitted claims it, so a request arriving under it later is
+  refused and types nothing; and nothing is ever resent but at the person's press (Send again on a confirmed
+  refusal).
 - **remuda writes into a project's working tree only at the person's
   word** (the person agreed to this on 2026-11-12, `internal/undo`): an
   agent's turn is undone only when the person presses Undo this turn and
@@ -296,7 +301,8 @@ The folders, in the order this file lists them; what lives in each and why is in
   cookie holds a device secret of its own, never the token, so one
   device is revoked without rotating the token for every other
   (`internal/auth`). An agent's key (`rk_…`) opens a GET of `/api/roster`
-  and `/api/recap`, nothing else —
+  and `/api/recap` and a `PUT /api/progress` (its own machine's pane with an agent; the key is bound to the machine id,
+  and a remote accepts only the key remuda holds for it now — `Machine.DoorKey()`), nothing else —
   403 at once past that, logged once an hour — and travels to a remote machine on stdin over the ssh master, never on a
   command line. Session ids from
   a core go through `text.SessionID` before naming a file or following

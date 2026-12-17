@@ -22,7 +22,7 @@ describe("revokeKeyQuestion", () => {
   it("names the machine and what its agents lose", () => {
     const q = revokeKeyQuestion({ name: "GOG" });
     expect(q.text).toContain("“GOG”");
-    expect(q.text).toContain("lose the roster and the recaps");
+    expect(q.text).toContain("lose the roster, the recaps and their progress updates");
     expect(q.label).toBe("Revoke");
   });
 });

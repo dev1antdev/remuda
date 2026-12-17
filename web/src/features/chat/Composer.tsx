@@ -1,16 +1,20 @@
 // The composer owns the draft, so typing never re-renders the transcript: attachments uploaded at once,
 // quick prompts, dictation, Enter to send (Shift+Enter a new line; on a phone the button sends), ↑ in an empty
 // line to bring back what was sent before; a quote of the answer put after what is typed; Alt+Enter keeps the text as a
-// note in the agent's queue, sent only from the queue's own buttons. It is one box: the attachments' chips, the field
-// across its whole width, then a row of its tools with Stop and Send at its end.
+// note in the agent's queue, sent only from the queue's own buttons. Its text and uploaded attachments are kept on this
+// device per pane and come back in the same conversation (`useSavedDraft`). It is one box: the attachments' chips, the
+// field across its whole width, then a row of its tools with Stop and Send at its end.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { sendKeys, submitPrompt } from "@/features/roster/api";
+import { sendKeys } from "@/features/roster/api";
 import { isTouch, usePref } from "@/lib/prefs";
 import { errMsg } from "@/lib/text";
 import { filesFrom } from "@/lib/transfer";
 import { Icon, Notice, Tip } from "@/ui";
+import type { Turn } from "./api";
+import DeliveryNotices from "./DeliveryNotices";
 import { MAX_ATTACHMENTS, useAttachments, type Attachment } from "./attachments";
+import { useDelivery } from "./useDelivery";
 import { useDictation } from "./dictation";
 import { expandPrompt, QuickPromptsButton, QuickPromptsDialog } from "./QuickPrompts";
 import { leftAfterSend } from "./history";
@@ -21,12 +25,13 @@ import { ModeChip, type ScreenMode } from "./ModeChip";
 import { addNote, numbered, queueKey, removeNote, sentAway, type QueuedNote } from "./queue";
 import { QueueList } from "./QueueList";
 import { withQuote } from "./quote";
+import { useSavedDraft } from "./useSavedDraft";
 import { t } from "@/lib/i18n";
 
 const NO_NOTES: QueuedNote[] = [];
 const noteId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-export default function Composer({ machineId, paneId, working, dir, agent = "", quote, screen }: {
+export default function Composer({ machineId, paneId, working, dir, agent = "", quote, screen, liveAtSend, shownSession }: {
   machineId: string;
   paneId: string;
   working: boolean;
@@ -34,13 +39,17 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
   agent?: string;
   quote?: { text: string; n: number }; // a quote of the answer to put in the box; n moves with every new one
   screen?: ScreenMode; // the chat's read of the pane's screen, for the permission mode chip of a Claude Code pane
+  liveAtSend?: () => { session: string; turns: Turn[] } | null; // the pane's own live conversation, for a lost send's transcript check
+  shownSession?: string; // the session the chat shows: a change asks the pane's conversation again
 }) {
   // the insertions read the draft through a ref: a state updater must stay free of side effects
   const [draft, setDraftState] = useState("");
   const draftRef = useRef("");
+  const draftRev = useRef(0); // bumped on every change, so a late delivery clears only a draft nobody edited since
   const setDraft = (next: string | ((d: string) => string)) => {
     const v = typeof next === "function" ? next(draftRef.current) : next;
     draftRef.current = v;
+    draftRev.current += 1;
     setDraftState(v);
   };
   const [manage, setManage] = useState(false);
@@ -52,6 +61,28 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
   const att = useAttachments(machineId, paneId);
   const history = useHistory(machineId, dir);
   const [notes, setNotes] = usePref<QueuedNote[]>(queueKey(machineId, dir, paneId), NO_NOTES);
+  // a composer send's captured draft revision and chips, by attempt id: a delivery confirmed later clears the draft
+  // only in this instance and only while the revision stands
+  const pending = useRef(new Map<string, { rev: number; chips: string[] }>());
+  const delivery = useDelivery({
+    machineId,
+    paneId,
+    dir,
+    liveAtSend: liveAtSend ?? (() => null),
+    onDelivered: (record) => {
+      history.add(record.text);
+      if (record.notes) {
+        setNotes((all) => all.filter((n) => !record.notes!.includes(n.id)));
+        return;
+      }
+      const captured = pending.current.get(record.id);
+      pending.current.delete(record.id);
+      if (captured && draftRev.current === captured.rev) {
+        setDraft("");
+        captured.chips.forEach((chip) => att.remove(chip));
+      }
+    },
+  });
 
   // the completion: the token under the caret, its list from the machine, the row the keys are on, the token Esc closed
   // (forgotten once the caret has left it, so the next slash or @ at the same place gets its list again)
@@ -70,6 +101,19 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
 
   // the paperclip steals focus, so the caret is remembered on every blur
   const caret = useRef<number | null>(null);
+  const saved = useSavedDraft({
+    machineId,
+    dir,
+    paneId,
+    shownSession,
+    text: draft,
+    items: att.items,
+    onRestore: (text, files) => {
+      caret.current = text.length;
+      setDraft(text);
+      att.restore(files);
+    },
+  });
   const dictation = useDictation((text) => {
     caret.current = null;
     setDraft((d) => (d ? d.replace(/\s*$/, " ") : "") + text);
@@ -122,9 +166,11 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     const text = numbered(list);
     setSending(true);
     try {
-      await submitPrompt(machineId, paneId, text);
-      history.add(text);
-      setNotes((all) => sentAway(all, list));
+      const { outcome } = await delivery.send(text, list.map((n) => n.id));
+      if (outcome === "sent") {
+        history.add(text);
+        setNotes((all) => sentAway(all, list));
+      }
       setError(null);
     } catch (e) {
       setError(errMsg(e));
@@ -173,15 +219,23 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     const sent = draftRef.current;
     const text = sent.trim();
     if (!text || sending || att.uploading) return;
+    const rev = draftRev.current;
     const went = att.items.map((a) => a.id);
     setSending(true);
+    saved.sending({ sent, ids: went });
     try {
-      await submitPrompt(machineId, paneId, text);
-      history.add(text);
-      setDraft((d) => leftAfterSend(d, sent));
-      went.forEach((id) => att.remove(id));
+      const { id, outcome } = await delivery.send(text);
+      if (outcome === "sent") {
+        history.add(text);
+        setDraft((d) => leftAfterSend(d, sent));
+        went.forEach((chip) => att.remove(chip));
+      } else {
+        pending.current.set(id, { rev, chips: went });
+      }
       setError(null);
+      saved.settled(true);
     } catch (e) {
+      saved.settled(false);
       setError(errMsg(e));
     } finally {
       setSending(false);
@@ -195,6 +249,12 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
           {error}
         </Notice>
       )}
+      <DeliveryNotices
+        tracked={delivery.tracked}
+        delivered={delivery.delivered}
+        onRetry={(id) => void delivery.retry(id).catch((e) => setError(errMsg(e)))}
+        onDismiss={delivery.dismiss}
+      />
       {notes.length > 0 && <QueueList notes={notes} busy={sending} onSend={(list) => void sendNotes(list)} onEdit={editNote} onRemove={(note) => setNotes((list) => removeNote(list, note.id))} />}
       <div
         className={`composer${dragOver ? " drag" : ""}`}
@@ -230,7 +290,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
           {att.items.length > 0 && (
             <div className="attachments">
               {att.items.map((a) => (
-                <div key={a.id} className={`attachment${a.error ? " failed" : ""}${a.upload ? "" : " pending"}`} title={a.error ?? a.upload?.rel ?? a.file.name}>
+                <div key={a.id} className={`attachment${a.error ? " failed" : ""}${a.upload ? "" : " pending"}`} title={a.error ?? a.upload?.rel ?? a.name}>
                   {a.thumb ? (
                     <img src={a.thumb} alt="" />
                   ) : (
@@ -238,7 +298,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
                       <Icon name="file" size={18} />
                     </span>
                   )}
-                  <span className="attachment-name">{a.file.name}</span>
+                  <span className="attachment-name">{a.name}</span>
                   {!a.upload && !a.error && <span className="attachment-spin" />}
                   <Tip text={t("Remove")}>
                     <button type="button" className="icon-btn sm danger attachment-x" aria-label={t("Remove")} onClick={() => removeAttachment(a)}>

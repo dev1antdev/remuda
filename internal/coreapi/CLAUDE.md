@@ -7,7 +7,8 @@
   — and `ValidSize`: a viewer's grid is one to give a terminal when it is 20–500 columns and 5–300 rows, a collapsed
   or hidden mount measuring nonsense. remuda-core's adapter (`internal/core`) is their one implementation, handed out
   by `Machine.Ready()`. `model.go`: the model as a machine speaks it — `Snapshot`, `PaneInfo` (with `Dir`,
-  `AgentName`, `DisplayTitle`, `PaneSize`), workspaces, tabs, panes, the layout (`LayoutNode.Panes()`), `Screen`,
+  `AgentName`, `DisplayTitle`, `PaneSize`, and `CreatedMs` — its terminal's creation, the id being given out again),
+  workspaces, tabs, panes, the layout (`LayoutNode.Panes()`), `Screen`,
   `AgentInfo`, the create/open results, and the `Status*`/`UI*` vocabularies with `UIStatus(status, hasAgent)`.
   `events.go`: `Subscription`, `OutputMatch`, `Event` and its kinds (`pane.agent_status_changed`,
   `pane.output_matched`), `ErrEventsLost`. `error.go`: herdr's own `Error` and `IsCode` — the vocabulary of every
