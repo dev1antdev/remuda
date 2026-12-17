@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entry } from "./api";
-import { groupByDay, unread } from "./group";
+import { groupByDay } from "./group";
 
 const entry = (id: number, at: string): Entry => ({ id, at, kind: "done", machine: "local", title: `e${id}` });
 
@@ -14,19 +14,5 @@ describe("groupByDay", () => {
       [expect.stringMatching(/20/) as unknown as string, [2, 1]],
     ]);
     expect(groupByDay([], now)).toEqual([]);
-  });
-});
-
-describe("unread", () => {
-  it("is news when the newest id is past the one seen here", () => {
-    expect(unread(12, 10)).toBe(true);
-    expect(unread(10, 10)).toBe(false);
-    expect(unread(undefined, 0)).toBe(false);
-    expect(unread(1, 0)).toBe(true);
-  });
-  it("is news when the newest id is below the one seen here: the cockpit's activity started over (a new state folder, another machine)", () => {
-    expect(unread(4, 1500)).toBe(true);
-    expect(unread(0, 1500)).toBe(false);
-    expect(unread(undefined, 1500)).toBe(false);
   });
 });

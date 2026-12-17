@@ -45,6 +45,7 @@ type API struct {
 	AgentStartWithF func(paneID, kind, name string, args []string, timeout time.Duration) error
 	AgentPromptF    func(target, text string) error
 	AgentGetF       func(target string) (coreapi.AgentInfo, error)
+	AgentNowF       func(paneID string) (coreapi.AgentNow, error)
 }
 
 var _ coreapi.API = (*API)(nil)
@@ -235,6 +236,13 @@ func (a *API) AgentGet(target string) (coreapi.AgentInfo, error) {
 		return coreapi.AgentInfo{}, nil
 	}
 	return a.AgentGetF(target)
+}
+
+func (a *API) AgentNow(paneID string) (coreapi.AgentNow, error) {
+	if a.AgentNowF == nil {
+		return coreapi.AgentNow{Status: coreapi.StatusBlocked}, nil
+	}
+	return a.AgentNowF(paneID)
 }
 
 // Stream is an event stream a test feeds: Push hands one event to its reader, End gives it the error it ends on.

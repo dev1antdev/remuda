@@ -10425,11 +10425,18 @@ body:has(.status-bar) .toasts {
   padding: 0;
 }
 
-.activity-row {
+.activity-item {
   display: flex;
   align-items: flex-start;
+  gap: 2px;
+}
+
+.activity-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
   gap: 8px;
-  width: 100%;
   padding: 6px 8px;
   border: 0;
   border-radius: var(--r-md);
@@ -10437,6 +10444,17 @@ body:has(.status-bar) .toasts {
   color: var(--fg);
   text-align: left;
   cursor: pointer;
+}
+
+/* the row's own read/unread button: always there, never only under the pointer */
+.activity-mark {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--fg-faint);
+}
+
+.activity-mark:hover {
+  color: var(--fg);
 }
 
 .activity-row:hover:not(:disabled) {
@@ -10475,7 +10493,29 @@ body:has(.status-bar) .toasts {
 }
 
 .activity-title {
+  position: relative;
+  padding-left: 12px;
   font-size: var(--fs-13);
+}
+
+/* an unread row: the title heavier and a dot — the dot's room is kept when read, so nothing moves */
+.activity-title::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(0.5em - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.activity-row.unread .activity-title {
+  font-weight: 600;
+}
+
+.activity-row.unread .activity-title::before {
+  background: var(--accent);
 }
 
 .activity-machine {

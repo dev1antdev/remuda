@@ -459,7 +459,11 @@ func (s Sources) Body(viewer, restricted bool) ([]byte, string) {
 		}
 	}
 	if s.Feed != nil {
-		roster["feed"] = s.Feed.LastID() // the newest activity entry: the bell knows there is news without asking
+		roster["feed"] = s.Feed.LastID()  // the newest activity entry: the bell knows there is news without asking
+		roster["feed_rev"] = s.Feed.Rev() // moves with every change of the activity: an open panel reads it again
+		if !viewer {
+			roster["unread"] = s.Feed.Unread() // how many entries no device has read: the bell's dot; a viewer's page has none
+		}
 	}
 	if s.Push != nil {
 		if tags := s.Push.Withdrawn(); len(tags) > 0 {

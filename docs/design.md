@@ -111,6 +111,9 @@ that stands out.
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`), state dots
   `.dot.dot-<status>` and `.dot.machine-state.is-<state>`.
+- **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
+  (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
+  row's read/unread button sits beside it, visible without hover.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help). A loading shape wears the one shimmer of `.git-loading-bar`, `.tree-skeleton` and
   `.issue-bone`.

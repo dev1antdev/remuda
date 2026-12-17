@@ -9,6 +9,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/coreapi/corefake"
 	"github.com/dev1antdev/remuda/internal/events"
+	"github.com/dev1antdev/remuda/internal/feed"
 	"github.com/dev1antdev/remuda/internal/health"
 	"github.com/dev1antdev/remuda/internal/icons"
 	"github.com/dev1antdev/remuda/internal/jira"
@@ -63,6 +65,8 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 	write("asleep.json", `{"local":{"w2":{"name":"notes","dir":"/code/notes","at":"`+moment+`","agents":[{"pane":"w2:p1","tab":"w2:t1","kind":"claude","session":"s1","dir":"/code/notes"},{"pane":"w2:p2","tab":"w2:t1","kind":"claude","session":"s2","dir":"/code/notes","title":"Fix the tests","idle":true,"unseen":true,"at":"`+moment+`"}]}}}`)
 	write("mutes.json", `[{"machine":"local","dir":"/code/app","until":"`+moment+`"}]`)
 	write("progress.json", `[{"machine":"local","workspace":"w1","pane":"w1:p1","agent":"claude","text":"Reproducing the test failure","at":"`+moment+`"},{"machine":"local","workspace":"w1","pane":"w1:p2","agent":"codex","text":"Checking the old branch","at":"`+moment+`","outdated":true}]`)
+	// two events of the activity: the newest unread, the older one read (no field at all)
+	write("feed.json", `[{"id":2,"at":"`+moment+`","kind":"input","machine":"local","pane":"w1:p1","title":"asks","unread":true},{"id":1,"at":"2031-01-02T03:04:04Z","kind":"done","machine":"local","pane":"w1:p1","title":"finished"}]`)
 	snap := &coreapi.Snapshot{
 		FocusedPaneID: "w1:p1",
 		Workspaces: []coreapi.WorkspaceInfo{
@@ -209,6 +213,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		Sleep:     &sleep.Service{Store: sleep.Open(dir)},
 		Triggers:  watches,
 		Subagents: minions,
+		Feed:      feed.New(dir),
 		Health:    health.New(dir, fleet, "v0.0.0-test", false),
 		Creations: creations,
 	}, offer.At
@@ -234,17 +239,21 @@ func TestRosterGolden(t *testing.T) {
 	for _, c := range s.Creations.Of(machines.LocalID) {
 		creationIDs = append(creationIDs, c.ID)
 	}
+	// the activity's revision starts with the clock: the golden keeps it as a placeholder, as it keeps the moment
+	feedRev := strconv.FormatInt(s.Feed.Rev(), 10)
+	feedRevRe := regexp.MustCompile(`"feed_rev":\d+`)
 	pin := func(body []byte) []byte {
 		text := strings.ReplaceAll(string(body), `"label":"`+mc.Label()+`"`, `"label":"${label}"`)
 		text = strings.ReplaceAll(text, `"os":"`+runtime.GOOS+`"`, `"os":"${os}"`)
 		text = strings.ReplaceAll(text, string(served), `"${served_at}"`)
+		text = feedRevRe.ReplaceAllString(text, `"feed_rev":"$${feed_rev}"`)
 		for i, id := range creationIDs {
 			text = strings.ReplaceAll(text, `"id":"`+id+`"`, `"id":"${creation_`+strconv.Itoa(i+1)+`}"`)
 		}
 		return []byte(text)
 	}
 	unpin := func(body []byte) []byte {
-		text := strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS, "\"${served_at}\"", string(served)).Replace(string(body))
+		text := strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS, "\"${served_at}\"", string(served), "\"${feed_rev}\"", feedRev).Replace(string(body))
 		for i, id := range creationIDs {
 			text = strings.ReplaceAll(text, `"id":"${creation_`+strconv.Itoa(i+1)+`}"`, `"id":"`+id+`"`)
 		}

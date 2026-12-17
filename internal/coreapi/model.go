@@ -169,6 +169,13 @@ type AgentInfo struct {
 	Status string `json:"agent_status"`
 }
 
+// AgentNow is the agent in a terminal as the core holds it this moment: its status, and whether it has left — the
+// terminal is no longer live, or its own shell holds the front again.
+type AgentNow struct {
+	Status string
+	Left   bool
+}
+
 // WorkspaceCreateResult is a workspace made, with the pane it opened on.
 type WorkspaceCreateResult struct {
 	Workspace WorkspaceInfo `json:"workspace"`

@@ -175,6 +175,36 @@ func Run(ctx context.Context, o Options) error {
 		return new(ownWorkspace(machineID, pane.WorkspaceID))
 	}
 	activity.Own = ownMark
+	// what the last snapshot says of a request's pane: the page's hint alone, never a deletion
+	activity.Standing = func(machineID, paneID string) feed.Standing {
+		mc, err := fleet.Get(machineID)
+		if err != nil {
+			return feed.Standing{}
+		}
+		if state, _ := mc.State(); state != machines.StateConnected {
+			return feed.Standing{InFleet: true}
+		}
+		snap, err := watcher.Snapshot(machineID)
+		if snap == nil || err != nil {
+			return feed.Standing{InFleet: true}
+		}
+		pane := snap.Pane(paneID)
+		if pane == nil {
+			return feed.Standing{InFleet: true, Seen: true}
+		}
+		return feed.Standing{InFleet: true, Seen: true, Open: true, Asking: pane.AgentStatus == coreapi.StatusBlocked, Unknown: pane.Agent != "" && pane.AgentStatus == coreapi.StatusUnknown}
+	}
+	// asked of the core itself before a request is cleared: the mirror a snapshot is built from may lag
+	activity.StillAsks = func(machineID, paneID string) bool {
+		if _, err := fleet.Get(machineID); err != nil {
+			return false
+		}
+		_, client, _, err := fleet.Ready(machineID)
+		if err != nil {
+			return true
+		}
+		return feed.StillAsksOf(client.AgentNow(paneID))
+	}
 	chats := &chat.Service{Machines: fleet, Watch: watcher}
 	var srv *server.Server // named here: the live hub fingerprints the roster as the server serves it
 	hub := live.New(live.Inputs{

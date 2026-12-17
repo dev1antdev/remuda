@@ -17,6 +17,8 @@ const roster: Shape<Roster> = {
   latest: "optional",
   tailscale: "optional",
   feed: "optional",
+  feed_rev: "optional",
+  unread: "optional",
   budgets: "optional",
   jira: "optional",
   server: "optional",

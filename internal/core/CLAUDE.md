@@ -202,7 +202,9 @@
   `truncated` past them; the terminal lens's find there searches xterm's own
   buffer and asks this only for what is older than it holds), each
   read only of a terminal the mirror holds, `PaneAtPrompt`
-  and `PaneShellPID` (off the mirror's `foreground` and `pid`), `AgentGet`.
+  and `PaneShellPID` (off the mirror's `foreground` and `pid`), `AgentGet`, and `AgentNow` — the agent straight from
+  its core's `terminal.get`, never the mirror, for the activity's clear: its status and whether it left (not `live`,
+  or its own shell at the prompt), `pane_not_found` for a terminal gone.
   **The actions** (Core 15, tested on coretest with a stand-in `claude`
   that reports through OSC 7501, `actions_test.go`, `input_test.go`):
   `places.go` — `WorkspaceCreate`, `TabCreate` / `TabCreateIn`, the

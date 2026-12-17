@@ -13,3 +13,5 @@
   an undo, a worktree's operations and the removal of a leftover. An agent in a
   nested worktree holds its own checkout, while a pane whose shell works in the
   checkout still holds that one.
+  Hooks of the activity are wired here: `Standing` (the hint from the fleet and the watcher's snapshot) and
+  `StillAsks` (the direct `AgentNow` of a request's core before it is cleared).

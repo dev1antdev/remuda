@@ -2,7 +2,7 @@
 
 - `internal/server/` — the HTTP adapter: one file per context (`roster.go` is the route and the ETag only, over
   `roster.Sources`,
-  `machines.go`, `sessions.go`, `chat.go`, `files.go`, `push.go`,
+  `machines.go`, `sessions.go`, `chat.go`, `files.go`, `push.go`, `feed.go`,
   `search.go`, `usage.go`, `quick.go`, `schedule.go`, `review.go`,
   `code.go`, `update.go`, `screen.go`, `question.go`, `devices.go`, `keys.go`, `progress.go`, `terminal.go` with `termhttp.go`), each registering its routes in a `…Routes(mux)` that
   `Handler()` calls; a handler reads the request, asks one service and
