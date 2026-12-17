@@ -1,6 +1,7 @@
 package coreapi
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,6 +20,31 @@ func TestAnAgentIsKnownByItsProgramOrTheScriptAnInterpreterRuns(t *testing.T) {
 		if got := AgentProgram(strings.Fields(argv)); got != want {
 			t.Errorf("%q runs %q, want %q", argv, got, want)
 		}
+	}
+}
+
+func TestAnAgentsArgumentsAreTheWordsAfterItsProgram(t *testing.T) {
+	for _, c := range []struct {
+		argv []string
+		want []string
+	}{
+		{[]string{"claude", "--model", "x"}, []string{"--model", "x"}},
+		{[]string{"node", "/opt/bin/codex", "resume", "id", "-m", "m"}, []string{"resume", "id", "-m", "m"}},
+		{[]string{`C:\Users\me\.local\bin\claude.exe`, "--model", "x"}, []string{"--model", "x"}},
+		{[]string{"claude"}, []string{}},
+		{[]string{"node", "cli.js"}, nil},
+		{[]string{"bash", "-l"}, nil},
+	} {
+		got := AgentArgs(c.argv)
+		if !slices.Equal(got, c.want) || (c.want != nil && got == nil) {
+			t.Errorf("%q → %#v, want %#v", c.argv, got, c.want)
+		}
+	}
+	argv := []string{"claude", "--model", "x"}
+	got := AgentArgs(argv)
+	got[0] = "changed"
+	if argv[1] != "--model" {
+		t.Error("AgentArgs shares its words with argv")
 	}
 }
 

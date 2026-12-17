@@ -55,6 +55,7 @@ type Tracker struct {
 	mu          sync.Mutex
 	files       map[string]*fileState // machine|path
 	panes       map[string]string     // machine|pane → path
+	sessions    map[string]string     // machine|pane → the session value its file was resolved from
 	pred        map[string]string     // machine|path → the file it continues
 	subs        map[string][]string   // machine|path → its subagent transcripts
 	subsChecked map[string]time.Time  // machine|path → when the subagent folder was last listed
@@ -79,7 +80,7 @@ const (
 )
 
 func NewTracker() *Tracker {
-	return &Tracker{files: map[string]*fileState{}, panes: map[string]string{}, pred: map[string]string{}, subs: map[string][]string{}, subsChecked: map[string]time.Time{}, opencode: map[string]Display{}}
+	return &Tracker{files: map[string]*fileState{}, panes: map[string]string{}, sessions: map[string]string{}, pred: map[string]string{}, subs: map[string][]string{}, subsChecked: map[string]time.Time{}, opencode: map[string]Display{}}
 }
 
 func key(machineID, s string) string { return machineID + "|" + s }
@@ -109,7 +110,9 @@ func (t *Tracker) ObserveSnapshot(machineID string, source Source, snap *coreapi
 			}
 			var first string
 			var err error
+			session := ""
 			if pane.AgentSession != nil {
+				session = pane.AgentSession.Value
 				first, err = source.ResolveSession(pane.AgentSession.Agent, pane.Dir(), pane.AgentSession.Kind, pane.AgentSession.Value)
 			} else if pane.Agent == "opencode" { // it names no file to the core: its newest conversation is its own
 				first, err = source.ResolveSession("opencode", pane.Dir(), "", "")
@@ -119,7 +122,7 @@ func (t *Tracker) ObserveSnapshot(machineID string, source Source, snap *coreapi
 			if err != nil {
 				continue
 			}
-			t.Observe(machineID, source, pane.PaneID, source.Lineage(first))
+			t.observe(machineID, source, pane.PaneID, session, source.Lineage(first))
 		}
 	}()
 }
@@ -127,12 +130,18 @@ func (t *Tracker) ObserveSnapshot(machineID string, source Source, snap *coreapi
 // Observe keeps a pane's files current: the chain is oldest first, the last one live, each earlier one read once and
 // before the live one, which leaves out the responses it copied from them.
 func (t *Tracker) Observe(machineID string, files Files, paneID string, chain []string) {
+	t.observe(machineID, files, paneID, "", chain)
+}
+
+// observe is Observe with the session value the pane's file was resolved from, bound in the same critical section.
+func (t *Tracker) observe(machineID string, files Files, paneID, session string, chain []string) {
 	if len(chain) == 0 {
 		return
 	}
 	live := chain[len(chain)-1]
 	t.mu.Lock()
 	t.panes[key(machineID, paneID)] = live
+	t.sessions[key(machineID, paneID)] = session
 	for i := 1; i < len(chain); i++ {
 		t.pred[key(machineID, chain[i])] = chain[i-1]
 	}
@@ -352,6 +361,7 @@ func (t *Tracker) ForgetMachine(machineID string) {
 	for k := range t.panes {
 		if strings.HasPrefix(k, prefix) {
 			delete(t.panes, k)
+			delete(t.sessions, k)
 		}
 	}
 	for k := range t.pred {
@@ -390,6 +400,11 @@ func (t *Tracker) prune(now time.Time) {
 			delete(t.files, k)
 		}
 	}
+	for k := range t.sessions {
+		if _, ok := t.panes[k]; !ok {
+			delete(t.sessions, k)
+		}
+	}
 }
 
 const day = 24 * time.Hour
@@ -397,6 +412,29 @@ const day = 24 * time.Hour
 func (t *Tracker) Display(machineID, paneID string) (Display, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.displayLocked(machineID, paneID)
+}
+
+// Answered is the model of the last response the meter read of the pane's conversation: "" when the pane's reading
+// is of another conversation, or nothing was read yet.
+func (t *Tracker) Answered(machineID, paneID, session string) string {
+	if session == "" {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := key(machineID, paneID)
+	if t.sessions[k] != session {
+		return ""
+	}
+	d, ok := t.displayLocked(machineID, paneID)
+	if !ok {
+		return ""
+	}
+	return d.Model
+}
+
+func (t *Tracker) displayLocked(machineID, paneID string) (Display, bool) {
 	if d, ok := t.opencode[key(machineID, paneID)]; ok {
 		return d, true
 	}

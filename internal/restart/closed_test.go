@@ -127,7 +127,20 @@ func (f *fakePlacer) AgentStart(paneID, kind string) error {
 }
 func (f *fakePlacer) AgentStartWith(paneID, kind, name string, args []string, timeout time.Duration) error {
 	f.started = append(f.started, fmt.Sprintf("%s %s %v", paneID, kind, args))
-	return f.fail
+	if f.fail != nil {
+		return f.fail
+	}
+	if f.snap == nil {
+		f.snap = &coreapi.Snapshot{}
+	}
+	for i := range f.snap.Panes {
+		if f.snap.Panes[i].PaneID == paneID {
+			f.snap.Panes[i].Agent, f.snap.Panes[i].AgentSession = kind, nil
+			return nil
+		}
+	}
+	f.snap.Panes = append(f.snap.Panes, coreapi.PaneInfo{PaneID: paneID, Agent: kind})
+	return nil
 }
 func (f *fakePlacer) WorkspaceCreate(cwd, label string) (*coreapi.WorkspaceCreateResult, error) {
 	f.made = append(f.made, cwd)

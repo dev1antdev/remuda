@@ -25,7 +25,9 @@
   counts an id once (the records sit together; the last wins), holding the
   pending one until the next id; `PriceTurns` (turns.go) prices a
   transcript's turns the same way for the chat. **Live meter**: `Tracker` keeps a sum per
-  transcript file, reading only its growth (`transcript.Reader.ReadFrom`: a
+  transcript file and, beside the live file a pane is bound to, the session it was resolved from;
+  `Tracker.Answered(machine, pane, session)` answers the last response's model only when that
+  session is still the pane's ("" otherwise) — the resume's model "as last used". It reads only its growth (`transcript.Reader.ReadFrom`: a
   seek locally, `tail -c +N` over ssh), at most every 20 s per file, whole
   lines only; `Tracker.ObserveSnapshot` takes every `events.Snapshot`
   (every agent pane's session file, and the files it continues after a

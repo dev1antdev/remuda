@@ -174,6 +174,11 @@ func (s *Service) sweepIdle(client restart.Leaver, machineID string, snap *corea
 			continue
 		}
 		a := planAgent(tabs, p, dir)
+		ans := ""
+		if s.Answered != nil {
+			ans = s.Answered(machineID, p.PaneID, restart.SessionOf(p))
+		}
+		a.Launch = restart.LaunchOf(p, ans)
 		a.Unseen = rest.State == coreapi.StatusDone
 		if err := canResume(a); err != nil {
 			continue

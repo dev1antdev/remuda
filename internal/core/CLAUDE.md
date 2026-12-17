@@ -124,6 +124,9 @@
   which `preview` asks too: the program or the script an interpreter runs,
   past its flags, a Windows path and `.exe` too), none while the terminal's
   own shell holds it (`atPrompt`: a shell's own process in front, never a
+  agent); when the foreground's argv names the agent, `paneOf` puts the words
+  after the agent word into `PaneInfo.AgentArgs` (nil otherwise: an agent
+  named only by OSC 7501 has none).
   terminal that `runsCommand` — its record's `literal`, or with none the
   `remuda.command` label — a scene pane's own command, whose `sh -c '…'`
   keeps itself in front all along and is no shell at its prompt that a tidy

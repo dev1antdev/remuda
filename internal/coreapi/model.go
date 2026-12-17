@@ -66,6 +66,9 @@ type PaneInfo struct {
 	// Restored is remuda-core's alone: the pane's shell was lost and the core started a new one in its place, so
 	// whatever ran there did not leave at the person's word.
 	Restored bool `json:"-"`
+	// AgentArgs is the arguments the agent's process runs with, after its program; remuda-core's alone, never served;
+	// nil when its process does not name the agent.
+	AgentArgs []string `json:"-"`
 }
 
 // Dir is the pane's folder: the shell's cwd, else the foreground process's.

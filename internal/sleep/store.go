@@ -15,6 +15,7 @@ import (
 
 	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/restart"
+	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/state"
 )
 
@@ -39,6 +40,8 @@ type Agent struct {
 	Unseen bool      `json:"unseen,omitempty"`
 	At     time.Time `json:"at,omitzero"`
 	Exit   string    `json:"exit,omitempty"`
+	// Launch is the model and safe arguments the agent ran with, for its resume; nil when not recorded.
+	Launch *sessions.Launch `json:"launch,omitempty"`
 }
 
 // Workspace is a workspace asleep: its name and folder when it went to sleep, when, and the agents it stopped.
@@ -287,7 +290,7 @@ func (s *Store) SleptInHerdr(machineID string) map[string]restart.Chat {
 			continue
 		}
 		for _, a := range w.Agents {
-			chats[a.Pane] = restart.Chat{Kind: a.Kind, Session: a.Session, Dir: a.Dir, Title: cmp.Or(w.Name, a.Title)}
+			chats[a.Pane] = restart.Chat{Kind: a.Kind, Session: a.Session, Dir: a.Dir, Title: cmp.Or(w.Name, a.Title), Launch: a.Launch}
 		}
 	}
 	return chats

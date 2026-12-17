@@ -35,8 +35,8 @@ export const sleep: Dictionary = {
   "They are being resumed right now.": "Они возобновляются прямо сейчас.",
   "Nothing waits on {machine}: every chat stopped there is back, or was left as it was.": "На {machine} ничего не ждёт: каждый остановленный там чат вернулся или оставлен как есть.",
   "Chats stopped with the reboot": "Чаты, остановленные перезагрузкой",
-  "Each agent comes back with its own resume command; a model or arguments it was started with are not carried over, since the core does not keep them.":
-    "Каждый агент вернётся своей командой возобновления; модель и аргументы, с которыми его запускали, не переносятся: ядро их не хранит.",
+  "Each agent comes back with the model and the arguments it ran with, as far as remuda knows them to be safe; what it leaves out is named under the chat.":
+    "Каждый агент вернётся с моделью и аргументами, с которыми работал, насколько remuda знает их безопасными; что не переносится, названо под чатом.",
   "Resume automatically next time": "В следующий раз возобновлять автоматически",
   "Not now": "Не сейчас",
   "Resume all": "Возобновить все",

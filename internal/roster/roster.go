@@ -428,6 +428,11 @@ func (s Sources) Body(viewer, restricted bool) ([]byte, string) {
 			entry.Stopped = slices.DeleteFunc(entry.Stopped, func(x restart.Stopped) bool { return !s.seesPane(mc.ID(), x.Pane) })
 			entry.Retiring = slices.DeleteFunc(entry.Retiring, func(x retire.Hit) bool { return x.Kind == "pane" && !s.seesPane(mc.ID(), x.ID) })
 		}
+		if restricted {
+			for i := range entry.Stopped {
+				entry.Stopped[i].Command = entry.Stopped[i].Bare // restricted callers never get arguments
+			}
+		}
 		if s.Creations != nil {
 			for _, c := range s.Creations.Of(mc.ID()) {
 				onSession := false

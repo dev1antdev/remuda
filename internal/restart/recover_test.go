@@ -180,6 +180,13 @@ func (f *fakeHerdr) AgentStartWith(paneID, kind, name string, args []string, tim
 		return err
 	}
 	f.started = append(f.started, fmt.Sprintf("%s %s %s %s", paneID, kind, name, strings.Join(args, " ")))
+	for i := range f.snap.Panes {
+		if f.snap.Panes[i].PaneID == paneID {
+			f.snap.Panes[i].Agent, f.snap.Panes[i].AgentStatus, f.snap.Panes[i].AgentSession = kind, coreapi.StatusIdle, nil
+			return nil
+		}
+	}
+	f.snap.Panes = append(f.snap.Panes, coreapi.PaneInfo{PaneID: paneID, Agent: kind, AgentStatus: coreapi.StatusIdle})
 	return nil
 }
 

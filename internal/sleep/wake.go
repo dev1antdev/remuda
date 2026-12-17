@@ -38,7 +38,13 @@ func (s *Service) Wake(mc *machines.Machine, workspaceID string) (Started, error
 	}
 	var lines []string
 	for _, a := range w.Agents {
-		lines = append(lines, fmt.Sprintf("%s in %s   (%s)", restart.Title(a.Kind), a.Pane, restart.Resume(a.Kind, a.Session)))
+		lines = append(lines, fmt.Sprintf("%s in %s   (%s)", restart.Title(a.Kind), a.Pane, restart.ResumeLine(a.Kind, a.Session, a.Launch)))
+		if sw := restart.Switched(a.Launch); sw != "" {
+			lines = append(lines, "  "+sw)
+		}
+		if nc := restart.NotCarried(a.Kind, a.Launch); nc != "" {
+			lines = append(lines, "  ! "+nc)
+		}
 	}
 	command := "# on " + mc.Label() + ", through remuda-core: each agent started again on its session, in its own shell or a new tab\n" + strings.Join(lines, "\n")
 	checks := func(a Agent) error { return restart.CanResume(mc, a.Kind, a.Session, a.Dir) }
@@ -79,8 +85,15 @@ func (s *Service) WakePane(mc *machines.Machine, paneID string) (Started, error)
 	}
 	w, _ := s.Store.Of(mc.ID(), workspaceID)
 	title := restart.Title(a.Kind)
+	lines := []string{fmt.Sprintf("%s in %s   (%s)", title, a.Pane, restart.ResumeLine(a.Kind, a.Session, a.Launch))}
+	if sw := restart.Switched(a.Launch); sw != "" {
+		lines = append(lines, "  "+sw)
+	}
+	if nc := restart.NotCarried(a.Kind, a.Launch); nc != "" {
+		lines = append(lines, "  ! "+nc)
+	}
 	command := "# on " + mc.Label() + ", through remuda-core: " + title + " started again on its session, in its own shell or a new tab\n" +
-		fmt.Sprintf("%s in %s   (%s)", title, a.Pane, restart.Resume(a.Kind, a.Session))
+		strings.Join(lines, "\n")
 	checks := func(a Agent) error { return restart.CanResume(mc, a.Kind, a.Session, a.Dir) }
 	claimed = false // the job releases it
 	job := s.Jobs.Run(mc, "Wake "+title+" in "+w.Name, command, func(say func(string)) error {
@@ -99,6 +112,9 @@ func (s *Service) wakePane(client Client, machineID, workspaceID, name string, a
 	title := restart.Title(a.Kind)
 	switch {
 	case o.back:
+		if o.warn != "" && s.Note != nil {
+			s.Note(machineID, fmt.Sprintf("%s woke · %s without all of its options", name, title), fmt.Sprintf("%s in %s: %s", title, a.Pane, o.warn))
+		}
 		say(fmt.Sprintf("%s in %s is back on its conversation", title, name))
 		return nil
 	case o.kept != nil:
@@ -114,12 +130,14 @@ type outcome struct {
 	back bool
 	kept *Agent
 	why  string
+	warn string // what a started and confirmed wake left out, for the activity row
 }
 
 // wakeAll wakes the agents one after another and settles each on the record: back or gone takes it off, kept
 // replaces it. An agent recorded meanwhile is left as the record has it.
 func (s *Service) wakeAll(client Client, machineID, workspaceID string, w Workspace, checks func(Agent) error, say func(string)) error {
 	var still, gone []string
+	var warned []string
 	back := 0
 	for _, a := range w.Agents {
 		o := s.wakeOne(client, machineID, workspaceID, a, checks, say)
@@ -127,6 +145,9 @@ func (s *Service) wakeAll(client Client, machineID, workspaceID string, w Worksp
 		case o.back:
 			s.Store.settle(machineID, workspaceID, a.Pane, nil)
 			back++
+			if o.warn != "" {
+				warned = append(warned, fmt.Sprintf("%s in %s: %s", restart.Title(a.Kind), a.Pane, o.warn))
+			}
 		case o.kept != nil:
 			s.Store.settle(machineID, workspaceID, a.Pane, o.kept)
 			still = append(still, fmt.Sprintf("%s in %s (%s)", restart.Title(a.Kind), a.Pane, o.why))
@@ -134,6 +155,9 @@ func (s *Service) wakeAll(client Client, machineID, workspaceID string, w Worksp
 			s.Store.settle(machineID, workspaceID, a.Pane, nil)
 			gone = append(gone, fmt.Sprintf("%s in %s (%s)", restart.Title(a.Kind), a.Pane, o.why))
 		}
+	}
+	if len(warned) > 0 && s.Note != nil {
+		s.Note(machineID, fmt.Sprintf("%s woke · %d agent(s) without all of their options", w.Name, len(warned)), strings.Join(warned, "\n"))
 	}
 	if len(gone) > 0 {
 		say("forgotten, since they cannot come back: " + strings.Join(gone, ", "))
@@ -222,7 +246,14 @@ func (s *Service) wakeInTab(client Client, snap *coreapi.Snapshot, workspaceID s
 		a.Pane, a.Tab = res.RootPane.PaneID, res.Tab.TabID
 		return start(client, a, say, keep)
 	}
-	place, err := sessions.StartIn(client, snap, a.Dir, "", a.TabName, a.Kind, sessions.Start{Resume: a.Session})
+	say(fmt.Sprintf("· %s (%s): its pane is gone — %s", title, a.Pane, restart.ResumeLine(a.Kind, a.Session, a.Launch)))
+	if sw := restart.Switched(a.Launch); sw != "" {
+		say("  " + sw)
+	}
+	if nc := restart.NotCarried(a.Kind, a.Launch); nc != "" {
+		say("  ! " + nc)
+	}
+	place, err := sessions.StartIn(client, snap, a.Dir, "", a.TabName, a.Kind, a.Launch.Start(a.Session))
 	if place.Pane != "" {
 		a.Pane, a.Tab = place.Pane, place.Tab
 	}
@@ -233,16 +264,29 @@ func (s *Service) wakeInTab(client Client, snap *coreapi.Snapshot, workspaceID s
 		}
 		return keep("its pane is gone and no place could be made for it: "+err.Error(), a)
 	}
+	if err := restart.Confirm(client, place.Pane, a.Kind, a.Session); err != nil {
+		say(fmt.Sprintf("  ✗ %s: %v", title, err))
+		return keep("it left right after it started: "+err.Error(), a)
+	}
 	say(fmt.Sprintf("· %s: its pane is gone — back in %s, session %s resumed", title, place.Pane, short(a.Session)))
-	return outcome{back: true}
+	return outcome{back: true, warn: restart.NotCarried(a.Kind, a.Launch)}
 }
 
 // start is the agent on its session in the pane's shell.
 func start(client Client, a Agent, say func(string), keep func(string, Agent) outcome) outcome {
-	say(fmt.Sprintf("· %s (%s): %s", restart.Title(a.Kind), a.Pane, restart.Resume(a.Kind, a.Session)))
-	if err := sessions.StartAgentResumed(client, a.Pane, a.Kind, a.Session); err != nil {
+	say(fmt.Sprintf("· %s (%s): %s", restart.Title(a.Kind), a.Pane, restart.ResumeLine(a.Kind, a.Session, a.Launch)))
+	if sw := restart.Switched(a.Launch); sw != "" {
+		say("  " + sw)
+	}
+	if nc := restart.NotCarried(a.Kind, a.Launch); nc != "" {
+		say("  ! " + nc)
+	}
+	if err := sessions.StartAgentWith(client, a.Pane, a.Kind, a.Launch.Start(a.Session)); err != nil {
 		return keep("it did not start: "+err.Error(), a)
 	}
+	if err := restart.Confirm(client, a.Pane, a.Kind, a.Session); err != nil {
+		return keep("it left right after it started: "+err.Error(), a)
+	}
 	say(fmt.Sprintf("  ✓ back, session %s resumed", short(a.Session)))
-	return outcome{back: true}
+	return outcome{back: true, warn: restart.NotCarried(a.Kind, a.Launch)}
 }

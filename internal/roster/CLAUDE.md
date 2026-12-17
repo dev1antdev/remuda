@@ -9,6 +9,8 @@
   hierarchy workspace → tabs → panes with the review badges, the issues, the notes and the icons; `Body(viewer,
   restricted)` is the JSON and its ETag; `Issues`, `FolderOf` and the viewer's pane filter are here too. The server's
   `handleRoster` calls `s.roster().Body(...)` and keeps the headers, the 304 and the `Touch` calls — the caches are
-  "somebody is looking", an HTTP matter. **The worktrees being made in the background** (`Creations.Of(machine)`): one
+  "somebody is looking", an HTTP matter. For a restricted caller (a viewer link or an agent key) a stopped chat's
+  `command` is its `bare` resume line, never its model or arguments; its `warning` holds flag names only.
+  **The worktrees being made in the background** (`Creations.Of(machine)`): one
   whose workspace is in this answer (not failed) is `sessions[].creating` with its step; the rest — not open yet, or
   failed — are `machines[].creating` entries, for a viewer too.
