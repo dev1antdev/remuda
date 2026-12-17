@@ -22,6 +22,7 @@ import { NO_MACHINES } from "./server";
 import { useRoster } from "./useRoster";
 import { useMachineOrder } from "./useMachineOrder";
 import { useScenes } from "@/features/scenes/api";
+import { creatingNow } from "./creating";
 import { agentKey, fleetTally, livePins, pinnedRows, PINS_KEY, tallyOf, togglePin, waitingAgents } from "./sidebarAgents";
 import { HeadSummary } from "./marks";
 import { NeedsYou, PinnedAgents } from "./SidebarGroups";
@@ -73,7 +74,7 @@ export default function Sidebar() {
   // the state dot's tooltip: the reason a machine cannot be reached, its own names masked while sharing the screen
   const stateTitle = (m: Machine) => (m.state === "error" ? share.redact(m.error || t("unreachable")) : m.state === "connecting" ? t("connecting…") : t("connected"));
   const subagentsWork = machines.some((m) => m.sessions.some((s) => s.tabs.some((tab) => tab.panes.some((p) => (p.subagents?.working ?? 0) > 0))));
-  const step = useSpinner(moving(machines) || subagentsWork);
+  const step = useSpinner(moving(machines) || subagentsWork || creatingNow(machines));
   const now = useClock(machines);
 
   // the asks are read off the screens only while the sidebar is on screen: beside the pane at a desk, the drawer open on a phone

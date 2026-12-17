@@ -42,6 +42,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/usage"
 	buildversion "github.com/dev1antdev/remuda/internal/version"
 	"github.com/dev1antdev/remuda/internal/watch"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
 // Sources is what the model reads: the same services the HTTP adapter holds, with the same nil semantics — a nil
@@ -71,6 +72,7 @@ type Sources struct {
 	Retire     *retire.Service
 	Feed       *feed.Service
 	Budgets    *budget.Service
+	Creations  *worktrees.Creations
 	Tailscale  func() tsnetx.Status
 	// Hidden says a workspace is remuda's own, which a viewer's roster leaves out (the server's viewerOwn)
 	Hidden func(machineID, workspaceID string) bool
@@ -159,29 +161,31 @@ type Session struct {
 	Scratch     bool         `json:"scratch,omitempty"`     // the floating terminal's own shell: the drawer shows it, the sidebar does not
 	// the other checkouts of its repository changing the same files against the main branch, the same lines first
 	Collisions []collisions.Collision `json:"collisions,omitempty"`
-	Ports      []ports.Port           `json:"ports,omitempty"`  // the ports its processes listen on, as last read while a page looks
-	Asleep     *sleep.Status          `json:"asleep,omitempty"` // put to sleep by the person: since when, and how many agents wait to be woken
+	Ports      []ports.Port           `json:"ports,omitempty"`    // the ports its processes listen on, as last read while a page looks
+	Asleep     *sleep.Status          `json:"asleep,omitempty"`   // put to sleep by the person: since when, and how many agents wait to be woken
+	Creating   string                 `json:"creating,omitempty"` // the step of the background create that opened this workspace, until it ends
 	Tabs       []Tab                  `json:"tabs"`
 }
 
 type Machine struct {
-	ID       string            `json:"id"`
-	Label    string            `json:"label"`
-	Host     string            `json:"host,omitempty"`
-	Source   string            `json:"source,omitempty"`
-	OS       string            `json:"os"`             // darwin | linux | windows as its connection read it, "" before a remote's first
-	Core     bool              `json:"core,omitempty"` // always true: a tab of the release before Core 26g still reads it, and must not fall back to the screen terminal and `POST /api/input` or `POST /api/scroll` (gone now); the page stopped reading it in 26g
-	State    string            `json:"state"`          // connected | connecting | error
-	Error    string            `json:"error,omitempty"`
-	Reached  bool              `json:"reached,omitempty"` // its ssh master is up, though its herdr or remuda-core may not answer: nothing to wake
-	Sessions []Session         `json:"sessions"`
-	Health   *health.Report    `json:"health,omitempty"`
-	Awake    *awake.Status     `json:"awake,omitempty"`    // the keep-awake switch and whether the hold stands
-	Stopped  []restart.Stopped `json:"stopped,omitempty"`  // the chats a reboot stopped: their panes are bare shells again, a Resume brings them back
-	MAC      string            `json:"mac,omitempty"`      // the address a wake-up packet names, when the person set one
-	Limits   *limits.Reading   `json:"limits,omitempty"`   // the agents' subscription windows as the machine last reported them
-	Retiring []retire.Hit      `json:"retiring,omitempty"` // what starts or runs there on a model or mode being retired
-	Resuming bool              `json:"resuming,omitempty"` // a recovery of the stopped chats runs there now, pressed or by itself: no Resume offered meanwhile
+	ID       string               `json:"id"`
+	Label    string               `json:"label"`
+	Host     string               `json:"host,omitempty"`
+	Source   string               `json:"source,omitempty"`
+	OS       string               `json:"os"`             // darwin | linux | windows as its connection read it, "" before a remote's first
+	Core     bool                 `json:"core,omitempty"` // always true: a tab of the release before Core 26g still reads it, and must not fall back to the screen terminal and `POST /api/input` or `POST /api/scroll` (gone now); the page stopped reading it in 26g
+	State    string               `json:"state"`          // connected | connecting | error
+	Error    string               `json:"error,omitempty"`
+	Reached  bool                 `json:"reached,omitempty"` // its ssh master is up, though its herdr or remuda-core may not answer: nothing to wake
+	Sessions []Session            `json:"sessions"`
+	Health   *health.Report       `json:"health,omitempty"`
+	Awake    *awake.Status        `json:"awake,omitempty"`    // the keep-awake switch and whether the hold stands
+	Stopped  []restart.Stopped    `json:"stopped,omitempty"`  // the chats a reboot stopped: their panes are bare shells again, a Resume brings them back
+	MAC      string               `json:"mac,omitempty"`      // the address a wake-up packet names, when the person set one
+	Limits   *limits.Reading      `json:"limits,omitempty"`   // the agents' subscription windows as the machine last reported them
+	Retiring []retire.Hit         `json:"retiring,omitempty"` // what starts or runs there on a model or mode being retired
+	Resuming bool                 `json:"resuming,omitempty"` // a recovery of the stopped chats runs there now, pressed or by itself: no Resume offered meanwhile
+	Creating []worktrees.Creation `json:"creating,omitempty"` // background creates whose workspace is not on the roster yet, and the ones that failed
 }
 
 // Server is the host of a remuda serving the page only: its name and vitals, for the Server place, never a machine of the fleet.
@@ -419,6 +423,23 @@ func (s Sources) Body(viewer, restricted bool) ([]byte, string) {
 		if viewer {
 			entry.Stopped = slices.DeleteFunc(entry.Stopped, func(x restart.Stopped) bool { return !s.seesPane(mc.ID(), x.Pane) })
 			entry.Retiring = slices.DeleteFunc(entry.Retiring, func(x retire.Hit) bool { return x.Kind == "pane" && !s.seesPane(mc.ID(), x.ID) })
+		}
+		if s.Creations != nil {
+			for _, c := range s.Creations.Of(mc.ID()) {
+				onSession := false
+				if !c.Failed && c.Workspace != "" {
+					for i := range entry.Sessions {
+						if entry.Sessions[i].ID == c.Workspace {
+							entry.Sessions[i].Creating = c.Step
+							onSession = true
+							break
+						}
+					}
+				}
+				if !onSession {
+					entry.Creating = append(entry.Creating, c)
+				}
+			}
 		}
 		out = append(out, entry)
 	}

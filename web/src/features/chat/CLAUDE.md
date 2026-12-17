@@ -1,7 +1,12 @@
 # web/src/features/chat
 
 - `web/src/features/chat/attachments.ts` — `useAttachments` (upload at
-  once, chips with thumbnails); `lib/transfer.ts` has `filesFrom`
+  once, chips with thumbnails; `restore` brings back a kept draft's
+  uploaded files via `fileUrl`, flags a missing one through `fsStat`);
+  `draft.ts` / `useSavedDraft.ts` keep the composer's draft and its
+  uploaded attachments per pane on this device (`chat.draft:<machine>|<dir>|<pane>`,
+  not synced), restored only in the same conversation from
+  `GET /api/chat/conversation`; `lib/transfer.ts` has `filesFrom`
   (drop/paste → files; a pasted screenshot gets a name), `lib/text.ts`
   `shellQuote`. The chat composer (`chat/Composer.tsx`) inserts `@<rel>`
   at the caret and strips it when the chip is removed; the terminal lens
@@ -39,3 +44,30 @@
   Code 2.1.312 also saves the pick as the default for new sessions
   (`model` in `~/.claude/settings.json`, its own doing), which the hint
   says; a probe of it must put the person's default back the same way.
+
+- `web/src/features/chat/delivery.ts` (+ `delivery.test.ts`), `useDelivery.ts`, `DeliveryNotices.tsx` — **whether a
+  send reached the agent after a disconnect**: a composer or queue send carries a random `id` (32 hex) to
+  `POST /api/submit`, and its attempt is written into the pref `delivery:<machine>|<dir>|<pane>`
+  (`{ tracked, recent }`, per device, never synced) **before** the request leaves: a `sending` record with `at`,
+  the server's `boot` (the roster's `X-Remuda-Boot` the page last saw) and, only while the chat's body is fresh for
+  its inputs and `own` (the pane's own session, never the folder's newest fallback) and this device sent no
+  identical normalised text in 30 min, the session and its `before` count of the text in its last 200 turns
+  (`timesSaid`). State lives in `readPref`/`writePref` through a synchronous read-modify-write by id (`add`,
+  `update`, `updateIf`, `remove`, `trim`), so two tabs never overwrite each other; `inFlight` (module-level) hides
+  this tab's own sends while their fetch is out, and a `sending` record outside it becomes `asking` after
+  `RECOVER_AFTER` 30 s (a reload or another tab takes it over: it only reads, never submits). The follow-up loop is
+  one timer (`due`): `asking` calls `checkSend(id)` on the backoff `ASK_EVERY` 2/4/8/15 s; `reading` calls the
+  transcript by folder and id (`fetchChat(machineId, "", session, etag, dir, 200, undefined, false)`) every
+  `READ_EVERY` 5 s, then `READ_SLOW` 30 s once unconfirmed, counting matches in `session_id === session` only.
+  `afterAnswer` reads the send's own answer (only a record still `sending` acts on it but a delivery);
+  `afterReceipt` settles `delivered`, `refused` (with the server's words and **Send again**), `pasted` (only
+  `ErrNotSubmitted`: no Send again), `unconfirmed` (reads the transcript), and proves `unknown` unsent only when
+  `receipt.boot === record.boot` and `now − at + MARGIN < kept` — then the id was claimed and no late request can
+  type — else reads the transcript; `afterRead` counts a rise over `before` as delivered and keeps any 304, failure
+  or other session as no evidence. `tick` moves `checking` to `unconfirmed` 120 s after reading began and stops
+  everything 30 min after the send (`GIVE_UP`), independently of answers. Nothing is ever submitted but by
+  `send` or `retry` (Send again on a `refused` record), both at a press. `useChat` returns `fresh` (`data.key ===
+  key`). Composer keeps a per-instance draft revision and chip ids by attempt id: a delivery confirmed later clears
+  the draft and chips only in that instance while the revision is unchanged, and only that send's queue note ids
+  leave the queue; the immediate success path is unchanged. `DeliveryNotices` draws one `Notice` per record and the
+  fading "The agent got «…»" confirmation.

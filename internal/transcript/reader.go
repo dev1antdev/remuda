@@ -31,6 +31,7 @@ type Reader struct {
 	sessionMiss  map[sessionKey]time.Time
 	continuation map[string]continuation // session file -> its continuation, as last looked
 	predecessor  map[string]string       // session file -> the file it continues ("" when none)
+	recorded     map[string]recordedStep // session file -> its continued-in predecessor, as last looked
 	learnedRoots map[Format]map[string]time.Time
 	kept         KeptRoots // the folders and conversations that outlive this run, see Keeping
 	store        *RootStore
@@ -53,6 +54,12 @@ type cachedTail struct {
 
 type continuation struct {
 	next string
+	at   time.Time
+}
+
+// recordedStep is a continued-in predecessor: a found file stands for good, a complete scan finding none for a minute.
+type recordedStep struct {
+	prev string
 	at   time.Time
 }
 
@@ -85,7 +92,7 @@ const (
 // NewReader reads the transcripts on host.
 func NewReader(host shell.Host) *Reader {
 	return &Reader{host: host, tails: map[string]*cachedTail{}, sessionPath: map[sessionKey]string{}, sessionAt: map[sessionKey]time.Time{}, sessionMiss: map[sessionKey]time.Time{},
-		continuation: map[string]continuation{}, predecessor: map[string]string{},
+		continuation: map[string]continuation{}, predecessor: map[string]string{}, recorded: map[string]recordedStep{},
 		learnedRoots: map[Format]map[string]time.Time{},
 		kept:         KeptRoots{Roots: map[Format][]string{}, Sessions: map[string]string{}},
 		active:       map[string]activeSession{},
@@ -742,6 +749,59 @@ func (r *Reader) Lineage(path string) []string {
 		chain = append([]string{earlier}, chain...)
 	}
 	return chain
+}
+
+// Origin is the file a conversation began in, walked back through Claude Code's own continued-in records alone;
+// false when a step could not be read, never a guess.
+func (r *Reader) Origin(path string) (string, bool) {
+	style := rpath.For(r.host.Home())
+	path = style.Clean(path)
+	seen := map[string]bool{path: true}
+	for {
+		prev, ok := r.recordedPredecessor(path)
+		if !ok {
+			return "", false
+		}
+		if prev == "" || seen[prev] {
+			return path, true
+		}
+		seen[prev] = true
+		path = prev
+	}
+}
+
+// recordedPredecessor is one hop back through continued-in records; an incomplete scan is never cached.
+func (r *Reader) recordedPredecessor(path string) (string, bool) {
+	style := rpath.For(r.host.Home())
+	r.mu.Lock()
+	known, ok := r.recorded[path]
+	r.mu.Unlock()
+	if ok && (known.prev != "" || time.Since(known.at) <= time.Minute) {
+		return known.prev, true
+	}
+	var prev string
+	if r.host.Local() {
+		var complete bool
+		if prev, complete = RecordedPredecessor(path); !complete {
+			return "", false
+		}
+	} else {
+		// Git Bash reads the machine's slash spelling of a Windows path whole, never its backslashes
+		out, err := shell.Text(r.host, RecordedPredecessorScript(script.Quote(style.Slash(path))), 30*time.Second)
+		if err != nil {
+			return "", false
+		}
+		if prev = strings.TrimSpace(out); prev == "?" {
+			return "", false
+		}
+		if prev != "" {
+			prev = style.Clean(prev)
+		}
+	}
+	r.mu.Lock()
+	r.recorded[path] = recordedStep{prev: prev, at: time.Now()}
+	r.mu.Unlock()
+	return prev, true
 }
 
 // Whole says whether Turns reads this file whole: a local file is parsed in full, a remote one only from its last

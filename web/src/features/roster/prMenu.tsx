@@ -9,7 +9,7 @@ import { openUrl } from "@/lib/host";
 import { errMsg } from "@/lib/text";
 import type { MenuItem } from "@/ui";
 import { handFailure, sendReview, type Machine, type PullRequest, type Session } from "./api";
-import { actionLabel, actionsFor, handedWords, type PRAction } from "./prActions";
+import { actionLabel, actionsFor, canInspectPipeline, handedWords, type PRAction } from "./prActions";
 import { prWords } from "./prStatus";
 import { isPullURL } from "@/features/pr/links";
 import { t } from "@/lib/i18n";
@@ -37,13 +37,27 @@ export function prPanelRow(machineId: string, paneId: string, pr: PullRequest, d
   return [{ label: t("Pull request panel"), icon: "git-pull-request", hint: t("comments, checks, files, merge"), onSelect: () => actions.openPRPanel({ machineId, dir, paneId, url: pr.url }) }];
 }
 
-// prMenuItems are the rows behind a card's badge: Open with the state as its hint, then the pull request panel and the
-// hand-offs the state allows (a viewer's menu ends before them).
+// pipelineRow opens a GitLab merge request's failed jobs dialog; none for a GitHub pull request or one not yet read
+export function pipelineRow(machineId: string, paneId: string, pr: PullRequest): MenuItem[] {
+  if (!canInspectPipeline(pr)) return [];
+  return [
+    {
+      label: t("Failed jobs of {pr}…", { pr: pr.label }),
+      icon: "alert-triangle",
+      hint: t("child pipelines too, each job's log"),
+      onSelect: () => actions.openDialog({ kind: "pipeline", machineId, paneId, label: pr.label }),
+    },
+  ];
+}
+
+// prMenuItems are the rows behind a card's badge: Open with the state as its hint, then the pull request panel, a
+// merge request's failed jobs and the hand-offs the state allows (a viewer's menu ends before them).
 export function prMenuItems(machineId: string, paneId: string, pr: PullRequest, dir = ""): MenuItem[] {
   const items: MenuItem[] = [{ label: t("Open {pr}", { pr: pr.label }), icon: "external-link", hint: pr.status ? prWords(pr.status) : undefined, onSelect: () => openUrl(pr.url) }];
   const hands = actionsFor(pr);
   const panel = prPanelRow(machineId, paneId, pr, dir);
-  if (hands.length > 0 || panel.length > 0) items.push({ sep: true }, ...panel);
+  const pipeline = pipelineRow(machineId, paneId, pr);
+  if (hands.length > 0 || panel.length > 0 || pipeline.length > 0) items.push({ sep: true }, ...panel, ...pipeline);
   for (const action of hands) {
     items.push({ label: actionLabel(action, pr.label), icon: action === "failure" ? "alert-triangle" : "git-branch", onSelect: () => void handPR(action, machineId, paneId, pr.label) });
   }

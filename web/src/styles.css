@@ -3242,6 +3242,25 @@ body.is-resizing iframe {
   color: var(--amber);
 }
 
+/* a worktree being made in the background (features/roster/CreatingRow.tsx): nothing to open; a failed one in red,
+   its Retry and Dismiss kept whole beside its words */
+.ws-item.is-creating > .ws-main {
+  cursor: default;
+}
+
+.ws-item.is-creating > .ws-main:hover {
+  background: transparent;
+}
+
+.ws-item.is-creating .ws-sub .linkish {
+  flex-shrink: 0;
+}
+
+.ws-item.is-failed > .ws-main .radar-mark,
+.ws-item.is-failed > .ws-main .ws-words {
+  color: var(--red);
+}
+
 /* the groups over the machines: "Needs you", the oldest wait first, and the pinned agents */
 .sidebar-group {
   display: flex;
@@ -14033,6 +14052,69 @@ button.pr-line:hover {
     padding: 0 5px;
     font-size: var(--fs-12);
   }
+}
+
+/* ---- the dialog of a merge request's failed jobs (features/pr/Pipeline.tsx) ---- */
+.modal.pr-pipeline .is-good {
+  color: var(--green);
+}
+.modal.pr-pipeline .is-bad {
+  color: var(--red);
+}
+.modal.pr-pipeline .is-warn {
+  color: var(--amber);
+}
+.modal.pr-pipeline .is-dim,
+.modal.pr-pipeline .is-none {
+  color: var(--fg-dim);
+}
+
+.pr-pipeline .icon.is-spinning {
+  animation: spin 1.2s linear infinite;
+}
+
+.pr-pipeline .pr-group-head {
+  height: auto;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding: 4px 6px;
+}
+
+.pr-pipeline .pr-group-head > span:not(.pr-group-aside) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pr-pipeline .pr-group-aside {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  text-align: right;
+}
+
+.pr-pipeline .pr-commit-sha {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+
+.pr-pipeline .pr-group-body {
+  min-width: 0;
+}
+
+.pr-pipeline .pr-check-row {
+  flex-wrap: wrap;
+}
+
+.pr-pipeline .pr-check-name {
+  height: auto;
+  min-height: var(--ctl-sm);
+}
+
+.pr-pipeline .pr-check-name > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---- the composer's completion: a slash's commands or an @'s files, listed over the field ---- */
