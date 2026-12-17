@@ -138,3 +138,6 @@
   neither a known untyped core refusal (`agent_not_ready`, `agent_blocked`, `agent_left`, `agent_working`,
   `agent_not_found`, `pane_not_found`, `invalid_request`, `not_submitted`) nor `not_submitted`, and any `then`
   failure but the three settle sentinels; a `StagePrompt` look's failure is unchanged.
+  `Launcher.StartInFolder` takes a `delivered func(error)` the first prompt's goroutine calls with `FirstPrompt`'s
+  outcome (nil when the agent took it; never when there is no prompt or the place failed) — the schedules' run
+  book hears whether a run's prompt was delivered.

@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"path/filepath"
@@ -33,7 +34,12 @@ type Subagent struct {
 	Started     string  `json:"started,omitempty"`
 	Ended       string  `json:"ended,omitempty"` // its last record
 	Took        float64 `json:"took,omitempty"`  // seconds from its first record to its last
+	// Finished is the meta's word that the subagent finished, not a reading of its silence.
+	Finished bool `json:"-"`
 }
+
+// ErrSubagentNotDone: a subagent an account counts shows no proof it finished.
+var ErrSubagentNotDone = errors.New("a subagent it started had not finished")
 
 // The three states a subagent is in: at work, silent for a while without having finished, finished.
 const (
@@ -292,6 +298,7 @@ func (r *Reader) subagentAt(path string, version Version, versions map[string]Ve
 	metaPath := strings.TrimSuffix(path, ".jsonl") + ".meta.json"
 	entry := r.subagentEntry(path, id, version, metaPath, versions[metaPath])
 	summary := entry.summary
+	summary.Finished = entry.meta.Finished
 	summary.settle(entry.meta.Finished, entry.summary.Report != "" && entry.summary.Doing == nil, version.Time(), now)
 	return summary
 }

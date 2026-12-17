@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/dev1antdev/remuda/internal/schedule"
 )
@@ -10,6 +11,7 @@ import (
 
 func (s *Server) scheduleRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/schedules", s.handleSchedules)
+	api.HandleFunc("GET /api/schedules/spend", s.handleScheduleSpend)
 	api.HandleFunc("GET /api/schedules/next", s.handleScheduleNext)
 	api.HandleFunc("PUT /api/schedules", s.handleSchedulePut)
 	api.HandleFunc("DELETE /api/schedules/{id}", s.handleScheduleDelete)
@@ -18,6 +20,20 @@ func (s *Server) scheduleRoutes(api *http.ServeMux) {
 
 func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.Schedules.List())
+}
+
+// handleScheduleSpend is GET /api/schedules/spend?days=&tz=: each agent automation's runs and what they spent over
+// the period.
+func (s *Server) handleScheduleSpend(w http.ResponseWriter, r *http.Request) {
+	since, days := periodOf(r, 90)
+	spend := s.Schedules.Spend(since)
+	writeJSON(w, map[string]any{
+		"since":         since.UTC().Format(time.RFC3339),
+		"days":          days,
+		"counted_since": spend.CountedSince.UTC().Format(time.RFC3339),
+		"counted":       spend.Counted,
+		"schedules":     spend.Schedules,
+	})
 }
 
 // handleScheduleNext answers a cron's next runs on this host's clock, for the form before it is saved; a bad cron is a 400 saying why.

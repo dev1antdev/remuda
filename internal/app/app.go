@@ -496,12 +496,12 @@ func Run(ctx context.Context, o Options) error {
 		return "", errors.New("an offer of no known kind")
 	}
 	schedules.Agents = schedule.Agents{
-		Start: func(s schedule.Schedule) (schedule.Started, error) {
+		Start: func(s schedule.Schedule, delivered func(error)) (schedule.Started, error) {
 			start, err := s.Start()
 			if err != nil {
 				return schedule.Started{}, err
 			}
-			place, err := scouts.StartInFolder(s.Machine, s.Dir, s.Label, s.Agent, start, s.Prompt)
+			place, err := scouts.StartInFolder(s.Machine, s.Dir, s.Label, s.Agent, start, s.Prompt, delivered)
 			if err != nil && place.Tab != "" {
 				// the tab made for an agent that did not start is taken down with it: a schedule every ten minutes
 				// would leave a tab each time
@@ -521,6 +521,7 @@ func Run(ctx context.Context, o Options) error {
 			return answer
 		},
 		Denied: func(machine, pane string) transcript.Denials { return chats.Denied(machine, pane, "") },
+		Spent:  chats.RunSpent,
 		Hold:   func(s schedule.Schedule) string { return planLimits.HeldWhy(s.Machine, s.Agent) },
 		Offer: func(s schedule.Schedule, why string) {
 			planLimits.OfferInstead(limits.Offer{Kind: limits.OfferSchedule, Schedule: s.ID, Title: s.Label, Machine: s.Machine}, s.Agent, s.Machine, s.Dir, why)

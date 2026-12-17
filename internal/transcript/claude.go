@@ -34,6 +34,9 @@ type Part struct {
 	Input    json.RawMessage `json:"input,omitempty"`
 	Output   string          `json:"output,omitempty"`
 	IsError  bool            `json:"is_error,omitempty"`
+	// Record is the uuid of the record the part came from, where the format has one: what tells a part a compaction
+	// copied into the next file from new work.
+	Record string `json:"-"`
 }
 
 // Turn is one chat turn. Adjacent assistant records merge into one turn.
@@ -49,7 +52,9 @@ type Turn struct {
 	Cost      float64       `json:"cost,omitempty"`   // USD at API prices, set by usage.PriceTurns
 	Model     string        `json:"model,omitempty"`  // the model of its last response, set by usage.PriceTurns
 	Responses []UsageRecord `json:"-"`                // its API responses, one per message id, the last record of each
-	ended     string        // the timestamp of the last record merged into it
+	// Notifications are the harness's task notifications handed to the model while the turn ran, as their text.
+	Notifications []string `json:"-"`
+	ended         string   // the timestamp of the last record merged into it
 }
 
 // SessionInfo describes one session file for the picker.
@@ -418,6 +423,7 @@ func parseRecords(r io.Reader, keepSidechain bool) ([]Turn, error) {
 	pending := map[string]partRef{}
 
 	appendPart := func(role, ts, uuid string, p Part) {
+		p.Record = uuid
 		n := len(turns)
 		if n > 0 && turns[n-1].Role == role {
 			t := &turns[n-1]
@@ -446,6 +452,8 @@ func parseRecords(r io.Reader, keepSidechain bool) ([]Turn, error) {
 		case "attachment":
 			if text, from, ok := queuedOf(rec.Attachment); ok {
 				turns = sentMidTurn(turns, rec, text, from)
+			} else if note, ok := taskNotificationOf(rec.Attachment); ok && len(turns) > 0 {
+				turns[len(turns)-1].Notifications = append(turns[len(turns)-1].Notifications, note)
 			}
 		case "user":
 			var msg apiMessage

@@ -87,15 +87,26 @@ type Store struct {
 	// unreadable is why schedules.json could not be read: until it is fixed nothing runs and nothing is written over it
 	unreadable error
 
-	mu       sync.Mutex
-	items    map[string]*Schedule
-	firing   map[string]time.Time // the minute each schedule was last dispatched for, until its run has noted LastRun
-	running  map[string]bool      // the schedules whose run is on its way now
-	inflight sync.WaitGroup
+	mu        sync.Mutex
+	items     map[string]*Schedule
+	firing    map[string]time.Time     // the minute each schedule was last dispatched for, until its run has noted LastRun
+	running   map[string]bool          // the schedules whose run is on its way now
+	runs      runBook                  // the runs of counted agents and what they spent
+	measuring map[string]chan struct{} // a run's measurement in flight, closed when it lands
+	retryAt   map[string]time.Time     // runs whose background work is still out: when the sweep may ask again
+	sweeping  bool
+	inflight  sync.WaitGroup
 }
 
 func New(dir string, submit Submit, notify func(push.Payload)) *Store {
-	st := &Store{dir: dir, submit: submit, notify: notify, now: time.Now, items: map[string]*Schedule{}, firing: map[string]time.Time{}, running: map[string]bool{}}
+	st := &Store{dir: dir, submit: submit, notify: notify, now: time.Now, items: map[string]*Schedule{}, firing: map[string]time.Time{}, running: map[string]bool{}, measuring: map[string]chan struct{}{}, retryAt: map[string]time.Time{}}
+	if err := state.LoadJSON(dir, runsFile, &st.runs); err != nil {
+		log.Printf("%s is unreadable (%v): counting starts afresh", runsFile, err)
+		st.runs = runBook{}
+	}
+	if st.runs.Since.IsZero() {
+		st.runs.Since = st.now()
+	}
 	var list []*Schedule
 	if err := state.LoadJSON(dir, file, &list); err != nil {
 		log.Printf("%s is unreadable (%v): no schedules until it is fixed", file, err)
@@ -220,6 +231,9 @@ func (st *Store) Put(s Schedule) (Schedule, error) {
 		st.restoreLocked(s.ID, old) // what could not be kept does not run either
 		return s, fmt.Errorf("the schedule could not be kept: %w", err)
 	}
+	if old != nil && old.Machine != s.Machine && old.LastPane != nil {
+		st.missRunLocked(old.LastPane.Run, "the automation moved to another machine before the run finished")
+	}
 	return s, nil
 }
 
@@ -233,6 +247,7 @@ func (st *Store) Delete(id string) error {
 		return err
 	}
 	delete(st.firing, id)
+	st.dropRunsLocked(id)
 	return nil
 }
 
@@ -412,6 +427,20 @@ func (st *Store) Tick() {
 			st.fire(s, nil)
 		}(s)
 	}
+	// the sweep of unheard finishes runs after the dispatch, in a goroutine of its own, never twice at once
+	st.mu.Lock()
+	if !st.sweeping {
+		st.sweeping = true
+		st.inflight.Add(1)
+		go func() {
+			defer st.inflight.Done()
+			st.sweepRuns()
+			st.mu.Lock()
+			st.sweeping = false
+			st.mu.Unlock()
+		}()
+	}
+	st.mu.Unlock()
 }
 
 // Upcoming is a cron's next n runs from now, for a form to show before it is saved; an expression Parse refuses is the error.

@@ -837,6 +837,62 @@ func (r *Reader) PredecessorOf(path string) (string, error) {
 	return earlier, nil
 }
 
+// FreshLineage is Lineage with every forward hop asked anew rather than taken from the minute's cache, and a remote
+// that does not answer an error: what an account of a conversation reads, so a compaction a moment ago is not missed.
+func (r *Reader) FreshLineage(path string) ([]string, error) {
+	if FormatOf(path) != Claude {
+		return []string{path}, nil
+	}
+	chain := []string{path}
+	seen := map[string]bool{path: true}
+	for next := path; ; {
+		hop, err := r.freshContinuation(next)
+		if err != nil {
+			return nil, err
+		}
+		if hop == "" || seen[hop] {
+			break
+		}
+		seen[hop] = true
+		chain = append(chain, hop)
+		next = hop
+	}
+	for earlier := chain[0]; ; {
+		prev, err := r.PredecessorOf(earlier)
+		if err != nil {
+			return nil, err
+		}
+		if prev == "" || seen[prev] {
+			break
+		}
+		seen[prev] = true
+		chain = append([]string{prev}, chain...)
+		earlier = prev
+	}
+	return chain, nil
+}
+
+// freshContinuation is one forward hop asked anew: Continuation here, the script over ssh, whose failure is an error.
+func (r *Reader) freshContinuation(path string) (string, error) {
+	if FormatOf(path) != Claude {
+		return "", nil
+	}
+	var next string
+	if r.host.Local() {
+		next = Continuation(path)
+	} else {
+		out, err := shell.Text(r.host, ContinuationScript(script.Quote(path)), 20*time.Second)
+		if err != nil {
+			return "", err
+		}
+		next = strings.TrimSpace(out)
+	}
+	r.mu.Lock()
+	r.continuation[path] = continuation{next: next, at: time.Now()}
+	r.mu.Unlock()
+	return next, nil
+}
+
 // Predecessor is the file a session file continues after a compaction ("" when none), cached for good.
 func (r *Reader) Predecessor(path string) string {
 	earlier, _ := r.PredecessorOf(path)

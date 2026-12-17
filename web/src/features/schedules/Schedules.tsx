@@ -9,7 +9,10 @@ import { basename, errMsg } from "@/lib/text";
 import { ago, whenAhead } from "@/lib/time";
 import { Dialog, Empty, Icon, Logo, Notice, Tip } from "@/ui";
 import { agentWords, deniedWords, watchedWords } from "./agent";
-import { deleteSchedule, fetchSchedules, putSchedule, runSchedule, type Schedule } from "./api";
+import { PERIODS } from "@/features/usage/format";
+import Select from "@/ui/Select";
+import { agentSpendWords } from "./spend";
+import { deleteSchedule, fetchScheduleSpend, fetchSchedules, putSchedule, runSchedule, type Schedule } from "./api";
 import { NEVER } from "./cron";
 import { cronWords } from "./cronWords";
 import { kindOf } from "./kind";
@@ -30,8 +33,11 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
   const agentLabel = (id: string | undefined) => agents.find((a) => a.id === id)?.label ?? id ?? "";
   const [actionError, setActionError] = useState("");
   const [editing, setEditing] = useState<Partial<Schedule> | null>(null);
+  const [days, setDays] = useState("7");
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { data: items, error: fetchError, reload, mutate } = useQuery(fetchSchedules, []);
-  const error = actionError || fetchError;
+  const { data: spend, error: spendError, reload: reloadSpend } = useQuery(() => fetchScheduleSpend(Number(days), tz), [days, tz], { keep: true });
+  const error = actionError || fetchError || spendError;
   const fail = (e: unknown) => setActionError(errMsg(e));
 
   // the switch flips at once; a failed save flips it back
@@ -45,9 +51,12 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
   };
 
   const controls = (
-    <button type="button" className="btn sm" onClick={() => setEditing({ enabled: true })}>
-      <Icon name="plus" size={12} /> {t("New")}
-    </button>
+    <>
+      <Select value={days} onChange={setDays} options={PERIODS} />
+      <button type="button" className="btn sm" onClick={() => setEditing({ enabled: true })}>
+        <Icon name="plus" size={12} /> {t("New")}
+      </button>
+    </>
   );
   const content = (
     <>
@@ -94,6 +103,9 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
                   </>
                 )}
               </div>
+              {kindOf(s) === "agent" && spend && (
+                <div className="schedule-sub">{agentSpendWords(s, spend, agentLabel(s.agent))}</div>
+              )}
               {deniedWords(s) && (
                 <div className="schedule-denied">
                   <Icon name="alert-triangle" size={12} /> {deniedWords(s)}
@@ -101,7 +113,7 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
               )}
             </div>
             <Tip text={t("Run now")}>
-              <button type="button" className="icon-btn" aria-label={t("Run now")} onClick={() => void runSchedule(s.id ?? "").then(reload, fail)}>
+              <button type="button" className="icon-btn" aria-label={t("Run now")} onClick={() => void runSchedule(s.id ?? "").then(() => { reload(); reloadSpend(); }, fail)}>
                 <Icon name="zap" size={14} />
               </button>
             </Tip>
