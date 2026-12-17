@@ -823,7 +823,12 @@ HttpOnly cookie carries a secret of its own, never the token, and Settings ›
 Devices lists every one ("Chrome on macOS", "Safari on iPhone", renameable,
 with when it was last seen and from where). Lost a phone? Revoke that device
 there, or sign out every other device at once; the rest keep working and the
-token stays what it was.
+token stays what it was. To add a phone or another browser without handing it
+the token, press **Make a code** in Settings › Devices on a device already
+signed in and type the code (like `ABCD-EFGH`) on the new one's sign-in page.
+It works once, within ten minutes, while that device stays signed in, and
+makes a device of its own; **Make a code** is off until the shown code is
+cancelled or ends.
 
 **The agents' key.** The agents on every machine get a key of their own that
 opens a read of what the other agents are doing — the roster and a
@@ -1319,8 +1324,8 @@ tailscale serve --bg --https=443 http://127.0.0.1:7317   # your tailnet only
 ssh -L 7317:127.0.0.1:7317 your-mac                       # plain SSH tunnel
 ```
 
-Either way, open the address in the phone browser, sign in with the token
-once, then "Add to Home Screen" — it installs as a PWA.
+Either way, open the address in the phone browser, sign in with the token, or a
+pairing code from a device already signed in, once, then "Add to Home Screen" — it installs as a PWA.
 
 **Never** expose the port directly to the internet.
 
@@ -1337,6 +1342,13 @@ once, then "Add to Home Screen" — it installs as a PWA.
 - Single bearer token, constant-time compared, no accounts. A signed-in
   browser holds a device cookie (a random secret, hashed on disk), never the
   token: a device is revoked in Settings without touching the others.
+- A pairing code (Settings › Devices › **Make a code**) has 40 random bits,
+  is kept only as a hash in memory, and works for one sign-in, within ten
+  minutes, only while the device that made it is signed in; the newest
+  code replaces any before. It is taken only from the sign-in form, never
+  from an address — a messenger's link preview would use it up. The paired
+  browser gets a device of its own, not the token; without a device store
+  no code works.
 - An agent's key (hashed on disk too) reaches the task routes and nothing
   else; it is refused at once anywhere else. One per machine, revocable in
   Settings; a revoked one is replaced when remuda next connects there.

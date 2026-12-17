@@ -14,6 +14,9 @@ func (s *Server) deviceRoutes(api *http.ServeMux) {
 	api.HandleFunc("PATCH /api/devices/{id}", s.handleDeviceRename)
 	api.HandleFunc("DELETE /api/devices/{id}", s.handleDeviceRevoke)
 	api.HandleFunc("DELETE /api/devices", s.handleDevicesRevokeOthers)
+	api.HandleFunc("POST /api/pairing-code", s.handlePairingCode)
+	api.HandleFunc("GET /api/pairing-code/{id}", s.handlePairingState)
+	api.HandleFunc("DELETE /api/pairing-code/{id}", s.handlePairingCancel)
 }
 
 // deviceView is a signed-in device as the page sees it: never the hash, the browser and system in words, whether it is the caller's own.
@@ -120,4 +123,42 @@ func (s *Server) handleDevicesRevokeOthers(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, map[string]any{"revoked": gone})
+}
+
+// handlePairingCode is POST /api/pairing-code: a fresh pairing code for a new browser to sign in with, shown this once.
+func (s *Server) handlePairingCode(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.devices(w); !ok {
+		return
+	}
+	id, code := s.Guard.Pairing.New(auth.DeviceID(r.Context()))
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]any{"id": id, "code": code, "seconds": int(auth.PairingTTL / time.Second)})
+}
+
+// handlePairingState is GET /api/pairing-code/{id}: what became of that code, waiting, used (with the device's name), expired or gone.
+func (s *Server) handlePairingState(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.devices(w); !ok {
+		return
+	}
+	state, device := s.Guard.Pairing.State(r.PathValue("id"))
+	view := map[string]any{"state": state}
+	if device != "" {
+		view["device"] = device
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, view)
+}
+
+// handlePairingCancel is DELETE /api/pairing-code/{id}: cancels that code while it stands and answers whether it did and its state then.
+func (s *Server) handlePairingCancel(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.devices(w); !ok {
+		return
+	}
+	cancelled, state, device := s.Guard.Pairing.Cancel(r.PathValue("id"))
+	view := map[string]any{"cancelled": cancelled, "state": state}
+	if device != "" {
+		view["device"] = device
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, view)
 }
