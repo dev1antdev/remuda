@@ -2024,8 +2024,10 @@ dock tells you before you switch.
 machine — Claude Code's and Codex's session files, and opencode's own database — what you or an
 agent said, never tool output — filtered by
 machine, folder and period. A hit jumps to the turn in the running pane, or
-opens the old transcript read-only. No index: each machine
-scans its own session folders on demand — `~/.claude/projects` and `~/.codex/sessions` plus the folders its
+opens the old transcript read-only. Each machine keeps an index of what was said in its own remuda folder —
+the prompts and answers of the conversations a search has covered — and catches it up with what was written
+since the last search; anything not yet indexed, and every transcript when the index cannot be used, is
+scanned as before. The session folders are `~/.claude/projects` and `~/.codex/sessions` plus the folders its
 agents named for themselves (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), remembered once read so an agent that stopped
 is still searched (remuda's scanner where the
 binary is deployed, grep otherwise), and, where opencode runs, reads its SQLite database for the same words

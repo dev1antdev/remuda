@@ -26,5 +26,5 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		since = time.Now().AddDate(0, 0, -d)
 	}
 	hosts := s.connectedHosts(r.URL.Query().Get("machine"))
-	writeJSON(w, search.Search(hosts, q, r.URL.Query().Get("dir"), since))
+	writeJSON(w, search.Search(s.SearchIndex, hosts, q, r.URL.Query().Get("dir"), since))
 }
