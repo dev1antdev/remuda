@@ -119,6 +119,7 @@ type Server struct {
 	Previews    *preview.Service    // the machines' dev servers opened on the cockpit, nil without
 	Skillshare  *skillshare.Service // skillshare's own dashboard on each machine, opened as a preview at the person's press
 	SelfPort    int                 // the port of -addr, never offered as a preview
+	SearchIndex string              // the local machine's search index (search.IndexPath of the state dir), "" scans every time
 	HerdrStops  bool                // stops herdr's server on a machine moved to remuda-core at the person's press; never a scratch instance
 	Opinions    *opinion.Service    // the second opinions another agent gave on a folder's changes
 	Subagents   *subagents.Tracker  // how many subagents each Claude Code pane's conversation runs, for the sidebar's tree

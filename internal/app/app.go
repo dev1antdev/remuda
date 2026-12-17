@@ -54,6 +54,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/said"
 	"github.com/dev1antdev/remuda/internal/schedule"
 	"github.com/dev1antdev/remuda/internal/scratch"
+	"github.com/dev1antdev/remuda/internal/search"
 	"github.com/dev1antdev/remuda/internal/sent"
 	"github.com/dev1antdev/remuda/internal/server"
 	"github.com/dev1antdev/remuda/internal/sessions"
@@ -688,6 +689,7 @@ func Run(ctx context.Context, o Options) error {
 		Jira:        issues,
 		Backup:      backups,
 		SelfPort:    auth.PortOf(o.Addr),
+		SearchIndex: searchIndex(o.Dir, o.Scratch),
 		Opinions:    opinions,
 		Subagents:   subagentCounts,
 		Timelapse:   recorder,
@@ -787,6 +789,15 @@ func tailnetPreviews(node func() *tsnetx.Node) func(port int, host string) (net.
 // recovery use: its agents may hold a checkout there until its server is stopped at the person's press, and a check
 // that cannot tell holds too. The vitals say the same for the page, but a probe a quarter of an hour old is no proof
 // at the moment a write is pressed.
+// searchIndex is the local machine's conversation-search index: none for a scratch instance, so a second remuda
+// beside the real one never copies the person's conversations into a folder of its own.
+func searchIndex(dir string, scratch bool) string {
+	if scratch {
+		return ""
+	}
+	return search.IndexPath(dir)
+}
+
 func herdrStillThere(fleet *machines.Manager) func(machineID string) string {
 	return func(machineID string) string {
 		mc, err := fleet.Get(machineID)

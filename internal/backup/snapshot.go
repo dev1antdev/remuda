@@ -36,9 +36,10 @@ type Manifest struct {
 
 // skippedDirs are the state dir's folders a snapshot leaves out: the ssh masters' sockets, the backups this machine
 // keeps for others (and for itself), the agents' timelapse recordings (internal/timelapse: up to 200 MB of
-// screens, which would crowd out the night's copies of what matters) and the turns kept to be undone (internal/undo:
-// up to 200 MB of patches, meaningful only beside the very checkouts they came from).
-var skippedDirs = map[string]bool{"ssh": true, "backups": true, "timelapse": true, "undo": true}
+// screens, which would crowd out the night's copies of what matters), the turns kept to be undone (internal/undo:
+// up to 200 MB of patches, meaningful only beside the very checkouts they came from) and the conversation search's
+// index (internal/search: copies of the transcripts' texts, which a rebuild makes again on the other machine).
+var skippedDirs = map[string]bool{"ssh": true, "backups": true, "timelapse": true, "undo": true, "search": true}
 
 // keptHere are the skipped folders that belong to this machine rather than to the cockpit: a restore carries them
 // over from the state dir it moved aside.

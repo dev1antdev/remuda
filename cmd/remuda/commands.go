@@ -83,7 +83,11 @@ func searchCmd(args []string) {
 		}
 	}
 	home, _ := os.UserHomeDir()
-	if err := search.ScanRoots(rootsFor(home, extra), *q, *dir, since, *limit, os.Stdout); err != nil {
+	index := ""
+	if stateDir, err := state.Dir(); err == nil {
+		index = search.IndexPath(stateDir)
+	}
+	if err := search.ScanRoots(index, rootsFor(home, extra), *q, *dir, since, *limit, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
