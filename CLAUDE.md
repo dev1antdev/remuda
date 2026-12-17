@@ -93,6 +93,7 @@ The folders, in the order this file lists them; what lives in each and why is in
 - `internal/arena` — one prompt to several agents side by side
 - `internal/icons` — the icon the person gave a folder of the sidebar
 - `internal/notes` — a note per checkout
+- `internal/notequeue` — the notes queued for a pane's agent, one queue for every device
 - `internal/jira` — the Jira issues the agents' work names
 - `internal/ghissues` — a GitHub repository's issues inside remuda
 - `internal/prefs` — settings that follow the person between devices

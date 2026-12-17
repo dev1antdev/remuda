@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-// Event is one frame to the page: the roster moved, or a pane's transcript did.
+// Event is one frame to the page: the roster moved, a pane's transcript did, or its queued notes did.
 type Event struct {
-	Topic   string `json:"topic"` // roster | chat
+	Topic   string `json:"topic"` // roster | chat | queue
 	Machine string `json:"machine,omitempty"`
 	Pane    string `json:"pane,omitempty"`
 	Version string `json:"version,omitempty"`
@@ -166,6 +166,15 @@ func (h *Hub) PaneChanged(machine, pane string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.broadcastLocked(Event{Topic: "chat", Machine: machine, Pane: pane, Version: h.checks[key].version}, func(s *Subscription) bool { return s.panes[key] })
+}
+
+// QueueChanged tells the pane's watchers at once that its queued notes moved: none of them is a version a page may
+// send against, the page reads the queue again.
+func (h *Hub) QueueChanged(machine, pane string) {
+	key := Key(machine, pane)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.broadcastLocked(Event{Topic: "queue", Machine: machine, Pane: pane}, func(s *Subscription) bool { return s.panes[key] })
 }
 
 // Tick stats every watched pane whose turn it is and announces the ones that moved; Run calls it, tests call it by hand.

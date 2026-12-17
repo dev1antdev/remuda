@@ -39,3 +39,23 @@
   Code 2.1.312 also saves the pick as the default for new sessions
   (`model` in `~/.claude/settings.json`, its own doing), which the hint
   says; a probe of it must put the person's default back the same way.
+
+- **The queue of notes for the agent** — one queue per pane, shared by
+  every device (`internal/notequeue`, `internal/server/notequeue.go`,
+  `/api/queue*`): `useQueue.ts` reads it with `useQuery` (slower poll
+  10 s, `watchPane`) and reloads at once on the stream's `queue` event;
+  changes go one request at a time, nothing is retried, a 409 shows the
+  current queue and its words as a `Notice`; `QueueList.tsx` edits a note
+  in its own row (Save / Cancel, Esc, Ctrl/⌘+Enter; a 409 on an edit
+  changed elsewhere keeps the person's text and shows the newer one),
+  offers Edit / Move up / Move down / Put back in the box / Drop in a ⋯
+  `Menu`, shows a note being sent as "Sending…" and one whose send may
+  have gone ("uncertain") as "May have gone" with no Send. A send removes
+  the notes on the server only when the agent surely got the text;
+  `queue.ts` is the pure part (tested): `fitsNote`, `legacyNotes`,
+  `withoutNotes`, `lostEdit`, `queuedId`/`unresolved`. A device's old
+  local queue (`remuda.queue:<machine>|<dir>|<pane>`) is moved once, one
+  note per request with `moved: true`, each acknowledged id removed by a
+  shrinking write of the legacy key only; notes over 64 KB stay there until
+  *Put them in the box*. *Put back in the box* puts the text in the box
+  before its drop and holds the box's Send and Add until the drop settles.

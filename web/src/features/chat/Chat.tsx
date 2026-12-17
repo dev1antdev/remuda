@@ -345,7 +345,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
       )}
       {!readOnly && !older && <ShellsLine shells={shells} onOpen={viewOnly ? undefined : (shell) => onOpenFile({ path: shell.output, prefer: "file" })} />}
       {underWay && <ProgressLine live={underWay} />}
-      {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} />}
+      {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} active={active} />}
       {!readOnly && viewOnly && <div className="chat-viewonly">{t("Viewing only")}</div>}
       {forwarded && (
         <Notice tone="success" icon="check" className="chat-notice" onDismiss={clearForwarded}>

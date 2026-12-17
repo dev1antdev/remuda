@@ -1665,9 +1665,17 @@ Markdown quote, after whatever you had typed, so you answer one point of a
 long answer without retyping it.
 **The queue**: an idea for the agent while it is still working? Alt+↵ (or
 the inbox button) keeps the text as a note above the box instead of
-sending it. Each note has its own *Send*, *Send all as one message* sends
-them numbered, a click on one puts it back in the box, × drops it. Nothing
-in the queue ever goes by itself; the notes stay on this device, per pane.
+sending it. The notes are shared by every device signed in to this remuda,
+per pane: a note queued on the computer is there on the phone in the same
+pane's chat, at once. Each note has its own *Send*, *Send all as one
+message* sends them numbered, and a click on a note edits it in place — its
+place and its text on every device. Its ⋯ menu moves it up or down, puts it
+back in the box or drops it. Nothing in the queue ever goes by itself; Send
+goes to the agent the pane runs now, also after `/clear`. A device showing
+an old queue is refused and shown the current one; a note whose send may
+have gone is marked and cannot be sent again from the queue. After
+upgrading, reload every open remuda tab: the notes a device queued before
+move into the shared queue the first time that pane's chat opens there.
 **Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.
