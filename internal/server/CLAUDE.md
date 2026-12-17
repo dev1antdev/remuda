@@ -4,7 +4,7 @@
   `roster.Sources`,
   `machines.go`, `sessions.go`, `chat.go`, `files.go`, `push.go`,
   `search.go`, `usage.go`, `quick.go`, `schedule.go`, `review.go`,
-  `code.go`, `update.go`, `screen.go`, `question.go`, `devices.go`, `keys.go`, `terminal.go` with `termhttp.go`), each registering its routes in a `…Routes(mux)` that
+  `code.go`, `update.go`, `screen.go`, `question.go`, `devices.go`, `keys.go`, `progress.go`, `terminal.go` with `termhttp.go`), each registering its routes in a `…Routes(mux)` that
   `Handler()` calls; a handler reads the request, asks one service and
   writes the answer, and the logic lives in the context packages.
   `/api/health` and `/api/login` are mounted outside the token guard;

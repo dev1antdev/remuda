@@ -23,7 +23,7 @@ func (s *Server) roster() roster.Sources {
 	return roster.Sources{
 		Machines: s.Machines, Watch: s.Watch, Radar: s.Radar, Said: s.Said, PRs: s.PRs, Usage: s.Usage,
 		Limits: s.Limits, Subagents: s.Subagents, Triggers: s.Triggers, Review: s.Review, Icons: s.Icons,
-		Push: s.Push, Notes: s.Notes, Jira: s.Jira, Ports: s.Ports, Collisions: s.Collisions, Sleep: s.Sleep,
+		Push: s.Push, Notes: s.Notes, Progress: s.Progress, Jira: s.Jira, Ports: s.Ports, Collisions: s.Collisions, Sleep: s.Sleep,
 		Scratch: s.Scratch, Health: s.Health, Awake: s.Awake, Updates: s.Updates, Retire: s.Retire, Feed: s.Feed,
 		Budgets: s.Budgets, Tailscale: s.Tailscale, Hidden: s.viewerOwn,
 	}

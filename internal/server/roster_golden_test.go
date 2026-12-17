@@ -22,6 +22,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/notes"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/radar"
@@ -58,6 +59,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 	write("limits.json", `{"bookings":{"local|w1:p1":{"machine":"local","pane":"w1:p1","at":"`+moment+`","text":"continue"}}}`)
 	write("asleep.json", `{"local":{"w2":{"name":"notes","dir":"/code/notes","at":"`+moment+`","agents":[{"pane":"w2:p1","tab":"w2:t1","kind":"claude","session":"s1","dir":"/code/notes"}]}}}`)
 	write("mutes.json", `[{"machine":"local","dir":"/code/app","until":"`+moment+`"}]`)
+	write("progress.json", `[{"machine":"local","workspace":"w1","pane":"w1:p1","agent":"claude","text":"Reproducing the test failure","at":"`+moment+`"},{"machine":"local","workspace":"w1","pane":"w1:p2","agent":"codex","text":"Checking the old branch","at":"`+moment+`","outdated":true}]`)
 	snap := &coreapi.Snapshot{
 		FocusedPaneID: "w1:p1",
 		Workspaces: []coreapi.WorkspaceInfo{
@@ -174,6 +176,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		Review:    review.New(dir),
 		Icons:     icon,
 		Notes:     kept,
+		Progress:  progress.Open(dir),
 		Push:      alerts,
 		Scratch:   shells,
 		Jira:      issues,

@@ -27,17 +27,21 @@
   (`features/settings/DevicesSection.tsx`, `devices.ts` tested) lists
   them — the name edits in place, Revoke behind a confirm, "Sign out every
   other device". **Agent keys** (`keys.go`): `Keys` at
-  `<state>/agent-keys.json`, one per machine, named after it (`Mint(name)`
-  replaces the machine's earlier key; only the sha256 is kept; `Check` in
-  constant time, `last_used` bumped at most once a minute); a bearer that
-  reads `rk_…` is a key and `Key.Allows(method, path)` keeps it to a GET of
+  `<state>/agent-keys.json`, one per machine, `Mint(machine, name)`
+  replaces the key of that machine id (`Key.Machine`, not of another machine with the same label; a key from before
+  keys named their machine is replaced by its name); only the sha256 is kept; `Check` in
+  constant time, `last_used` bumped at most once a minute; `Key.Is(key)` says whether a key in clear is this record's);
+  a bearer that reads `rk_…` is a key and `Key.Allows(method, path)` keeps it to a GET of
   `/api/roster` and `/api/recap` (`readRoutes`: what the agents are doing,
-  so a scout sees who is on what) — anything else is a 403 "this key is
-  for reading the roster and a recap only" at once, logged once an hour
-  per key (`strayedKey`); the key's scope stays `"tasks"` on disk, as the
-  placed files were made with it. The key's name is `auth.CallerName(ctx)`
-  in a handler ("an agent" for a key of a machine with no name, never "",
-  which is the person's). **Viewer links** (the same `Keys` store,
+  so a scout sees who is on what) and a `PUT /api/progress` (`progressRoute`: the calling agent's own progress line) —
+  anything else is a 403 "this key is for reading the roster and a recap, and for its agents' progress updates" at
+  once, logged once an hour per key (`strayedKey`); the key's scope stays `"tasks"` on disk, as the
+  placed files were made with it. The key's name is `auth.CallerName(ctx)` and its record `auth.CallerKey(ctx)` (never
+  the key itself) in a handler ("an agent" for a key of a machine with no name, never "",
+  which is the person's; a viewer gets neither). No per-pane capability: the key file is 0600 for the machine's user,
+  who can already drive its terminals through remuda-core; `internal/server/progress.go` accepts a remote's write only
+  with `Machine.DoorKey()`. `EnsureDoor(dir, keys, machine, name, url)` re-mints when the file's key is another
+  machine's or another name's. **Viewer links** (the same `Keys` store,
   scope `viewer`, prefix `rv_…`, `MintViewer(name)` — several side by
   side, named for whose screen it is): a read-only sign-in for the TV in
   the office or a colleague watching a run. **remuda's own workspace, the

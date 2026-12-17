@@ -4,7 +4,7 @@
 
 import { basename } from "@/lib/text";
 import { t, tn } from "@/lib/i18n";
-import type { FolderIconRef, Machine, Session } from "./api";
+import type { FolderIconRef, Machine, Progress, Session } from "./api";
 import { agentRows, orderRows, rowLabel, type AgentRow, type RadarPrefs } from "./radar";
 import { prefixSections, prioritySections, type Section } from "./sections";
 
@@ -155,9 +155,14 @@ export function itemWords(item: WorkspaceItem, prefs: RadarPrefs): string {
   return tabs > 1 ? tn(tabs, "{n} tab", "{n} tabs") : t("terminal");
 }
 
+// progressOf is the pane's own progress update while it is current (not marked outdated)
+export function progressOf(session: Session, paneId: string | undefined): Progress | undefined {
+  return session.progress?.find((p) => p.pane === paneId && !p.outdated);
+}
+
 // cardWords is a card's second line beside its branch, now that a line per agent names each: what the agent the card
-// speaks for needs or said — a watchdog note, a question, a plan limit, its last answer — "" while it only works; a
-// workspace of shells alone, its tabs
+// speaks for needs, is doing or said — a watchdog note, a question, a plan limit, its progress line while it works or
+// its last answer once finished; an outdated progress line is never said here
 export function cardWords(item: WorkspaceItem): string {
   const lead = item.lead;
   if (!item.rows.some((r) => r.pane.agent)) {
@@ -168,7 +173,9 @@ export function cardWords(item: WorkspaceItem): string {
   if (radar?.alert) return radar.alert;
   if (radar?.state === "blocked") return t("waiting for your answer");
   if (limited(lead)) return lead?.pane.limit?.continue_at ? t("stopped on its plan limit · continues after the reset") : t("stopped on its plan limit");
-  if ((radar?.state === "done" || radar?.state === "idle") && lead?.pane.said) return lead.pane.said;
+  const progress = progressOf(item.session, lead?.pane.id);
+  if (radar?.state === "working") return progress?.text ?? "";
+  if (radar?.state === "done" || radar?.state === "idle") return lead?.pane.said || progress?.text || "";
   return "";
 }
 

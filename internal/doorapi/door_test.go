@@ -1,6 +1,8 @@
 package doorapi
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -112,5 +114,38 @@ func TestAFollowingClientWaitsForTheFirstDoor(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, KeyFile), []byte("rk_first\n"), 0o600)
 	if _, err := client.Roster(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Progress is the door's one write: the calling agent's own progress line goes as PUT /api/progress with the pane and
+// the text, and a refusal comes back as the cockpit's words.
+func TestProgressWritesTheAgentsOwnLine(t *testing.T) {
+	var method, path, bearer, pane, text string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, bearer = r.Method, r.URL.Path, r.Header.Get("Authorization")
+		var body map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		pane, text = body["pane"], body["text"]
+		if text == "refuse" {
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":"this key is not the one remuda holds for gog now"}`))
+			return
+		}
+		w.Write([]byte(`{"pane":"t1","agent":"claude","text":"running tests"}`))
+	}))
+	defer srv.Close()
+	client := New(Door{URL: srv.URL, Key: "rk_good"})
+	if err := client.Progress("t1", "running tests"); err != nil {
+		t.Fatal(err)
+	}
+	if method != "PUT" || path != "/api/progress" || bearer != "Bearer rk_good" || pane != "t1" || text != "running tests" {
+		t.Fatalf("sent %s %s %q %q %q", method, path, bearer, pane, text)
+	}
+	err := client.Progress("t1", "refuse")
+	var refusal *Error
+	if !errors.As(err, &refusal) || refusal.Status != 403 || !strings.Contains(err.Error(), "not the one remuda holds") {
+		t.Fatalf("a refusal: %v", err)
 	}
 }

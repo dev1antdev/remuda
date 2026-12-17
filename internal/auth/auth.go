@@ -155,6 +155,7 @@ func (g *Guard) StillViewer(r *http.Request) bool {
 
 type deviceKey struct{}
 type callerKey struct{}
+type callerKeyRecord struct{}
 type viewerKey struct{}
 
 // IsViewer says whether a request came from a viewer — a viewer key, or a device a viewer link signed in — so a
@@ -175,6 +176,13 @@ func DeviceID(ctx context.Context) string {
 func CallerName(ctx context.Context) string {
 	name, _ := ctx.Value(callerKey{}).(string)
 	return name
+}
+
+// CallerKey is the agent key's record a request came with (its machine's id, its hash — never the key itself), false
+// for the token, a device or a viewer.
+func CallerKey(ctx context.Context) (Key, bool) {
+	key, ok := ctx.Value(callerKeyRecord{}).(Key)
+	return key, ok && key.Scope == ScopeAgent
 }
 
 // Middleware rejects unauthenticated requests; a valid ?token= (the pairing link) signs the browser in and is stripped
@@ -212,6 +220,9 @@ func (g *Guard) Middleware(next http.Handler) http.Handler {
 					return
 				}
 				ctx := context.WithValue(r.Context(), callerKey{}, who.key.caller())
+				if !who.viewer {
+					ctx = context.WithValue(ctx, callerKeyRecord{}, *who.key)
+				}
 				next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, viewerKey{}, who.viewer)))
 				return
 			}

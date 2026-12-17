@@ -2730,6 +2730,10 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
+.hc-item.is-outdated .hc-title {
+  color: var(--fg-dim);
+}
+
 .hc-meta {
   display: flex;
   align-items: center;
