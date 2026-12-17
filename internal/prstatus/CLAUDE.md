@@ -47,7 +47,20 @@
   CHANGES_REQUESTED (GitLab's own "requested changes"), the threads still
   open as `threads`, the jobs as the checks (a failure allowed to fail
   and a manual job skipped, a cancel failed, as GitHub counts them);
-  `Readable` / `Tool` say which command reads a link. No gh or glab, not
+  `Readable` / `Tool` say which command reads a link. **Every glab call
+  this file builds unsets `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`,
+  `OAUTH_TOKEN`, `JOB_TOKEN` and `CI_JOB_TOKEN` first** (`glabCall`):
+  the host comes from an agent's text, and older glab sent an
+  environment token to any `--hostname`; glab signs in with its own
+  per-host `glab auth login` only (the person's decision of 2026-12-16).
+  A global `token:` in glab's config (not under a host) is still used by
+  glab for any host — remuda does not detect it; the person accepted
+  that residual (Decision 11). `DiffsScript` lists a merge request's
+  changed files (`glab api --paginate …/diffs?per_page=100`) in the
+  answer shape `ghpr`'s `parseAnswer` reads: stdout cut as it streams to
+  a limit, stderr at 64 KiB (`| head -c 65536 >"$err"`, never straight
+  to the file), its exit status apart, temp files removed by traps on
+  EXIT / INT / TERM / HUP / PIPE. No gh or glab, not
   signed in or a machine away leaves the status absent with its reason,
   logged once an hour per machine. The roster's `pane.pr.status {title,
   state, draft, mergeable, merge_state, review, threads, checks {total,
@@ -364,7 +377,9 @@
   opening the remove dialog): the card's badge opens a `Menu` — Open with
   the state as its hint, then (after the separator, so a viewer's menu
   ends before them, `viewerMenu`) "Pull request panel" for a GitHub one
-  (`prPanelRow`) and the hand-offs the state allows — and the workspace's ⋯
+  and "Merge request panel" for a GitLab one (`prPanelRow` over
+  `panelOpener`, opened in the request's checkout from `checkoutOf`) and
+  the hand-offs the state allows — and the workspace's ⋯
   menu carries the same rows after "Open PR #15", with "Remove the
   worktree and its branch…" for a merged linked worktree, and
   "Pull requests…" for any workspace on a branch.

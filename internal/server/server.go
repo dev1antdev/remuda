@@ -276,16 +276,20 @@ func secureHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// fetchSiteOK says a request is not cross-site by Fetch Metadata: absent, same-origin and none pass.
+func fetchSiteOK(r *http.Request) bool {
+	site := r.Header.Get("Sec-Fetch-Site")
+	return site == "" || site == "same-origin" || site == "none"
+}
+
 // csrfGuard refuses cross-origin mutations and WebSocket upgrades by Sec-Fetch-Site and Origin.
 // The cookie's SameSite=Lax is per site, not per origin: another port on the same host would get it.
 func csrfGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mutation := r.Method != http.MethodGet && r.Method != http.MethodHead || strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
-		if mutation {
-			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
-				http.Error(w, "cross-origin request refused", http.StatusForbidden)
-				return
-			}
+		if mutation && !fetchSiteOK(r) {
+			http.Error(w, "cross-origin request refused", http.StatusForbidden)
+			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, r.Host) {
@@ -295,6 +299,13 @@ func csrfGuard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// fromThePage says a request is the page's own: not cross-site by Fetch Metadata, and carrying the header only the
+// page's own fetch sends (X-Remuda-Page: 1) or a bearer token (a non-browser client holding the token). A link, a
+// form or a navigation from another site carries neither, even over plain http where browsers send no Fetch Metadata.
+func fromThePage(r *http.Request) bool {
+	return fetchSiteOK(r) && (r.Header.Get("X-Remuda-Page") == "1" || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer "))
 }
 
 // ---- the helpers every handler uses ----

@@ -11,6 +11,7 @@ var prPanelRoutes = []struct{ method, path string }{
 	{"GET", "/api/pr/branch?machine=local&dir=/w/app"},
 	{"GET", "/api/pr/search?repo=octo/trips"},
 	{"GET", "/api/pr/detail?repo=octo/trips&number=482"},
+	{"GET", "/api/pr/detail?url=https://gitlab.example.com/g/p/-/merge_requests/9"},
 	{"GET", "/api/pr/job?repo=octo/trips&job=1229"},
 	{"GET", "/api/pr/log?repo=octo/trips&job=1229"},
 	{"GET", "/api/pr/files?repo=octo/trips&number=482"},

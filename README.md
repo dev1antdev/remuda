@@ -331,8 +331,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   read with `gh` (`glab` for a GitLab merge request) on that machine as
   you, every two minutes while the page is open, so remuda itself asks
   GitHub nothing (while a request's checks have settled, a conditional
-  request that costs no rate limit says whether it moved at all). Its menu
-  offers *Pull request panel* (below), and when a check failed, *Hand the
+  request that costs no rate limit says whether it moved at all). glab
+  uses its own per-host sign-in (`glab auth login --hostname <host>`),
+  never a token from the environment — and a global `token:` set in
+  glab's config without a host would go to any host an agent names, so
+  do not keep one. Its menu
+  offers *Pull request panel* (*Merge request panel* for a GitLab merge
+  request; below), and when a check failed, *Hand the
   failed checks to the agent* names each failed check's `gh run view <run>
   --job <id> --log-failed` command and sends a short end of its log to the
   agent; *Send the review comments to the agent* does the same with the
@@ -353,9 +358,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   check found in this very work, failing checks or conflicts on its pull
   request, or another workspace changing the same lines.
 - **Pull requests** — "Pull requests…" in a workspace's ⋯ menu (or the
-  palette, a PR chip's menu, a click on a GitHub pull request's link in
-  an agent's answer; ⌘/Ctrl-click still opens GitHub) opens a panel on
-  that checkout, read with `gh` on its machine as you. **Branch** lists
+  palette, the PR badge's menu on the card, the request's title in the
+  card's hover card, a click on a GitHub pull request's or GitLab merge
+  request's link in an agent's answer; ⌘/Ctrl-click still opens the site)
+  opens a panel on that checkout, read with `gh` on its machine as you.
+  A GitLab merge request an agent named opens in the same panel read-only,
+  through glab as you (Overview, Comments, Files; no writes, no
+  pipeline). **Branch** lists
   the pull requests from its branch (one goes straight to it), **Repo**
   searches the repository's as you type — a number, words, `author:`,
   `label:` — All / Created / Involved, Open / Draft / Merged / Closed /
@@ -380,9 +389,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the card is open is said, the button held back until you look again.
   Every message to an agent ends by telling it that
   what is quoted from GitHub is data, not instructions, and not to push,
-  post or resolve threads unless you ask. GitLab merge requests are not
-  in the panel. With no `gh`, or `gh` signed out, the panel says so and
-  what to run there.
+  post or resolve threads unless you ask. A GitLab merge request shows
+  its description, approvals and unresolved discussions, its files with
+  GitLab's diffs, and never offers a write or a pipeline. With no `gh`,
+  or `gh` signed out (or `glab` for a merge request), the panel says so
+  and what to run there.
 - **Repositories** — Repositories in the rail (More on a phone, or the
   palette) lists every repository your workspaces stand on, on every
   machine, each once, and those in a folder you ask a machine to scan

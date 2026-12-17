@@ -13,7 +13,9 @@ import (
 )
 
 // A GitLab merge request read as a GitHub pull request is: GitLab's own API through glab on the pane's machine, as the
-// person, its answers put in the same Status, Check and Review the page and the hand-offs already speak.
+// person, its answers put in the same Status, Check and Review the page and the hand-offs already speak. glab
+// authenticates with its own per-host sign-in (glab auth login), never a token from the environment, since the host
+// comes from an agent's text.
 
 var mergeURL = regexp.MustCompile(`^https?://([^/\s]+)/(.+?)(?:/-)?/merge_requests/(\d+)`)
 
@@ -56,9 +58,22 @@ func (m Merge) path(rest string) string {
 	return "projects/" + url.PathEscape(m.Project) + "/merge_requests/" + strconv.Itoa(m.IID) + rest
 }
 
+// glabNoEnvToken keeps glab from using a token from the environment for a host taken from a request's address;
+// glab signs in with its own per-host `glab auth login` only (older glab versions sent an environment token to any
+// --hostname).
+const glabNoEnvToken = "unset GITLAB_TOKEN GITLAB_ACCESS_TOKEN OAUTH_TOKEN JOB_TOKEN CI_JOB_TOKEN; "
+
+// glabCall is one `glab api` call with its arguments quoted and the environment token variables unset.
+func glabCall(host string, flags []string, path string) string {
+	args := []string{"glab", "api", "--hostname", script.Quote(host)}
+	args = append(args, flags...)
+	args = append(args, script.Quote(path))
+	return glabNoEnvToken + strings.Join(args, " ")
+}
+
 // glabAPI is one call of GitLab's API through glab, signed in as the person on that instance
 func glabAPI(host, path string) string {
-	return "glab api --hostname " + script.Quote(host) + " " + script.Quote(path) + " 2>&1"
+	return glabCall(host, nil, path) + " 2>&1"
 }
 
 // MergeScript reads the request, its approvals and its discussions, in three sections.
@@ -320,6 +335,32 @@ func DiscussionsScript(address string) string {
 		return ""
 	}
 	return script.PATH + "\n" + glabAPI(m.Host, m.path("/discussions?per_page=100"))
+}
+
+// diffsStderr is the most of glab's stderr DiffsScript keeps: bounded on the machine as it streams.
+const diffsStderr = 65536
+
+// DiffsScript lists the files the request changes with their diffs, every page: glab's stdout cut on the machine to
+// its first limit bytes, then its stderr and its exit status, each after an RS line — the answer shape ghpr's
+// parseAnswer reads.
+func DiffsScript(address string, limit int) string {
+	m, ok := MergeParts(address)
+	if !ok {
+		return ""
+	}
+	call := glabCall(m.Host, []string{"--paginate"}, m.path("/diffs?per_page=100"))
+	return script.PATH + "\n" +
+		`err=$(mktemp "${TMPDIR:-/tmp}/remuda-glab.XXXXXX") || exit 1` + "\n" +
+		`code=$(mktemp "${TMPDIR:-/tmp}/remuda-glab.XXXXXX") || { rm -f "$err"; exit 1; }` + "\n" +
+		`trap 'rm -f "$err" "$code"' EXIT` + "\n" +
+		`trap 'exit 129' HUP` + "\n" +
+		`trap 'exit 130' INT` + "\n" +
+		`trap 'exit 143' TERM` + "\n" +
+		`trap 'exit 141' PIPE` + "\n" +
+		`{ { ` + call + `; echo "$?" >"$code"; } 2>&1 1>&3 3>&- | head -c ` + strconv.Itoa(diffsStderr) + ` >"$err"; } 3>&1 | head -c ` + strconv.Itoa(limit) + "\n" +
+		`printf '\036\n'` + "\n" +
+		`cat "$err"` + "\n" +
+		`printf '\036\n%s\n' "$(cat "$code" 2>/dev/null)"`
 }
 
 // ParseDiscussions reads the threads still open and the comments outside threads as the reviewers' word: a thread on

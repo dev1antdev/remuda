@@ -18,7 +18,7 @@ import { actionLabel, actionsFor } from "./prActions";
 import { handPR } from "./prMenu";
 import { cardDetailsRows, cardNoteRows, folderNoteRows } from "./cardMenu";
 import { prWords } from "./prStatus";
-import { isPullURL } from "@/features/pr/links";
+import { opensPanel } from "@/features/pr/links";
 import { closeAsk, madeWorktree, tidyWords } from "./tidy";
 import { folderOf, repositoryOf, type Folder } from "./workspaces";
 import { markedFolder, sharingOf, SHARING_KEY, DEFAULT_SHARING } from "./sharing";
@@ -99,7 +99,7 @@ export function workspaceMenuItems(m: Machine, session: Session, shown: Shown): 
   const checkout = session.dir ?? folder;
   if (session.branch && checkout && connected) {
     if (!pr) rows.push({ sep: true });
-    rows.push({ label: t("Pull requests…"), icon: "git-pull-request", hint: t("its branch's and its repository's: comments, checks, files, merge"), onSelect: () => actions.openPRPanel({ machineId: m.id, dir: checkout, paneId: chat?.id, url: pr && isPullURL(pr.url) ? pr.url : undefined }) });
+    rows.push({ label: t("Pull requests…"), icon: "git-pull-request", hint: t("its branch's and its repository's: comments, checks, files, merge"), onSelect: () => actions.openPRPanel({ machineId: m.id, dir: checkout, paneId: chat?.id, url: pr && opensPanel(pr.url) ? pr.url : undefined }) });
   }
   rows.push({ sep: true }, { label: t("Previews…"), icon: "external-link", hint: t("what its agents serve, opened in a tab of this browser"), disabled: !connected, onSelect: () => actions.openDialog({ kind: "previews", machineId: m.id, workspace: session.id, name: shown.masked ? shown.name : session.name }) });
   rows.push({ label: t("Triggers…"), icon: "zap", hint: t("what its panes print, and what that sets off"), onSelect: () => actions.openDialog({ kind: "triggers", machineId: m.id, dir: session.dir ?? folder ?? "", workspace: session.id, name: shown.masked ? shown.name : session.name }) });

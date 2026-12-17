@@ -11,7 +11,7 @@ import type { MenuItem } from "@/ui";
 import { handFailure, sendReview, type Machine, type PullRequest, type Session } from "./api";
 import { actionLabel, actionsFor, handedWords, type PRAction } from "./prActions";
 import { prWords } from "./prStatus";
-import { isPullURL } from "@/features/pr/links";
+import { mergeFromURL, opensPanel } from "@/features/pr/links";
 import { t } from "@/lib/i18n";
 
 // handPR sends one hand-off: the server reads GitHub with gh, or GitLab with glab, on the machine and submits the
@@ -31,10 +31,20 @@ export function askRemoveWorktree(machine: Machine, session: Session): void {
   actions.openDialog({ kind: "remove-worktree", machineId: machine.id, session });
 }
 
-// prPanelRow opens the pull request panel on a GitHub pull request, in the checkout it came from; none for a merge request
+// panelOpener opens the pull request panel on a request (GitHub's or GitLab's) in the checkout it came from; null when
+// the address is neither, or the checkout is unknown
+export function panelOpener(machineId: string, paneId: string, pr: PullRequest, dir: string): (() => void) | null {
+  if (!opensPanel(pr.url) || !dir) return null;
+  return () => actions.openPRPanel({ machineId, dir, paneId, url: pr.url });
+}
+
+// prPanelRow is the panel's row: "Pull request panel" for a GitHub pull request, "Merge request panel" for a GitLab
+// merge request, opened in the checkout it came from
 export function prPanelRow(machineId: string, paneId: string, pr: PullRequest, dir: string): MenuItem[] {
-  if (!isPullURL(pr.url) || !dir) return [];
-  return [{ label: t("Pull request panel"), icon: "git-pull-request", hint: t("comments, checks, files, merge"), onSelect: () => actions.openPRPanel({ machineId, dir, paneId, url: pr.url }) }];
+  const open = panelOpener(machineId, paneId, pr, dir);
+  if (!open) return [];
+  const gitlab = mergeFromURL(pr.url) !== null;
+  return [{ label: gitlab ? t("Merge request panel") : t("Pull request panel"), icon: "git-pull-request", hint: gitlab ? t("description, files, approvals, threads") : t("comments, checks, files, merge"), onSelect: open }];
 }
 
 // prMenuItems are the rows behind a card's badge: Open with the state as its hint, then the pull request panel and the

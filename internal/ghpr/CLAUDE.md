@@ -70,14 +70,47 @@
   mutation with `expectedHeadOid`, never `gh pr merge --auto`, which
   merges at once when nothing is required; `--disable-auto`, `gh pr
   close` / `reopen`. No `--admin`, no `--delete-branch`; gh runs from the
-  home folder with `--repo`, so it touches no checkout. Routes
+  home folder with `--repo`, so it touches no checkout. `gitlab.go`: a
+  GitLab merge request read the same panel way, read-only, through glab
+  on the machine: `MergeOf` checks the address (`/-/merge_requests/N`
+  on a plain host, no user info or spaces) before glab is asked;
+  `ReadMerge` runs `prstatus.MergeScript` (the card's own read) once,
+  with the five environment token variables unset by `prstatus`'s glab
+  helper and the answer cut as it streams at `maxAnswer` (16 MiB, past
+  it `Failed` "longer than this page reads (16 MB): open it on GitLab");
+  `ParseMergeDetail` maps it into `Detail` with `gitlab: true` — state,
+  draft, mergeable, merge state and review decision from
+  `prstatus.ParseMerge`, `changes_count` as `changed_files` (+
+  `changed_more` for `1000+`), `repository` `<host>/<project>` (two
+  slashes, so `ParseRepo` refuses it: no GitHub write can take it),
+  reviewers from GitLab's approvals (each MR reviewer Approved or Review
+  requested, then approvers who are not reviewers; unreadable approvals
+  set `reviewers_error` and list none), discussions (resolvable notes a
+  thread — path:line from the first position — others comments, system
+  notes left out, first 100 read, `cut` at 100). Missing glab and 401
+  are `Problem{tool:"glab"}` with `glab auth login --hostname <host>`;
+  404 is `ErrMergeNotFound` (GitLab answers 404, not 401, for a private
+  project read without a sign-in). `ReadMergeFiles` / `ParseMergeFiles`:
+  `prstatus.DiffsScript` (`glab api --paginate`), its stdout cut as it
+  streams at `MaxFilesRead`, stderr at 64 KiB, exit status apart
+  (`parseAnswer`); a stdout at the full limit is `cut` whatever the exit
+  status, else any non-zero or missing status is an error (`*Failed` /
+  `Problem` / `ErrMergeNotFound`), never a partial list; files carry
+  status (added / removed / renamed / modified), +/− counted from
+  GitLab's diff, and `no_patch` for an empty diff, a `too_large` or
+  `collapsed` file, or past `MaxPatches`. `Problem` gains `tool`
+  (`"glab"`, empty for gh). Routes
   (`internal/server/ghpr.go`, every one the person's — neither in
   `viewerRoutes` nor an agent key's `readRoutes`, so both get a 403,
   tested in `internal/auth/prpanel_test.go`): `GET /api/pr/branch?machine
   &dir`, `/api/pr/search?machine&repo&q&scope&state[&more=1&cursors]`,
   `/api/pr/detail?machine&repo&number`, `/api/pr/job`, `/api/pr/log`
-  (`&job`), `/api/pr/files` — a Problem answered 200 `{problem}` —
-  and `POST /api/pr/comment`, `/reply`, `/resolve`, `/ask-again`,
+  (`&job`), `/api/pr/files` — a Problem answered 200 `{problem}` — and
+  `?url=<merge request address>` on `/api/pr/detail` and `/api/pr/files`
+  for a GitLab merge request: the page's own request only (`fromThePage`:
+  `X-Remuda-Page: 1` or a bearer, never a cross-site `Sec-Fetch-Site`),
+  `MergeOf` before any machine is asked, `ErrMergeNotFound` a 404; a
+  `POST /api/pr/comment`, `/reply`, `/resolve`, `/ask-again`,
   `/state` (gh's refusal a 502 with its words). The page: panel `pr`
   (`?panel=pr` for the pane on screen; store field `prAt {machineId,
   dir, paneId?, url?}`, `actions.openPRPanel`), opened from a PR chip's
@@ -88,7 +121,19 @@
   browser; never for a viewer). `PRPanel.tsx`: Branch [n] | Repo [n] (a
   count still being read says "…"; pref `pr.view`), the branch's one
   pull request opened at once with no back button, Read GitHub again,
-  the foot naming the branch and "Updated 2 min ago"; the branch read
+  the foot naming the branch and "Updated 2 min ago"; a GitLab merge
+  request's address opens `MergeBody` instead — a dialog titled "Merge
+  request" with "Read GitLab again", `<PRDetail ... url>`, no back button
+  and no `/api/pr/branch` or `/api/pr/search` (no gh call); `PRDetail`
+  takes `url?: string`, `ActionsMenu` is null for `gitlab` (no Actions,
+  no confirm), the Checks tab and stat are left out, the Files badge
+  says `1000+` on `changed_more`; `Overview` has no Ask again;
+  `Comments` hides Reply / Resolve / Send to agent / New comment and the
+  where chip without a path; `Files` reads by `url`, names GitLab's
+  `/diffs` and says when the list is shorter than GitLab's
+  `changes_count` (`filesShort`), the cut and short notices shown even
+  with no file decoded; `GhProblem` speaks of glab and "Get the GitLab
+  CLI"; the branch read
   every minute while open, and at once when the roster says the workspace's branch moved
   (`branchOf` in `model.ts`, read off its pane, else its folder), the Repo list while it shows (and once for its
   count), 450 ms after the typing settles; `GhProblem.tsx`;
@@ -131,8 +176,13 @@
   `markSeen`, `hunkEnd`), `messages.ts` (`GUARD` — the test reads
   `internal/prstatus/guard.go` — `unresolvedMessage`, `commentMessage`
   under `COMMENT_PROMPT`, in English), `links.ts` (`prFromURL`,
-  `isPullURL`, `filesURL`), `tree.ts` (`fileTree`, `fileTotals`,
+  `mergeFromURL`, `opensPanel`, `filesURL` — `/files` on GitHub, `/diffs` on GitLab), `tree.ts` (`fileTree`, `fileTotals`,
   `agentsOn`). The e2e display suite fakes `/api/pr/…` in the browser
   (`e2e/fake-pr.mjs`, `prScreens`) and opens both lists, a pull request
-  on each tab and the merge's confirm with its blockers, cancelled. Not
-  covered: GitLab merge requests, GitHub Enterprise hosts.
+  on each tab and the merge's confirm with its blockers, cancelled. The
+  entry points: the card badge's menu ("Pull request panel" / "Merge
+  request panel", `panelOpener` over `checkoutOf`), the hover card's
+  request title (a `.linkish` button, the person's alone), the ⋯ menu
+  and palette, and a click on either request's link in an agent's answer
+  (`FollowPRLinks` via `opensPanel`). Not
+  covered: writes, pipelines and lists for GitLab merge requests; GitHub Enterprise hosts.
