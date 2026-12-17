@@ -177,6 +177,10 @@ The folders, in the order this file lists them; what lives in each and why is in
   on the other vendor's agent only when the person presses its button — the
   toast, the Usage panel's row, the push's — never by itself, and a viewer
   link or an agent's key can never press it.
+  A composer send carries a random id whose in-memory receipt (`internal/sessions/receipt.go`) answers a page that
+  lost the answer; a check of an id the server never admitted claims it, so a request arriving under it later is
+  refused and types nothing; and nothing is ever resent but at the person's press (Send again on a confirmed
+  refusal).
 - **remuda writes into a project's working tree only at the person's
   word** (the person agreed to this on 2026-11-12, `internal/undo`): an
   agent's turn is undone only when the person presses Undo this turn and

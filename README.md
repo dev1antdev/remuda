@@ -1668,6 +1668,13 @@ the inbox button) keeps the text as a note above the box instead of
 sending it. Each note has its own *Send*, *Send all as one message* sends
 them numbered, a click on one puts it back in the box, × drops it. Nothing
 in the queue ever goes by itself; the notes stay on this device, per pane.
+**A send whose answer was lost** (the connection dropped, the page reloaded, remuda restarted) is followed up over
+the composer instead of leaving you to guess: a quiet "Checking whether the agent got it…" turns into "The agent got
+it" and clears the draft once the server's receipt or the conversation's own transcript confirms delivery, or into
+"did not reach the agent" with *Send again* when it certainly never was typed (or into a warning to look at the
+conversation or the terminal before sending again when nothing can tell). Nothing is sent a second time by itself:
+an unsubmitted paste is said so without *Send again*, and the attempts stay on this device, per pane, until you
+dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.
 **Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.

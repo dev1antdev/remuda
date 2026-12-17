@@ -322,12 +322,16 @@ func httpErr(w http.ResponseWriter, code int, err error) {
 
 // rpcErr reports a failed herdr call: herdr's own refusals are the caller's problem (4xx), anything else the bridge's (502).
 func rpcErr(w http.ResponseWriter, err error) {
+	httpErr(w, rpcStatus(err), err)
+}
+
+// rpcStatus is the status rpcErr answers an error with.
+func rpcStatus(err error) int {
 	var he *coreapi.Error
 	if errors.As(err, &he) {
-		httpErr(w, http.StatusBadRequest, err)
-		return
+		return http.StatusBadRequest
 	}
-	httpErr(w, http.StatusBadGateway, err)
+	return http.StatusBadGateway
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

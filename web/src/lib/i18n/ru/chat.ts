@@ -142,4 +142,11 @@ export const chat: Dictionary = {
   stopped: "остановлен",
   "How long the shell has run": "Сколько работает шелл",
   "Open the file its output goes to": "Открыть файл, куда пишется его вывод",
+  "The connection dropped while «{text}» was on its way. Checking whether the agent got it…": "Связь оборвалась, пока «{text}» было в пути. Проверяем, получил ли его агент…",
+  "«{text}» did not reach the agent: {why}": "«{text}» не дошло до агента: {why}",
+  "Send again": "Отправить снова",
+  "Your message did not reach remuda: nothing was sent.": "Сообщение не дошло до remuda: ничего не отправлено.",
+  "Could not confirm that the agent got «{text}». Look at the conversation or the terminal before sending it again.": "Не удалось подтвердить, что агент получил «{text}». Посмотрите разговор или терминал, прежде чем отправлять снова.",
+  "The agent got «{text}».": "Агент получил «{text}».",
+  "«{text}»: {why}": "«{text}»: {why}",
 };
