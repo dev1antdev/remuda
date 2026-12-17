@@ -18,6 +18,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/undo"
 	"github.com/dev1antdev/remuda/internal/watch"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
 // coreSays asks a machine's snapshot until it says what want looks for: the adapter's mirror takes a write at once,
@@ -78,7 +79,7 @@ func worktreeServer(t *testing.T) (*Server, *http.ServeMux, coreapi.API, *machin
 	workspace := main.Workspace.WorkspaceID
 	coreSays(t, client, func(snap *coreapi.Snapshot) bool { return snap.Workspace(workspace) != nil })
 	watcher := watch.New(fleet, events.NewBus())
-	s := &Server{Machines: fleet, Watch: watcher, Input: sessions.NewInput(fleet, watcher), Repos: repos.Open(state)}
+	s := &Server{Machines: fleet, Watch: watcher, Input: sessions.NewInput(fleet, watcher), Repos: repos.Open(state), Creations: worktrees.NewCreations()}
 	api := http.NewServeMux()
 	s.worktreeRoutes(api)
 	s.sessionRoutes(api)
@@ -86,31 +87,43 @@ func worktreeServer(t *testing.T) (*Server, *http.ServeMux, coreapi.API, *machin
 }
 
 // A branch checked out in a workspace the watcher has not read yet: the core's worktree.open answers that workspace
-// (already open), and the create answers it as opened — nothing started in its pane, which the person uses.
+// (already open), the background create ends without starting anything in its pane, which the person uses, and the
+// creation is forgotten.
 func TestOpeningACheckoutTheCoreHasOpenAlreadyStartsNothingThere(t *testing.T) {
-	_, api, client, _, repo, mainWS := worktreeServer(t)
+	s, api, client, mc, repo, mainWS := worktreeServer(t)
 	made, err := client.WorktreeCreateAt(mainWS, "feat-x", "", "x", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := `{"machine":"local","workspace":"` + mainWS + `","root":"` + repo + `","branch":"feat-x","agent":"","pick":{"kind":"branch","branch":"feat-x"}}`
 	rec := ask(api, "POST", "/api/worktrees", body)
-	if rec.Code != 200 {
+	if rec.Code != http.StatusAccepted {
 		t.Fatalf("the create answered %d %s", rec.Code, rec.Body)
 	}
 	var answer struct {
-		ID     string `json:"id"`
-		Pane   string `json:"pane"`
-		Opened bool   `json:"opened"`
+		Creation string `json:"creation"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.Creation == "" {
+		t.Fatalf("the accepted answer: %s", rec.Body)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(s.Creations.Of(mc.ID())) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the creation never ended: %+v", s.Creations.Of(mc.ID()))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	snap, err := s.Watch.Snapshot(mc.ID())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if answer.ID != made.Workspace.WorkspaceID || answer.Pane != made.RootPane.PaneID {
-		t.Fatalf("the core answered another workspace: %s", rec.Body)
+	if snap.Workspace(made.Workspace.WorkspaceID) == nil {
+		t.Fatalf("the workspace the core had open is gone")
 	}
-	if !answer.Opened {
-		t.Errorf("a workspace the core had open already was answered as made, its pane would get the agent and its first prompt: %s", rec.Body)
+	for _, p := range snap.Panes {
+		if p.PaneID == made.RootPane.PaneID && p.Agent != "" {
+			t.Fatalf("an agent was started in the pane the person uses: %+v", p)
+		}
 	}
 }
 

@@ -248,6 +248,7 @@ type Conversation struct {
 	ID       string
 	Path     string // "" when the pane has no conversation yet
 	Dir      string
+	Own      bool // the session asked for by id or the pane's own agent session: never the folder's newest fallback
 	Version  transcript.Version
 	Sessions []transcript.SessionInfo
 
@@ -432,6 +433,7 @@ func (c *Service) open(mc *machines.Machine, paneID, sessionID, dir string, tail
 			return conv, &NotFoundError{fmt.Errorf("session %s: %w", sessionID, err)}
 		}
 		conv.Dir, conv.Path = dir, path
+		conv.Own = true
 	} else {
 		pane, _ := c.Watch.Pane(mc.ID(), paneID)
 		if pane == nil {
@@ -450,10 +452,12 @@ func (c *Service) open(mc *machines.Machine, paneID, sessionID, dir string, tail
 			} else if path, err := mc.Transcripts.ResolveSession(pane.Agent, conv.Dir, "id", sessionID); err == nil && mc.Transcripts.OwnsSession(format, conv.Dir, path) {
 				conv.Path = path
 			}
+			conv.Own = conv.Path != ""
 		}
 		// a session asked for by id is never swapped for the pane's current one: an empty chat says it is gone
 		if conv.Path == "" && sessionID == "" && pane.AgentSession != nil {
 			conv.Path, _ = mc.Transcripts.ResolveSession(pane.AgentSession.Agent, conv.Dir, pane.AgentSession.Kind, pane.AgentSession.Value)
+			conv.Own = conv.Path != ""
 		}
 		if conv.Path == "" && sessionID == "" && (mc.Local() || format == transcript.Opencode) && newest {
 			if conv.Sessions == nil {

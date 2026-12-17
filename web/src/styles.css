@@ -3221,6 +3221,25 @@ body.is-resizing iframe {
   color: var(--amber);
 }
 
+/* a worktree being made in the background (features/roster/CreatingRow.tsx): nothing to open; a failed one in red,
+   its Retry and Dismiss kept whole beside its words */
+.ws-item.is-creating > .ws-main {
+  cursor: default;
+}
+
+.ws-item.is-creating > .ws-main:hover {
+  background: transparent;
+}
+
+.ws-item.is-creating .ws-sub .linkish {
+  flex-shrink: 0;
+}
+
+.ws-item.is-failed > .ws-main .radar-mark,
+.ws-item.is-failed > .ws-main .ws-words {
+  color: var(--red);
+}
+
 /* the groups over the machines: "Needs you", the oldest wait first, and the pinned agents */
 .sidebar-group {
   display: flex;

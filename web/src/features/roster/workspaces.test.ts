@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Machine, Pane, Session, Tab } from "./api";
+import type { Creation, Machine, Pane, Session, Tab } from "./api";
 import { DEFAULT_RADAR } from "./radar";
 import { agentWords, branchShown, cardWords, entries, entryItems, folderCounts, foldKey, itemTitle, limited, itemWords, leadOf, primaryOf, repositoryOf, representative, shortAge, since, type WorkspaceItem } from "./workspaces";
 
@@ -10,11 +10,22 @@ let ids = 0;
 const pane = (over: Partial<Pane> = {}): Pane => ({ id: `p${++ids}`, title: "", agent: "claude", cwd: "/x", focused: false, status: "idle", cols: 80, rows: 24, ...over }) as Pane;
 const tab = (panes: Pane[], over: Partial<Tab> = {}): Tab => ({ id: `t${++ids}`, number: 1, label: "", named: false, status: "idle", panes, ...over }) as unknown as Tab;
 const session = (name: string, tabs: Tab[], over: Partial<Session> = {}): Session => ({ id: `w${++ids}`, name, status: "idle", active_tab_id: tabs[0]?.id ?? "", tabs, ...over }) as Session;
-const machine = (sessions: Session[]): Machine => ({ id: "gog", label: "GOG", state: "connected", sessions }) as unknown as Machine;
+const machine = (sessions: Session[], creating: Creation[] = []): Machine => ({ id: "gog", label: "GOG", state: "connected", sessions, creating }) as unknown as Machine;
+const creation = (over: Partial<Creation> = {}): Creation => ({ id: `c${++ids}`, root: "/p/user-profiles", branch: "feature-y", step: "checkout", started: "2026-12-16T10:00:00Z", ...over });
 const repo = (name: string, linked: boolean) => ({ repo_key: `/p/${name}/.git`, repo_name: name, linked, checkout_path: `/p/${name}` });
 
+const fold = (list: ReturnType<typeof entries>) =>
+  list.map((e) =>
+    e.kind === "folder"
+      ? `${e.folder.name}: ${[...e.folder.items.map((i) => i.session.name), ...e.folder.creating.map((c) => `+${c.branch}`)].join(", ")}`
+      : e.kind === "section"
+        ? `${e.section.title}: ${e.section.items.map((i) => i.session.name).join(", ")}`
+        : e.kind === "creating"
+          ? `creating:+${e.creation.branch}`
+          : e.item.session.name,
+  );
+
 describe("entries", () => {
-  const fold = (list: ReturnType<typeof entries>) => list.map((e) => (e.kind === "folder" ? `${e.folder.name}: ${e.folder.items.map((i) => i.session.name).join(", ")}` : e.kind === "section" ? `${e.section.title}: ${e.section.items.map((i) => i.session.name).join(", ")}` : e.item.session.name));
 
   it("makes every repository a folder with its workspaces, the main checkout first, the liveliest folder first", () => {
     const main = session("user-profiles", [tab([pane({ radar: { state: "idle", last_active: ago(60) } })])], { folder: "/p/user-profiles", dir: "/p/user-profiles", worktree: repo("user-profiles", false), branch: "main" });
@@ -69,6 +80,39 @@ describe("entries", () => {
     const lower = session("web", [tab([pane()], { named: true, label: "plat-9 review" })]);
     const none = session("herdr-mods", [tab([pane()])], { branch: "main" });
     expect(fold(entries(machine([none, lower, ins, pr]), { ...DEFAULT_RADAR, order: "prefix" }))).toEqual(["INS-: api", "PLAT-: web", "PR-: PR-12 checkout", "No prefix: herdr-mods"]);
+  });
+});
+
+describe("creations in the sidebar", () => {
+  it("stands a creation in the folder of its repository, after the cards, and opens a folder for one alone", () => {
+    const main = session("user-profiles", [tab([pane()])], { folder: "/p/user-profiles", dir: "/p/user-profiles", worktree: repo("user-profiles", false) });
+    const c = creation();
+    const list = entries(machine([main], [c]), DEFAULT_RADAR);
+    expect(fold(list)).toEqual(["user-profiles: user-profiles, +feature-y"]);
+    expect(list[0]?.kind === "folder" && list[0].folder.creating).toEqual([c]);
+    const alone = entries(machine([], [creation({ root: "/p/alone", branch: "fix" })]), DEFAULT_RADAR);
+    expect(fold(alone)).toEqual(["alone: +fix"]);
+    expect(alone[0]?.kind === "folder" && alone[0].folder.path).toBe("/p/alone");
+  });
+
+  it("puts the creations first in the flat, priority and prefix orders", () => {
+    const main = session("user-profiles", [tab([pane()])], { folder: "/p/user-profiles", dir: "/p/user-profiles" });
+    const c = creation({ step: "queued" });
+    for (const order of ["recent", "priority", "prefix"] as const) {
+      const list = entries(machine([main], [c]), { ...DEFAULT_RADAR, order });
+      expect(list[0], order).toEqual({ kind: "creating", creation: c });
+      expect(entryItems(list[0]!)).toEqual([]);
+      expect(foldKey("gog", list[0]!)).toBeNull();
+    }
+  });
+
+  it("says the step of the creation on the workspace's own card", () => {
+    const s = session("user-profiles", [tab([pane()])], { folder: "/p/user-profiles", dir: "/p/user-profiles", creating: "setup" });
+    const [entry] = entries(machine([s]), DEFAULT_RADAR);
+    const item = entry?.kind === "folder" ? entry.folder.items[0]! : null;
+    expect(item && cardWords(item)).toBe("running the setup script…");
+    expect(entry && item && entryItems(entry)).toEqual([item]);
+    expect(entry && foldKey("gog", entry)).toBe("gog|folder:/p/user-profiles");
   });
 });
 
