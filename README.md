@@ -1715,9 +1715,17 @@ Markdown quote, after whatever you had typed, so you answer one point of a
 long answer without retyping it.
 **The queue**: an idea for the agent while it is still working? Alt+↵ (or
 the inbox button) keeps the text as a note above the box instead of
-sending it. Each note has its own *Send*, *Send all as one message* sends
-them numbered, a click on one puts it back in the box, × drops it. Nothing
-in the queue ever goes by itself; the notes stay on this device, per pane.
+sending it. The notes are shared by every device signed in to this remuda,
+per pane: a note queued on the computer is there on the phone in the same
+pane's chat, at once. Each note has its own *Send*, *Send all as one
+message* sends them numbered, and a click on a note edits it in place — its
+place and its text on every device. Its ⋯ menu moves it up or down, puts it
+back in the box or drops it. Nothing in the queue ever goes by itself; Send
+goes to the agent the pane runs now, also after `/clear`. A device showing
+an old queue is refused and shown the current one; a note whose send may
+have gone is marked and cannot be sent again from the queue. After
+upgrading, reload every open remuda tab: the notes a device queued before
+move into the shared queue the first time that pane's chat opens there.
 **A send whose answer was lost** (the connection dropped, the page reloaded, remuda restarted) is followed up over
 the composer instead of leaving you to guess: a quiet "Checking whether the agent got it…" turns into "The agent got
 it" and clears the draft once the server's receipt or the conversation's own transcript confirms delivery, or into

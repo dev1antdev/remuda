@@ -1,7 +1,7 @@
 // The chat lens: a pane's conversation as the server reads it from the session file, and the saved quick prompts.
 
 import type { Denial } from "@/features/agents/deny";
-import { check, getJSON, sendJSON } from "@/lib/http";
+import { check, getJSON, postJSONOr409, sendJSON } from "@/lib/http";
 
 // a queued part is a message sent to the agent while it worked, in the turn it was typed into: the person's, or with from another agent's
 export type Part = {
@@ -141,6 +141,25 @@ export const fetchPaths = (machineId: string, dir: string): Promise<{ paths: str
 // new tab of its workspace; agent_error says why the tab came up without the agent
 export const forkConversation = (machine: string, pane: string, session?: string): Promise<{ id: string; pane: string; agent_error?: string }> =>
   sendJSON("POST", "/api/fork", { machine, pane, ...(session ? { session } : {}) });
+
+// ---- the notes queued for the pane's agent: one queue for every device (internal/notequeue) ----
+export type QueuedNote = { id: string; text: string; at: string; state?: "sending" | "uncertain" };
+export type NoteQueue = { version: string; notes: QueuedNote[] };
+// QueueAnswer is an answer of the queue's routes: the queue as it now is, the message of a send, or on a 409 the refusal's words
+export type QueueAnswer = { queue: NoteQueue; sent?: string; error?: string };
+export const fetchQueue = (machine: string, dir: string, pane: string): Promise<NoteQueue> =>
+  getJSON<NoteQueue>(`/api/queue?${new URLSearchParams({ machine, dir, pane })}`);
+const queuePost = (path: string, body: unknown): Promise<QueueAnswer> => postJSONOr409<QueueAnswer>(path, body, (conflict) => !!conflict.queue);
+export const addNotes = (machine: string, dir: string, pane: string, notes: { id: string; text: string }[], moved = false): Promise<QueueAnswer> =>
+  queuePost("/api/queue/add", { machine, dir, pane, notes, ...(moved ? { moved: true } : {}) });
+export const editNote = (machine: string, dir: string, pane: string, id: string, base: string, text: string): Promise<QueueAnswer> =>
+  queuePost("/api/queue/edit", { machine, dir, pane, id, base, text });
+export const orderNotes = (machine: string, dir: string, pane: string, version: string, ids: string[]): Promise<QueueAnswer> =>
+  queuePost("/api/queue/order", { machine, dir, pane, version, ids });
+export const dropNote = (machine: string, dir: string, pane: string, id: string, base: string): Promise<QueueAnswer> =>
+  queuePost("/api/queue/drop", { machine, dir, pane, id, base });
+export const sendNotes = (machine: string, dir: string, pane: string, version: string, ids: string[]): Promise<QueueAnswer> =>
+  queuePost("/api/queue/send", { machine, dir, pane, version, ids });
 
 // ---- a tracked send: what became of a message whose answer was lost ----
 

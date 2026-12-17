@@ -35,6 +35,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/live"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/notequeue"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/opinion"
 	"github.com/dev1antdev/remuda/internal/ports"
@@ -179,6 +180,8 @@ func Run(ctx context.Context, o Options) error {
 		Version:     chats.ConversationVersion,
 		Remote:      func(id string) bool { mc, err := fleet.Get(id); return err == nil && !mc.Local() },
 	})
+	noteQueue := notequeue.Open(o.Dir)
+	noteQueue.OnChange = hub.QueueChanged
 	defer hub.Close()
 	defer pushSvc.Sockets.Close() // the Mac app's alert stream ends with "remuda is stopping", as the page's events do
 	pushSvc.OnAlert = func(p push.Payload) {
@@ -691,6 +694,7 @@ func Run(ctx context.Context, o Options) error {
 		Awake:       keepAwake,
 		Icons:       icons.New(o.Dir),
 		Notes:       notes.Open(o.Dir),
+		NoteQueue:   noteQueue,
 		Progress:    progressStore,
 		Arena:       arenas,
 		Limits:      planLimits,

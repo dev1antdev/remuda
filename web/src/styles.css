@@ -14433,6 +14433,35 @@ button.pr-line:hover {
   color: var(--fg-faint);
 }
 
+/* a note edited in its own row: the field, the buttons under it, and a word on the newer text another device saved */
+.chat-queue-edit {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.chat-queue-field {
+  width: 100%;
+  resize: vertical;
+}
+
+.chat-queue-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.chat-queue-conflict,
+.chat-queue-uncertain {
+  color: var(--amber);
+  font-size: var(--fs-11);
+}
+
+.chat-queue-uncertain {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* ---- the arena: one prompt to several agents, their lanes side by side ---- */
 .arena-lanes {
   display: flex;

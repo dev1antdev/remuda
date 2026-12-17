@@ -48,7 +48,10 @@
   written for an agent is never typed into a pane without one, whose shell
   would run every line; `ErrNoAgent` when none is ready, `ErrAgentBusy`
   while a menu is open, `ErrNotSubmitted` for a prompt remuda-core pasted
-  but left unsubmitted, each a 409 that leaves the person's draft; **a message
+  but left unsubmitted, each a 409 that leaves the person's draft;
+  `NotDelivered` names those outcomes that did not surely reach the agent;
+  `Untouched` the three refusals made before typing anything
+  (`ErrAgentBusy`, `ErrNoAgent`, `ErrAgentWorking`, `settle.go`); **a message
   that names a picture gets a second Enter** — `settle.go`,
   tested on a paper client: the core writes the paste and its Enter as
   one, Claude Code swallows an Enter that arrives while it takes a paste

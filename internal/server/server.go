@@ -44,6 +44,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/live"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/notequeue"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/opinion"
 	"github.com/dev1antdev/remuda/internal/ports"
@@ -113,6 +114,7 @@ type Server struct {
 	Awake       *awake.Service       // the machines kept awake while their agents work
 	Icons       *icons.Store         // the icon the person gave each folder of the sidebar
 	Notes       *notes.Store         // the note the person keeps on each checkout
+	NoteQueue   *notequeue.Store     // the notes queued for each pane's agent, one queue for every device
 	Progress    *progress.Store      // the agents' own progress lines on their workspaces' cards
 	Arena       *arena.Service       // one prompt to several agents side by side
 	Limits      *limits.Service      // the agents' subscription windows, the hits and the bookings to continue after a reset
@@ -190,6 +192,7 @@ func (s *Server) Handler() http.Handler {
 	s.completeRoutes(api)
 	s.iconRoutes(api)
 	s.noteRoutes(api)
+	s.noteQueueRoutes(api)
 	s.progressRoutes(api)
 	s.teleportRoutes(api)
 	s.arenaRoutes(api)
