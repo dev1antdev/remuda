@@ -76,6 +76,7 @@ export const chat: Dictionary = {
   "The agent is waiting for an answer — check the terminal, or:": "Агент ждёт ответа — посмотрите терминал или:",
   "The agent's own task list, as it keeps it": "Собственный список задач агента, как он его ведёт",
   "The call failed, and how long it took": "Вызов упал; столько он длился",
+  "The file is no longer there": "Файла больше нет",
   "The last exchange": "Последний обмен",
   "The last {n} exchanges": ["Последний {n} обмен", "Последние {n} обмена", "Последние {n} обменов"],
   "The link could not be copied": "Ссылку не удалось скопировать",

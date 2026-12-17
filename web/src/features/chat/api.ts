@@ -94,6 +94,11 @@ export async function fetchChat(
   return { body: (await res.json()) as ChatResponse, etag: res.headers.get("ETag") };
 }
 
+// fetchConversation is the id of the file the pane's own conversation began in ("" when unknown), the identity a kept
+// chat draft is bound to
+export const fetchConversation = (machineId: string, paneId: string): Promise<string> =>
+  getJSON<{ conversation: string }>(`/api/chat/conversation?${new URLSearchParams({ machine: machineId, pane: paneId })}`).then((r) => r.conversation ?? "");
+
 // ---- a handover: this conversation continued by another agent in a new tab of the same workspace ----
 
 export type HandedOver = { id: string; pane: string; size: number; from: string; agent_error?: string };

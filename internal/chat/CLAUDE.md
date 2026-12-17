@@ -3,7 +3,10 @@
 - `internal/chat/` — the conversation behind a pane: `Service.Open` (which
   file the chat lens shows: the pane's live one followed through
   compactions, a session of its folder by id, or a transcript on its own
-  by folder and id — a `NotFoundError` for an unknown one), `SessionFile`,
+  by folder and id — a `NotFoundError` for an unknown one), `SessionFile` (`namedFile` + `Live`), `LiveConversation`
+  (the id of the file the pane's own conversation began in: the pane's named session as named, walked back through
+  `Reader.Origin` alone; `""` when it names none or a step could not be read; `GET /api/chat/conversation` serves it
+  to the person only, never a viewer's or an agent key's route),
   `LastWrite` / `LastWriteOfPane`, `SessionVersion`, `LastTurn`,
   `LastToolCalls`, `LastAnswer`: the radar's recovery, the watchdog and the
   said tracker read through it (the pane itself comes from

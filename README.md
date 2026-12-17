@@ -1690,6 +1690,12 @@ it" and clears the draft once the server's receipt or the conversation's own tra
 conversation or the terminal before sending again when nothing can tell). Nothing is sent a second time by itself:
 an unsubmitted paste is said so without *Send again*, and the attempts stay on this device, per pane, until you
 dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.
+**An unsent draft stays**: the text in the box and the files you attached
+are kept on this device, per pane, and come back after a reload or a
+restart while the agent is still in the same conversation (Claude Code and
+Codex); a file that is gone since is marked, and emptying the box drops
+the draft. Right after `/clear` or `/resume` remuda may take a moment to
+notice the new conversation.
 **Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.
