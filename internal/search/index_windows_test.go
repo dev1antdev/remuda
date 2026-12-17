@@ -2,9 +2,9 @@ package search
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -43,16 +43,10 @@ func TestOnWindowsTheSearchIndexOpensUnderADrivePath(t *testing.T) {
 	}
 }
 
-// TestOnWindowsAnUnreadableTranscriptLeavesTheIndex: FileMode on Windows says nothing of an ACL, so a trusted
-// transcript is still opened before its rows are served; a read revoked with icacls removes it from the results.
+// TestOnWindowsAnUnreadableTranscriptLeavesTheIndex: FileMode on Windows says nothing of who may read a file, so a
+// trusted transcript is still opened before its rows are served; a file another handle holds with no sharing cannot
+// be opened, and contributes nothing, as today's failed open.
 func TestOnWindowsAnUnreadableTranscriptLeavesTheIndex(t *testing.T) {
-	if _, err := exec.LookPath("icacls"); err != nil {
-		t.Skip("icacls is not on PATH")
-	}
-	user := os.Getenv("USERNAME")
-	if user == "" {
-		t.Skip("USERNAME is not set")
-	}
 	home := t.TempDir()
 	path := filepath.Join(home, ".claude", "projects", "-p-a", "a.jsonl")
 	writeAt(t, path, claudeRec("user", "u1", "/p/a", "2026-10-07T00:00:00Z", "needle with a revoked acl"), time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC))
@@ -61,10 +55,15 @@ func TestOnWindowsAnUnreadableTranscriptLeavesTheIndex(t *testing.T) {
 	if first := scanWith(t, index, roots, "needle", "", time.Time{}, 10); !strings.Contains(first, `"u1"`) {
 		t.Fatalf("first search: %q", first)
 	}
-	if out, err := exec.Command("icacls", path, "/deny", user+":(RD)").CombinedOutput(); err != nil {
-		t.Fatalf("icacls deny: %v: %s", err, out)
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	defer exec.Command("icacls", path, "/remove:d", user).Run()
+	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatalf("holding the transcript exclusively: %v", err)
+	}
+	defer syscall.CloseHandle(handle)
 	got := scanWith(t, index, roots, "needle", "", time.Time{}, 10)
 	base := scanWith(t, "", roots, "needle", "", time.Time{}, 10)
 	if got != base || strings.Contains(got, `"u1"`) {
