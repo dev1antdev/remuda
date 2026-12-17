@@ -38,9 +38,22 @@
   in-flight read per machine, and a first read over 64 MB takes the tail
   only, `partial`);
   the roster pane carries `usage{model,name,context,window,cost,turns,
-  tokens,speed}` — context = the last response's input + cache tokens,
-  speed what it ran at ("fast" in fast mode, `internal/retire`'s word on a
-  live pane).
+  tokens,speed,cache_at,cache_ttl}` — context = the last response's input +
+  cache tokens, speed what it ran at ("fast" in fast mode, `internal/retire`'s
+  word on a live pane), `cache_at` the unix ms when the request behind the last
+  response began and `cache_ttl` the seconds the cache entry it wrote lives
+  (300 or 3600; with `cache_at`, or neither). Each Claude Code file keeps a
+  `cacheClock` (`cacheclock.go`), fed line by line in `read()`: the start of
+  the request before the latest main-conversation response and the tier that
+  response wrote (5 min if any of the write is in it, else 1 h). It comes from
+  the live file alone, is cold after a compaction and after a rewrite, and is
+  absent without an `api-request` record or after a response that only read (a
+  hit restarts the read entry's own lifetime, which the transcript does not
+  tell). It describes the newest entry only: earlier entries (an earlier 1 h
+  breakpoint, a global system prompt) may outlive it, so its expiry means "may
+  cost more" and no amount is claimed. The countdown is the page's agent line
+  (`features/roster/promptCache.ts`, pref `radar.cacheCountdown`). Billing is
+  unchanged.
   The live session's `<session>/subagents/*.jsonl` (listed in one round
   trip, `Reader.DirVersions`) and sidechain records count toward the pane
   too, less the copy of the parent's response a fork's file opens with

@@ -8,7 +8,7 @@ import { Icon, Logo, Tip } from "@/ui";
 import { VENDOR_NAME, brandColor } from "@/ui/brand";
 import type { Machine, Pane } from "./api";
 import { agentKey, elbowOf, shapeOf, subagentCount, subagentsOf, subagentsWord } from "./sidebarAgents";
-import { AgentShape } from "./marks";
+import { AgentShape, CacheMark } from "./marks";
 import { displayOf, rowLabel, stateWords, type AgentRow, type RadarPrefs } from "./radar";
 import { hiddenWords } from "./sharing";
 import { agentWords, shortAge, since } from "./workspaces";
@@ -85,6 +85,7 @@ export function AgentLine({ row: r, machine: m, prefs, step, now, selectedPane, 
         <span className="ws-agent-words">{label}</span>
         {where && <span className="agent-line-where">{where}</span>}
         {subs > 0 && <SubagentsFold paneKey={key} count={subs} folded={folded} onFold={onFoldSubs} />}
+        {prefs.cacheCountdown && p.agent && <CacheMark pane={p} now={now} />}
         <span className="ws-age">{asleep ? shortAge(Date.parse(asleep.at), now) : p.agent ? shortAge(since(r), now) : ""}</span>
         {onPin && kind && <PinButton pinned={pinned} onPin={() => onPin(key)} />}
         {kind && <AgentShape shape={shape} step={step} compact={compact} style={spin} unseen={asleep?.unseen} />}

@@ -30,4 +30,9 @@ export const sidebaragents: Dictionary = {
   "{n} commits to pull": ["отстаёт на {n} коммит", "отстаёт на {n} коммита", "отстаёт на {n} коммитов"],
   "as of the last fetch": "по последнему fetch",
   "the next or previous agent in the sidebar's order, the pinned ones first": "следующий или предыдущий агент в порядке боковой панели, закреплённые первыми",
+  "~{n}m": "~{n} мин",
+  "Prompt cache: less than a minute left — an estimate": "Кэш промптов: осталось меньше минуты — это оценка",
+  "Prompt cache: about {left} left — an estimate": "Кэш промптов: осталось около {left} — это оценка",
+  "Its newest entry lives {ttl} from the last request, sent at {time}": "Его новейшая запись живёт {ttl} с последнего запроса, отправленного в {time}",
+  "A prompt after that may have to write part or all of the conversation to the cache again, which costs more": "Промпту после этого, возможно, придётся заново записать в кэш часть разговора или весь его — это дороже",
 };

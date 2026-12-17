@@ -24,9 +24,10 @@ export type RadarPrefs = {
   freshMinutes: number;
   staleMinutes: number;
   shells: boolean;
+  cacheCountdown: boolean;
 };
 
-export const DEFAULT_RADAR: RadarPrefs = { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false };
+export const DEFAULT_RADAR: RadarPrefs = { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false, cacheCountdown: true };
 
 // Idle cools with the time since the last turn; no stamp reads as plain idle.
 export function tier(lastActive: number | undefined, prefs: RadarPrefs, now: number): Tier {

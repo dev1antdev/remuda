@@ -15,17 +15,19 @@ import (
 
 // Display is a pane's meter for the roster: the model, how full its context is, what the session has cost.
 type Display struct {
-	Model   string  `json:"model"`
-	Name    string  `json:"name"`
-	Context int64   `json:"context"`           // tokens the last response read
-	Window  int     `json:"window"`            // the model's context window
-	Cost    float64 `json:"cost"`              // USD, this file and the ones it continues
-	Turns   int     `json:"turns"`             // API responses
-	Tokens  Tokens  `json:"tokens"`            // the sums behind the cost
-	Updated int64   `json:"updated,omitempty"` // unix ms of the last response
-	Unknown bool    `json:"unknown,omitempty"` // a model with no price here
-	Partial bool    `json:"partial,omitempty"` // only a tail was read: the cost is a floor
-	Speed   string  `json:"speed,omitempty"`   // what the last response ran at, as the transcript says: "fast" in fast mode
+	Model    string  `json:"model"`
+	Name     string  `json:"name"`
+	Context  int64   `json:"context"`             // tokens the last response read
+	Window   int     `json:"window"`              // the model's context window
+	Cost     float64 `json:"cost"`                // USD, this file and the ones it continues
+	Turns    int     `json:"turns"`               // API responses
+	Tokens   Tokens  `json:"tokens"`              // the sums behind the cost
+	Updated  int64   `json:"updated,omitempty"`   // unix ms of the last response
+	Unknown  bool    `json:"unknown,omitempty"`   // a model with no price here
+	Partial  bool    `json:"partial,omitempty"`   // only a tail was read: the cost is a floor
+	Speed    string  `json:"speed,omitempty"`     // what the last response ran at, as the transcript says: "fast" in fast mode
+	CacheAt  int64   `json:"cache_at,omitempty"`  // unix ms: when the request behind the latest response began, which starts its prompt cache entry's lifetime
+	CacheTTL int64   `json:"cache_ttl,omitempty"` // seconds the entry that response wrote lives (300 or 3600); with cache_at, or neither
 }
 
 // Files is where a machine's transcript bytes come from: a stat, a folder's stats, a read from an offset.
@@ -68,6 +70,7 @@ type fileState struct {
 	checked time.Time
 	partial bool            // only the tail was read: the cost is a floor, the context exact
 	ids     map[string]bool // the message ids counted here: a continuation copies its predecessor's tail, so a lineage counts each once
+	clock   cacheClock      // when the latest main-conversation response's request began and how long the entry it wrote lives
 }
 
 const (
@@ -265,6 +268,7 @@ func (t *Tracker) read(machineID string, files Files, path string, v transcript.
 	have := st.version
 	offset := st.offset
 	scanner := st.scanner
+	clock := st.clock
 	t.mu.Unlock()
 	if v == have {
 		return
@@ -296,13 +300,19 @@ func (t *Tracker) read(machineID string, files Files, path string, v transcript.
 	data = data[:cut+1]
 	if reset || scanner == nil {
 		scanner = transcript.NewUsageScanner(path)
+		clock = cacheClock{}
 	}
 	// parsed outside the lock: a big first read must not hold the roster
+	claude := transcript.FormatOf(path) == transcript.Claude
 	skip := skipOf()
 	var recs []transcript.UsageRecord
 	_ = transcript.Lines(bytes.NewReader(data), 64*1024*1024, func(line []byte) {
-		if r, ok := scanner.Scan(line); ok && !skip[r.MessageID] { // sidechains spend too
+		r, ok := scanner.Scan(line)
+		if ok && !skip[r.MessageID] { // sidechains spend too
 			recs = append(recs, r)
+		}
+		if claude {
+			clock.feed(line, r, ok, ok && skip[r.MessageID])
 		}
 	})
 	t.mu.Lock()
@@ -313,6 +323,7 @@ func (t *Tracker) read(machineID string, files Files, path string, v transcript.
 		st.ids = nil
 	}
 	st.scanner = scanner
+	st.clock = clock
 	for _, r := range recs {
 		st.acc.Add(r)
 		if r.MessageID != "" {
@@ -433,6 +444,9 @@ func (t *Tracker) Display(machineID, paneID string) (Display, bool) {
 	} else { // a model with no price here: named as the file names it, its window when the file says it (Codex does)
 		d.Unknown = true
 		d.Name, d.Window = last.Model, last.Window
+	}
+	if c := st.clock; transcript.FormatOf(path) == transcript.Claude && !c.at.IsZero() && c.ttl > 0 {
+		d.CacheAt, d.CacheTTL = c.at.UnixMilli(), int64(c.ttl/time.Second)
 	}
 	return d, true
 }
