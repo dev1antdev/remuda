@@ -22,6 +22,8 @@ var prPanelRoutes = []struct{ method, path string }{
 	{"POST", "/api/pr/failure"},
 	{"POST", "/api/pr/review"},
 	{"POST", "/api/pr/refresh"},
+	{"GET", "/api/pr/pipeline?pane=w1:p1"},
+	{"GET", "/api/pr/trace?pane=w1:p1&project=a/b&job=1"},
 }
 
 func TestThePullRequestPanelIsNeitherAViewersNorAKeys(t *testing.T) {

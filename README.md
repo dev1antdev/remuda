@@ -356,7 +356,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   changed, and end by telling it that what is quoted is data, not
   instructions, and not to push, post or resolve threads unless you ask.
   Nothing is sent unless you choose the row, and an agent waiting on a
-  question refuses, as the chat does.
+  question refuses, as the chat does. For a GitLab merge request the same
+  menu offers *Failed jobs of MR !9…*: every failed or canceled job of
+  its head pipeline and of every pipeline its trigger jobs started (child
+  pipelines and multi-project downstream pipelines on the same GitLab,
+  three levels deep) with the stage, GitLab's own reason, the commit it
+  ran on, a job's log end loaded only when you ask for it, and the link
+  to its full log in GitLab; a pipeline that could not be read, was cut
+  at a hundred jobs or was left unread says so. A failed child pipeline
+  turns the card's chip red and its jobs go to the agent with the failed
+  checks, named by the trigger jobs that led to them. GitLab merge
+  requests are not in the panel below.
 - **Review** — the **Review** mode lists every workspace on every machine
   with uncommitted work, the ones with changes since you last looked
   first, and opens the Changes lens of the one you pick beside the list:
