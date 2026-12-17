@@ -57,3 +57,8 @@
   never counts and a dialog over the box reads nothing; `GET
   /api/question` carries it as `progress {verb, seconds, tokens}` on the
   same screen read — no other read of the screen was added.
+
+- `Conversation.Own` — the conversation is the pane's own: the session asked for by id or the pane's own
+  `AgentSession`; never the folder's newest-session fallback (`open` sets it only on those two paths, and `true`
+  for a transcript opened by folder and id alone). `GET /api/chat` carries it as `own` on pane reads so a composer
+  send knows its transcript baseline is the pane's own conversation.
