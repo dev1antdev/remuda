@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -71,6 +72,7 @@ type Guard struct {
 	host      string
 	Devices   *Devices     // the signed-in browsers; nil keeps the token itself in the cookie, as before devices
 	Keys      *Keys        // the agents' keys; nil refuses every rk_ bearer
+	Pairing   *Pairing     // the one pairing code standing, in memory
 	stale     sync.Map     // ids of revoked devices whose cookie was already logged
 	staleSize atomic.Int64 // how many ids stale holds, for its bound
 	strayed   sync.Map     // key ids whose reach past their scope was logged, with when
@@ -80,7 +82,7 @@ type Guard struct {
 // and with a Keys store an agent key opens the routes of its scope.
 func NewGuard(token string, devices *Devices, keys *Keys) *Guard {
 	h, _ := os.Hostname()
-	return &Guard{token: token, host: strings.TrimSuffix(h, ".local"), Devices: devices, Keys: keys}
+	return &Guard{token: token, host: strings.TrimSuffix(h, ".local"), Devices: devices, Keys: keys, Pairing: &Pairing{now: time.Now}}
 }
 
 func (g *Guard) ok(presented string) bool {
@@ -287,7 +289,7 @@ func (g *Guard) viewerLink(w http.ResponseWriter, r *http.Request, presented str
 // maxLoginForm bounds the sign-in form, which anybody may send: a token and room to spare, never megabytes held in memory.
 const maxLoginForm = 4 << 10
 
-// HandleLogin signs the browser in with a posted token.
+// HandleLogin signs the browser in with a posted token or a pairing code.
 // loginReadTimeout is how long a client has to send its sign-in form: a connection dripping one byte at a time is cut,
 // so it holds no goroutine and no descriptor.
 var loginReadTimeout = 10 * time.Second
@@ -305,14 +307,45 @@ func (g *Guard) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	t := strings.TrimSpace(r.PostFormValue("token"))
 	if !g.ok(t) {
-		g.refused(r)
-		http.Error(w, "wrong token", http.StatusForbidden)
+		g.pairedSignIn(w, r, t)
 		return
 	}
 	if !g.signIn(w, r) {
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// pairedSignIn signs a browser in with a pairing code posted to the sign-in form, giving it a device of its own; a
+// wrong, used or expired code, an issuer no longer signed in, or no device store is refused like a wrong token.
+func (g *Guard) pairedSignIn(w http.ResponseWriter, r *http.Request, presented string) bool {
+	if g.Devices == nil || g.Pairing == nil {
+		g.refused(r)
+		http.Error(w, "wrong token or code (a code works once, within ten minutes)", http.StatusForbidden)
+		return false
+	}
+	var cookie string
+	err := g.Pairing.Redeem(presented, func(issuer string) (string, error) {
+		c, device, mintErr := g.Devices.MintPaired(ipOf(r), r.UserAgent(), issuer)
+		if mintErr != nil {
+			return "", mintErr
+		}
+		cookie = c
+		return device.Name, nil
+	})
+	switch {
+	case errors.Is(err, ErrNoCode), errors.Is(err, ErrNoDevice):
+		g.refused(r)
+		http.Error(w, "wrong token or code (a code works once, within ten minutes)", http.StatusForbidden)
+		return false
+	case err != nil:
+		log.Printf("auth: could not keep the device: %v", err)
+		http.Error(w, "could not sign in", http.StatusInternalServerError)
+		return false
+	}
+	g.setCookie(w, r, cookie)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return true
 }
 
 // signIn sets the cookie a browser keeps: a device of its own, or the token itself without a store; false when the device could not be kept (answered).
@@ -426,8 +459,8 @@ func (g *Guard) serveLogin(w http.ResponseWriter) {
 <body style="font-family:system-ui;background:#111;color:#ddd;display:grid;place-items:center;min-height:100vh;margin:0">
 <form method=post action=/api/login style="display:flex;flex-direction:column;gap:12px;width:min(90vw,360px)">
 <h1 style="font-size:20px;margin:0">remuda <span style="color:#999;font-weight:400">on `+host+`</span></h1>
-<p style="margin:0;color:#999">Paste the access token of <b style="color:#ddd">`+host+`</b> (<code>remuda -print-token</code> there).</p>
-<input name=token type=password autofocus placeholder="token"
+<p style="margin:0;color:#999">Paste the access token of <b style="color:#ddd">`+host+`</b> (<code>remuda -print-token</code> there), or type a pairing code made in Settings › Devices on a device already signed in.</p>
+<input name=token type=password autofocus placeholder="token or code"
  style="padding:10px;border-radius:8px;border:1px solid #444;background:#1a1a1a;color:#eee">
 <button style="padding:10px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-weight:600">Sign in</button>
 </form>`)

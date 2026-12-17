@@ -33,8 +33,8 @@ type Service struct {
 	tails tailCache
 }
 
-// SessionFile is the file a pane's conversation lives in now, with the machine it is on.
-func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
+// namedFile is the session file the pane's agent names, as named, without following compactions.
+func (c *Service) namedFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
 	if pane.AgentSession == nil {
 		return nil, "", false
 	}
@@ -46,7 +46,35 @@ func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machin
 	if err != nil {
 		return nil, "", false
 	}
+	return mc, path, true
+}
+
+// SessionFile is the file a pane's conversation lives in now, with the machine it is on.
+func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
+	mc, path, ok := c.namedFile(machineID, pane)
+	if !ok {
+		return nil, "", false
+	}
 	return mc, mc.Transcripts.Live(path), true
+}
+
+// LiveConversation is the id of the file the pane's own conversation began in, the same through Claude Code
+// compactions: the pane's named session walked back through its continued-in records alone; "" when the pane names
+// none or a step could not be read.
+func (c *Service) LiveConversation(machineID, paneID string) (string, error) {
+	pane, _ := c.Watch.Pane(machineID, paneID)
+	if pane == nil {
+		return "", &NotFoundError{fmt.Errorf("pane %s not found", paneID)}
+	}
+	mc, path, ok := c.namedFile(machineID, pane)
+	if !ok {
+		return "", nil
+	}
+	origin, ok := mc.Transcripts.Origin(path)
+	if !ok {
+		return "", nil
+	}
+	return transcript.SessionID(origin), nil
 }
 
 // LastWrite is when the pane's session file was last written.

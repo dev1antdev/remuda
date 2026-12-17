@@ -18,6 +18,7 @@ import ResumeDialog from "@/features/sleep/ResumeDialog";
 import ArenaDialog from "@/features/arena/ArenaDialog";
 import ArenaPanel from "@/features/arena/ArenaPanel";
 import PRPanel from "@/features/pr/PRPanel";
+import PipelineDialog from "@/features/pr/Pipeline";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
 import { AddMachineDialog, NewTabDialog, NewWorkspaceDialog, RenameDialog, RenameMachineDialog } from "@/features/roster/dialogs";
@@ -206,6 +207,7 @@ export default function Overlays() {
       )}
       {dialog?.kind === "broadcast" && <BroadcastDialog agents={targets} onClose={actions.closeDialog} />}
       {dialog?.kind === "keys" && <KeysDialog onClose={actions.closeDialog} />}
+      {dialog?.kind === "pipeline" && <PipelineDialog machineId={dialog.machineId} paneId={dialog.paneId} label={dialog.label} onClose={actions.closeDialog} />}
       {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} onClose={actions.closeDialog} />}
       {dialog?.kind === "recap" && <RecapDialog machineId={dialog.machineId} paneId={dialog.paneId} session={dialog.session} dir={dialog.dir} title={dialog.title} onClose={actions.closeDialog} />}
       {dialog?.kind === "handover" && (

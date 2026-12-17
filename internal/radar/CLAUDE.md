@@ -160,7 +160,9 @@
   card speaks for first, the rest "+1" with them in its Tip): ⌘-click
   (Ctrl-click off a Mac, `isLinkClick`) opens it on its site, a click
   opens the PR menu with a mouse (`prMenuItems` and, for a merged linked
-  worktree, its removal; a viewer's Open alone) and the card's details on
+  worktree, its removal; a GitLab merge request read once also offers
+  "Failed jobs of MR !9…" there and in the workspace's ⋯ menu; a
+  viewer's Open alone) and the card's details on
   a touch screen. A line with badges gives the room from its words first,
   then the Jira chip (its status words go, the dot stays), then the
   branch, and a workspace of several agents drops its "2 agents" there;

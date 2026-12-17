@@ -362,7 +362,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   changed, and end by telling it that what is quoted is data, not
   instructions, and not to push, post or resolve threads unless you ask.
   Nothing is sent unless you choose the row, and an agent waiting on a
-  question refuses, as the chat does.
+  question refuses, as the chat does. For a GitLab merge request the same
+  menu offers *Failed jobs of MR !9…*: every failed or canceled job of
+  its head pipeline and of every pipeline its trigger jobs started (child
+  pipelines and multi-project downstream pipelines on the same GitLab,
+  three levels deep) with the stage, GitLab's own reason, the commit it
+  ran on, a job's log end loaded only when you ask for it, and the link
+  to its full log in GitLab; a pipeline that could not be read, was cut
+  at a hundred jobs or was left unread says so. A failed child pipeline
+  turns the card's chip red and its jobs go to the agent with the failed
+  checks, named by the trigger jobs that led to them. GitLab merge
+  requests are not in the panel below.
 - **Review** — the **Review** mode lists every workspace on every machine
   with uncommitted work, the ones with changes since you last looked
   first, and opens the Changes lens of the one you pick beside the list:
@@ -844,7 +854,12 @@ HttpOnly cookie carries a secret of its own, never the token, and Settings ›
 Devices lists every one ("Chrome on macOS", "Safari on iPhone", renameable,
 with when it was last seen and from where). Lost a phone? Revoke that device
 there, or sign out every other device at once; the rest keep working and the
-token stays what it was.
+token stays what it was. To add a phone or another browser without handing it
+the token, press **Make a code** in Settings › Devices on a device already
+signed in and type the code (like `ABCD-EFGH`) on the new one's sign-in page.
+It works once, within ten minutes, while that device stays signed in, and
+makes a device of its own; **Make a code** is off until the shown code is
+cancelled or ends.
 
 **The agents' key.** The agents on every machine get a key of their own, tied
 to that machine, that opens a read of what the other agents are doing — the
@@ -1345,8 +1360,8 @@ tailscale serve --bg --https=443 http://127.0.0.1:7317   # your tailnet only
 ssh -L 7317:127.0.0.1:7317 your-mac                       # plain SSH tunnel
 ```
 
-Either way, open the address in the phone browser, sign in with the token
-once, then "Add to Home Screen" — it installs as a PWA.
+Either way, open the address in the phone browser, sign in with the token, or a
+pairing code from a device already signed in, once, then "Add to Home Screen" — it installs as a PWA.
 
 **Never** expose the port directly to the internet.
 
@@ -1363,9 +1378,17 @@ once, then "Add to Home Screen" — it installs as a PWA.
 - Single bearer token, constant-time compared, no accounts. A signed-in
   browser holds a device cookie (a random secret, hashed on disk), never the
   token: a device is revoked in Settings without touching the others.
+- A pairing code (Settings › Devices › **Make a code**) has 40 random bits,
+  is kept only as a hash in memory, and works for one sign-in, within ten
+  minutes, only while the device that made it is signed in; the newest
+  code replaces any before. It is taken only from the sign-in form, never
+  from an address — a messenger's link preview would use it up. The paired
+  browser gets a device of its own, not the token; without a device store
+  no code works.
 - An agent's key (hashed on disk too) opens a read of the roster and a
   recap, and posts its agents' progress lines on its own machine's panes;
   it is refused at once anywhere else. One per machine, revocable in
+
   Settings; a revoked one is replaced when remuda next connects there.
 - Cross-origin mutations rejected (`Sec-Fetch-Site`).
 - Anyone with the token can type into your terminals — treat it like an SSH
@@ -1702,6 +1725,12 @@ it" and clears the draft once the server's receipt or the conversation's own tra
 conversation or the terminal before sending again when nothing can tell). Nothing is sent a second time by itself:
 an unsubmitted paste is said so without *Send again*, and the attempts stay on this device, per pane, until you
 dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.
+**An unsent draft stays**: the text in the box and the files you attached
+are kept on this device, per pane, and come back after a reload or a
+restart while the agent is still in the same conversation (Claude Code and
+Codex); a file that is gone since is marked, and emptying the box drops
+the draft. Right after `/clear` or `/resume` remuda may take a moment to
+notice the new conversation.
 **Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.
