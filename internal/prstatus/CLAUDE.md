@@ -40,13 +40,20 @@
   `/-/merge_requests/N` (gitlab.com's or a company's own, subgroups too),
   and `MergeScript` asks GitLab's API with `glab api --hostname <host>`
   — the request, its approvals and its discussions in three sections —
-  then `JobsScript` lists its head pipeline's jobs; `ParseMerge` /
+  then `JobsScript` lists its head pipeline's jobs, and in a second
+  section its trigger jobs (`bridges?per_page=100`, falling back to
+  `trigger_jobs?per_page=100` only on a 404); `ParseMerge` /
   `ParseJobs` put the answers in gh's words: opened/merged/closed as
   OPEN/MERGED/CLOSED, draft, conflicts as CONFLICTING, approved (someone
   approved and none are left) / REVIEW_REQUIRED (approvals left) /
   CHANGES_REQUESTED (GitLab's own "requested changes"), the threads still
   open as `threads`, the jobs as the checks (a failure allowed to fail
-  and a manual job skipped, a cancel failed, as GitHub counts them);
+  and a manual job skipped, a cancel failed, as GitHub counts them), and
+  each trigger job by the graver of its own status and its downstream
+  pipeline's (`bridgeBucket`, `allow_failure` applied last), so a failed
+  child pipeline turns the chip red; a trigger list that does not parse
+  fails the whole read (`errTriggersUnread`: the last status stands with
+  the reason beside it, never a green count from the head pipeline);
   `Readable` / `Tool` say which command reads a link. **Every glab call
   this file builds unsets `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`,
   `OAUTH_TOKEN`, `JOB_TOKEN` and `CI_JOB_TOKEN` first** (`glabCall`):
@@ -62,7 +69,33 @@
   to the file), its exit status apart, temp files removed by traps on
   EXIT / INT / TERM / HUP / PIPE. No gh or glab, not
   signed in or a machine away leaves the status absent with its reason,
-  logged once an hour per machine. The roster's `pane.pr.status {title,
+  logged once an hour per machine. **A merge request's failed jobs are
+  their own walk** (`pipeline.go`, tested on `shell.Fake`):
+  `ReadPipelines` reads the head pipeline and every same-host pipeline
+  its trigger jobs started, one script per pipeline (its failed jobs,
+  its canceled jobs — failed first, so cancellations never hide a
+  failure — then its trigger jobs), breadth-first to `MaxDepth` 3 and
+  `MaxPipelines` 20 pipelines in `WalkBudget` 60 s; a pipeline whose
+  script times out carries `error` and the walk goes on, a downstream on
+  another host is `elsewhere` and never asked, a list of 100 sets `more`,
+  unreadable jobs or trigger jobs are `error` / `triggers_error`, and
+  what was not read is `unread` with `cut`. `ReadTrace` reads the end of
+  one job's log: `TraceRead` 60 KB sent by the machine, `TraceShown` 8 KB
+  shown, `traceLines` stripping ANSI, CR overwrites and GitLab's section
+  markers, a non-zero exit status after the RS line kept as glab's words;
+  `ErrBadJob` for a project path that is not one (`../x` too) or a job
+  below 1. `GET /api/pr/pipeline?machine&pane` and `GET
+  /api/pr/trace?machine&pane&project&job` (`internal/server/pr.go`);
+  `mergeLink` takes the pane's link from `Said.Link`, never the body,
+  and both routes are the person's alone. `mergeFailure` walks the same
+  tree: each job named by the trigger jobs that led to it (`tests ›
+  unit`), the message carrying the head pipeline's commit, up to
+  `MaxRuns` logs headed with the pipeline each ran in, and glab's words
+  rather than `ErrNothingFailed` when nothing failed in a tree that was
+  not read whole. The page: `features/pr/Pipeline.tsx` (`PipelineDialog`,
+  `PipelineFailures` its body for a panel to show one day) and
+  `failedJobs.ts` the pure part tested, `api.ts`'s `fetchPipeline` /
+  `fetchTrace`. The roster's `pane.pr.status {title,
   state, draft, mergeable, merge_state, review, threads, checks {total,
   pass, fail, pending, skipped}, closes, at}` beside `pane.pr.reading` and
   `pane.pr.error` (a GitLab merge request's title too, and `merge_state`
@@ -235,9 +268,10 @@
   that leads out of it, nothing at all past `MaxInclude` 1000 matches
   (half a node_modules is worse than none). `Included` is the answer —
   copied, skipped with the reason, too many — `Words` the task's comment
-  by remuda, `included` / `include_error` on the worktree route's answer,
-  which the page turns into a toast (`features/roster/included.ts`,
-  tested: `includedWords`); a failure is a note, never a failed start.
+  by remuda; on a background create a failure or `too_many` is one warning
+  in the Notify at the end, never a failed start (`features/roster/included.ts`,
+  tested: `includedWords` is the toast of a task's create; the worktree
+  route no longer answers `included` / `include_error`).
   **The New worktree dialog** (after Orca's Create worktree; `create.go`,
   `setup.go`, tested on real repositories and a bare origin;
   `internal/server/worktree.go`): `GET /api/worktrees/source?machine&dir`
@@ -281,18 +315,43 @@
   anything else `new` from the picked branch or the base (`--unset-upstream`
   when that is origin's, so its first push makes its own, as Orca's
   `--no-track`); `BadBranch` refuses what check-ref-format would. **The
-  create itself is `worktrees.Service.New`** (`internal/worktrees/open.go`):
-  the agent and workspace checks, `repos.Read`, the project's settings,
-  `MakePlan`, `SetupChoice`, the open / `already_open` answer,
-  `worktrees.Create`, `.worktreeinclude`, and the order
-  `order(runSetup, settings.SetupWait, agent)` — the setup in the
-  worktree's own terminal before the agent (`setup: first`) when the
-  project waits for it or no agent follows, else in a Setup tab beside it
-  (`setup: tab`) — with the background `setupThenAgent` / `setupInTab`
-  and the note on what did not happen; refusals are tagged `ErrInvalid`
-  (400) and `ErrUnreachable` (502, `repos.Read`), and a create's own
-  refusal goes through `rpcErr`. The handler with a `pick` is `decode`,
-  `createReq.start()`, `s.ready`, `New` and the code. the core's
+  create itself is `worktrees.Service.Start`** (`internal/worktrees/open.go`,
+  `creations.go`, tested): the agent and workspace checks, `decide` (a
+  fresh `repos.Read`, the project's settings, `MakePlan`, `SetupChoice`),
+  the synchronous answer when the branch is open in a workspace the
+  watcher knows (renamed when a name was typed, nothing started there),
+  and otherwise an entry in the in-memory **`Creations`** registry (`Begin`:
+  one per machine, repository and branch while it goes or has failed,
+  else `ErrBusy` 409; `Step`, `Opened`, `Fail`, `Finish`, `Retrying`,
+  `Dismiss`, `Of`, `Forget` on `MachineRemoved`; `OnChange` =
+  `hub.RosterChanged`; one mutex per machine and repository) — the
+  route answers **202 `{creation, branch}`**. The background `run` waits
+  on the repository's lock (`StepQueued`), works the plan and the setup
+  choice out again under it (`decide` — the repository may have changed
+  while queued), calls `Create` (its `step` callback says `fetch` and
+  `checkout`), then `.worktreeinclude` (unless the plan is `open`), the
+  setup and the agent, one `Notify` (tag `worktree|<id>`) on a failure or
+  on what of the end did not go through. A failure is only `fetch` or
+  `checkout` (including "workspace did not open"); a `left` path or a
+  checkout of the branch standing there already is never taken down or
+  touched. The setup runs as `order(runSetup, settings.SetupWait, agent)`
+  says — in the worktree's own terminal before the agent (`first`) when
+  the project waits for it or no agent follows, else in a Setup tab beside
+  it (`tab`) — and `AwaitSetup` tracks the script's end line in both
+  modes (also with no agent): a non-zero exit is a warning and the agent
+  waits still starts, a timeout or unread pane is a warning (`setupThenAgent`,
+  `setupInTab` and `note` are gone). **Retry** (`POST
+  /api/worktrees/creations/{id}/retry {machine}`, person only) is the
+  create made again from the same request and a fresh read (`decide`
+  again: a plan `open` opens the existing checkout as it stands, no
+  `.worktreeinclude`, no setup, a warning in Notify); **Dismiss** (`DELETE
+  /api/worktrees/creations/{id}?machine=`, person only) forgets a failed
+  record and touches nothing on disk; both answer 404/409 as the record
+  stands and 503 without a registry. Refusals are tagged `ErrInvalid`
+  (400), `ErrBusy` (409), `ErrNotFound` (404) and `ErrUnreachable`
+  (502, `repos.Read`), and a create's own refusal goes through `rpcErr`.
+  The handler with a `pick` is `decode`, `createReq.start()`, `s.ready`,
+  `Start` and the code (202 when `Creation` is set). the core's
   `WorktreeCreateAt` makes the checkout (on a remuda-core machine the core
   adapter's own git script, `internal/core/worktree.go`, the same way), in
   the project's location
@@ -313,17 +372,18 @@
   `sessions.Input.TypeLine` (`shellline.go`, tested: once the new pane's
   shell holds its terminal and has drawn its prompt, under the pane's
   lock, then Enter). With the project's "Wait for setup" or no agent it
-  runs in the worktree's own terminal (`setup: "first"`) and the agent
-  starts there once `AwaitSetup` read the line and the shell's prompt is
-  back (at most `SetupWait` 30 min, then a push); else the agent starts at
-  once and the setup runs in a "Setup" tab the core makes beside it, the
-  agent's tab kept in front (`setup: "tab"`). When the project asks every
-  time, the request must say `run` or `skip`. Not on a Windows PC (its
-  panes run PowerShell): `setup_error` says so, and nothing is asked there
-  (`SetupChoice`, tested: the page offers no Run or Skip for it, so a
-  project asking every time refused every create on a Windows PC). Under
+  runs in the worktree's own terminal (`first`) and the agent starts there
+  once `AwaitSetup` read the line and the shell's prompt is back (at most
+  `SetupWait` 30 min, then a warning); else the agent starts at once and
+  the setup runs in a "Setup" tab the core makes beside it, the agent's
+  tab kept in front (`tab`). When the project asks every time, the request
+  must say `run` or `skip`. Not on a Windows PC (its panes run PowerShell):
+  a warning says so, and nothing is asked there (`SetupChoice`, tested:
+  the page offers no Run or Skip for it, so a project asking every time
+  refused every create on a Windows PC). Under
   the screen-sharing mode the dialog's note, its rows' places, its empty
-  list and its errors go through `redact`, like the project pick. **Project settings** are
+  list and its errors go through `redact`, like the project pick; so do
+  the sidebar's creation rows. **Project settings** are
   `internal/repos` (`settings.go`, tested): `Settings{base, location,
   issue_branch, agent, issue_prompt, pr_prompt, setup, setup_when ask | run
   | skip, setup_wait, actions}` in `repos.json` on the cockpit by machine
@@ -358,7 +418,15 @@
   Ctrl+↵ once; `sources.ts` (`items`, `parseRef`, `jumpFor`, `prFor`,
   `emptyWords`, `repositoriesOf`, `baseChoices`, `tilde`), `plan.ts`
   (`planOf`, `pickOf`, `fill`, `slug`, `badBranch`, `folderFor`,
-  `createWords`) and `made.ts` the pure parts, tested. `features/roster/
+  `createWords`) the pure parts, tested (`made.ts` is gone: the answer is
+  a workspace opened already or a background creation's id, `api.ts`'s
+  `retryCreation` / `dismissCreation` the two buttons' calls; Create holds
+  the pane on screen through `actions.holdShown` and ignores an answer
+  that comes after the dialog closed). The sidebar's rows of creations are
+  `features/roster/CreatingRow.tsx` over `creating.ts` (`stepWords`,
+  `failedWords`, `creatingNow`, tested) — a placeholder in the folder of
+  `creation.root` (or the first entries in the flat, priority and prefix
+  orders), then `sessions[].creating` in `cardWords`. `features/roster/
   project/`: `ProjectSettingsDialog.tsx` (dialog kind `project-settings`:
   the folder's ⋯, the New worktree dialog's foot, the run menu's Edit
   actions…, the palette; WORKTREES, WORKTREE SETUP with the variables'
@@ -371,15 +439,20 @@
   The page:
   `features/roster/prActions.ts` (tested: `canHandFailure` an open
   request with a failed check, `canSendReview` an open request,
-  `canRemoveWorktree` a linked worktree whose request is merged,
-  `actionsFor`, the rows' and toasts' words), `prMenu.tsx`
-  (`prMenuItems`, `handPR` with its two toasts, `askRemoveWorktree`
-  opening the remove dialog): the card's badge opens a `Menu` — Open with
-  the state as its hint, then (after the separator, so a viewer's menu
-  ends before them, `viewerMenu`) "Pull request panel" for a GitHub one
-  and "Merge request panel" for a GitLab one (`prPanelRow` over
-  `panelOpener`, opened in the request's checkout from `checkoutOf`) and
-  the hand-offs the state allows — and the workspace's ⋯
-  menu carries the same rows after "Open PR #15", with "Remove the
-  worktree and its branch…" for a merged linked worktree, and
-  "Pull requests…" for any workspace on a branch.
+  `canInspectPipeline` a GitLab merge request read once whatever its
+  state and counts — the roster's count looks one level down while the
+  dialog walks the whole tree — `canRemoveWorktree` a linked worktree
+  whose request is merged, `actionsFor`, the rows' and toasts' words),
+  `prMenu.tsx` (`prMenuItems`, `pipelineRow`, `handPR` with its two
+  toasts, `askRemoveWorktree` opening the remove dialog): the card's
+  badge opens a `Menu` — Open with the state as its hint, then (after the
+  separator, so a viewer's menu ends before them, `viewerMenu`) "Pull
+  request panel" for a GitHub one and "Merge request panel" for a GitLab
+  one (`prPanelRow` over `panelOpener`, opened in the request's checkout
+  from `checkoutOf`), "Failed jobs of MR !9…" for a GitLab merge request
+  (`pipelineRow`, opening the `pipeline` dialog; never for a folder the
+  screen-sharing mode hides), and the hand-offs the state allows — and
+  the workspace's ⋯ menu carries
+  the same rows after "Open PR #15", with "Remove the worktree and its
+  branch…" for a merged linked worktree, and "Pull requests…" for any
+  workspace on a branch.

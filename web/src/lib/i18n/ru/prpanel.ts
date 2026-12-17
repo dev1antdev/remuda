@@ -144,7 +144,6 @@ export const prpanel: Dictionary = {
   "{n} passed": "{n} прошли",
   "{n} unresolved threads": ["{n} нерешённое обсуждение", "{n} нерешённых обсуждения", "{n} нерешённых обсуждений"],
   "Merge request": "Мерж-реквест",
-  "Read GitLab again": "Прочитать GitLab заново",
   "Merge request panel": "Панель мерж-реквеста",
   "description, files, approvals, threads": "описание, файлы, одобрения, обсуждения",
   "Open in the panel": "Открыть в панели",

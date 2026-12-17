@@ -163,9 +163,10 @@
   remuda's own restart it holds 7318 a moment for the connection that
   just ended), to a port it picks (`doorForward`: a connection the network
   lost holds 7318 for hours, sshd not noticing, and a request to it hangs),
-  and `DoorScript` placing `agent-key` (the machine's read-only key, on
+  and `DoorScript` placing `agent-key` (the machine's agent key, bound to the machine id, on
   stdin, never on a command line, kept on the `Machine` so a reconnect
-  places the same one while it still passes) and `agent-url`
+  places the same one while it still passes; `Machine.DoorKey()` is the key this registration holds, the only one a
+  remote's progress write is accepted with, and a machine added again under the same id is another value with none) and `agent-url`
   (`http://127.0.0.1:<that port>`), each replaced whole, in the machine's
   state dir, 0600 — the files `remuda mcp` reads there.
   **Cockpits sharing a machine**: the script looks and places under one

@@ -120,6 +120,38 @@ const files = () => ({
   ],
 });
 
+// a GitLab merge request's failed jobs: the head pipeline with a failed job, one allowed to fail and a trigger job
+// that started nothing, and a child pipeline the trigger started, failed at unit
+const pipeline = () => ({
+  label: "MR !9",
+  url: "https://gitlab.example.com/team/app/-/merge_requests/9",
+  pipelines: [
+    {
+      id: 9001,
+      project: "team/app",
+      status: "failed",
+      web_url: "https://gitlab.example.com/team/app/-/pipelines/9001",
+      commit: { sha: "abc1234567890", short: "abc12345", title: "Draw the failed jobs" },
+      failed: [
+        { id: 77, name: "lint", stage: "test", status: "failed", reason: "script_failure", allow_failure: false, web_url: "https://gitlab.example.com/team/app/-/jobs/77" },
+        { id: 78, name: "audit", stage: "test", status: "failed", reason: "script_failure", allow_failure: true, web_url: "https://gitlab.example.com/team/app/-/jobs/78" },
+        { id: 82, name: "mirror", stage: "deploy", status: "failed", reason: "script_failure", allow_failure: false, trigger: true, web_url: "https://gitlab.example.com/team/app/-/jobs/82" },
+      ],
+    },
+    {
+      id: 9002,
+      project: "team/app",
+      status: "failed",
+      web_url: "https://gitlab.example.com/team/app/-/pipelines/9002",
+      commit: { sha: "def4567890", short: "def45678" },
+      via: ["tests"],
+      failed: [{ id: 301, name: "unit", stage: "test", status: "failed", reason: "script_failure", allow_failure: false, web_url: "https://gitlab.example.com/team/app/-/jobs/301" }],
+    },
+  ],
+});
+
+const trace = () => ({ text: "Running tests\nFAIL: TestRefresh (0.01s)\n    sync_test.go:42: connection gone", cut: true });
+
 // answerFor is the faked answer to a /api/pr/… request, null for anything else
 export function answerFor(url, method) {
   const path = new URL(url).pathname;
@@ -130,6 +162,8 @@ export function answerFor(url, method) {
   if (path === "/api/pr/job") return job();
   if (path === "/api/pr/log") return log();
   if (path === "/api/pr/files") return files();
+  if (path === "/api/pr/pipeline") return pipeline();
+  if (path === "/api/pr/trace") return trace();
   return null;
 }
 

@@ -14,6 +14,7 @@ import type { BudgetStatus } from "@/features/usage/api";
 import { keepNewest, type OnPageAlert } from "@/features/alerts/onpage";
 import { modeOf, readURL } from "./url";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, lensToOpen, openLensOf } from "./openLens";
+import { heldSelection, type Located } from "./shownPane";
 
 export type Lens = "chat" | "terminal" | "changes" | "git";
 export type Mode = "herdr" | "jira" | "code" | "review";
@@ -27,6 +28,7 @@ export type AppDialog =
   | { kind: "worktree"; machineId: string; session: Session; issue?: number; repo?: string; title?: string; prompt?: string; branch?: string } // a new worktree of the session's repository, from a branch, an issue, a pull request or a new branch; issue: a GitHub issue of repo it is for (the issues panel's Start)
   | { kind: "project-settings"; machineId: string; root: string } // a repository's worktree defaults, setup script and run actions
   | { kind: "remove-worktree"; machineId: string; session: Session } // the workspace's linked worktree removed, with what goes and what would be lost
+  | { kind: "pipeline"; machineId: string; paneId: string; label: string } // a GitLab merge request's failed jobs, its child pipelines' too, each job's log on demand
   | { kind: "machine" }
   | { kind: "broadcast" } // one message to several agents
   | { kind: "keys" } // the keyboard sheet
@@ -149,6 +151,11 @@ export const actions = {
   selectPane(machineId: string, paneId: string) {
     app.set({ requested: { machineId, paneId }, viewer: null, drawer: false, mode: "herdr" });
     writePref("mode", "herdr");
+  },
+  // the pane on screen kept as asked for when nothing was asked yet, so a background start never takes its place
+  holdShown(shown: Located | null) {
+    const held = heldSelection(app.get().requested, shown);
+    if (held) app.set({ requested: held });
   },
   // a pane brought up by a notification, the Mac app's menu, an Activity row or Alt+N: the lens the person chose for that
   openPane(machineId: string, paneId: string) {

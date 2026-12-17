@@ -24,6 +24,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/ports"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/radar"
@@ -42,6 +43,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/usage"
 	buildversion "github.com/dev1antdev/remuda/internal/version"
 	"github.com/dev1antdev/remuda/internal/watch"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
 // Sources is what the model reads: the same services the HTTP adapter holds, with the same nil semantics — a nil
@@ -60,6 +62,7 @@ type Sources struct {
 	Icons      *icons.Store
 	Push       *push.Service
 	Notes      *notes.Store
+	Progress   *progress.Store
 	Jira       *jira.Service
 	Ports      *ports.Tracker
 	Collisions *collisions.Service
@@ -71,6 +74,7 @@ type Sources struct {
 	Retire     *retire.Service
 	Feed       *feed.Service
 	Budgets    *budget.Service
+	Creations  *worktrees.Creations
 	Tailscale  func() tsnetx.Status
 	// Hidden says a workspace is remuda's own, which a viewer's roster leaves out (the server's viewerOwn)
 	Hidden func(machineID, workspaceID string) bool
@@ -96,9 +100,11 @@ type Pane struct {
 	Rows    int    `json:"rows"`
 	// an agent's lifecycle as a person reads it (held done, held question, last activity); nil for a shell
 	Radar *radar.Display `json:"radar,omitempty"`
-	Usage *usage.Display `json:"usage,omitempty"`
-	Said  string         `json:"said,omitempty"` // the first line of the last answer, once the agent finished
-	PR    *PR            `json:"pr,omitempty"`   // the last pull or merge request the agent named
+	// Asleep is a bare shell an idle agent was put to sleep in: who slept there, since when, unread or not
+	Asleep *sleep.PaneStatus `json:"asleep,omitempty"`
+	Usage  *usage.Display    `json:"usage,omitempty"`
+	Said   string            `json:"said,omitempty"` // the first line of the last answer, once the agent finished
+	PR     *PR               `json:"pr,omitempty"`   // the last pull or merge request the agent named
 	// a subscription limit the agent stopped on, and the person's booking to continue it after the reset
 	Limit *limits.PaneLimit `json:"limit,omitempty"`
 	// how many of its live conversation's subagents work and the first of them by name, for the sidebar; nil for none
@@ -140,46 +146,49 @@ type Worktree struct {
 }
 
 type Session struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Status      string       `json:"status"`
-	ActiveTabID string       `json:"active_tab_id"`
-	Worktree    *Worktree    `json:"worktree,omitempty"`
-	Dir         string       `json:"dir,omitempty"`
-	Branch      string       `json:"branch,omitempty"` // the branch the folder has checked out, read with the review badges
-	Sync        *review.Sync `json:"sync,omitempty"`   // that branch against its upstream as of the last fetch; none without an upstream
-	Folder      string       `json:"folder,omitempty"` // the folder the sidebar groups by: the repository's main checkout, else the workspace's own
-	Icon        *icons.Icon  `json:"icon,omitempty"`   // the folder's icon, an emoji or a stored picture's hash
-	Note        string       `json:"note,omitempty"`   // the person's note on this checkout, kept after the workspace closes
-	Review      *Review      `json:"review,omitempty"`
-	Jira        []jira.Issue `json:"jira,omitempty"`        // the Jira issues its branch and its agents name, as last read from the person's site
-	MutedUntil  *time.Time   `json:"muted_until,omitempty"` // the folder is silenced until then: no push, no webhook, no feed row
-	Scratch     bool         `json:"scratch,omitempty"`     // the floating terminal's own shell: the drawer shows it, the sidebar does not
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Status      string            `json:"status"`
+	ActiveTabID string            `json:"active_tab_id"`
+	Worktree    *Worktree         `json:"worktree,omitempty"`
+	Dir         string            `json:"dir,omitempty"`
+	Branch      string            `json:"branch,omitempty"`   // the branch the folder has checked out, read with the review badges
+	Sync        *review.Sync      `json:"sync,omitempty"`     // that branch against its upstream as of the last fetch; none without an upstream
+	Folder      string            `json:"folder,omitempty"`   // the folder the sidebar groups by: the repository's main checkout, else the workspace's own
+	Icon        *icons.Icon       `json:"icon,omitempty"`     // the folder's icon, an emoji or a stored picture's hash
+	Note        string            `json:"note,omitempty"`     // the person's note on this checkout, kept after the workspace closes
+	Progress    []progress.Update `json:"progress,omitempty"` // the agents' own progress updates, current first, newest first
+	Review      *Review           `json:"review,omitempty"`
+	Jira        []jira.Issue      `json:"jira,omitempty"`        // the Jira issues its branch and its agents name, as last read from the person's site
+	MutedUntil  *time.Time        `json:"muted_until,omitempty"` // the folder is silenced until then: no push, no webhook, no feed row
+	Scratch     bool              `json:"scratch,omitempty"`     // the floating terminal's own shell: the drawer shows it, the sidebar does not
 	// the other checkouts of its repository changing the same files against the main branch, the same lines first
 	Collisions []collisions.Collision `json:"collisions,omitempty"`
-	Ports      []ports.Port           `json:"ports,omitempty"`  // the ports its processes listen on, as last read while a page looks
-	Asleep     *sleep.Status          `json:"asleep,omitempty"` // put to sleep by the person: since when, and how many agents wait to be woken
+	Ports      []ports.Port           `json:"ports,omitempty"`    // the ports its processes listen on, as last read while a page looks
+	Asleep     *sleep.Status          `json:"asleep,omitempty"`   // put to sleep by the person: since when, and how many agents wait to be woken
+	Creating   string                 `json:"creating,omitempty"` // the step of the background create that opened this workspace, until it ends
 	Tabs       []Tab                  `json:"tabs"`
 }
 
 type Machine struct {
-	ID       string            `json:"id"`
-	Label    string            `json:"label"`
-	Host     string            `json:"host,omitempty"`
-	Source   string            `json:"source,omitempty"`
-	OS       string            `json:"os"`             // darwin | linux | windows as its connection read it, "" before a remote's first
-	Core     bool              `json:"core,omitempty"` // always true: a tab of the release before Core 26g still reads it, and must not fall back to the screen terminal and `POST /api/input` or `POST /api/scroll` (gone now); the page stopped reading it in 26g
-	State    string            `json:"state"`          // connected | connecting | error
-	Error    string            `json:"error,omitempty"`
-	Reached  bool              `json:"reached,omitempty"` // its ssh master is up, though its herdr or remuda-core may not answer: nothing to wake
-	Sessions []Session         `json:"sessions"`
-	Health   *health.Report    `json:"health,omitempty"`
-	Awake    *awake.Status     `json:"awake,omitempty"`    // the keep-awake switch and whether the hold stands
-	Stopped  []restart.Stopped `json:"stopped,omitempty"`  // the chats a reboot stopped: their panes are bare shells again, a Resume brings them back
-	MAC      string            `json:"mac,omitempty"`      // the address a wake-up packet names, when the person set one
-	Limits   *limits.Reading   `json:"limits,omitempty"`   // the agents' subscription windows as the machine last reported them
-	Retiring []retire.Hit      `json:"retiring,omitempty"` // what starts or runs there on a model or mode being retired
-	Resuming bool              `json:"resuming,omitempty"` // a recovery of the stopped chats runs there now, pressed or by itself: no Resume offered meanwhile
+	ID       string               `json:"id"`
+	Label    string               `json:"label"`
+	Host     string               `json:"host,omitempty"`
+	Source   string               `json:"source,omitempty"`
+	OS       string               `json:"os"`             // darwin | linux | windows as its connection read it, "" before a remote's first
+	Core     bool                 `json:"core,omitempty"` // always true: a tab of the release before Core 26g still reads it, and must not fall back to the screen terminal and `POST /api/input` or `POST /api/scroll` (gone now); the page stopped reading it in 26g
+	State    string               `json:"state"`          // connected | connecting | error
+	Error    string               `json:"error,omitempty"`
+	Reached  bool                 `json:"reached,omitempty"` // its ssh master is up, though its herdr or remuda-core may not answer: nothing to wake
+	Sessions []Session            `json:"sessions"`
+	Health   *health.Report       `json:"health,omitempty"`
+	Awake    *awake.Status        `json:"awake,omitempty"`    // the keep-awake switch and whether the hold stands
+	Stopped  []restart.Stopped    `json:"stopped,omitempty"`  // the chats a reboot stopped: their panes are bare shells again, a Resume brings them back
+	MAC      string               `json:"mac,omitempty"`      // the address a wake-up packet names, when the person set one
+	Limits   *limits.Reading      `json:"limits,omitempty"`   // the agents' subscription windows as the machine last reported them
+	Retiring []retire.Hit         `json:"retiring,omitempty"` // what starts or runs there on a model or mode being retired
+	Resuming bool                 `json:"resuming,omitempty"` // a recovery of the stopped chats runs there now, pressed or by itself: no Resume offered meanwhile
+	Creating []worktrees.Creation `json:"creating,omitempty"` // background creates whose workspace is not on the roster yet, and the ones that failed
 }
 
 // Server is the host of a remuda serving the page only: its name and vitals, for the Server place, never a machine of the fleet.
@@ -228,6 +237,9 @@ func (s Sources) Sessions(machineID string, snap *coreapi.Snapshot) []Session {
 		}
 		if s.Triggers != nil {
 			entry.Serves = s.Triggers.OfferOf(machineID, pane.PaneID)
+		}
+		if pane.Agent == "" && s.Sleep != nil {
+			entry.Asleep = s.Sleep.Store.PaneStatus(machineID, pane.WorkspaceID, pane.PaneID)
 		}
 		if pane.Agent != "" {
 			display := s.Radar.Display(machineID, pane)
@@ -310,6 +322,7 @@ func (s Sources) Sessions(machineID string, snap *coreapi.Snapshot) []Session {
 			}
 			session.Note = s.Notes.Of(machineID, session.Dir)
 		}
+		session.Progress = s.Progress.Of(machineID, snap, ws.WorkspaceID)
 		session.Jira = s.Issues(machineID, session)
 		session.Ports = s.Ports.For(machineID, ws.WorkspaceID)
 		if session.Dir != "" {
@@ -414,6 +427,23 @@ func (s Sources) Body(viewer, restricted bool) ([]byte, string) {
 		if viewer {
 			entry.Stopped = slices.DeleteFunc(entry.Stopped, func(x restart.Stopped) bool { return !s.seesPane(mc.ID(), x.Pane) })
 			entry.Retiring = slices.DeleteFunc(entry.Retiring, func(x retire.Hit) bool { return x.Kind == "pane" && !s.seesPane(mc.ID(), x.ID) })
+		}
+		if s.Creations != nil {
+			for _, c := range s.Creations.Of(mc.ID()) {
+				onSession := false
+				if !c.Failed && c.Workspace != "" {
+					for i := range entry.Sessions {
+						if entry.Sessions[i].ID == c.Workspace {
+							entry.Sessions[i].Creating = c.Step
+							onSession = true
+							break
+						}
+					}
+				}
+				if !onSession {
+					entry.Creating = append(entry.Creating, c)
+				}
+			}
 		}
 		out = append(out, entry)
 	}

@@ -43,7 +43,7 @@ The contexts are the bounded contexts of the product, in its own words:
 | Context | Owns | Package(s) |
 |---|---|---|
 | Fleet | the machines, their vitals, the newest versions out there | `machines`, `health` |
-| Sessions | workspaces, tabs, panes; what reaches an agent | `sessions`, `watch`, `radar`, `watchdog`, `handover` |
+| Sessions | workspaces, tabs, panes; what reaches an agent, and the notes queued for one | `sessions`, `watch`, `radar`, `watchdog`, `handover`, `notequeue` |
 | Roster | the model the sidebar draws: the machines laid out as workspaces, tabs and panes, with their badges | `roster` |
 | Live | the page's one event stream: the roster moved, a transcript grew | `live` |
 | Transcripts | what an agent said, read-only | `transcript`, `chat`, `search`, `usage` |

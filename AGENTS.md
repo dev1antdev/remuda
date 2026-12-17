@@ -88,7 +88,11 @@ not style.
   limit's reset (`internal/limits`), an agent schedule's prompt the person
   configured (`internal/schedule`), and, on remuda-core, a send the core
   refused untyped (`status_mismatch`) goes once more in the same request,
-  only to the same agent under the same pid (`core.Adapter.sendTo`).
+  only to the same agent under the same pid (`core.Adapter.sendTo`). One more:
+  an idle Claude Code's own `/exit`, one attempt under a 10 s deadline and
+  nothing else, once the person chose **Put an idle agent to sleep after**,
+  only when it finished, nobody attends it and nothing is pending or running
+  for it (`internal/sleep/idle.go`).
 - **Never `--takeover`.** herdr allows one attached client per terminal;
   stealing the slot is the person's call only, never remuda's.
 - **A test never stops the person's runtime, herdr or core.** A `Server`

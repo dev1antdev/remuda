@@ -23,6 +23,10 @@ export function mergeFromURL(url: string): { host: string; project: string; numb
 // opensPanel says whether a link opens the panel rather than the browser
 export const opensPanel = (url: string): boolean => prFromURL(url) !== null || mergeFromURL(url) !== null;
 
+// isMergeURL says whether a link is a GitLab merge request (the Go mergeURL): gitlab.com's or a company's own,
+// subgroups too, with or without the "/-/" before merge_requests
+export const isMergeURL = (url: string): boolean => mergeFromURL(url) !== null;
+
 // filesURL is the request's Files page on its site: GitHub's /files, GitLab's /diffs
 export const filesURL = (url: string) => {
   const base = url.replace(/\/+$/, "");

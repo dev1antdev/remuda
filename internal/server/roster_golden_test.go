@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/notes"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/radar"
@@ -35,6 +38,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/triggers"
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
 // updateGolden rewrites the roster golden files from the fixture: go test ./internal/server -run RosterGolden -update
@@ -56,8 +60,9 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		}
 	}
 	write("limits.json", `{"bookings":{"local|w1:p1":{"machine":"local","pane":"w1:p1","at":"`+moment+`","text":"continue"}}}`)
-	write("asleep.json", `{"local":{"w2":{"name":"notes","dir":"/code/notes","at":"`+moment+`","agents":[{"pane":"w2:p1","tab":"w2:t1","kind":"claude","session":"s1","dir":"/code/notes"}]}}}`)
+	write("asleep.json", `{"local":{"w2":{"name":"notes","dir":"/code/notes","at":"`+moment+`","agents":[{"pane":"w2:p1","tab":"w2:t1","kind":"claude","session":"s1","dir":"/code/notes"},{"pane":"w2:p2","tab":"w2:t1","kind":"claude","session":"s2","dir":"/code/notes","title":"Fix the tests","idle":true,"unseen":true,"at":"`+moment+`"}]}}}`)
 	write("mutes.json", `[{"machine":"local","dir":"/code/app","until":"`+moment+`"}]`)
+	write("progress.json", `[{"machine":"local","workspace":"w1","pane":"w1:p1","agent":"claude","text":"Reproducing the test failure","at":"`+moment+`"},{"machine":"local","workspace":"w1","pane":"w1:p2","agent":"codex","text":"Checking the old branch","at":"`+moment+`","outdated":true}]`)
 	snap := &coreapi.Snapshot{
 		FocusedPaneID: "w1:p1",
 		Workspaces: []coreapi.WorkspaceInfo{
@@ -75,6 +80,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 			{PaneID: "w1:p1", TabID: "w1:t1", WorkspaceID: "w1", Agent: "claude", AgentStatus: coreapi.StatusBlocked, CWD: "/code/app", TerminalID: "t1"},
 			{PaneID: "w1:p2", TabID: "w1:t1", WorkspaceID: "w1", CWD: "/code/app", TerminalID: "t2"},
 			{PaneID: "w2:p1", TabID: "w2:t1", WorkspaceID: "w2", CWD: "/code/notes", TerminalID: "t3"},
+			{PaneID: "w2:p2", TabID: "w2:t1", WorkspaceID: "w2", CWD: "/code/notes", TerminalID: "t5"},
 			{PaneID: "w3:p1", TabID: "w3:t1", WorkspaceID: "w3", CWD: "/tmp/shell", TerminalID: "t4"},
 		},
 	}
@@ -164,6 +170,27 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 	if offer == nil {
 		t.Fatal("the dev server offer never came")
 	}
+	// background creates: one waiting on its fetch, one failed at its checkout, one whose workspace w1 already stands
+	// open and is on its setup step
+	creations := worktrees.NewCreations()
+	tick := time.Date(2031, 1, 2, 3, 0, 0, 0, time.UTC)
+	creations.Clock = func() time.Time { v := tick; tick = tick.Add(time.Second); return v }
+	first, err := creations.Begin(machines.LocalID, worktrees.Request{Root: "/code/app", Branch: "feature-y"}, "feature-y", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creations.Step(first, worktrees.StepFetch)
+	second, err := creations.Begin(machines.LocalID, worktrees.Request{Root: "/code/app", Branch: "broken"}, "broken", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creations.Fail(second, worktrees.StepCheckout, errors.New("git worktree add: fatal: invalid reference: nope"))
+	third, err := creations.Begin(machines.LocalID, worktrees.Request{Root: "/code/app", Branch: "review"}, "review", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creations.Opened(third, "w1")
+	creations.Step(third, worktrees.StepSetup)
 	return &Server{
 		Machines:  fleet,
 		Watch:     watcher,
@@ -174,6 +201,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		Review:    review.New(dir),
 		Icons:     icon,
 		Notes:     kept,
+		Progress:  progress.Open(dir),
 		Push:      alerts,
 		Scratch:   shells,
 		Jira:      issues,
@@ -182,6 +210,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		Triggers:  watches,
 		Subagents: minions,
 		Health:    health.New(dir, fleet, "v0.0.0-test", false),
+		Creations: creations,
 	}, offer.At
 }
 
@@ -200,13 +229,26 @@ func TestRosterGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the creations' ids are random, so the golden keeps them as placeholders, in the order the records started
+	creationIDs := []string{}
+	for _, c := range s.Creations.Of(machines.LocalID) {
+		creationIDs = append(creationIDs, c.ID)
+	}
 	pin := func(body []byte) []byte {
 		text := strings.ReplaceAll(string(body), `"label":"`+mc.Label()+`"`, `"label":"${label}"`)
 		text = strings.ReplaceAll(text, `"os":"`+runtime.GOOS+`"`, `"os":"${os}"`)
-		return []byte(strings.ReplaceAll(text, string(served), `"${served_at}"`))
+		text = strings.ReplaceAll(text, string(served), `"${served_at}"`)
+		for i, id := range creationIDs {
+			text = strings.ReplaceAll(text, `"id":"`+id+`"`, `"id":"${creation_`+strconv.Itoa(i+1)+`}"`)
+		}
+		return []byte(text)
 	}
 	unpin := func(body []byte) []byte {
-		return []byte(strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS, "\"${served_at}\"", string(served)).Replace(string(body)))
+		text := strings.NewReplacer("${label}", mc.Label(), "${os}", runtime.GOOS, "\"${served_at}\"", string(served)).Replace(string(body))
+		for i, id := range creationIDs {
+			text = strings.ReplaceAll(text, `"id":"${creation_`+strconv.Itoa(i+1)+`}"`, `"id":"`+id+`"`)
+		}
+		return []byte(text)
 	}
 	cases := []struct {
 		name       string

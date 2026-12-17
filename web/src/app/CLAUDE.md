@@ -80,7 +80,9 @@
   palette, search, alerts, activity, schedules, usage, the
   release install), the notice, the
   confirm, the file viewer, the search viewer, a jump, the find bar; `actions` are the
-  only writes. `current.ts` derives the shown pane from the requested
+  only writes. `holdShown` (New worktree's Create, before the request) writes the pane on screen into `requested` when
+  none was asked for, so a background worktree never takes its place — an action at the press, not an effect.
+  `current.ts` derives the shown pane from the requested
   one, falling back to the first agent pane, never the floating
   terminal's shell (`shownPane.ts`, tested) — nothing fixes selection up
   in effects. `url.ts`: the address bar follows the store once the roster has answered (before that a link's pane stays in the address rather than being dropped for a moment)

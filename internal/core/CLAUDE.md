@@ -108,8 +108,8 @@
   labelled for a tab or workspace the document lacks in one of its own, an
   unlabelled terminal in a workspace of its own (`core-<address>`, named
   after its folder); a tab with no live terminal and a workspace with no tab
-  are left out; a pane's id is its terminal's address, its size the
-  terminal's grid, its `CWD` the shell's — the terminal's folder, moved
+  are left out; a pane's id is its terminal's address and its `CreatedMs` the terminal's creation (`created_ms`), its
+  size the terminal's grid, its `CWD` the shell's — the terminal's folder, moved
   whenever its own shell holds it (`followShell`) — and `ForegroundCWD` the
   foreground process's; a workspace carries the document's folder as
   `WorkspaceInfo.Folder` (never from the core), which `Snapshot.WorkspaceDir`
@@ -458,3 +458,8 @@
   page sends none, `handlePaneWS` drops it); `Viewers` counts the
   person's open ones, never a link's, so a TV watching never silences a
   push.
+- `Adapter.AgentExit(target, text, within)` is the idle sleep's one exit: the same look as `StagePrompt`, then a
+  single `terminal.send` under `within` and never a second send after `status_mismatch`; a context deadline
+  withdraws a send the core holds for a person's fresh draft. `Client.Send` takes an optional `foreground` pid, named
+  by `AgentStartWith` on a core with `send_foreground`, so a start is refused rather than pasted into a program that
+  took the terminal meanwhile.

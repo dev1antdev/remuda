@@ -15,6 +15,16 @@ import (
 // when that stands free in the same folder, a new tab of the workspace for a pane gone, never in a shell that runs
 // something. What does not start stays asleep for the next wake, and the job says why.
 func (s *Service) Wake(mc *machines.Machine, workspaceID string) (Started, error) {
+	if err := s.claim(mc.ID(), workspaceID, "wake"); err != nil {
+		return Started{}, err
+	}
+	claimed := true
+	defer func() {
+		if claimed {
+			s.release(mc.ID(), workspaceID)
+		}
+	}()
+	// the record is read after the claim: an agent put to sleep meanwhile is in it too
 	w, ok := s.Store.Of(mc.ID(), workspaceID)
 	if !ok {
 		return Started{}, ErrNotAsleep
@@ -26,21 +36,76 @@ func (s *Service) Wake(mc *machines.Machine, workspaceID string) (Started, error
 	if err != nil {
 		return Started{}, err
 	}
-	if err := s.claim(mc.ID(), workspaceID, "wake"); err != nil {
-		return Started{}, err
-	}
 	var lines []string
 	for _, a := range w.Agents {
 		lines = append(lines, fmt.Sprintf("%s in %s   (%s)", restart.Title(a.Kind), a.Pane, restart.Resume(a.Kind, a.Session)))
 	}
 	command := "# on " + mc.Label() + ", through remuda-core: each agent started again on its session, in its own shell or a new tab\n" + strings.Join(lines, "\n")
 	checks := func(a Agent) error { return restart.CanResume(mc, a.Kind, a.Session, a.Dir) }
+	claimed = false // the job releases it
 	job := s.Jobs.Run(mc, "Wake "+w.Name, command, func(say func(string)) error {
 		defer s.release(mc.ID(), workspaceID)
 		defer s.refresh(mc)
 		return s.wakeAll(client, mc.ID(), workspaceID, w, checks, say)
 	})
 	return Started{Job: job.ID, Agents: len(w.Agents)}, nil
+}
+
+// WakePane starts one agent an idle sleep put to sleep again on its session, a job the page follows: the same shell
+// when it stands free, a new tab of its workspace for a pane gone, never in a shell that runs something. What does
+// not come back stays asleep for the next press, and the job says why.
+func (s *Service) WakePane(mc *machines.Machine, paneID string) (Started, error) {
+	client, _, err := mc.Ready()
+	if err != nil {
+		return Started{}, err
+	}
+	workspaceID, _, ok := s.Store.IdleAgent(mc.ID(), paneID)
+	if !ok {
+		return Started{}, ErrNotAsleep
+	}
+	if err := s.claim(mc.ID(), workspaceID, "wake"); err != nil {
+		return Started{}, err
+	}
+	claimed := true
+	defer func() {
+		if claimed {
+			s.release(mc.ID(), workspaceID)
+		}
+	}()
+	var a Agent
+	workspaceID, a, ok = s.Store.IdleAgent(mc.ID(), paneID)
+	if !ok {
+		return Started{}, ErrNotAsleep
+	}
+	w, _ := s.Store.Of(mc.ID(), workspaceID)
+	title := restart.Title(a.Kind)
+	command := "# on " + mc.Label() + ", through remuda-core: " + title + " started again on its session, in its own shell or a new tab\n" +
+		fmt.Sprintf("%s in %s   (%s)", title, a.Pane, restart.Resume(a.Kind, a.Session))
+	checks := func(a Agent) error { return restart.CanResume(mc, a.Kind, a.Session, a.Dir) }
+	claimed = false // the job releases it
+	job := s.Jobs.Run(mc, "Wake "+title+" in "+w.Name, command, func(say func(string)) error {
+		defer s.release(mc.ID(), workspaceID)
+		defer s.refresh(mc)
+		return s.wakePane(client, mc.ID(), workspaceID, w.Name, a, checks, say)
+	})
+	return Started{Job: job.ID, Agents: 1}, nil
+}
+
+// wakePane wakes one agent and settles the record: back or forgotten takes it off, kept replaces it. The job says
+// why it stayed asleep or could not come back.
+func (s *Service) wakePane(client Client, machineID, workspaceID, name string, a Agent, checks func(Agent) error, say func(string)) error {
+	o := s.wakeOne(client, machineID, workspaceID, a, checks, say)
+	s.Store.settle(machineID, workspaceID, a.Pane, o.kept)
+	title := restart.Title(a.Kind)
+	switch {
+	case o.back:
+		say(fmt.Sprintf("%s in %s is back on its conversation", title, name))
+		return nil
+	case o.kept != nil:
+		return fmt.Errorf("%s in %s is still asleep: %s", title, name, o.why)
+	default:
+		return fmt.Errorf("%s in %s cannot come back: %s", title, name, o.why)
+	}
 }
 
 // outcome is what a wake did with one agent: back, still asleep (with the agent as it stands now: a new tab's pane),
@@ -51,24 +116,25 @@ type outcome struct {
 	why  string
 }
 
-// wakeAll wakes the agents one after another and keeps asleep the ones that did not come back.
+// wakeAll wakes the agents one after another and settles each on the record: back or gone takes it off, kept
+// replaces it. An agent recorded meanwhile is left as the record has it.
 func (s *Service) wakeAll(client Client, machineID, workspaceID string, w Workspace, checks func(Agent) error, say func(string)) error {
-	var kept []Agent
 	var still, gone []string
 	back := 0
 	for _, a := range w.Agents {
 		o := s.wakeOne(client, machineID, workspaceID, a, checks, say)
 		switch {
 		case o.back:
+			s.Store.settle(machineID, workspaceID, a.Pane, nil)
 			back++
 		case o.kept != nil:
-			kept = append(kept, *o.kept)
+			s.Store.settle(machineID, workspaceID, a.Pane, o.kept)
 			still = append(still, fmt.Sprintf("%s in %s (%s)", restart.Title(a.Kind), a.Pane, o.why))
 		default:
+			s.Store.settle(machineID, workspaceID, a.Pane, nil)
 			gone = append(gone, fmt.Sprintf("%s in %s (%s)", restart.Title(a.Kind), a.Pane, o.why))
 		}
 	}
-	s.Store.keep(machineID, workspaceID, kept)
 	if len(gone) > 0 {
 		say("forgotten, since they cannot come back: " + strings.Join(gone, ", "))
 	}
@@ -102,6 +168,10 @@ func (s *Service) wakeOne(client Client, machineID, workspaceID string, a Agent,
 	p, found := restart.Lookup(snap, a.Pane)
 	switch {
 	case found && p.Agent == a.Kind && restart.SessionOf(&p) == a.Session:
+		if a.Exit == "pending" {
+			say(fmt.Sprintf("· %s (%s): it is still leaving", title, a.Pane))
+			return keep("it is still leaving", a)
+		}
 		say(fmt.Sprintf("· %s (%s): back already", title, a.Pane))
 		return outcome{back: true}
 	case found && p.Agent != "":

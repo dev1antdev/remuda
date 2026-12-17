@@ -48,7 +48,10 @@
   written for an agent is never typed into a pane without one, whose shell
   would run every line; `ErrNoAgent` when none is ready, `ErrAgentBusy`
   while a menu is open, `ErrNotSubmitted` for a prompt remuda-core pasted
-  but left unsubmitted, each a 409 that leaves the person's draft; **a message
+  but left unsubmitted, each a 409 that leaves the person's draft;
+  `NotDelivered` names those outcomes that did not surely reach the agent;
+  `Untouched` the three refusals made before typing anything
+  (`ErrAgentBusy`, `ErrNoAgent`, `ErrAgentWorking`, `settle.go`); **a message
   that names a picture gets a second Enter** — `settle.go`,
   tested on a paper client: the core writes the paste and its Enter as
   one, Claude Code swallows an Enter that arrives while it takes a paste
@@ -108,3 +111,17 @@
   arguments, a first prompt; a Recipe pick above the fold fills them
   all with a saved recipe, and the fold ends with "Save as recipe…" and
   "Manage recipes…", see `internal/recipes/CLAUDE.md`).
+  **A tracked send's receipt** (`receipt.go`, tested): `Input.Receipts` (`NewReceipts` in `NewInput`) keeps what
+  became of each send the chat gave an id to, in memory alone — `ReceiptFor` 15 min after it settled, a claim
+  `ClaimFor` 24 h, `maxReceipts` 16384, a random boot id, one mutex. `SubmitTracked` (`""` is `Submit`) runs
+  `Begin` before `Submit`'s lock waits and `Settle` after: a known id is `ErrReceiptTaken` and a full book
+  `ErrReceiptsFull`, neither typing anything. `Check` sweeps settled receipts past `ReceiptFor` and claims past
+  `ClaimFor` — a pending receipt is never swept — answers `{state, error?, uptime, kept, boot}`, and claims an id it
+  never saw as given up on (`unknown`), so no request arriving under it later is admitted. `ReceiptOf` reads the
+  outcome off `Submit`'s error: nil is delivered; `ErrNotSubmitted` (the core says the paste went in without an
+  Enter) is pasted; `ErrAskedMeanwhile`, `ErrLeftMeanwhile`, `ErrNotEntered` and `*UnconfirmedError` are
+  unconfirmed; anything else is refused. `Delivery.Try` (`sendFailed`, `settleFailed`, tested) wraps in
+  `UnconfirmedError` — its words the inner error's, `Unwrap` kept — a `send()`/`AgentPrompt` failure that is
+  neither a known untyped core refusal (`agent_not_ready`, `agent_blocked`, `agent_left`, `agent_working`,
+  `agent_not_found`, `pane_not_found`, `invalid_request`, `not_submitted`) nor `not_submitted`, and any `then`
+  failure but the three settle sentinels; a `StagePrompt` look's failure is unchanged.

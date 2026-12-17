@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PRStatus, PullRequest } from "./api";
-import { actionLabel, actionsFor, canHandFailure, canRemoveWorktree, canSendReview, handedWords } from "./prActions";
+import { actionLabel, actionsFor, canHandFailure, canInspectPipeline, canRemoveWorktree, canSendReview, handedWords } from "./prActions";
 
 const status = (over: Omit<Partial<PRStatus>, "checks"> & { checks?: Partial<PRStatus["checks"]> } = {}): PRStatus => ({
   state: "OPEN",
@@ -46,6 +46,16 @@ describe("what the request's state allows", () => {
     expect(actionsFor(pr(status()))).toEqual(["review"]);
     expect(actionsFor(pr(status({ checks: { total: 1, fail: 1 } })))).toEqual(["failure", "review"]);
     expect(actionsFor(pr(status({ state: "MERGED", checks: { total: 1, fail: 1 } })))).toEqual([]);
+  });
+
+  it("offers the failed jobs dialog for a read GitLab merge request, whatever its state and counts", () => {
+    const mr = (s?: PRStatus): PullRequest => ({ url: "https://gitlab.example.com/team/app/-/merge_requests/9", label: "MR !9", status: s });
+    expect(canInspectPipeline(mr(status({ checks: { total: 3, pass: 2, fail: 1 } })))).toBe(true);
+    expect(canInspectPipeline(mr(status()))).toBe(true);
+    expect(canInspectPipeline(mr(status({ state: "MERGED", checks: { total: 1, fail: 1 } })))).toBe(true);
+    expect(canInspectPipeline(mr(undefined))).toBe(false);
+    expect(canInspectPipeline(pr(status({ checks: { total: 1, fail: 1 } })))).toBe(false);
+    expect(canInspectPipeline(undefined)).toBe(false);
   });
 
   it("says each row and each toast with the request's label", () => {

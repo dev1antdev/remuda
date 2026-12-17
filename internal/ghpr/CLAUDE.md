@@ -185,4 +185,6 @@
   request title (a `.linkish` button, the person's alone), the ⋯ menu
   and palette, and a click on either request's link in an agent's answer
   (`FollowPRLinks` via `opensPanel`). Not
-  covered: writes, pipelines and lists for GitLab merge requests; GitHub Enterprise hosts.
+  covered: writes and lists for GitLab merge requests (their failed jobs
+  and child pipelines are the separate dialog `features/pr/Pipeline.tsx`,
+  `internal/prstatus`'s `pipeline.go`); GitHub Enterprise hosts.

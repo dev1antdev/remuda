@@ -73,6 +73,27 @@ export type Log = { text: string; cut: boolean; problem?: Problem };
 export type PRFile = { path: string; previous?: string; status: string; additions: number; deletions: number; patch?: string; no_patch?: boolean };
 export type Files = { files: PRFile[]; cut?: boolean; problem?: Problem };
 
+// A GitLab merge request's failed jobs: its head pipeline, every downstream pipeline its trigger jobs started, and the
+// end of one job's log on demand.
+export type PipelineCommit = { sha: string; short: string; title?: string };
+export type FailedJob = { id: number; name: string; stage: string; status: string; reason?: string; allow_failure: boolean; trigger?: boolean; web_url: string };
+export type Pipeline = {
+  id: number;
+  project: string;
+  status: string;
+  web_url: string;
+  commit: PipelineCommit;
+  via?: string[]; // the trigger jobs that led here, outermost first
+  error?: string;
+  triggers_error?: string;
+  elsewhere?: boolean;
+  more?: boolean;
+  unread?: boolean;
+  failed: FailedJob[];
+};
+export type PipelineTree = { label: string; url: string; pipelines: Pipeline[]; cut?: boolean };
+export type Trace = { text: string; cut: boolean };
+
 const q = (params: Record<string, string | number | undefined>) =>
   Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== "")
@@ -97,6 +118,8 @@ export const fetchJob = (machine: string, repo: string, job: number) => getJSON<
 export const fetchLog = (machine: string, repo: string, job: number) => getJSON<Log>(`/api/pr/log?${q({ machine, repo, job })}`);
 export const fetchFiles = (machine: string, ref: PRRef) =>
   getJSON<Files>(ref.url ? `/api/pr/files?${q({ machine, url: ref.url })}` : `/api/pr/files?${q({ machine, repo: ref.repo, number: ref.number })}`, pageHeaders);
+export const fetchPipeline = (machine: string, pane: string) => getJSON<PipelineTree>(`/api/pr/pipeline?${q({ machine, pane })}`);
+export const fetchTrace = (machine: string, pane: string, project: string, job: number) => getJSON<Trace>(`/api/pr/trace?${q({ machine, pane, project, job })}`);
 
 type Target = { machine: string; repo: string; number: number };
 export const postComment = (to: Target, body: string) => sendJSON("POST", "/api/pr/comment", { ...to, body });

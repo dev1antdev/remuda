@@ -78,15 +78,21 @@ func OpenDevices(dir string) (*Devices, error) {
 
 // Mint signs a browser in: a random secret whose hash is kept, a name read off the user agent; the cookie value carries the id and the secret.
 func (d *Devices) Mint(ip, agent string) (cookie string, device Device, err error) {
-	return d.mint(ip, agent, "")
+	return d.mint(ip, agent, "", "")
 }
 
 // MintViewer signs a browser in through a viewer link: a device like any other, marked as a viewer and tied to the key.
 func (d *Devices) MintViewer(ip, agent, keyID string) (cookie string, device Device, err error) {
-	return d.mint(ip, agent, keyID)
+	return d.mint(ip, agent, keyID, "")
 }
 
-func (d *Devices) mint(ip, agent, viewerKey string) (cookie string, device Device, err error) {
+// MintPaired signs a browser in with a pairing code: a device like Mint's, made only while the device that made the
+// code (issuer, "" for the token) is still signed in, checked under the same lock a revoke takes.
+func (d *Devices) MintPaired(ip, agent, issuer string) (cookie string, device Device, err error) {
+	return d.mint(ip, agent, "", issuer)
+}
+
+func (d *Devices) mint(ip, agent, viewerKey, issuer string) (cookie string, device Device, err error) {
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return "", Device{}, err
@@ -97,6 +103,11 @@ func (d *Devices) mint(ip, agent, viewerKey string) (cookie string, device Devic
 	device.Name = device.Kind()
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if issuer != "" {
+		if _, ok := d.list[issuer]; !ok {
+			return "", Device{}, ErrNoDevice
+		}
+	}
 	d.list[device.ID] = &device
 	if viewerKey != "" {
 		d.pruneViewersLocked(now)

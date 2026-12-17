@@ -54,6 +54,37 @@ func Leave(client Leaver, paneID, kind string, typed func(string), say func(stri
 	return state, nil
 }
 
+// ExitWithin bounds the single exit typed by the idle sleep: a send the core holds for a person's fresh draft is
+// withdrawn by it.
+var ExitWithin = 10 * time.Second
+
+// Exiter is a client that offers one exit typed once and nothing else: never a second send after the agent moved.
+type Exiter interface {
+	AgentExit(target, text string, within time.Duration) error
+}
+
+// LeaveOnce asks an agent to leave with one exit and nothing else: the kind's own exit through the client's
+// AgentExit under ExitWithin, no keys, no second send, no retry. typed hears the exit once it may have reached the
+// agent. A client without AgentExit refuses before typing anything.
+func LeaveOnce(client Leaver, paneID, kind string, typed func(string)) (Left, error) {
+	a, ok := agents[kind]
+	if !ok {
+		return LeftStill, fmt.Errorf("remuda does not know how %s leaves", kind)
+	}
+	ex, ok := client.(Exiter)
+	if !ok {
+		// a refusal before anything is typed: agent_not_ready is one the idle sleep's untypedRefusals holds
+		return LeftStill, &coreapi.Error{Code: "agent_not_ready", Message: "this machine offers no single-attempt exit"}
+	}
+	if err := ex.AgentExit(paneID, a.exit, ExitWithin); err != nil {
+		return LeftStill, fmt.Errorf("%s: %w", a.exit, err)
+	}
+	if typed != nil {
+		typed(a.exit)
+	}
+	return waitShell(client, paneID, kind, 20), nil
+}
+
 // waitShell looks at the pane until it has no agent, is gone or runs something else; LeftStill after that many looks.
 func waitShell(client Leaver, paneID, kind string, looks int) Left {
 	seen := false
