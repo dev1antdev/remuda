@@ -14,6 +14,7 @@ import type { BudgetStatus } from "@/features/usage/api";
 import { keepNewest, type OnPageAlert } from "@/features/alerts/onpage";
 import { modeOf, readURL } from "./url";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, lensToOpen, openLensOf } from "./openLens";
+import { heldSelection, type Located } from "./shownPane";
 
 export type Lens = "chat" | "terminal" | "changes" | "git";
 export type Mode = "herdr" | "jira" | "code" | "review";
@@ -149,6 +150,11 @@ export const actions = {
   selectPane(machineId: string, paneId: string) {
     app.set({ requested: { machineId, paneId }, viewer: null, drawer: false, mode: "herdr" });
     writePref("mode", "herdr");
+  },
+  // the pane on screen kept as asked for when nothing was asked yet, so a background start never takes its place
+  holdShown(shown: Located | null) {
+    const held = heldSelection(app.get().requested, shown);
+    if (held) app.set({ requested: held });
   },
   // a pane brought up by a notification, the Mac app's menu, an Activity row or Alt+N: the lens the person chose for that
   openPane(machineId: string, paneId: string) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Machine } from "@/features/roster/api";
-import { shownPane, type Located } from "./shownPane";
+import { heldSelection, shownPane, type Located } from "./shownPane";
 
 const pane = (id: string, agent = "") => ({ id, agent, cwd: "/tmp", title: "", status: "idle", focused: false, cols: 80, rows: 24 });
 const session = (id: string, panes: ReturnType<typeof pane>[], scratch = false) => ({ id, name: id, dir: `/tmp/${id}`, scratch, tabs: [{ id: `${id}:t1`, label: "1", number: 1, named: false, status: "idle", panes }] });
@@ -24,5 +24,14 @@ describe("shownPane", () => {
     expect(shownPane(roster([session("scratch", [pane("w1:p1", "claude")], true), session("web", [pane("w3:p1")])]), null)?.pane.id).toBe("w3:p1");
     expect(shownPane(roster([session("scratch", [pane("w1:p1", "claude")], true)]), null)).toBeNull();
     expect(shownPane([], null)).toBeNull();
+  });
+});
+
+describe("heldSelection", () => {
+  it("holds the pane on screen only when nothing was asked for", () => {
+    const [shown] = roster([session("web", [pane("w3:p1")])]);
+    expect(heldSelection({ machineId: "local", paneId: "w2:p1" }, shown!)).toBeNull();
+    expect(heldSelection(null, null)).toBeNull();
+    expect(heldSelection(null, shown!)).toEqual({ machineId: "local", paneId: "w3:p1" });
   });
 });

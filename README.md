@@ -59,6 +59,21 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   from origin. A line under the branch says exactly what *Create* will do
   before you press it, and the agent's first prompt for an issue or a
   pull request is filled in from the project's template, there to edit.
+  **Create carries out in the background**: the dialog closes once the
+  request is checked, and the sidebar shows the progress — a row in the
+  repository's folder while the fetch and the checkout run, then on the
+  workspace's own card the files `.worktreeinclude` names, the setup
+  script (to its end, whether it runs in the terminal or in a Setup tab)
+  and the agent. A ready worktree never takes the focus. A fetch or
+  checkout that fails leaves the row red with its step and git's own
+  words, **Retry** (the create made again from a fresh read: a checkout
+  of the branch that already stands there is opened as it is, with no
+  `.worktreeinclude` copy and no setup, and never a second worktree or
+  branch) and **Dismiss** (the row goes; nothing on disk is touched);
+  a second Create of the same branch while one goes or has failed is
+  refused. What does not go through after the workspace is open — an
+  agent that did not start, a setup that ended with a non-zero code —
+  is a notice in the activity and a push; success is silent.
   **Project settings…** in the folder's ⋯ keeps, per repository, the base,
   where worktrees go, the issue's branch name, the agent and prompts they
   start with, and a **setup script** — the repository's own `herdr.yaml`

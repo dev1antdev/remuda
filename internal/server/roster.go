@@ -25,7 +25,7 @@ func (s *Server) roster() roster.Sources {
 		Limits: s.Limits, Subagents: s.Subagents, Triggers: s.Triggers, Review: s.Review, Icons: s.Icons,
 		Push: s.Push, Notes: s.Notes, Jira: s.Jira, Ports: s.Ports, Collisions: s.Collisions, Sleep: s.Sleep,
 		Scratch: s.Scratch, Health: s.Health, Awake: s.Awake, Updates: s.Updates, Retire: s.Retire, Feed: s.Feed,
-		Budgets: s.Budgets, Tailscale: s.Tailscale, Hidden: s.viewerOwn,
+		Budgets: s.Budgets, Creations: s.Creations, Tailscale: s.Tailscale, Hidden: s.viewerOwn,
 	}
 }
 

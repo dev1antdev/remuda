@@ -1167,6 +1167,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
     }
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
+  if (dressCreating) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.creating = CREATING; // worktrees being made in the background, one failed
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
   roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
   roster.offers = [PLAN_OFFER.id]; // a schedule Claude's plan limit holds, offered on Codex (fakeOffers answers it)
@@ -1174,6 +1175,14 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   const headers = responseHeaders.filter((h) => !/^(etag|content-length|content-encoding)$/i.test(h.name));
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify(roster)).toString("base64") });
 }
+
+// CREATING is what the sidebar draws for the worktrees made in the background while dressCreating is on: one on its
+// checkout step and one failed there; the buttons are never pressed (Retry would go to the server with a fake id)
+let dressCreating = false;
+const CREATING = [
+  { id: "c-run", root: appDir, branch: "feature-z", step: "checkout", started: iso(now - 20e3) },
+  { id: "c-fail", root: appDir, branch: "broken", step: "checkout", failed: true, error: "git worktree add: fatal: invalid reference: nope", started: iso(now - 90e3) },
+];
 
 // STOPPED is what a reboot stopped on this machine while dressStopped is on: two chats in panes herdr does not have,
 // each with the folder and the command that brings it back, and an agent herdr ran before a move to remuda-core;
@@ -2332,26 +2341,100 @@ async function worktreeScreens() {
   });
 }
 
-// newWorktreeFlow makes a worktree the way the dialog asks for it, the project's setup script run first in its terminal,
-// then a run action's command typed into a split beside it, then the worktree, made dirty, removed as its look showed it
+// creatingScreens: the background worktree creations on the sidebar — the stub row of one being checked out and the row
+// of one that failed, with its Retry and Dismiss — dressed on the browser's copy of the roster (no button is pressed)
+async function creatingScreens() {
+  await screen("sidebar-creating", {
+    open: async () => {
+      dressCreating = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the Agents page did not come back");
+      if (!(await until(() => present(".ws-item.is-creating"), 6))) failed("the creation row is not drawn");
+    },
+    expect: [".ws-item.is-creating", ".ws-item.is-failed .linkish"],
+    close: async () => {
+      dressCreating = false;
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the Agents page did not come back");
+    },
+  });
+}
+
+const localMachine = async () => (await api("GET", "/api/roster")).machines.find((m) => m.id === "local");
+
+// newWorktreeFlow makes a worktree the way the dialog asks for it in the background: the project's setup script run
+// first in its terminal and held on a release file until the test saw its step on the card, then a run action's
+// command typed into a split beside it, then the worktree, made dirty, removed as its look showed it; then a checkout
+// that fails and a Retry that opens a checkout made outside remuda rather than making a second
 async function newWorktreeFlow() {
   where = `${pass.name} › new-worktree-flow`;
   const screenOf = async (pane) => (await api("GET", `/api/screen?machine=local&pane=${encodeURIComponent(pane)}`).catch(() => ({ text: "" }))).text ?? "";
-  const settings = await api("PUT", "/api/repos/settings", { machine: "local", root: appDir, settings: { setup: "echo e2e-setup-ran", actions: [{ name: "Echo", command: "echo e2e-run-ok", place: "right" }] } });
+  const release = `${tmp}/display/setup-release`;
+  rmSync(release, { force: true });
+  const setup = `until [ -e '${release.replaceAll("'", "'\\''")}' ]; do sleep 0.2; done; echo e2e-setup-ran`;
+  const settings = await api("PUT", "/api/repos/settings", { machine: "local", root: appDir, settings: { setup, actions: [{ name: "Echo", command: "echo e2e-run-ok", place: "right" }] } });
   const action = settings.settings.actions[0];
   const created = await api("POST", "/api/worktrees", { machine: "local", workspace: app.id, root: appDir, branch: "e2e-made", base: "main", name: "e2e-made", agent: "shell", pick: { kind: "new" }, setup: "run" });
-  made.push(created.id);
-  check(created.action === "new" && created.setup === "first", `the create answered ${JSON.stringify(created)}`);
-  if (!(await until(async () => (await screenOf(created.pane)).includes("Setup finished."), 40))) failed(`the setup did not finish in the worktree's terminal: ${(await screenOf(created.pane)).slice(-300)}`);
-  check((await screenOf(created.pane)).includes("e2e-setup-ran"), "the project's setup script did not run");
-  const ran = await api("POST", "/api/run", { machine: "local", workspace: created.id, pane: created.pane, root: appDir, action: action.id });
+  check(typeof created.creation === "string" && created.creation.length > 0 && created.branch === "e2e-made", `the create answered ${JSON.stringify(created)}`);
+  // the stub row leaves once the workspace is on the roster, and its card says the setup is on its step
+  const waiting = await until(async () => {
+    const machine = await localMachine();
+    const session = machine?.sessions.find((s) => (s.worktree?.checkout_path ?? "").endsWith("/e2e-made"));
+    const stub = (machine?.creating ?? []).some((c) => c.id === created.creation);
+    return session && !stub && session.creating === "setup" ? session : null;
+  }, 60);
+  if (!waiting) failed("the creation never reached its setup step on the roster");
+  const ws = waiting ?? { id: "", active_tab_id: "", tabs: [] };
+  const pane = ws.tabs.find((t) => t.id === ws.active_tab_id)?.panes[0]?.id ?? ws.tabs[0]?.panes[0]?.id ?? "";
+  const path = ws.worktree?.checkout_path ?? "";
+  if (ws.id) made.push(ws.id);
+  writeFileSync(release, "go\n");
+  const ended = await until(async () => {
+    const machine = await localMachine();
+    const session = machine?.sessions.find((s) => s.id === ws.id);
+    const stub = (machine?.creating ?? []).some((c) => c.id === created.creation);
+    return session && !session.creating && !stub && (await screenOf(pane)).includes("Setup finished.") ? true : null;
+  }, 40);
+  if (!ended) failed(`the setup did not finish in the worktree's terminal: ${(await screenOf(pane)).slice(-300)}`);
+  check((await screenOf(pane)).includes("e2e-setup-ran"), "the project's setup script did not run");
+  const ran = await api("POST", "/api/run", { machine: "local", workspace: ws.id, pane, root: appDir, action: action.id });
   if (!(await until(async () => (await screenOf(ran.pane)).includes("e2e-run-ok"), 30))) failed("the run action's command did not run in its split");
-  writeFileSync(`${created.path}/draft.txt`, "not committed\n");
-  const look = await api("GET", `/api/worktrees/${encodeURIComponent(created.id)}/removal?machine=local`);
+  writeFileSync(`${path}/draft.txt`, "not committed\n");
+  const look = await api("GET", `/api/worktrees/${encodeURIComponent(ws.id)}/removal?machine=local`);
   check(look.dirty === 1 && look.branch === "e2e-made", `the look is ${JSON.stringify(look)}`);
-  const gone = await api("POST", `/api/worktrees/${encodeURIComponent(created.id)}/remove`, { machine: "local", delete_branch: true, stamp: look.stamp, keep_folder: false });
-  check(gone.worktree?.removed === true && !existsSync(created.path), `the removal answered ${JSON.stringify(gone)}`);
-  made.splice(made.indexOf(created.id), 1);
+  const gone = await api("POST", `/api/worktrees/${encodeURIComponent(ws.id)}/remove`, { machine: "local", delete_branch: true, stamp: look.stamp, keep_folder: false });
+  check(gone.worktree?.removed === true && !existsSync(path), `the removal answered ${JSON.stringify(gone)}`);
+  made.splice(made.indexOf(ws.id), 1);
+
+  // a checkout that fails is a failed row; Retry opens the checkout made here outside remuda as it stands, never a second
+  const retryDir = `${tmp}/display/e2e-retry`;
+  rmSync(retryDir, { recursive: true, force: true });
+  const broken = await api("POST", "/api/worktrees", { machine: "local", workspace: app.id, root: appDir, branch: "e2e-retry", base: "no-such-base", name: "e2e-retry", agent: "shell", pick: { kind: "new" } });
+  check(typeof broken.creation === "string" && broken.creation.length > 0, `the failing create answered ${JSON.stringify(broken)}`);
+  const failedRow = await until(async () => {
+    const machine = await localMachine();
+    return (machine?.creating ?? []).find((c) => c.id === broken.creation && c.failed && c.step === "checkout");
+  }, 30);
+  if (!failedRow) failed("the failed create never showed as a failed row");
+  git(appDir, "worktree", "add", "-q", "-b", "e2e-retry", retryDir);
+  await api("POST", `/api/worktrees/creations/${encodeURIComponent(broken.creation)}/retry`, { machine: "local" });
+  const retrySession = await until(async () => (await sessions()).find((s) => (s.worktree?.checkout_path ?? "").endsWith("/e2e-retry")), 30);
+  if (!retrySession) failed("Retry did not open the checkout made outside remuda");
+  else {
+    made.push(retrySession.id);
+    const trees = git(appDir, "worktree", "list", "--porcelain")
+      .toString()
+      .split("\n")
+      .filter((l) => l.startsWith("worktree ") && l.endsWith("/e2e-retry"));
+    check(trees.length === 1, `the e2e-retry worktrees: ${trees.length}`);
+    const left = await until(async () => {
+      const machine = await localMachine();
+      const gone = !(machine?.creating ?? []).some((c) => c.id === broken.creation) && !(machine?.sessions ?? []).some((s) => s.id === retrySession.id && s.creating);
+      return gone ? true : null;
+    }, 20);
+    if (!left) failed("the retried creation never ended");
+  }
   await api("PUT", "/api/repos/settings", { machine: "local", root: appDir, settings: {} });
 }
 
@@ -2611,6 +2694,7 @@ async function runPass() {
     expect: [".modal"],
   });
   await worktreeScreens();
+  await creatingScreens();
   await screen("machine-menu", {
     open: async () => {
       await sidebarOpen();
