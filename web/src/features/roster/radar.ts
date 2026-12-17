@@ -115,8 +115,8 @@ export function agentRows(s: Session, prefs: RadarPrefs): AgentRow[] {
   for (const tab of s.tabs) {
     let first = true;
     for (const pane of tab.panes) {
-      if (!pane.agent && !prefs.shells) continue;
-      const last = pane.radar?.state === "working" ? Number.MAX_SAFE_INTEGER : (pane.radar?.last_active ?? 0);
+      if (!pane.agent && !pane.asleep && !prefs.shells) continue;
+      const last = pane.asleep ? Date.parse(pane.asleep.at) || 0 : pane.radar?.state === "working" ? Number.MAX_SAFE_INTEGER : (pane.radar?.last_active ?? 0);
       out.push({ session: s, tab, pane, last, head: first, index: out.length });
       first = false;
     }

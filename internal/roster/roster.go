@@ -100,9 +100,11 @@ type Pane struct {
 	Rows    int    `json:"rows"`
 	// an agent's lifecycle as a person reads it (held done, held question, last activity); nil for a shell
 	Radar *radar.Display `json:"radar,omitempty"`
-	Usage *usage.Display `json:"usage,omitempty"`
-	Said  string         `json:"said,omitempty"` // the first line of the last answer, once the agent finished
-	PR    *PR            `json:"pr,omitempty"`   // the last pull or merge request the agent named
+	// Asleep is a bare shell an idle agent was put to sleep in: who slept there, since when, unread or not
+	Asleep *sleep.PaneStatus `json:"asleep,omitempty"`
+	Usage  *usage.Display    `json:"usage,omitempty"`
+	Said   string            `json:"said,omitempty"` // the first line of the last answer, once the agent finished
+	PR     *PR               `json:"pr,omitempty"`   // the last pull or merge request the agent named
 	// a subscription limit the agent stopped on, and the person's booking to continue it after the reset
 	Limit *limits.PaneLimit `json:"limit,omitempty"`
 	// how many of its live conversation's subagents work and the first of them by name, for the sidebar; nil for none
@@ -235,6 +237,9 @@ func (s Sources) Sessions(machineID string, snap *coreapi.Snapshot) []Session {
 		}
 		if s.Triggers != nil {
 			entry.Serves = s.Triggers.OfferOf(machineID, pane.PaneID)
+		}
+		if pane.Agent == "" && s.Sleep != nil {
+			entry.Asleep = s.Sleep.Store.PaneStatus(machineID, pane.WorkspaceID, pane.PaneID)
 		}
 		if pane.Agent != "" {
 			display := s.Radar.Display(machineID, pane)

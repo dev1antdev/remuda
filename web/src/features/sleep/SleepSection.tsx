@@ -5,8 +5,9 @@ import { useState } from "react";
 import { t } from "@/lib/i18n";
 import { useQuery } from "@/lib/query";
 import { errMsg } from "@/lib/text";
-import { Notice } from "@/ui";
+import { Notice, Select } from "@/ui";
 import { fetchSleepSettings, saveSleepSettings, type SleepSettings } from "./api";
+import { IDLE_CHOICES, idleChoiceWords } from "./sleep";
 
 export default function SleepSection() {
   const { data, mutate } = useQuery(fetchSleepSettings, []);
@@ -37,6 +38,15 @@ export default function SleepSection() {
           <small>{t("When a machine comes back from a reboot, the chats it stopped start again on their sessions by themselves, a row in the activity saying what came back. Off, a toast and the machine's ⓘ offer them in Resume after restart.")}</small>
         </span>
         <input type="checkbox" checked={!!data?.resume_automatically} disabled={!data} onChange={(e) => void flip({ resume_automatically: e.target.checked })} />
+      </label>
+      <label className="settings-row">
+        <span>
+          {t("Put an idle agent to sleep after")}
+          <small>
+            {t("A Claude Code that finished, that nobody has open, with nothing typed in its prompt and nothing running in the background leaves after this long, its shell kept; opening it brings it back on its conversation. Off, agents run until you stop them.")}
+          </small>
+        </span>
+        <Select value={data?.idle_minutes ?? 0} onChange={(value) => void flip({ idle_minutes: value })} options={IDLE_CHOICES.map((n) => ({ value: n, label: idleChoiceWords(n) }))} />
       </label>
       {failure && <Notice tone="error">{failure}</Notice>}
     </section>

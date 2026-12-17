@@ -27,7 +27,12 @@ export type Pane = {
   limit?: PaneLimit; // a subscription limit the agent stopped on, and the person's booking to continue it after the reset
   subagents?: PaneSubagents; // the subagents a Claude Code conversation runs: the sidebar's tree
   serves?: ServeOffer; // a dev server the pane announced and the previews found listening, offered as a preview
+  asleep?: PaneAsleep; // a bare shell an agent put to sleep by itself left: who sleeps there, since when, unseen
 };
+
+// PaneAsleep is an agent an idle sleep put to sleep in its pane: its kind, its title, when it went, and whether its
+// finish was never looked at
+export type PaneAsleep = { agent: string; title?: string; at: string; unseen?: boolean };
 
 // PaneSubagents is how many of a conversation's subagents work, the oldest few of them by name with the tool call each is
 // on, and the id of the conversation's file the transcript viewer opens one in

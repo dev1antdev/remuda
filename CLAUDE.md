@@ -171,7 +171,13 @@ The folders, in the order this file lists them; what lives in each and why is in
   anyway for busy agents); a wake, a wake on opening and a resume after a
   reboot start agents through the adapter's `AgentStart` alone, never typing
   into a shell, and a resume runs by itself only once the person switched
-  on "Resume automatically next time".
+  on "Resume automatically next time". An idle Claude Code is put to sleep
+  by itself only once the person chose "Put an idle agent to sleep after":
+  its own `/exit` goes in one attempt under a 10 s deadline with no keys
+  and no retry, only when it finished, nobody attends it and nothing is
+  pending or running for it; the start a wake types names the shell's pid as
+  `foreground`; a tidy never closes a pane a sleep holds (checked under the
+  pane's hold).
   An agent schedule's prompt (`internal/schedule`) is sent only once the
   person switched the schedule on — the prompt they wrote — like a plan
   limit's offer.

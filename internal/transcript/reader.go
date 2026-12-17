@@ -804,27 +804,42 @@ func (r *Reader) recordedPredecessor(path string) (string, bool) {
 	return prev, true
 }
 
-// Predecessor is the file a session file continues after a compaction ("" when none), cached for good.
-func (r *Reader) Predecessor(path string) string {
+// Whole says whether Turns reads this file whole: a local file is parsed in full, a remote one only from its last
+// remoteTailCap.
+func (r *Reader) Whole(v Version) bool {
+	return r.host.Local() || v.Size <= remoteTailCap
+}
+
+// PredecessorOf is Predecessor with a look the machine could not answer returned as an error: nothing is known
+// then, so the caller that must be sure does not take it for "none".
+func (r *Reader) PredecessorOf(path string) (string, error) {
 	if FormatOf(path) != Claude {
-		return ""
+		return "", nil
 	}
 	r.mu.Lock()
 	earlier, ok := r.predecessor[path]
 	r.mu.Unlock()
 	if ok {
-		return earlier
+		return earlier, nil
 	}
 	if r.host.Local() {
 		earlier = Predecessor(path)
-	} else if out, err := shell.Text(r.host, PredecessorScript(script.Quote(path)), 30*time.Second); err == nil {
-		earlier = strings.TrimSpace(out)
 	} else {
-		return "" // not cached: asked again next time
+		out, err := shell.Text(r.host, PredecessorScript(script.Quote(path)), 30*time.Second)
+		if err != nil {
+			return "", err // not cached: asked again next time
+		}
+		earlier = strings.TrimSpace(out)
 	}
 	r.mu.Lock()
 	r.predecessor[path] = earlier
 	r.mu.Unlock()
+	return earlier, nil
+}
+
+// Predecessor is the file a session file continues after a compaction ("" when none), cached for good.
+func (r *Reader) Predecessor(path string) string {
+	earlier, _ := r.PredecessorOf(path)
 	return earlier
 }
 

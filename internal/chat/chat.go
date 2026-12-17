@@ -5,6 +5,7 @@
 package chat
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -147,6 +148,68 @@ func (c *Service) RecentSubagents(machineID, paneID string, now time.Time) (stri
 	}
 	list, err := mc.Transcripts.RecentSubagents(path, now)
 	return strings.TrimSuffix(rpath.For(mc.Home()).Base(path), ".jsonl"), list, err
+}
+
+// Background is what the pane's agent has running off its own loop: background calls (run_in_background) not
+// reported back and subagents working or quiet, in a few words; "" when none. An error says the look could not be
+// sure — no session file, a transcript read only in part (remote over remoteTailCap), a conversation that continues
+// an earlier one, a read that failed — so the idle sleep never takes it for nothing running.
+func (c *Service) Background(machineID, paneID string, now time.Time) (string, error) {
+	pane, _ := c.Watch.Pane(machineID, paneID)
+	if pane == nil {
+		return "", errors.New("no such pane")
+	}
+	mc, path, ok := c.SessionFile(machineID, pane)
+	if !ok {
+		return "", errors.New("its conversation could not be read")
+	}
+	version, err := mc.Transcripts.Version(path)
+	if err != nil {
+		return "", err
+	}
+	if !mc.Transcripts.Whole(version) {
+		return "", errors.New("its conversation is too long to read whole")
+	}
+	earlier, err := mc.Transcripts.PredecessorOf(path)
+	if err != nil {
+		return "", err
+	}
+	if earlier != "" {
+		return "", errors.New("it continues an earlier conversation")
+	}
+	turns, err := mc.Transcripts.Turns(path, version)
+	if err != nil {
+		return "", err
+	}
+	running, known := transcript.BackgroundTasks(turns)
+	if !known {
+		return "", errors.New("it continues an earlier conversation")
+	}
+	_, subagents, err := c.RecentSubagents(machineID, paneID, now)
+	if err != nil {
+		return "", err
+	}
+	notDone := 0
+	for _, s := range subagents {
+		if s.Status == transcript.SubagentWorking || s.Status == transcript.SubagentQuiet {
+			notDone++
+		}
+	}
+	var words []string
+	if n := len(running); n > 0 {
+		words = append(words, fmt.Sprintf("%d background %s running", n, plural(n, "task", "tasks")))
+	}
+	if notDone > 0 {
+		words = append(words, fmt.Sprintf("%d %s not done", notDone, plural(notDone, "subagent", "subagents")))
+	}
+	return strings.Join(words, ", "), nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // LastWriteOfPane is LastWrite by pane id, for the watchdog.

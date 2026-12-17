@@ -333,3 +333,9 @@
   the log's turns, so an answer with a diagram opens at its end — and a
   jump or a find match is revealed twice
   (`reveal.ts`, tested: `centerDelta`, `inView`, `unmeasured`).
+- `BackgroundTasks(turns)` (`background.go`, tested in `background_test.go` on `testdata/background.jsonl` derived
+  from a real Claude Code 2.1.325 session): the `run_in_background` calls of a conversation whose result arrived and
+  that no `<task-notification>` (`<tool-use-id>`/`<task-id>`), `TaskStop`/`KillShell`/`KillBash` or start output
+  naming them ended; `known` false for a conversation that continues an earlier one. `Reader.Whole(v)` says whether
+  `Turns` reads the file whole (a remote file over `remoteTailCap` is only a tail); `Reader.PredecessorOf(path)`
+  returns a remote look's error instead of "none".

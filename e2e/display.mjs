@@ -99,6 +99,8 @@ socket.onmessage = (message) => {
     else if (url.includes("/api/repos/")) void fakeRepoAction(msg.params);
     else if (/\/api\/repos(\?|$)/.test(url)) void dressRepos(msg.params);
     else if (url.includes("/api/usage/days")) void fakeUsageYear(msg.params);
+    else if (url.includes("/api/panes/wake")) void fakeWake(msg.params);
+    else if (url.includes("/api/jobs/e2e-wake-1")) void fakeWakeJob(msg.params);
     else if (/\/api\/feed/.test(url)) void dressFeed(msg.params);
     else if (/\/api\/chat\?/.test(url)) void dressChat(msg.params);
     else void dressRoster(msg.params);
@@ -396,6 +398,8 @@ const iso = (ms) => new Date(ms).toISOString();
 const sessions = async () => (await api("GET", "/api/roster")).machines.find((m) => m.id === "local")?.sessions ?? [];
 let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, eveningScene;
 let DRESS = {};
+// dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
+let dressAsleep = false;
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
 // the morning's first step lays its tab out as two panes, the agent on the left and a dev server on the right
 const SCENE_LAYOUT = { agent: 0, root: { type: "split", direction: "right", ratio: 0.6, first: { type: "pane" }, second: { type: "pane", dir: "src", command: ["npm", "run", "dev"] } } };
@@ -1163,7 +1167,11 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       dressCollisions(session);
       if (session.id === app.id) session.ports = portsOfApp(); // the status bar counts them, the sidebar card draws them
       if (session.id === tree.id) session.ports = portsOfTree();
-      for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) Object.assign(pane, DRESS[pane.id] ?? {});
+      for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
+        Object.assign(pane, DRESS[pane.id] ?? {});
+        // notes' shell keeps the line of an agent an idle sleep put to sleep: its logo, title, age, moon and unread dot
+        if (dressAsleep && session.id === notes?.id && !pane.agent) pane.asleep = { agent: "claude", title: "Fix the flaky tests", at: iso(now - 25 * 60e3), unseen: true };
+      }
     }
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
@@ -1217,6 +1225,20 @@ async function sleepScreens() {
       check(!(await evaluate(`!!${menuItem("Sleep…", "Усыпить…")}`)), "a sleeping workspace is offered Sleep again");
     },
     expect: [".ws-item.is-asleep", "[role=menu].menu"],
+  });
+  await screen("agent-asleep", {
+    open: async () => {
+      dressAsleep = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come back");
+      await noPopover();
+      await sidebarOpen();
+      if (!(await until(() => present(".ws-agent-line.is-asleep"), 6))) return failed("the line of an agent an idle sleep put to sleep is not drawn");
+      check(await present(".ws-agent-line.is-asleep .agent-shape.is-asleep.has-unseen"), "an asleep agent whose finish was unread wears no unread dot");
+      const words = await evaluate(`document.querySelector(".ws-agent-line.is-asleep .ws-agent-words")?.textContent ?? ""`);
+      check(words === "Fix the flaky tests", `the asleep agent's line does not say its title: ${words}`);
+    },
+    expect: [".ws-agent-line.is-asleep", ".agent-shape.is-asleep.has-unseen"],
   });
   await screen("sleep-confirm", {
     open: async () => {
@@ -1279,6 +1301,23 @@ async function sleepScreens() {
     },
     expect: [".settings-dialog .sleep-settings"],
   });
+  await screen("wake-panel", {
+    open: async () => {
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=terminal` });
+      if (!(await until(() => present(".wake-panel"), 10))) return failed("opening an asleep pane drew no waking panel");
+      if (!(await until(() => present(".wake-panel .wake-actions .btn.primary"), 8))) return failed("a failed wake offers no Wake again");
+      const text = await evaluate(`document.querySelector(".wake-panel")?.textContent ?? ""`);
+      check(text.includes("Claude Code did not wake") || text.includes("Claude Code не проснулся"), `the waking panel does not say the agent did not wake: ${text}`);
+      check(await evaluate(`[...document.querySelectorAll(".wake-panel .wake-actions .btn")].some((b) => /Open its shell|Открыть оболочку/.test(b.textContent || ""))`), "a failed wake offers no Open its shell");
+    },
+    expect: [".wake-panel", ".wake-panel .wake-actions .btn.primary"],
+    close: async () => {
+      await closeAll();
+      dressAsleep = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await sleep(300);
+    },
+  });
 }
 
 // dressCollisions has the repository and its worktree change the same lines of src/app.go, and the repository the same
@@ -1303,6 +1342,22 @@ function dressCollisions(session) {
     session.collisions = [{ with: peer(app, "app"), files, lines: true, first: false, why: "pr", main: "main" }];
     session.review = { ...(session.review ?? { changed: 2, fresh: 2 }), risk: { score: 20, level: "medium", reasons: [{ kind: "collision", points: 20, same: true, with: "app" }] } };
   }
+}
+
+// fakeWake answers the page's wake of a dressed asleep agent with a job that failed, so the waking panel shows why
+// and both its buttons; nothing of the person's or the core's is woken
+async function fakeWake({ requestId }) {
+  await send("Fetch.fulfillRequest", {
+    requestId,
+    responseCode: 200,
+    responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+    body: Buffer.from(JSON.stringify({ job: "e2e-wake-1", agents: 1 })).toString("base64"),
+  });
+}
+
+async function fakeWakeJob({ requestId }) {
+  const job = { id: "e2e-wake-1", machine: "local", title: "Wake Claude Code in notes", command: "", started: iso(now), ended: iso(now), done: true, ok: false, error: "Claude Code in notes is still asleep: it did not start", output: "" };
+  await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(job)).toString("base64") });
 }
 
 // DENIED is what the dressed Claude Code pane's conversation was denied without asking, for the chat lens's notice
@@ -3304,6 +3359,8 @@ try {
       { urlPattern: "*/api/repos?*", requestStage: "Response" },
       { urlPattern: "*/api/repos/*", requestStage: "Request" },
       { urlPattern: "*/api/usage/days*", requestStage: "Request" },
+      { urlPattern: "*/api/panes/wake*", requestStage: "Request" },
+      { urlPattern: "*/api/jobs/e2e-wake-1*", requestStage: "Request" },
     ],
   });
   await send("Page.navigate", { url: `${base}/?token=${encodeURIComponent(token)}&machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });

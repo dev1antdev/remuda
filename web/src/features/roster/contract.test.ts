@@ -87,6 +87,7 @@ const pane: Shape<Pane> = {
   limit: "optional",
   subagents: "optional",
   serves: "optional",
+  asleep: "optional",
 };
 
 const shapes: Record<Level, Record<string, "required" | "optional">> = { roster, machine, session, tab, pane };

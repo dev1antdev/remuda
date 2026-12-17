@@ -9,10 +9,12 @@ import { entries, entryItems } from "./workspaces";
 import type { RadarPrefs } from "./radar";
 
 // Shape is how an agent's line marks its state: working the spinner, asking a "Needs you" pill, a watchdog's note a "!"
-// square, done a filled dot, anything else a hollow ring with the name muted
-export type Shape = "working" | "asking" | "note" | "done" | "idle";
+// square, done a filled dot, asleep a moon (an agent an idle sleep put to sleep), anything else a hollow ring with the
+// name muted
+export type Shape = "working" | "asking" | "note" | "done" | "idle" | "asleep";
 
 export function shapeOf(p: Pane, d: Display): Shape {
+  if (!p.agent && p.asleep) return "asleep";
   if (p.radar?.state === "blocked") return "asking";
   if (p.radar?.alert) return "note";
   if (d === "working") return "working";
@@ -100,7 +102,7 @@ export function pinnedRows(machines: Machine[], pins: string[]): Pinned[] {
       session.tabs.forEach((tab) =>
         tab.panes.forEach((pane, i) => {
           const key = agentKey(machine.id, pane.id);
-          if (pane.agent && pins.includes(key)) found.set(key, { key, machine, row: { session, tab, pane, last: pane.radar?.last_active ?? 0, head: i === 0, index: i } });
+          if ((pane.agent || pane.asleep) && pins.includes(key)) found.set(key, { key, machine, row: { session, tab, pane, last: pane.asleep ? Date.parse(pane.asleep.at) || 0 : (pane.radar?.last_active ?? 0), head: i === 0, index: i } });
         }),
       );
     }
@@ -160,7 +162,7 @@ export function walkOrder(machines: Machine[], prefs: RadarPrefs, pins: string[]
   for (const pinned of pinnedRows(machines, pins)) add(pinned.machine.id, pinned.row.pane.id);
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
-    for (const entry of entries(machine, prefs, masked && ((s) => masked(machine.id, s)))) for (const item of entryItems(entry)) for (const r of item.rows) if (r.pane.agent) add(machine.id, r.pane.id);
+    for (const entry of entries(machine, prefs, masked && ((s) => masked(machine.id, s)))) for (const item of entryItems(entry)) for (const r of item.rows) if (r.pane.agent || r.pane.asleep) add(machine.id, r.pane.id);
   }
   return out;
 }
