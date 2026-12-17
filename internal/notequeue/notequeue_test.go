@@ -114,6 +114,10 @@ func TestTheRevisionOnlyGrowsAndNeverRepeats(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, file)); err != nil {
 		t.Fatal(err)
 	}
+	// the clock seeds a lost file's counter: wait for it to pass the last revision issued
+	for time.Now().UnixMilli() <= v(q6) {
+		time.Sleep(time.Millisecond)
+	}
 	fresh := Open(dir)
 	q7 := add(t, fresh, note("x", "fresh"))
 	if v(q7) <= v(q6) {
