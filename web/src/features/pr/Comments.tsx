@@ -48,18 +48,18 @@ export default function Comments({ at, pr, onlyOpen, onOnlyOpen, onChanged }: { 
           </button>
         )}
         <span className="pr-filler" />
-        {open.length > 0 && (
+        {!pr.gitlab && open.length > 0 && (
           <button type="button" className="btn sm" onClick={() => setHandoff({ title: tn(open.length, "Send {n} unresolved thread to an agent", "Send {n} unresolved threads to an agent"), text: unresolvedMessage(pr, pr.threads) })}>
             <Icon name="send" size={12} /> {tn(open.length, "Send {n} to agent", "Send {n} to agent")}
           </button>
         )}
       </div>
-      {pr.cut && <Notice tone="hint">{t("The conversation runs past what was read; the rest is on GitHub.")}</Notice>}
+      {pr.cut && <Notice tone="hint">{pr.gitlab ? t("The conversation runs past what was read; the rest is on GitLab.") : t("The conversation runs past what was read; the rest is on GitHub.")}</Notice>}
       {shown.length === 0 && <p className="pr-empty">{author || onlyOpen ? t("No comment matches these filters.") : t("No comments yet.")}</p>}
       {shown.map((e) => (
         <EntryBlock key={e.id} at={at} pr={pr} entry={e} fresh={fresh} author={author} onChanged={onChanged} onHand={(text) => setHandoff({ title: t("Send this comment to an agent"), text })} />
       ))}
-      <NewComment at={at} pr={pr} onChanged={onChanged} />
+      {!pr.gitlab && <NewComment at={at} pr={pr} onChanged={onChanged} />}
       {handoff && (
         <SendToAgent
           title={handoff.title}
@@ -105,7 +105,7 @@ function EntryBlock({ at, pr, entry, fresh, author, onChanged, onHand }: { at: P
           {entry.kind}
           {thread?.outdated ? ` · ${t("Outdated")}` : ""}
         </span>
-        {thread && <code className="pr-entry-where">{whereWords(thread)}</code>}
+        {thread?.path && <code className="pr-entry-where">{whereWords(thread)}</code>}
         {!open && <span className="pr-entry-who">{comments[0]?.author}</span>}
       </button>
       {open && (
@@ -129,6 +129,7 @@ function EntryBlock({ at, pr, entry, fresh, author, onChanged, onHand }: { at: P
             </div>
           ))}
           {thread && thread.more_replies ? <p className="pr-empty">{tn(thread.more_replies, "{n} more reply on GitHub", "{n} more replies on GitHub")}</p> : null}
+          {!pr.gitlab && (
           <div className="pr-entry-actions">
             <button type="button" className="linkish" disabled={busy || (thread ? !thread.can_reply : false)} onClick={() => setReplying(true)}>
               {t("Reply")}
@@ -143,7 +144,8 @@ function EntryBlock({ at, pr, entry, fresh, author, onChanged, onHand }: { at: P
               <Icon name="send" size={12} /> {t("Send to agent")}
             </button>
           </div>
-          {replying && <ReplyBox at={at} pr={pr} entry={entry} onDone={() => {
+          )}
+          {replying && !pr.gitlab && <ReplyBox at={at} pr={pr} entry={entry} onDone={() => {
                 setReplying(false);
                 onChanged();
               }} onCancel={() => setReplying(false)} />}

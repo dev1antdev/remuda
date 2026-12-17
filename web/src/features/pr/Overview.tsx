@@ -104,7 +104,7 @@ export default function Overview({ at, pr, onChanged, onClose }: { at: PRAt; pr:
               <Icon name={look.icon} size={14} className={`is-${look.tone}`} />
               <span className="pr-line-name">{r.login}</span>
               <span className="pr-line-aside">{look.label()}</span>
-              {pr.state === "OPEN" && r.state !== "REQUESTED" ? (
+              {pr.state === "OPEN" && !pr.gitlab && r.state !== "REQUESTED" ? (
                 <Tip text={t("Ask {login} to review again", { login: r.login })}>
                   <button type="button" className="icon-btn sm" aria-label={t("Ask {login} to review again", { login: r.login })} disabled={!!asking} onClick={() => void again(r.login)}>
                     <Icon name="refresh-cw" size={12} />

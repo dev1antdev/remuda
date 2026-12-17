@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PRStatus, PullRequest, Session } from "./api";
-import { cardPRs, isLinkClick, moreTip, prHost, prLook, prNumber, prRepo, prTip } from "./cardPR";
+import { cardPRs, checkoutOf, isLinkClick, moreTip, prHost, prLook, prNumber, prRepo, prTip } from "./cardPR";
 
 const status = (over: Partial<PRStatus> = {}): PRStatus => ({ state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: "2026-11-13T12:00:00Z", ...over });
 const pr = (over: Partial<PRStatus> | null = {}, url = "https://github.com/acme/storefront/pull/212"): PullRequest => ({ url, label: "PR #212", ...(over ? { status: status(over) } : {}) });
@@ -67,5 +67,16 @@ describe("the requests on a card", () => {
     expect(cardPRs(s).map((p) => p.pr.url)).toEqual(["https://github.com/a/b/pull/1", "https://github.com/a/b/pull/2"]);
     expect(cardPRs(s, "p2").map((p) => p.paneId)).toEqual(["p2", "p1"]);
     expect(moreTip(cardPRs(s).slice(1))).toBe("a/b#2 · PR #2");
+  });
+});
+
+describe("a pane's checkout folder", () => {
+  const pane = (id: string, cwd: string) => ({ id, title: "", agent: "", cwd, focused: false, status: "idle" as const, cols: 80, rows: 24 });
+  const session = (dir: string | undefined, panes: ReturnType<typeof pane>[]): Session => ({ id: "w1", name: "app", status: "idle", active_tab_id: "t1", ...(dir ? { dir } : {}), tabs: [{ id: "t1", label: "1", number: 1, named: false, status: "idle", panes }] });
+
+  it("is the session's dir, else the pane's cwd, else nothing", () => {
+    expect(checkoutOf(session("/w/repo", [pane("p1", "/w/repo/sub")]), "p1")).toBe("/w/repo");
+    expect(checkoutOf(session(undefined, [pane("p1", "/w/repo/sub")]), "p1")).toBe("/w/repo/sub");
+    expect(checkoutOf(session(undefined, [pane("p1", "/w/repo/sub")]), "p9")).toBe("");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionQuestion, actions, blockers, branchOf, cardChecks, checkCounts, checkGroups, headMoved, kindOf, prLook, searchText, splitMessage, squashMessage, stats } from "./model";
+import { actionQuestion, actions, blockers, branchOf, cardChecks, checkCounts, checkGroups, filesShort, headMoved, kindOf, prLook, problemWords, searchText, splitMessage, squashMessage, stats } from "./model";
 import type { Check, Detail } from "./api";
 import type { Machine } from "@/features/roster/api";
 
@@ -157,5 +157,35 @@ describe("the panel's branch", () => {
     // a pane gone from the roster falls back to the folder
     expect(branchOf(machines, "m1", "gone", "/code/app")).toBe("feature");
     expect(branchOf(machines, "m2", "", "/code/app")).toBe("");
+  });
+});
+
+
+describe("a GitLab merge request's figures", () => {
+  const mr = (over: Partial<Detail> = {}): Detail =>
+    sample({ gitlab: true, checks: [], reviewers: [{ login: "anna", state: "APPROVED" }, { login: "bob", state: "REQUESTED" }], review_decision: "APPROVED", mergeable: "MERGEABLE", merge_state: "CLEAN", ...over });
+  it("leaves the checks out: Reviews, Unresolved, then the merge's word when GitLab says so", () => {
+    const got = stats(mr());
+    expect(got.map((s) => s.key)).toEqual(["reviews", "unresolved", "merge"]);
+    expect(got[2]!.value).toBe("Ready");
+    expect(stats(mr({ merge_state: "BLOCKED" })).map((s) => s.key)).toEqual(["reviews", "unresolved"]);
+  });
+  it("says Ready only on CLEAN; conflicts beat it", () => {
+    expect(stats(mr({ merge_state: "BLOCKED" })).map((s) => s.key)).toEqual(["reviews", "unresolved"]);
+    expect(stats(mr({ mergeable: "CONFLICTING" }))[2]!.value).toBe("Conflicts");
+    expect(stats(mr({ auto_merge: true }))[2]!.value).toBe("Auto");
+    expect(stats(mr({ draft: true }))[2]!.value).toBe("Draft");
+  });
+  it("names a glab problem's tool", () => {
+    expect(problemWords({ kind: "missing", machine: "GOG", command: "glab auth login --hostname x", tool: "glab" })).toBe("The GitLab CLI is not installed on GOG");
+    expect(problemWords({ kind: "signed-out", machine: "GOG", command: "glab auth login --hostname x", tool: "glab" })).toBe("The GitLab CLI is not signed in on GOG");
+    expect(problemWords({ kind: "missing", machine: "GOG", command: "gh auth login" })).toBe("The GitHub CLI is not installed on GOG");
+  });
+  it("says when the file list is shorter than GitLab's own count", () => {
+    expect(filesShort({ gitlab: true, changed_more: false, changed_files: 12 }, 3)).toEqual({ read: 3, total: 12, more: false });
+    expect(filesShort({ gitlab: true, changed_files: 1000, changed_more: true }, 1000)).toEqual({ read: 1000, total: 1000, more: true });
+    expect(filesShort({ gitlab: true, changed_more: false, changed_files: 12 }, 12)).toBeNull();
+    expect(filesShort({ gitlab: false, changed_more: false, changed_files: 12 }, 3)).toBeNull();
+    expect(filesShort({ gitlab: true, changed_more: false, changed_files: 0 }, 0)).toBeNull();
   });
 });

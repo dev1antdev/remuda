@@ -10,7 +10,8 @@ import { ago } from "@/lib/time";
 import { Icon, Logo, Tip, tipLines } from "@/ui";
 import { VENDOR_NAME, brandColor } from "@/ui/brand";
 import { freshnessOf, freshWords, noteDir, type CardIssue, type Details } from "./cardFacts";
-import { prHost, prLook, prNumber, prRepo, prTitle, type CardPR } from "./cardPR";
+import { checkoutOf, prHost, prLook, prNumber, prRepo, prTitle, type CardPR } from "./cardPR";
+import { panelOpener } from "./prMenu";
 import { checksTone, checksWords, reviewTone, reviewWords } from "./prStatus";
 import type { LivePort, Machine, Progress, Session } from "./api";
 
@@ -53,7 +54,7 @@ export function CardDetails({ machine, session, name, details, about, editable }
         <section className="hc-section">
           <h3 className="hc-label">{prs.length > 1 ? t("Pull requests · {n}", { n: prs.length }) : t("Pull request")}</h3>
           {prs.map((p) => (
-            <PRItem key={p.pr.url} item={p} />
+            <PRItem key={p.pr.url} item={p} machine={machine} session={session} editable={editable} />
           ))}
         </section>
       )}
@@ -98,9 +99,11 @@ function ProgressItem({ update, now }: { update: Progress; now: number }) {
   );
 }
 
-// PRItem is one request: its state's icon, its title, its number, state and repository, its checks and review, and
-// copy and open on its site at the right
-function PRItem({ item: { pr } }: { item: CardPR }) {
+// PRItem is one request: its state's icon, its title (a button that opens the panel for the person), its number,
+// state and repository, its checks and review, and copy and open on its site at the right
+function PRItem({ item, machine, session, editable }: { item: CardPR; machine: Machine; session: Session; editable: boolean }) {
+  const { pr } = item;
+  const open = editable ? panelOpener(machine.id, item.paneId, pr, checkoutOf(session, item.paneId)) : null;
   const look = prLook(pr);
   const status = pr.status;
   const review = status ? reviewWords(status) : "";
@@ -110,7 +113,15 @@ function PRItem({ item: { pr } }: { item: CardPR }) {
         <Icon name={look.icon} size={14} />
       </span>
       <span className="hc-text">
-        <span className="hc-title">{prTitle(pr)}</span>
+        {open ? (
+          <Tip text={t("Open in the panel")}>
+            <button type="button" className="linkish hc-title" onClick={open}>
+              {prTitle(pr)}
+            </button>
+          </Tip>
+        ) : (
+          <span className="hc-title">{prTitle(pr)}</span>
+        )}
         <span className="hc-meta">
           <span>{prNumber(pr)}</span>
           <span className={`hc-state tone-${look.tone}`}>{look.label}</span>

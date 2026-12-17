@@ -159,11 +159,13 @@
   `cardPRs` every request the workspace's agents named, once, the one the
   card speaks for first, the rest "+1" with them in its Tip): ⌘-click
   (Ctrl-click off a Mac, `isLinkClick`) opens it on its site, a click
-  opens the PR menu with a mouse (`prMenuItems` and, for a merged linked
-  worktree, its removal; a GitLab merge request read once also offers
-  "Failed jobs of MR !9…" there and in the workspace's ⋯ menu; a
-  viewer's Open alone) and the card's details on
-  a touch screen. A line with badges gives the room from its words first,
+  opens the PR menu with a mouse (`prMenuItems`, given the request's
+  checkout by `checkoutOf` — the session's dir, else the pane's cwd — with
+  the panel row "Pull request panel" / "Merge request panel"
+  (`panelOpener`) and a GitLab merge request read once also offers
+  "Failed jobs of MR !9…" there and in the workspace's ⋯ menu, and, for a
+  merged linked worktree, its removal; a viewer's Open alone) and the
+  card's details on a touch screen. A line with badges gives the room from its words first,
   then the Jira chip (its status words go, the dot stays), then the
   branch, and a workspace of several agents drops its "2 agents" there;
   with a chip and a pull request both on it the `primary` tag goes, the
@@ -179,9 +181,10 @@
   which would open over the card), the **Note** in full (a click edits
   it), the **Progress** section (one read-only row per agent update — its logo, the text, the agent and the relative
   time, current first and outdated last, dimmed and tagged "Outdated"; after the Note and apart from it), the
-  **Pull request(s)** (state icon, title, "#212 · Open ·
-  owner/repo", the checks and review chips, copy the link, open it on its
-  site), the **Issue(s)** (the Jira issues the roster carries and the
+  **Pull request(s)** (state icon, title — a `.linkish` button
+  that opens the panel on the request for the person, plain text for a
+  viewer —, "#212 · Open · owner/repo", the checks and review chips,
+  copy the link, open it on its site), the **Issue(s)** (the Jira issues the roster carries and the
   GitHub issues the request closes, `cardIssues`), the **Live ports** (a
   dot, the port in mono, the process, the address) and the freshness foot
   (`freshWords`: "Refreshing from GitHub…" while a read runs, "Couldn't

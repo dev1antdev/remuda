@@ -3,6 +3,9 @@ package prstatus
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -492,5 +495,90 @@ func TestReviewHandsTheOpenThreadsToTheAgent(t *testing.T) {
 	}
 	if _, err := ReviewComments(glabFake(map[string]string{mrPath + "/discussions?per_page=100": "[]"}), "MR !613", mrURL); !errors.Is(err, ErrNoReview) {
 		t.Fatalf("no threads: %v", err)
+	}
+}
+
+func TestEveryGlabCallUnsetsTheEnvironmentTokens(t *testing.T) {
+	m, _ := MergeParts(mrURL)
+	scripts := map[string]string{
+		"merge":       MergeScript(mrURL),
+		"jobs":        JobsScript(m, 9001),
+		"trace":       TraceScript(m.Host, m.Project, 77, 4096),
+		"pipeline":    pipelineScript(m.Host, Pipeline{ID: 9001, Project: m.Project}),
+		"discussions": DiscussionsScript(mrURL),
+		"diffs":       DiffsScript(mrURL, 8388608),
+	}
+	for name, s := range scripts {
+		at := 0
+		calls := 0
+		for {
+			i := strings.Index(s[at:], "glab api")
+			if i < 0 {
+				break
+			}
+			calls++
+			if head := s[:at+i]; !strings.HasSuffix(head, glabNoEnvToken) {
+				t.Fatalf("%s: the glab call does not unset the environment tokens first:\n%s", name, s)
+			}
+			at += i + len("glab api")
+		}
+		if calls == 0 || strings.Count(s, glabNoEnvToken) != calls {
+			t.Fatalf("%s: %d glab calls, %d unsets:\n%s", name, calls, strings.Count(s, glabNoEnvToken), s)
+		}
+	}
+}
+
+// TestNoEnvironmentTokenReachesGlab runs MergeScript under a real sh with a glab stand-in that prints its tokens.
+func TestNoEnvironmentTokenReachesGlab(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stand := "#!/bin/sh\nprintf '%s|%s\\n' \"${GITLAB_TOKEN:-none}\" \"${OAUTH_TOKEN:-none}\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "glab"), []byte(stand), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(sh, "-c", MergeScript(mrURL))
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "GITLAB_TOKEN=secret", "OAUTH_TOKEN=secret", "TMPDIR=" + t.TempDir()}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("sh: %v\n%s", err, out)
+	}
+	if strings.Contains(string(out), "secret") {
+		t.Fatalf("an environment token reached glab:\n%s", out)
+	}
+	if got := strings.Count(string(out), "none|none"); got != 3 {
+		t.Fatalf("the stand-in was not called three times, or saw a token:\n%s", out)
+	}
+}
+
+func TestDiffsScriptBoundsItsStreamsAndKeepsTheExitStatus(t *testing.T) {
+	s := DiffsScript(mrURL, 8388608)
+	for _, want := range []string{
+		"unset GITLAB_TOKEN GITLAB_ACCESS_TOKEN OAUTH_TOKEN JOB_TOKEN CI_JOB_TOKEN; glab api --hostname 'gitlab.gog.com' --paginate 'projects/gog-backend%2Fgames-db/merge_requests/613/diffs?per_page=100'",
+		`| head -c 8388608`,
+		`| head -c 65536 >"$err"`,
+		"trap 'rm -f \"$err\" \"$code\"' EXIT",
+		"trap 'exit 129' HUP",
+		"trap 'exit 130' INT",
+		"trap 'exit 143' TERM",
+		"trap 'exit 141' PIPE",
+		"printf '\\036\\n'",
+		`printf '\036\n%s\n' "$(cat "$code" 2>/dev/null)"`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("script lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, `2>"$err"`) {
+		t.Fatalf("stderr is redirected straight to the file:\n%s", s)
+	}
+	if DiffsScript("https://github.com/o/r/pull/7", 1) != "" {
+		t.Fatal("a pull request got a diff script")
 	}
 }

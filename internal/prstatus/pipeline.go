@@ -252,7 +252,7 @@ type queued struct {
 // then a line holding RS and glab's exit status, so a status other than 0 is glab's refusal and not a log.
 func TraceScript(host, project string, job int64, bytes int) string {
 	path := "projects/" + url.PathEscape(project) + "/jobs/" + strconv.FormatInt(job, 10) + "/trace"
-	return script.PATH + "\nlog=$(mktemp) || exit 1; glab api --hostname " + script.Quote(host) + " " + script.Quote(path) +
+	return script.PATH + "\nlog=$(mktemp) || exit 1; " + glabInvocation(host, nil, path) +
 		" > \"$log\" 2>&1; code=$?; tail -c " + strconv.Itoa(bytes) + " \"$log\"; rm -f \"$log\"; printf '\\n\\036\\n%s\\n' \"$code\""
 }
 

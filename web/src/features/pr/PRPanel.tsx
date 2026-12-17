@@ -17,7 +17,7 @@ import { BranchList, RepoList, type RepoAsk } from "./PRLists";
 import PRDetail from "./PRDetail";
 import GhProblem from "./GhProblem";
 import { branchOf, searchText } from "./model";
-import { prFromURL } from "./links";
+import { mergeFromURL, prFromURL } from "./links";
 
 export default function PRPanel({ onClose }: { onClose: () => void }) {
   const asked = app.use((s) => s.prAt);
@@ -29,7 +29,41 @@ export default function PRPanel({ onClose }: { onClose: () => void }) {
         <p className="modal-hint">{t("Open a workspace on a checkout first: the panel shows its branch's pull requests and its repository's.")}</p>
       </Dialog>
     );
+  const merge = at.url ? mergeFromURL(at.url) : null;
+  if (merge) return <MergeBody key={`${at.machineId}|${at.url}|${at.n}`} at={at} merge={merge} onClose={onClose} />;
   return <PanelBody key={`${at.machineId}|${at.dir}|${at.n}`} at={at} onClose={onClose} />;
+}
+
+// MergeBody is the panel on one GitLab merge request: read-only, with no Branch / Repo lists and no gh call, the
+// branch at its foot as the other view has it
+function MergeBody({ at, merge, onClose }: { at: PRAt; merge: NonNullable<ReturnType<typeof mergeFromURL>>; onClose: () => void }) {
+  const [stamp, setStamp] = useState(0);
+  const { machines } = useRoster();
+  const branch = branchOf(machines, at.machineId, at.paneId ?? "", at.dir);
+  return (
+    <Dialog
+      title={t("Merge request")}
+      icon="git-pull-request"
+      size="lg"
+      className="pr-panel"
+      onClose={onClose}
+      controls={
+        <Tip text={t("Read GitLab again")}>
+          <button type="button" className="icon-btn" aria-label={t("Read GitLab again")} onClick={() => setStamp((n) => n + 1)}>
+            <Icon name="refresh-cw" size={16} />
+          </button>
+        </Tip>
+      }
+    >
+      <div className="pr-body">
+        <PRDetail at={at} repo={merge.project} number={merge.number} url={at.url} stamp={stamp} onClose={onClose} />
+      </div>
+      <footer className="pr-foot">
+        <span className="pr-foot-branch">{branch || t("No branch checked out")}</span>
+        <span className="pr-foot-when" />
+      </footer>
+    </Dialog>
+  );
 }
 
 export type Opened = { repo: string; number: number };

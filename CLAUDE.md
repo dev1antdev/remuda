@@ -75,7 +75,7 @@ The folders, in the order this file lists them; what lives in each and why is in
 - `internal/said` — the first line of every finished agent's last answer, for the roster (`pane.said`) and so for the
 - `internal/subagents` — how many subagents each Claude Code agent runs, and the first of them by name
 - `internal/prstatus` — the state of the pull request
-- `internal/ghpr` — the pull request panel
+- `internal/ghpr` — the pull request panel (GitHub's, and GitLab merge requests read-only)
 - `internal/recap` — what one conversation came to
 - `internal/handover` — a conversation continued by another agent
 - `internal/teleport` — the work moved to another machine
@@ -363,6 +363,18 @@ The folders, in the order this file lists them; what lives in each and why is in
   sign-in address reaches the browser through `osascript`'s stdin, never
   an argument; `uninstall.sh` asks before anything goes and deletes a
   state folder only when remuda's files are in it.
+  glab is never handed an environment token for a merge request's host
+  (`prstatus/gitlab.go` unsets `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`,
+  `OAUTH_TOKEN`, `JOB_TOKEN`, `CI_JOB_TOKEN`): the host comes from an
+  agent's text, and glab signs in with its own per-host `glab auth login`
+  only — remuda relies on that sign-in, and a global (not per-host)
+  `token:` in glab's config would go to any host an agent names (the
+  person's decision of 2026-12-16, documented). The panel's GitLab reads
+  (`/api/pr/detail|files?url=`) answer only the page's own `fetch`
+  (`X-Remuda-Page: 1`) or a bearer, never a cross-site `Sec-Fetch-Site`,
+  so another site's link cannot start a glab read on a machine, even over
+  plain http; their hooks are bounded as they stream (16 MiB detail,
+  8 MiB diffs, 64 KiB stderr, trap-cleaned temp files).
 
 ## Testing
 

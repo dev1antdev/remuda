@@ -2721,6 +2721,7 @@ body.is-resizing iframe {
   min-width: 0;
 }
 
+.linkish.hc-title,
 .hc-title {
   overflow: hidden;
   color: var(--fg);
@@ -2730,10 +2731,18 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
+.linkish.hc-title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
 .hc-item.is-outdated .hc-title {
   color: var(--fg-dim);
 }
-
 .hc-meta {
   display: flex;
   align-items: center;
