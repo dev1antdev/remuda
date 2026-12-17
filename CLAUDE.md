@@ -93,6 +93,7 @@ The folders, in the order this file lists them; what lives in each and why is in
 - `internal/arena` — one prompt to several agents side by side
 - `internal/icons` — the icon the person gave a folder of the sidebar
 - `internal/notes` — a note per checkout
+- `internal/progress` — each agent pane's own progress line on its workspace's card
 - `internal/jira` — the Jira issues the agents' work names
 - `internal/ghissues` — a GitHub repository's issues inside remuda
 - `internal/prefs` — settings that follow the person between devices
@@ -300,7 +301,8 @@ The folders, in the order this file lists them; what lives in each and why is in
   cookie holds a device secret of its own, never the token, so one
   device is revoked without rotating the token for every other
   (`internal/auth`). An agent's key (`rk_…`) opens a GET of `/api/roster`
-  and `/api/recap`, nothing else —
+  and `/api/recap` and a `PUT /api/progress` (its own machine's pane with an agent; the key is bound to the machine id,
+  and a remote accepts only the key remuda holds for it now — `Machine.DoorKey()`), nothing else —
   403 at once past that, logged once an hour — and travels to a remote machine on stdin over the ssh master, never on a
   command line. Session ids from
   a core go through `text.SessionID` before naming a file or following

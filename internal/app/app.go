@@ -40,6 +40,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/ports"
 	"github.com/dev1antdev/remuda/internal/prefs"
 	"github.com/dev1antdev/remuda/internal/preview"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/quick"
@@ -130,11 +131,11 @@ func Run(ctx context.Context, o Options) error {
 	// the door: every machine's agents read the roster and a recap here with an agent's key, the machine's own when it still passes
 	var door *machines.Door
 	if o.Door {
-		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(name, have string) (string, error) {
-			if _, ok := keys.Check(have); ok {
+		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(machine, name, have string) (string, error) {
+			if rec, ok := keys.Check(have); ok && rec.Machine == machine {
 				return have, nil
 			}
-			key, _, err := keys.Mint(name)
+			key, _, err := keys.Mint(machine, name)
 			return key, err
 		}}
 	} else {
@@ -145,7 +146,7 @@ func Run(ctx context.Context, o Options) error {
 	fleet.SetServer(o.Server)
 	defer fleet.Close()
 	if local, err := fleet.Get(machines.LocalID); err == nil && o.Door && !o.Server {
-		if err := auth.EnsureDoor(o.Dir, keys, local.Label(), auth.LoopbackURL(o.Addr)); err != nil {
+		if err := auth.EnsureDoor(o.Dir, keys, local.ID(), local.Label(), auth.LoopbackURL(o.Addr)); err != nil {
 			log.Printf("WARNING: %v; the agents on this machine cannot reach the tasks", err)
 		}
 	}
@@ -498,6 +499,8 @@ func Run(ctx context.Context, o Options) error {
 		},
 	}
 
+	progressStore := progress.Open(o.Dir)
+
 	// who hears what
 	events.Subscribe(bus, func(e events.Snapshot) { tracker.Observe(e.Machine, e.Snap, e.At) })
 	events.Subscribe(bus, func(e events.Snapshot) {
@@ -520,10 +523,12 @@ func Run(ctx context.Context, o Options) error {
 	})
 	events.Subscribe(bus, restarter.Observe)
 	events.Subscribe(bus, restarter.OnSnapshot)
+	events.Subscribe(bus, func(e events.Snapshot) { progressStore.Observe(e.Machine, e.Snap, e.First) })
 	events.Subscribe(bus, func(e events.Snapshot) { hub.RosterChanged() })
 	events.Subscribe(bus, func(e events.MachineRemoved) {
 		tracker.Forget(e.Machine)
 		sayings.Forget(e.Machine)
+		progressStore.Forget(e.Machine)
 		hub.RosterChanged()
 		requests.Forget(e.Machine)
 		restarter.Memory.Forget(e.Machine)
@@ -686,6 +691,7 @@ func Run(ctx context.Context, o Options) error {
 		Awake:       keepAwake,
 		Icons:       icons.New(o.Dir),
 		Notes:       notes.Open(o.Dir),
+		Progress:    progressStore,
 		Arena:       arenas,
 		Limits:      planLimits,
 		Scratch:     shells,

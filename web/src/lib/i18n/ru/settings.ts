@@ -44,6 +44,7 @@ export const settings: Dictionary = {
   "Reset widths": "Сбросить ширину",
   Revoke: "Отозвать",
   "Revoke the key of “{name}”? Its agents lose the tasks until remuda connects to it again and hands it a new one.": "Отозвать ключ «{name}»? Его агенты потеряют задачи, пока remuda не подключится снова и не выдаст новый.",
+  "Revoke the key of “{name}”? Its agents lose the roster, the recaps and their progress updates until remuda connects to it again and hands it a new one.": "Отозвать ключ «{name}»? Его агенты потеряют доступ к списку агентов, сводкам и своим строкам прогресса, пока remuda не подключится снова и не выдаст новый.",
   "Say a line": "Сказать фразу",
   "Send a test push": "Отправить тестовый пуш",
   Settings: "Настройки",

@@ -348,7 +348,7 @@ func TestPairingRoutesRefuseViewersAndAgentKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agentKey, _, err := g.Keys.Mint("GOG")
+	agentKey, _, err := g.Keys.Mint("GOG", "GOG")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestPairingRoutesRefuseViewersAndAgentKeys(t *testing.T) {
 		if code, body, _ := call(h, try.method, try.path, viewerDevice, ""); code != 403 || body != "this link is for viewing only" {
 			t.Fatalf("%s %s with a viewer device: %d %s", try.method, try.path, code, body)
 		}
-		if code, body, _ := call(h, try.method, try.path, nil, agentKey); code != 403 || body != "this key is for reading the roster and a recap only" {
+		if code, body, _ := call(h, try.method, try.path, nil, agentKey); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 			t.Fatalf("%s %s with an agent key: %d %s", try.method, try.path, code, body)
 		}
 	}
