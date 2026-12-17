@@ -58,6 +58,7 @@ import { audit3webchat } from "./ru/audit3webchat";
 import { audit3alerts } from "./ru/audit3alerts";
 import { audit3webcore } from "./ru/audit3webcore";
 import { schedulewindow } from "./ru/schedulewindow";
+import { schedulespend } from "./ru/schedulespend";
 import { signin } from "./ru/signin";
 import { unattended } from "./ru/unattended";
 import { themes } from "./ru/themes";
@@ -86,4 +87,4 @@ import { audit4gh } from "./ru/audit4gh";
 import { empty } from "./ru/empty";
 import { noverify } from "./ru/noverify";
 
-export const ru: Dictionary = { ...pieces, ...shell, ...agents, ...chat, ...terminal, ...review, ...settings, ...panels, ...webhooks, ...awake, ...pr, ...complete, ...recover, ...macshell, ...tablecopy, ...machineaway, ...modechip, ...mute, ...wake, ...activity, ...viewonly, ...splitview, ...shellwords, ...sidebar, ...worktreeinclude, ...quote, ...reopen, ...forkchat, ...autoicon, ...gitlab, ...teleport, ...arena, ...limits, ...floatterm, ...screenshare, ...jira, ...mermaid, ...auditchat, ...sidebarmenus, ...auditpanels, ...tidy, ...notify, ...backup, ...preview, ...opinion, ...server, ...audit3transcripts, ...audit3webpanels, ...audit3webchat, ...audit3alerts, ...audit3webcore, ...schedulewindow, ...signin, ...unattended, ...secretguard, ...timelapse, ...triggers, ...screensearch, ...fleet, ...collisions, ...undo, ...scenes, ...themes, ...windows, ...gitgraph, ...stagecommit, ...filestree, ...chatprompts, ...sidebaragents, ...prpanel, ...worktrees, ...card, ...statusbar, ...alertsclear, ...skillshare, ...sleep, ...issues, ...repos, ...ribbon, ...audit4vcs, ...audit4gh, ...empty, ...noverify };
+export const ru: Dictionary = { ...pieces, ...shell, ...agents, ...chat, ...terminal, ...review, ...settings, ...panels, ...webhooks, ...awake, ...pr, ...complete, ...recover, ...macshell, ...tablecopy, ...machineaway, ...modechip, ...mute, ...wake, ...activity, ...viewonly, ...splitview, ...shellwords, ...sidebar, ...worktreeinclude, ...quote, ...reopen, ...forkchat, ...autoicon, ...gitlab, ...teleport, ...arena, ...limits, ...floatterm, ...screenshare, ...jira, ...mermaid, ...auditchat, ...sidebarmenus, ...auditpanels, ...tidy, ...notify, ...backup, ...preview, ...opinion, ...server, ...audit3transcripts, ...audit3webpanels, ...audit3webchat, ...audit3alerts, ...audit3webcore, ...schedulewindow, ...schedulespend, ...signin, ...unattended, ...secretguard, ...timelapse, ...triggers, ...screensearch, ...fleet, ...collisions, ...undo, ...scenes, ...themes, ...windows, ...gitgraph, ...stagecommit, ...filestree, ...chatprompts, ...sidebaragents, ...prpanel, ...worktrees, ...card, ...statusbar, ...alertsclear, ...skillshare, ...sleep, ...issues, ...repos, ...ribbon, ...audit4vcs, ...audit4gh, ...empty, ...noverify };

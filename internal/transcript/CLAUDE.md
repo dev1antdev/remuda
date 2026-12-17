@@ -329,3 +329,15 @@
   the log's turns, so an answer with a diagram opens at its end — and a
   jump or a find match is revealed twice
   (`reveal.ts`, tested: `centerDelta`, `inView`, `unmeasured`).
+  **What a scheduled run spent** (`run.go`, tested in `run_test.go`): `Part.Record` (not serialized) is the uuid of
+  the record a part came from; `Turn.Notifications` (not serialized) are the harness's mid-turn task notifications
+  that `queuedOf` leaves out (`taskNotificationOf`); `RunTurns(files, prompt)` takes the turns of each file oldest
+  first, drops copied parts (their `Record` an earlier file held) and copied responses (their `MessageID` held
+  earlier in the walk) **before** slicing, anchors at the last text equal to the prompt and ends before the
+  person's next text read part by part (a `<task-notification>` or a compaction summary goes on with the run); it
+  returns the run and the anchor's file index. `BackgroundLaunch` reads a Bash result `Command running in
+  background with ID: …` or an input `run_in_background: true` (object or cut string); `BackgroundPending` lists
+  calls whose ending notification (`<tool-use-id>` / `<task-id>`, as a user text part or in `Turn.Notifications`)
+  or successful `TaskStop`/`KillShell`/`KillBash` is not in the run (`ErrBackgroundRunning`); `Subagent.Finished`
+  is the meta's word; `Reader.Whole(v)`, `Reader.FreshLineage(path)` (no minute cache, errors on a failed ask
+  either way), `ErrSubagentNotDone`.

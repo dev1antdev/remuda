@@ -108,3 +108,6 @@
   arguments, a first prompt; a Recipe pick above the fold fills them
   all with a saved recipe, and the fold ends with "Save as recipe…" and
   "Manage recipes…", see `internal/recipes/CLAUDE.md`).
+  `Launcher.StartInFolder` takes a `delivered func(error)` the first prompt's goroutine calls with `FirstPrompt`'s
+  outcome (nil when the agent took it; never when there is no prompt or the place failed) — the schedules' run
+  book hears whether a run's prompt was delivered.

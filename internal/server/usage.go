@@ -46,18 +46,26 @@ func (s *Server) handleUsageDays(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.UsageDays.Look(hosts, loc, tz))
 }
 
-// handleUsage is GET /api/usage?days=7&machine=<id|all>&tz=: what the agents cost over a period, per machine.
-func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
-	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+// periodOf is the viewer's period: days from the query (7 when unset, at most maxDays) back to the local midnight
+// days-1 days ago in the viewer's zone.
+func periodOf(r *http.Request, maxDays int) (since time.Time, days int) {
+	days, _ = strconv.Atoi(r.URL.Query().Get("days"))
 	if days <= 0 {
 		days = 7
 	}
-	if days > 366 {
-		days = 366
+	if days > maxDays {
+		days = maxDays
 	}
-	loc, tz := zoneOf(r)
+	loc, _ := zoneOf(r)
 	now := time.Now().In(loc)
-	since := time.Date(now.Year(), now.Month(), now.Day()-(days-1), 0, 0, 0, 0, loc)
+	since = time.Date(now.Year(), now.Month(), now.Day()-(days-1), 0, 0, 0, 0, loc)
+	return since, days
+}
+
+// handleUsage is GET /api/usage?days=7&machine=<id|all>&tz=: what the agents cost over a period, per machine.
+func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
+	since, days := periodOf(r, 366)
+	loc, tz := zoneOf(r)
 	reports := usage.Collect(s.connectedHosts(r.URL.Query().Get("machine")), since, loc, tz)
 	if auth.IsViewer(r.Context()) {
 		reports = s.viewerUsage(reports)

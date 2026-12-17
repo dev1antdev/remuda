@@ -57,3 +57,15 @@
   never counts and a dialog over the box reads nothing; `GET
   /api/question` carries it as `progress {verb, seconds, tokens}` on the
   same screen read — no other read of the screen was added.
+  **What a scheduled run spent** (`runspend.go`, tested): `Service.RunSpent(machine, pane, prompt)` opens the
+  pane's own conversation (`OpenOwn`, never `Open`; a pane whose session is not named yet gets one `restart.Reread`
+  + `Watcher.Refresh` and `OpenOwn` again), and `Conversation.RunSpent` reads the conversation through
+  `Reader.FreshLineage` (fresh forward hops, errors on either hop), `Reader.Version`/`Turns` per file and
+  `transcript.RunTurns(files, prompt)` (the anchor's file may be a tail; every file after it must be `Reader.Whole`);
+  `transcript.BackgroundPending(run)` not empty → `transcript.ErrBackgroundRunning`; subagents spawned in the run
+  are discovered beside every lineage file with `Reader.SubagentsFor` (errors returned), each must be `finished` (the
+  meta's finish, foreground evidence: result, no open call, an answer or failed call, last record not after the
+  call's result + 2 s; or a background launch ended in the run) and `Reader.Whole`; an unmatched required spawn is
+  an error, an unfinished subagent is `transcript.ErrSubagentNotDone`; responses are deduped by `MessageID`
+  (parents once in `RunTurns`, fork copies here), none → `ErrNoUsage`; priced by `usage.Accumulator`; no prompt →
+  `ErrPromptNotFound`.

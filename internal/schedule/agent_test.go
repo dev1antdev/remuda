@@ -22,20 +22,26 @@ type scoutDoor struct {
 	pushed   []push.Payload
 	pane     string            // the pane the next start answers, w5:p2 unless set
 	status   map[string]string // each pane's agent status as the machine reports it; "" when it has not said
+	// withholdDelivery keeps the fake from reporting the first prompt's delivery; deliveryErr is what it reports.
+	withholdDelivery bool
+	deliveryErr      error
 }
 
 func (d *scoutDoor) agents() Agents {
 	return Agents{
-		Start: func(s Schedule) (Started, error) {
+		Start: func(s Schedule, delivered func(error)) (Started, error) {
 			d.mu.Lock()
-			defer d.mu.Unlock()
 			d.starts = append(d.starts, s)
-			if d.startErr != nil {
-				return Started{}, d.startErr
+			err, pane, withhold, derr := d.startErr, d.pane, d.withholdDelivery, d.deliveryErr
+			d.mu.Unlock()
+			if err != nil {
+				return Started{}, err
 			}
-			pane := d.pane
 			if pane == "" {
 				pane = "w5:p2"
+			}
+			if delivered != nil && !withhold {
+				delivered(derr)
 			}
 			return Started{Pane: pane, Tab: strings.Replace(pane, ":p", ":t", 1), Workspace: "w5"}, nil
 		},

@@ -12,7 +12,8 @@ type Totals struct {
 	Unknown int     `json:"unknown"` // responses from a model with no price here (counted, not priced)
 }
 
-func (t *Totals) add(o Totals) {
+// Add sums another total into this one.
+func (t *Totals) Add(o Totals) {
 	t.Tokens.Add(o.Tokens)
 	t.Cost += o.Cost
 	t.Turns += o.Turns
@@ -64,7 +65,7 @@ func (a *Accumulator) Flush() {
 	r := a.pend
 	a.hasPend = false
 	t := price(r)
-	a.Totals.add(t)
+	a.Totals.Add(t)
 	if a.OnCommit != nil {
 		a.OnCommit(r, t)
 	}
@@ -80,7 +81,7 @@ func (a *Accumulator) Flush() {
 		bm = &Totals{}
 		a.ByModel[key] = bm
 	}
-	bm.add(t)
+	bm.Add(t)
 	if r.At.After(a.Last.At) || a.Last.MessageID == "" {
 		a.Last = r
 	}
@@ -90,7 +91,7 @@ func (a *Accumulator) Flush() {
 func (a *Accumulator) Sum() (Totals, transcript.UsageRecord) {
 	t, last := a.Totals, a.Last
 	if a.hasPend {
-		t.add(price(a.pend))
+		t.Add(price(a.pend))
 		if a.pend.At.After(last.At) || last.MessageID == "" {
 			last = a.pend
 		}

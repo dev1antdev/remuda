@@ -1,6 +1,7 @@
 // Schedules: prompts to an agent on a timetable, a fresh agent started in a folder, or one of the scenes.
 
 import type { Denial } from "@/features/agents/deny";
+import type { UsageTotals } from "@/features/usage/api";
 import { getJSON, sendJSON } from "@/lib/http";
 
 export type ScheduleKind = "prompt" | "agent" | "scene";
@@ -38,6 +39,14 @@ export type Schedule = {
 export const fetchSchedules = (): Promise<Schedule[]> => getJSON("/api/schedules");
 export const putSchedule = (s: Schedule): Promise<Schedule> => sendJSON("PUT", "/api/schedules", s);
 export const deleteSchedule = (id: string): Promise<void> => sendJSON("DELETE", `/api/schedules/${encodeURIComponent(id)}`);
+// What one run of an agent automation came to: running, measured, or missing (with why the server keeps).
+export type RunState = "running" | "measured" | "missing";
+export type RunSpend = { at: string; state: RunState; spent?: UsageTotals };
+export type ScheduleSpend = { runs: number; measured: number; running: number; missing: number; total: UsageTotals; last: RunSpend };
+export type ScheduleSpendReport = { since: string; days: number; counted_since: string; counted: string[]; schedules: Record<string, ScheduleSpend> };
+// fetchScheduleSpend is each automation's runs over the period, for the Automations panel
+export const fetchScheduleSpend = (days: number, tz: string): Promise<ScheduleSpendReport> =>
+  getJSON(`/api/schedules/spend?days=${days}&tz=${encodeURIComponent(tz)}`);
 // fetchNext is a cron's next runs on the host's clock, for the form before it is saved; a cron the server cannot read throws its reason
 export const fetchNext = (cron: string): Promise<{ next: string[] }> => getJSON(`/api/schedules/next?cron=${encodeURIComponent(cron)}`);
 export const runSchedule = (id: string): Promise<Schedule> => sendJSON<Schedule>("POST", `/api/schedules/${encodeURIComponent(id)}/run`);
