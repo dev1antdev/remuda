@@ -17,7 +17,9 @@ export type RosterState = {
   latest?: Latest;
   tailscale?: Tailscale;
   version?: string; // the server's
-  feed?: number; // the newest activity entry: past the one seen here, the bell has news
+  feed?: number; // the newest activity entry: past the one seen here, a toast tells of the new ones
+  feedRev?: number; // moves with every change of the activity: an open panel reads the feed again
+  unread?: number; // how many entries no device has read: the bell's dot (a viewer's roster has none)
   budgets?: BudgetStatus[]; // the spending limits with what their periods have cost so far
   jiraSite?: string; // the person's Jira site, when one is set: a task can then come from a Jira issue
   server?: Machine; // the host of a remuda serving the page only (remuda -server), no machine of the fleet: the Server place's
@@ -68,6 +70,8 @@ export function RosterProvider({ children }: { children: ReactNode }) {
       tailscale: data?.tailscale,
       version: data?.version,
       feed: data?.feed,
+      feedRev: data?.feed_rev,
+      unread: data?.unread,
       budgets: data?.budgets,
       jiraSite: data?.jira,
       retirements: data?.retirements ?? [],

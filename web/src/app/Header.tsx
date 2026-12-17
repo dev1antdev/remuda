@@ -4,8 +4,6 @@
 import { basename, plural } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
 import { useRoster } from "@/features/roster/useRoster";
-import { unread } from "@/features/activity/group";
-import { usePref } from "@/lib/prefs";
 import { folderOf } from "@/features/roster/workspaces";
 import { useSharing } from "@/features/roster/useSharing";
 import { budgetTone, budgetWords, budgetsFor, graver, ratio, tightest, toneClass, type BudgetTone } from "@/features/usage/budgets";
@@ -20,9 +18,8 @@ import { actions, app, type Lens } from "./store";
 import { t } from "@/lib/i18n";
 
 export default function Header({ current }: { current: Located | null }) {
-  const { machines, budgets, viewOnly, feed } = useRoster();
-  const [seen] = usePref<number>("feed.seen", 0);
-  const news = unread(feed, seen);
+  const { machines, budgets, viewOnly, unread } = useRoster();
+  const news = (unread ?? 0) > 0;
   const mode = app.use((s) => s.mode);
   const lens = lensOn(app.use((s) => s.lens), current?.pane.agent ?? "");
   const drawer = app.use((s) => s.drawer);

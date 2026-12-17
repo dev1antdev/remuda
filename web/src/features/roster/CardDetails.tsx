@@ -6,14 +6,18 @@ import { actions } from "@/app/store";
 import { copyText, openUrl } from "@/lib/host";
 import { useNow } from "@/lib/clock";
 import { t } from "@/lib/i18n";
-import { Icon, Tip, tipLines } from "@/ui";
+import { ago } from "@/lib/time";
+import { Icon, Logo, Tip, tipLines } from "@/ui";
+import { VENDOR_NAME, brandColor } from "@/ui/brand";
 import { freshnessOf, freshWords, noteDir, type CardIssue, type Details } from "./cardFacts";
-import { prHost, prLook, prNumber, prRepo, prTitle, type CardPR } from "./cardPR";
+import { checkoutOf, prHost, prLook, prNumber, prRepo, prTitle, type CardPR } from "./cardPR";
+import { panelOpener } from "./prMenu";
 import { checksTone, checksWords, reviewTone, reviewWords } from "./prStatus";
-import type { LivePort, Machine, Session } from "./api";
+import type { LivePort, Machine, Progress, Session } from "./api";
 
 export function CardDetails({ machine, session, name, details, about, editable }: { machine: Machine; session: Session; name: string; details: Details; about: string[]; editable: boolean }) {
-  const { note, prs, issues, ports } = details;
+  const { note, prs, issues, ports, progress } = details;
+  const now = useNow(15_000);
   const editNote = () => actions.openDialog({ kind: "note", machineId: machine.id, dir: noteDir(session), name, text: note });
   return (
     <div className="hc">
@@ -38,11 +42,19 @@ export function CardDetails({ machine, session, name, details, about, editable }
           )}
         </section>
       )}
+      {progress.length > 0 && (
+        <section className="hc-section">
+          <h3 className="hc-label">{progress.length > 1 ? t("Progress · {n}", { n: progress.length }) : t("Progress")}</h3>
+          {progress.map((p) => (
+            <ProgressItem key={p.pane} update={p} now={now} />
+          ))}
+        </section>
+      )}
       {prs.length > 0 && (
         <section className="hc-section">
           <h3 className="hc-label">{prs.length > 1 ? t("Pull requests · {n}", { n: prs.length }) : t("Pull request")}</h3>
           {prs.map((p) => (
-            <PRItem key={p.pr.url} item={p} />
+            <PRItem key={p.pr.url} item={p} machine={machine} session={session} editable={editable} />
           ))}
         </section>
       )}
@@ -67,9 +79,31 @@ export function CardDetails({ machine, session, name, details, about, editable }
   );
 }
 
-// PRItem is one request: its state's icon, its title, its number, state and repository, its checks and review, and
-// copy and open on its site at the right
-function PRItem({ item: { pr } }: { item: CardPR }) {
+// ProgressItem is one agent's progress line: its logo, the text, the agent and when it was published; an outdated one
+// is dimmed and tagged
+function ProgressItem({ update, now }: { update: Progress; now: number }) {
+  return (
+    <div className={`hc-item${update.outdated ? " is-outdated" : ""}`}>
+      <span className="hc-icon" style={{ color: brandColor(update.agent) }}>
+        <Logo agent={update.agent} />
+      </span>
+      <span className="hc-text">
+        <span className="hc-title">{update.text}</span>
+        <span className="hc-meta">
+          <span>{VENDOR_NAME[update.agent] ?? update.agent}</span>
+          <span>{ago(update.at, now)}</span>
+          {update.outdated && <span className="hc-state">{t("Outdated")}</span>}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+// PRItem is one request: its state's icon, its title (a button that opens the panel for the person), its number,
+// state and repository, its checks and review, and copy and open on its site at the right
+function PRItem({ item, machine, session, editable }: { item: CardPR; machine: Machine; session: Session; editable: boolean }) {
+  const { pr } = item;
+  const open = editable ? panelOpener(machine.id, item.paneId, pr, checkoutOf(session, item.paneId)) : null;
   const look = prLook(pr);
   const status = pr.status;
   const review = status ? reviewWords(status) : "";
@@ -79,7 +113,15 @@ function PRItem({ item: { pr } }: { item: CardPR }) {
         <Icon name={look.icon} size={14} />
       </span>
       <span className="hc-text">
-        <span className="hc-title">{prTitle(pr)}</span>
+        {open ? (
+          <Tip text={t("Open in the panel")}>
+            <button type="button" className="linkish hc-title" onClick={open}>
+              {prTitle(pr)}
+            </button>
+          </Tip>
+        ) : (
+          <span className="hc-title">{prTitle(pr)}</span>
+        )}
         <span className="hc-meta">
           <span>{prNumber(pr)}</span>
           <span className={`hc-state tone-${look.tone}`}>{look.label}</span>

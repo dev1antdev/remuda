@@ -74,7 +74,7 @@ func TestRunTurns(t *testing.T) {
 		assistantTurn("a1", "m1"),
 		userTextTurn("n1", "<task-notification>\n<task-id>b1</task-id>\n</task-notification>"),
 		assistantTurn("a2", "m2"),
-		userTextTurn("c1", compactionPrefix+"."),
+		userTextTurn("c1", continuedWords+"."),
 		assistantTurn("a3", "m3"),
 	}}
 	run, _, _ = RunTurns(continuing, prompt)
@@ -96,7 +96,7 @@ func TestRunTurns(t *testing.T) {
 		userTextTurn("p1", prompt),
 		assistantTurn("a1", "m1"),
 		{Role: "user", Parts: []Part{
-			{Type: "text", Text: compactionPrefix + ".", Record: "c1"},
+			{Type: "text", Text: continuedWords + ".", Record: "c1"},
 			{Type: "text", Text: "do this next", Record: "u3"},
 		}},
 		assistantTurn("a2", "m2"),
@@ -283,8 +283,8 @@ func TestParserSetsPartRecordAndKeepsMidTurnNotifications(t *testing.T) {
 
 func TestReaderWhole(t *testing.T) {
 	local := NewReader(shell.Local{})
-	if !local.Whole(Version{Size: int64(tailWindow)}) || local.Whole(Version{Size: int64(tailWindow) + 1}) {
-		t.Fatal("a local file is whole within tailWindow, not past it")
+	if !local.Whole(Version{Size: 1 << 40}) {
+		t.Fatal("a local file is parsed in full, however big")
 	}
 	remote := NewReader(&shell.Fake{Name: "gog", Remote: true})
 	if !remote.Whole(Version{Size: int64(remoteTailCap)}) || remote.Whole(Version{Size: int64(remoteTailCap) + 1}) {

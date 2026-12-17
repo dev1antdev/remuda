@@ -99,6 +99,8 @@ socket.onmessage = (message) => {
     else if (url.includes("/api/repos/")) void fakeRepoAction(msg.params);
     else if (/\/api\/repos(\?|$)/.test(url)) void dressRepos(msg.params);
     else if (url.includes("/api/usage/days")) void fakeUsageYear(msg.params);
+    else if (url.includes("/api/panes/wake")) void fakeWake(msg.params);
+    else if (url.includes("/api/jobs/e2e-wake-1")) void fakeWakeJob(msg.params);
     else if (/\/api\/feed/.test(url)) void dressFeed(msg.params);
     else if (/\/api\/chat\?/.test(url)) void dressChat(msg.params);
     else void dressRoster(msg.params);
@@ -396,6 +398,8 @@ const iso = (ms) => new Date(ms).toISOString();
 const sessions = async () => (await api("GET", "/api/roster")).machines.find((m) => m.id === "local")?.sessions ?? [];
 let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, eveningScene;
 let DRESS = {};
+// dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
+let dressAsleep = false;
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
 // the morning's first step lays its tab out as two panes, the agent on the left and a dev server on the right
 const SCENE_LAYOUT = { agent: 0, root: { type: "split", direction: "right", ratio: 0.6, first: { type: "pane" }, second: { type: "pane", dir: "src", command: ["npm", "run", "dev"] } } };
@@ -485,6 +489,7 @@ async function seed() {
       status: "done",
       title: "Rename the flag everywhere it is read",
       radar: { state: "done", last_active: now - 10 * 60e3 },
+      usage: { model: "claude-opus-5-5", name: "Opus 5.5", context: 418000, window: 1000000, cost: 6.1, turns: 40, tokens: { input: 900, output: 21000, cache_read: 380000, cache_write: 38000, cache_write_1h: 38000 }, updated: now - 10 * 60e3, cache_at: now - 11 * 60e3, cache_ttl: 3600 },
       said: "The flag is renamed in all twelve places, the tests pass and the release notes say so.",
       pr: { url: "https://github.com/example/app/pull/14", label: "PR #14", status: { title: "Rename the flag", state: "MERGED", draft: false, mergeable: "UNKNOWN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: iso(now - 30 * 60e3) } },
     },
@@ -1163,10 +1168,15 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       dressCollisions(session);
       if (session.id === app.id) session.ports = portsOfApp(); // the status bar counts them, the sidebar card draws them
       if (session.id === tree.id) session.ports = portsOfTree();
-      for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) Object.assign(pane, DRESS[pane.id] ?? {});
+      for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
+        Object.assign(pane, DRESS[pane.id] ?? {});
+        // notes' shell keeps the line of an agent an idle sleep put to sleep: its logo, title, age, moon and unread dot
+        if (dressAsleep && session.id === notes?.id && !pane.agent) pane.asleep = { agent: "claude", title: "Fix the flaky tests", at: iso(now - 25 * 60e3), unseen: true };
+      }
     }
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
+  if (dressCreating) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.creating = CREATING; // worktrees being made in the background, one failed
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
   roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
   roster.offers = [PLAN_OFFER.id]; // a schedule Claude's plan limit holds, offered on Codex (fakeOffers answers it)
@@ -1174,6 +1184,14 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   const headers = responseHeaders.filter((h) => !/^(etag|content-length|content-encoding)$/i.test(h.name));
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify(roster)).toString("base64") });
 }
+
+// CREATING is what the sidebar draws for the worktrees made in the background while dressCreating is on: one on its
+// checkout step and one failed there; the buttons are never pressed (Retry would go to the server with a fake id)
+let dressCreating = false;
+const CREATING = [
+  { id: "c-run", root: appDir, branch: "feature-z", step: "checkout", started: iso(now - 20e3) },
+  { id: "c-fail", root: appDir, branch: "broken", step: "checkout", failed: true, error: "git worktree add: fatal: invalid reference: nope", started: iso(now - 90e3) },
+];
 
 // STOPPED is what a reboot stopped on this machine while dressStopped is on: two chats in panes herdr does not have,
 // each with the folder and the command that brings it back, and an agent herdr ran before a move to remuda-core;
@@ -1208,6 +1226,20 @@ async function sleepScreens() {
       check(!(await evaluate(`!!${menuItem("Sleep…", "Усыпить…")}`)), "a sleeping workspace is offered Sleep again");
     },
     expect: [".ws-item.is-asleep", "[role=menu].menu"],
+  });
+  await screen("agent-asleep", {
+    open: async () => {
+      dressAsleep = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come back");
+      await noPopover();
+      await sidebarOpen();
+      if (!(await until(() => present(".ws-agent-line.is-asleep"), 6))) return failed("the line of an agent an idle sleep put to sleep is not drawn");
+      check(await present(".ws-agent-line.is-asleep .agent-shape.is-asleep.has-unseen"), "an asleep agent whose finish was unread wears no unread dot");
+      const words = await evaluate(`document.querySelector(".ws-agent-line.is-asleep .ws-agent-words")?.textContent ?? ""`);
+      check(words === "Fix the flaky tests", `the asleep agent's line does not say its title: ${words}`);
+    },
+    expect: [".ws-agent-line.is-asleep", ".agent-shape.is-asleep.has-unseen"],
   });
   await screen("sleep-confirm", {
     open: async () => {
@@ -1270,6 +1302,23 @@ async function sleepScreens() {
     },
     expect: [".settings-dialog .sleep-settings"],
   });
+  await screen("wake-panel", {
+    open: async () => {
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=terminal` });
+      if (!(await until(() => present(".wake-panel"), 10))) return failed("opening an asleep pane drew no waking panel");
+      if (!(await until(() => present(".wake-panel .wake-actions .btn.primary"), 8))) return failed("a failed wake offers no Wake again");
+      const text = await evaluate(`document.querySelector(".wake-panel")?.textContent ?? ""`);
+      check(text.includes("Claude Code did not wake") || text.includes("Claude Code не проснулся"), `the waking panel does not say the agent did not wake: ${text}`);
+      check(await evaluate(`[...document.querySelectorAll(".wake-panel .wake-actions .btn")].some((b) => /Open its shell|Открыть оболочку/.test(b.textContent || ""))`), "a failed wake offers no Open its shell");
+    },
+    expect: [".wake-panel", ".wake-panel .wake-actions .btn.primary"],
+    close: async () => {
+      await closeAll();
+      dressAsleep = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await sleep(300);
+    },
+  });
 }
 
 // dressCollisions has the repository and its worktree change the same lines of src/app.go, and the repository the same
@@ -1294,6 +1343,22 @@ function dressCollisions(session) {
     session.collisions = [{ with: peer(app, "app"), files, lines: true, first: false, why: "pr", main: "main" }];
     session.review = { ...(session.review ?? { changed: 2, fresh: 2 }), risk: { score: 20, level: "medium", reasons: [{ kind: "collision", points: 20, same: true, with: "app" }] } };
   }
+}
+
+// fakeWake answers the page's wake of a dressed asleep agent with a job that failed, so the waking panel shows why
+// and both its buttons; nothing of the person's or the core's is woken
+async function fakeWake({ requestId }) {
+  await send("Fetch.fulfillRequest", {
+    requestId,
+    responseCode: 200,
+    responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+    body: Buffer.from(JSON.stringify({ job: "e2e-wake-1", agents: 1 })).toString("base64"),
+  });
+}
+
+async function fakeWakeJob({ requestId }) {
+  const job = { id: "e2e-wake-1", machine: "local", title: "Wake Claude Code in notes", command: "", started: iso(now), ended: iso(now), done: true, ok: false, error: "Claude Code in notes is still asleep: it did not start", output: "" };
+  await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(job)).toString("base64") });
 }
 
 // DENIED is what the dressed Claude Code pane's conversation was denied without asking, for the chat lens's notice
@@ -2332,26 +2397,100 @@ async function worktreeScreens() {
   });
 }
 
-// newWorktreeFlow makes a worktree the way the dialog asks for it, the project's setup script run first in its terminal,
-// then a run action's command typed into a split beside it, then the worktree, made dirty, removed as its look showed it
+// creatingScreens: the background worktree creations on the sidebar — the stub row of one being checked out and the row
+// of one that failed, with its Retry and Dismiss — dressed on the browser's copy of the roster (no button is pressed)
+async function creatingScreens() {
+  await screen("sidebar-creating", {
+    open: async () => {
+      dressCreating = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the Agents page did not come back");
+      if (!(await until(() => present(".ws-item.is-creating"), 6))) failed("the creation row is not drawn");
+    },
+    expect: [".ws-item.is-creating", ".ws-item.is-failed .linkish"],
+    close: async () => {
+      dressCreating = false;
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the Agents page did not come back");
+    },
+  });
+}
+
+const localMachine = async () => (await api("GET", "/api/roster")).machines.find((m) => m.id === "local");
+
+// newWorktreeFlow makes a worktree the way the dialog asks for it in the background: the project's setup script run
+// first in its terminal and held on a release file until the test saw its step on the card, then a run action's
+// command typed into a split beside it, then the worktree, made dirty, removed as its look showed it; then a checkout
+// that fails and a Retry that opens a checkout made outside remuda rather than making a second
 async function newWorktreeFlow() {
   where = `${pass.name} › new-worktree-flow`;
   const screenOf = async (pane) => (await api("GET", `/api/screen?machine=local&pane=${encodeURIComponent(pane)}`).catch(() => ({ text: "" }))).text ?? "";
-  const settings = await api("PUT", "/api/repos/settings", { machine: "local", root: appDir, settings: { setup: "echo e2e-setup-ran", actions: [{ name: "Echo", command: "echo e2e-run-ok", place: "right" }] } });
+  const release = `${tmp}/display/setup-release`;
+  rmSync(release, { force: true });
+  const setup = `until [ -e '${release.replaceAll("'", "'\\''")}' ]; do sleep 0.2; done; echo e2e-setup-ran`;
+  const settings = await api("PUT", "/api/repos/settings", { machine: "local", root: appDir, settings: { setup, actions: [{ name: "Echo", command: "echo e2e-run-ok", place: "right" }] } });
   const action = settings.settings.actions[0];
   const created = await api("POST", "/api/worktrees", { machine: "local", workspace: app.id, root: appDir, branch: "e2e-made", base: "main", name: "e2e-made", agent: "shell", pick: { kind: "new" }, setup: "run" });
-  made.push(created.id);
-  check(created.action === "new" && created.setup === "first", `the create answered ${JSON.stringify(created)}`);
-  if (!(await until(async () => (await screenOf(created.pane)).includes("Setup finished."), 40))) failed(`the setup did not finish in the worktree's terminal: ${(await screenOf(created.pane)).slice(-300)}`);
-  check((await screenOf(created.pane)).includes("e2e-setup-ran"), "the project's setup script did not run");
-  const ran = await api("POST", "/api/run", { machine: "local", workspace: created.id, pane: created.pane, root: appDir, action: action.id });
+  check(typeof created.creation === "string" && created.creation.length > 0 && created.branch === "e2e-made", `the create answered ${JSON.stringify(created)}`);
+  // the stub row leaves once the workspace is on the roster, and its card says the setup is on its step
+  const waiting = await until(async () => {
+    const machine = await localMachine();
+    const session = machine?.sessions.find((s) => (s.worktree?.checkout_path ?? "").endsWith("/e2e-made"));
+    const stub = (machine?.creating ?? []).some((c) => c.id === created.creation);
+    return session && !stub && session.creating === "setup" ? session : null;
+  }, 60);
+  if (!waiting) failed("the creation never reached its setup step on the roster");
+  const ws = waiting ?? { id: "", active_tab_id: "", tabs: [] };
+  const pane = ws.tabs.find((t) => t.id === ws.active_tab_id)?.panes[0]?.id ?? ws.tabs[0]?.panes[0]?.id ?? "";
+  const path = ws.worktree?.checkout_path ?? "";
+  if (ws.id) made.push(ws.id);
+  writeFileSync(release, "go\n");
+  const ended = await until(async () => {
+    const machine = await localMachine();
+    const session = machine?.sessions.find((s) => s.id === ws.id);
+    const stub = (machine?.creating ?? []).some((c) => c.id === created.creation);
+    return session && !session.creating && !stub && (await screenOf(pane)).includes("Setup finished.") ? true : null;
+  }, 40);
+  if (!ended) failed(`the setup did not finish in the worktree's terminal: ${(await screenOf(pane)).slice(-300)}`);
+  check((await screenOf(pane)).includes("e2e-setup-ran"), "the project's setup script did not run");
+  const ran = await api("POST", "/api/run", { machine: "local", workspace: ws.id, pane, root: appDir, action: action.id });
   if (!(await until(async () => (await screenOf(ran.pane)).includes("e2e-run-ok"), 30))) failed("the run action's command did not run in its split");
-  writeFileSync(`${created.path}/draft.txt`, "not committed\n");
-  const look = await api("GET", `/api/worktrees/${encodeURIComponent(created.id)}/removal?machine=local`);
+  writeFileSync(`${path}/draft.txt`, "not committed\n");
+  const look = await api("GET", `/api/worktrees/${encodeURIComponent(ws.id)}/removal?machine=local`);
   check(look.dirty === 1 && look.branch === "e2e-made", `the look is ${JSON.stringify(look)}`);
-  const gone = await api("POST", `/api/worktrees/${encodeURIComponent(created.id)}/remove`, { machine: "local", delete_branch: true, stamp: look.stamp, keep_folder: false });
-  check(gone.worktree?.removed === true && !existsSync(created.path), `the removal answered ${JSON.stringify(gone)}`);
-  made.splice(made.indexOf(created.id), 1);
+  const gone = await api("POST", `/api/worktrees/${encodeURIComponent(ws.id)}/remove`, { machine: "local", delete_branch: true, stamp: look.stamp, keep_folder: false });
+  check(gone.worktree?.removed === true && !existsSync(path), `the removal answered ${JSON.stringify(gone)}`);
+  made.splice(made.indexOf(ws.id), 1);
+
+  // a checkout that fails is a failed row; Retry opens the checkout made here outside remuda as it stands, never a second
+  const retryDir = `${tmp}/display/e2e-retry`;
+  rmSync(retryDir, { recursive: true, force: true });
+  const broken = await api("POST", "/api/worktrees", { machine: "local", workspace: app.id, root: appDir, branch: "e2e-retry", base: "no-such-base", name: "e2e-retry", agent: "shell", pick: { kind: "new" } });
+  check(typeof broken.creation === "string" && broken.creation.length > 0, `the failing create answered ${JSON.stringify(broken)}`);
+  const failedRow = await until(async () => {
+    const machine = await localMachine();
+    return (machine?.creating ?? []).find((c) => c.id === broken.creation && c.failed && c.step === "checkout");
+  }, 30);
+  if (!failedRow) failed("the failed create never showed as a failed row");
+  git(appDir, "worktree", "add", "-q", "-b", "e2e-retry", retryDir);
+  await api("POST", `/api/worktrees/creations/${encodeURIComponent(broken.creation)}/retry`, { machine: "local" });
+  const retrySession = await until(async () => (await sessions()).find((s) => (s.worktree?.checkout_path ?? "").endsWith("/e2e-retry")), 30);
+  if (!retrySession) failed("Retry did not open the checkout made outside remuda");
+  else {
+    made.push(retrySession.id);
+    const trees = git(appDir, "worktree", "list", "--porcelain")
+      .toString()
+      .split("\n")
+      .filter((l) => l.startsWith("worktree ") && l.endsWith("/e2e-retry"));
+    check(trees.length === 1, `the e2e-retry worktrees: ${trees.length}`);
+    const left = await until(async () => {
+      const machine = await localMachine();
+      const gone = !(machine?.creating ?? []).some((c) => c.id === broken.creation) && !(machine?.sessions ?? []).some((s) => s.id === retrySession.id && s.creating);
+      return gone ? true : null;
+    }, 20);
+    if (!left) failed("the retried creation never ended");
+  }
   await api("PUT", "/api/repos/settings", { machine: "local", root: appDir, settings: {} });
 }
 
@@ -2611,6 +2750,7 @@ async function runPass() {
     expect: [".modal"],
   });
   await worktreeScreens();
+  await creatingScreens();
   await screen("machine-menu", {
     open: async () => {
       await sidebarOpen();
@@ -2780,6 +2920,56 @@ async function runPass() {
   });
   await sceneScreens();
   await prScreens({ screen, palette, tap, present, until, evaluate, count, failed, check, onAgents, sleep });
+  // a GitLab merge request's failed jobs: the card's badge menu opens the dialog of its head and child pipelines, a job
+  // unfolds to its reason and the end of its log on demand (the "!9" badge is dressed on the notes workspace's pane)
+  await screen("pr-pipeline", {
+    open: async () => {
+      await onAgents();
+      await sidebarOpen();
+      DRESS[paneN] = {
+        agent: "claude",
+        status: "run",
+        title: "Inspect the failed jobs",
+        radar: { state: "working", since: now, last_active: now },
+        pr: {
+          url: "https://gitlab.example.com/team/app/-/merge_requests/9",
+          label: "MR !9",
+          status: { title: "Draw the failed jobs", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "", checks: { total: 2, pass: 1, fail: 1, pending: 0, skipped: 0 }, at: iso(now) },
+        },
+      };
+      const badgeOf = `[...document.querySelectorAll('.ws-pr')].find((b) => b.querySelector('.ws-pr-num')?.textContent === '!9')`;
+      const cardOf = `[...document.querySelectorAll('.ws-item')].find((item) => item.querySelector('.ws-pr-num')?.textContent === '!9')`;
+      if (!(await until(() => evaluate(`!!${badgeOf}`), 30))) throw new Error("the card of MR !9 never came");
+      const notesHead = `[...document.querySelectorAll('.ws-folder-head')].find((h) => h.querySelector('.ws-folder-name')?.textContent === 'notes')`;
+      if (await evaluate(`!!${notesHead}?.closest('.ws-folder.folded')`)) await tap(await mark(notesHead, "notes-folder"));
+      await tap(await mark(badgeOf, "mr-badge"));
+      if (!(await until(() => present("[role=menu] [role=menuitem]"), 2))) {
+        // a touch screen's tap on the badge opens the card's details; the workspace's ⋯ menu offers the same row
+        await key("Escape", "Escape");
+        await sleep(250);
+        await tap(await mark(`${cardOf}?.querySelector('.ws-menu-btn')`, "mr-menu"));
+      }
+      const row = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((i) => i.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "Упавшие задания MR !9" : "Failed jobs of MR !9")}))`;
+      if (!(await until(() => evaluate(`!!${row}`), 3))) throw new Error("the merge request's menu offers no failed jobs");
+      await tap(await mark(row, "pipeline-row"));
+      if (!(await until(() => present(".pr-pipeline .pr-group"), 6))) throw new Error("the failed jobs dialog did not open");
+      check((await count(".pr-pipeline .pr-check-name")) === 4, `the dialog lists ${await count(".pr-pipeline .pr-check-name")} failed jobs, not the head's three and the child's one`);
+      check(
+        await evaluate(`!![...document.querySelectorAll(".pr-pipeline .pr-check-row")].find((r) => r.textContent.includes("audit"))?.querySelector(".is-dim")`),
+        "a failure allowed to fail is not drawn skipped",
+      );
+      await evaluate(`[...document.querySelectorAll('.pr-pipeline .pr-check-name')].find((b) => b.textContent.trim() === 'unit')?.click()`);
+      if (!(await until(() => present(".pr-pipeline .pr-check-body"), 4))) failed("a failed job does not unfold");
+      const show = pass.lang === "ru" ? "Показать конец лога" : "Show the end of the log";
+      await evaluate(`[...document.querySelectorAll('.pr-pipeline .pr-check-body .linkish')].find((b) => b.textContent.includes(${JSON.stringify(show)}))?.click()`);
+      if (!(await until(() => present(".pr-pipeline .pr-log"), 6))) failed("the end of the log does not load on demand");
+    },
+    expect: [".pr-pipeline .pr-group", ".pr-pipeline .pr-check-name", ".pr-pipeline .pr-log"],
+    close: async () => {
+      delete DRESS[paneN];
+      await closeAll();
+    },
+  });
   await issueScreens();
   await repoScreens();
   await screen("float-terminal", {
@@ -3170,6 +3360,8 @@ try {
       { urlPattern: "*/api/repos?*", requestStage: "Response" },
       { urlPattern: "*/api/repos/*", requestStage: "Request" },
       { urlPattern: "*/api/usage/days*", requestStage: "Request" },
+      { urlPattern: "*/api/panes/wake*", requestStage: "Request" },
+      { urlPattern: "*/api/jobs/e2e-wake-1*", requestStage: "Request" },
     ],
   });
   await send("Page.navigate", { url: `${base}/?token=${encodeURIComponent(token)}&machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });

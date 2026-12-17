@@ -13,7 +13,9 @@
   `events.Snapshot`, `JobDone`, `MachineRemoved` and alert (`OnAlert`),
   so the sidebar, the badges, the meters, the vitals and the bell's dot
   all ride on it; `PaneChanged(machine, pane)` (every `events.PaneStatus`)
-  tells the pane's watchers at once; `Run` ticks `Tick(now)`, which stats
+  tells the pane's watchers at once; `QueueChanged(machine, pane)` (`notequeue`
+  through app.go) tells them `{topic: "queue", machine, pane}` at once when
+  the pane's queued notes moved, no version in it; `Run` ticks `Tick(now)`, which stats
   every watched pane's conversation (`Inputs.Version` =
   `chat.ConversationVersion`: the live file's version and its subagents'
   stamp, `Reader.SubagentsStamp`, no file read) every `LocalEvery` 1 s

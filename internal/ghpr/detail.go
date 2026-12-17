@@ -83,7 +83,9 @@ type Detail struct {
 	Checks         []Check    `json:"checks"`
 	Reviewers      []Reviewer `json:"reviewers"`
 	ReviewersError string     `json:"reviewers_error,omitempty"`
-	Cut            bool       `json:"cut,omitempty"` // the conversation ran past what is read; the rest is on GitHub
+	Cut            bool       `json:"cut,omitempty"`          // the conversation ran past what is read; the rest is on GitHub
+	Gitlab         bool       `json:"gitlab,omitempty"`       // a GitLab merge request, read-only
+	ChangedMore    bool       `json:"changed_more,omitempty"` // GitLab's changes_count is a floor ("1000+")
 }
 
 const pageInfo = `pageInfo{hasNextPage endCursor}`

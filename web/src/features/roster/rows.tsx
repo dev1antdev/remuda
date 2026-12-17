@@ -22,6 +22,7 @@ import type { Section } from "./sections";
 import { branchShown, cardWords, entries, folderCounts, folderOf, itemTitle, limited, primaryOf, representative, shortAge, since, type Folder, type WorkspaceItem } from "./workspaces";
 import { folderMenuItems, workspaceMenuItems } from "./WorkspaceMenu";
 import { AgentLines } from "./AgentLines";
+import { CreatingRow } from "./CreatingRow";
 import { HeadSummary, MutedMark, StateMarks } from "./marks";
 import { syncTip, syncWords, tallyOf } from "./sidebarAgents";
 import { asleepTip } from "@/features/sleep/sleep";
@@ -62,6 +63,8 @@ export function Rows({ machine, ...rest }: RowProps) {
           <FolderView key={entry.folder.key} machine={machine} folder={entry.folder} {...rest} />
         ) : entry.kind === "section" ? (
           <SectionView key={entry.section.key} machine={machine} section={entry.section} {...rest} />
+        ) : entry.kind === "creating" ? (
+          <CreatingRow key={entry.creation.id} machine={machine} creation={entry.creation} step={rest.step} now={rest.now} editable={rest.editable} share={rest.share} />
         ) : (
           <WorkspaceView key={entry.item.session.id} machine={machine} item={entry.item} {...rest} />
         ),
@@ -134,6 +137,9 @@ function FolderView({ machine: m, folder, ...rest }: RowProps & { folder: Folder
         <div className="ws-folder-items">
           {folder.items.map((item) => (
             <WorkspaceView key={item.session.id} machine={m} item={item} group={folder.name} primary={item === primary} {...rest} />
+          ))}
+          {folder.creating.map((c) => (
+            <CreatingRow key={c.id} machine={m} creation={c} step={rest.step} now={rest.now} editable={rest.editable} share={rest.share} group={folder.name} />
           ))}
         </div>
       )}

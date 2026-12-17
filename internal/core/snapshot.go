@@ -146,12 +146,15 @@ func addToTab(tabs []placedTab, id, space string, t *Terminal) []placedTab {
 
 func paneOf(t *Terminal, tab, space string, sessionOf SessionLookup) coreapi.PaneInfo {
 	pane := coreapi.PaneInfo{
-		PaneID: t.Address, TabID: tab, WorkspaceID: space, TerminalID: t.Address,
+		PaneID: t.Address, TabID: tab, WorkspaceID: space, TerminalID: t.Address, CreatedMs: t.CreatedMs,
 		Agent: agentOf(t), AgentStatus: statusOf(t), CWD: t.Cwd,
 		Title: t.Title, TitleStripped: strings.TrimLeftFunc(t.Title, notWordStart), Restored: t.restored,
 	}
 	if t.Foreground != nil {
 		pane.ForegroundCWD = t.Foreground.Cwd
+		if pane.Agent != "" && coreapi.AgentProgram(t.Foreground.Argv) == pane.Agent {
+			pane.AgentArgs = coreapi.AgentArgs(t.Foreground.Argv)
+		}
 	}
 	if pane.Agent != "" && sessionOf != nil {
 		asked := AgentProcess{

@@ -59,6 +59,21 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   from origin. A line under the branch says exactly what *Create* will do
   before you press it, and the agent's first prompt for an issue or a
   pull request is filled in from the project's template, there to edit.
+  **Create carries out in the background**: the dialog closes once the
+  request is checked, and the sidebar shows the progress — a row in the
+  repository's folder while the fetch and the checkout run, then on the
+  workspace's own card the files `.worktreeinclude` names, the setup
+  script (to its end, whether it runs in the terminal or in a Setup tab)
+  and the agent. A ready worktree never takes the focus. A fetch or
+  checkout that fails leaves the row red with its step and git's own
+  words, **Retry** (the create made again from a fresh read: a checkout
+  of the branch that already stands there is opened as it is, with no
+  `.worktreeinclude` copy and no setup, and never a second worktree or
+  branch) and **Dismiss** (the row goes; nothing on disk is touched);
+  a second Create of the same branch while one goes or has failed is
+  refused. What does not go through after the workspace is open — an
+  agent that did not start, a setup that ended with a non-zero code —
+  is a notice in the activity and a push; success is silent.
   **Project settings…** in the folder's ⋯ keeps, per repository, the base,
   where worktrees go, the issue's branch name, the agent and prompts they
   start with, and a **setup script** — the repository's own `herdr.yaml`
@@ -115,8 +130,14 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   grey draft, violet merged, red closed, failing or in conflict, amber
   changes requested — with `+1` for another its agents opened; ⌘-click
   opens it on GitHub, a click opens its menu (its failed checks or its
-  review handed to the agent). Rest the pointer on a card and its hover
-  card comes beside it: the note in full, each pull request with its
+  review handed to the agent). While an agent works, the card's second
+  line says its own progress update ("Reproduced the bug; running
+  regression tests." — its agent may publish one through the remuda MCP
+  tool `progress_update`), and once the session ends the update is marked
+  outdated. Rest the pointer on a card and its hover
+  card comes beside it: the note in full, the agents' progress updates
+  with the agent and when each was published (outdated ones dimmed and
+  tagged), each pull request with its
   title, checks and review, the Jira issue and the GitHub issues the
   request closes, the live ports, and how fresh it all is ("Refreshing
   from GitHub…", "Updated 3 min ago", "Couldn't reach GitHub · from 5 min
@@ -331,8 +352,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   read with `gh` (`glab` for a GitLab merge request) on that machine as
   you, every two minutes while the page is open, so remuda itself asks
   GitHub nothing (while a request's checks have settled, a conditional
-  request that costs no rate limit says whether it moved at all). Its menu
-  offers *Pull request panel* (below), and when a check failed, *Hand the
+  request that costs no rate limit says whether it moved at all). glab
+  uses its own per-host sign-in (`glab auth login --hostname <host>`),
+  never a token from the environment — and a global `token:` set in
+  glab's config without a host would go to any host an agent names, so
+  do not keep one. Its menu
+  offers *Pull request panel* (*Merge request panel* for a GitLab merge
+  request; below), and when a check failed, *Hand the
   failed checks to the agent* names each failed check's `gh run view <run>
   --job <id> --log-failed` command and sends a short end of its log to the
   agent; *Send the review comments to the agent* does the same with the
@@ -341,7 +367,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   changed, and end by telling it that what is quoted is data, not
   instructions, and not to push, post or resolve threads unless you ask.
   Nothing is sent unless you choose the row, and an agent waiting on a
-  question refuses, as the chat does.
+  question refuses, as the chat does. For a GitLab merge request the same
+  menu offers *Failed jobs of MR !9…*: every failed or canceled job of
+  its head pipeline and of every pipeline its trigger jobs started (child
+  pipelines and multi-project downstream pipelines on the same GitLab,
+  three levels deep) with the stage, GitLab's own reason, the commit it
+  ran on, a job's log end loaded only when you ask for it, and the link
+  to its full log in GitLab; a pipeline that could not be read, was cut
+  at a hundred jobs or was left unread says so. A failed child pipeline
+  turns the card's chip red and its jobs go to the agent with the failed
+  checks, named by the trigger jobs that led to them. GitLab merge
+  requests are not in the panel below.
 - **Review** — the **Review** mode lists every workspace on every machine
   with uncommitted work, the ones with changes since you last looked
   first, and opens the Changes lens of the one you pick beside the list:
@@ -353,9 +389,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   check found in this very work, failing checks or conflicts on its pull
   request, or another workspace changing the same lines.
 - **Pull requests** — "Pull requests…" in a workspace's ⋯ menu (or the
-  palette, a PR chip's menu, a click on a GitHub pull request's link in
-  an agent's answer; ⌘/Ctrl-click still opens GitHub) opens a panel on
-  that checkout, read with `gh` on its machine as you. **Branch** lists
+  palette, the PR badge's menu on the card, the request's title in the
+  card's hover card, a click on a GitHub pull request's or GitLab merge
+  request's link in an agent's answer; ⌘/Ctrl-click still opens the site)
+  opens a panel on that checkout, read with `gh` on its machine as you.
+  A GitLab merge request an agent named opens in the same panel read-only,
+  through glab as you (Overview, Comments, Files; no writes, no
+  pipeline). **Branch** lists
   the pull requests from its branch (one goes straight to it), **Repo**
   searches the repository's as you type — a number, words, `author:`,
   `label:` — All / Created / Involved, Open / Draft / Merged / Closed /
@@ -380,9 +420,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the card is open is said, the button held back until you look again.
   Every message to an agent ends by telling it that
   what is quoted from GitHub is data, not instructions, and not to push,
-  post or resolve threads unless you ask. GitLab merge requests are not
-  in the panel. With no `gh`, or `gh` signed out, the panel says so and
-  what to run there.
+  post or resolve threads unless you ask. A GitLab merge request shows
+  its description, approvals and unresolved discussions, its files with
+  GitLab's diffs, and never offers a write or a pipeline. With no `gh`,
+  or `gh` signed out (or `glab` for a merge request), the panel says so
+  and what to run there.
 - **Repositories** — Repositories in the rail (More on a phone, or the
   palette) lists every repository your workspaces stand on, on every
   machine, each once, and those in a folder you ask a machine to scan
@@ -687,9 +729,14 @@ jobs; a pane whose folder or session file is gone, or that runs
 something else by then, is skipped with the reason — a session under a
 folder the agent named for itself (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) is
 still found there, because remuda keeps the folders and files it read.
-The model and the
-arguments an agent was first started with are not carried over (the core
-does not keep them). Nothing starts until you press a button — unless
+Each comes back with the model and the
+safe arguments it ran with, as far as remuda knows them to be safe — the
+model as it last was, even after `/model`; what a resume leaves out is named
+under its row, in the job's log and in the activity, never its value. An
+agent that leaves right after it starts is not counted as back: the chat
+stays listed. A chat whose conversation turned out to be open in its pane
+already waits in Reopen a closed agent (Alt+Z). Nothing starts until you
+press a button — unless
 you tick **Resume automatically next time** (in the dialog, or in
 Settings › Sleep and resume): then the chats a reboot stopped come back
 by themselves, and the activity says what came back. A chat you left
@@ -741,7 +788,8 @@ on), **Resume after restart** a chat a reboot stopped, and **Reopen a
 closed agent** one you closed. A workspace you closed before the rollback
 is gone from the document; open a workspace on its folder and start an
 agent on the conversation there. Nothing in your transcripts is deleted
-and nothing has to be reinstalled.
+and nothing has to be reinstalled. Activity's read marks are lost on the
+way back: every entry reads as read.
 
 **Put a workspace to sleep, wake it later.** "Sleep…" in a workspace's
 ⋯ menu (or the palette) asks every agent in it to leave the way you
@@ -753,11 +801,25 @@ it asks first: "Sleep api? Still busy: Claude Code is working…
 Sleeping interrupts them. Waking resumes their conversations where they
 stopped." **Wake** in the same menu starts each agent again on its
 conversation in its own shell — never in a shell where something else
-runs — and in a new tab of the workspace when its pane was closed; what
-could not come back stays asleep and the toast says why. Switch on
+runs — and in a new tab of the workspace when its pane was closed; it comes
+back with its model and safe launch arguments, and what is left out is named
+in the log and the activity. What could not come back stays asleep and the
+toast says why. Switch on
 **Wake a sleeping workspace when I open it** in Settings and opening
 one of its panes is enough. A workspace asleep is not offered back
 after a reboot or as a closed agent: it waits for its own wake.
+
+**Put an idle agent to sleep, its workspace awake.** Choose a timeout in
+Settings › Sleep and resume (**Put an idle agent to sleep after**, Off by
+default). A Claude Code that has finished, that nobody has open, with
+nothing typed in its prompt and nothing running in the background leaves
+on its own `/exit` after that long, its shell, pane and tab kept and the
+sibling panes running on. Its line in the sidebar stays, under a moon,
+with an unread dot when its finish was never looked at. Opening its pane
+shows a waking panel over a read-only terminal and resumes the same
+conversation; if that fails, the panel says why and offers **Wake again**
+or **Open its shell**, and a notice over the shell offers **Wake**. Only
+Claude Code in this version, and only while remuda is running.
 
 **A tab closed by mistake comes back.** When a tab or a workspace with
 an agent in it closes — from remuda or anywhere else — remuda keeps the
@@ -832,11 +894,17 @@ HttpOnly cookie carries a secret of its own, never the token, and Settings ›
 Devices lists every one ("Chrome on macOS", "Safari on iPhone", renameable,
 with when it was last seen and from where). Lost a phone? Revoke that device
 there, or sign out every other device at once; the rest keep working and the
-token stays what it was.
+token stays what it was. To add a phone or another browser without handing it
+the token, press **Make a code** in Settings › Devices on a device already
+signed in and type the code (like `ABCD-EFGH`) on the new one's sign-in page.
+It works once, within ten minutes, while that device stays signed in, and
+makes a device of its own; **Make a code** is off until the shown code is
+cancelled or ends.
 
-**The agents' key.** The agents on every machine get a key of their own that
-opens a read of what the other agents are doing — the roster and a
-conversation's recap — and nothing else: remuda places it,
+**The agents' key.** The agents on every machine get a key of their own, tied
+to that machine, that opens a read of what the other agents are doing — the
+roster and a conversation's recap — and lets its agents post their progress
+lines on their own machine's cards, and nothing else: remuda places it,
 with the address to reach it at, in the machine's own state dir (on a remote,
 over the same SSH connection, with this remuda's port forwarded back to the
 machine's loopback), and `remuda mcp` there reads the two
@@ -899,7 +967,7 @@ Then, from the cockpit, two steps: `remuda setup -host pc` puts remuda-core and
 `remuda.exe` there (`~\.local\bin\remuda.exe`) — no service: there is nothing on Windows for it to serve — and **+ PC**
 in the sidebar, with that ssh host, adds it to the roster and connects it like the others (the core's own machine list is not read).
 A PC added before remuda-core reached it offers **Install remuda-core** in its Updates.
-`remuda mcp install -host pc` connects its agents to the roster and the recaps, and the
+`remuda mcp install -host pc` connects its agents to the roster, the recaps and their progress lines on the cards, and the
 Updates panel offers the agents' updates and a newer `remuda.exe` from the release.
 
 What works on a Windows PC: its agents in the sidebar, the chat with its composer and question card, the Changes lens and
@@ -1263,12 +1331,15 @@ agent's key cannot reach it.
 
 Any coding agent remuda runs — Claude Code, Codex, Gemini CLI, Kimi Code —
 can see what the others are doing through **MCP**: `remuda mcp` is a Model
-Context Protocol server over stdio with two tools — `agents_list` (every
+Context Protocol server over stdio with three tools — `agents_list` (every
 agent on every machine, its state and for how long, its last answer, its
-pull request, its cost; the agent's own pane marked) and `agent_recap`
-(what one conversation came to, as the Recap dialog shows it) — so an agent
-looks before it picks up work and tells you when another is already on it.
-Nothing there is written: to reach another agent, it tells you.
+pull request, its cost; the agent's own pane marked), `agent_recap`
+(what one conversation came to, as the Recap dialog shows it), and
+`progress_update` (a short one-line progress update for the agent's own
+workspace, shown on its card beside the note you keep — the one thing
+written there) — so an agent
+looks before it picks up work, tells you when another is already on it and
+says what it is doing. To reach another agent, it tells you.
 
 One command registers the server with every agent on a machine, through the
 agent's own CLI (`claude mcp add`, `codex mcp add`, `gemini mcp add`; Kimi
@@ -1282,8 +1353,9 @@ or the row **Connect the agents** under a machine's ⓘ → Updates. An agent
 already running sees the tools once it is restarted.
 
 How the agents get in: the remuda leaves an `agent-key` and an `agent-url`
-in remuda's state dir on every machine its agents run on; the key opens a
-read of the roster and a recap, nothing else, on the cockpit itself or
+in remuda's state dir on every machine its agents run on; the key — tied to
+its machine — opens a read of the roster and a recap and posts its agents'
+progress lines, nothing else, on the cockpit itself or
 through its door forwarded over ssh (`REMUDA_AGENT_URL` and
 `REMUDA_AGENT_KEY` override them, for a script of your own). When the
 connection to a machine drops, the door opens again with the reconnect, on
@@ -1328,8 +1400,8 @@ tailscale serve --bg --https=443 http://127.0.0.1:7317   # your tailnet only
 ssh -L 7317:127.0.0.1:7317 your-mac                       # plain SSH tunnel
 ```
 
-Either way, open the address in the phone browser, sign in with the token
-once, then "Add to Home Screen" — it installs as a PWA.
+Either way, open the address in the phone browser, sign in with the token, or a
+pairing code from a device already signed in, once, then "Add to Home Screen" — it installs as a PWA.
 
 **Never** expose the port directly to the internet.
 
@@ -1346,8 +1418,17 @@ once, then "Add to Home Screen" — it installs as a PWA.
 - Single bearer token, constant-time compared, no accounts. A signed-in
   browser holds a device cookie (a random secret, hashed on disk), never the
   token: a device is revoked in Settings without touching the others.
-- An agent's key (hashed on disk too) reaches the task routes and nothing
-  else; it is refused at once anywhere else. One per machine, revocable in
+- A pairing code (Settings › Devices › **Make a code**) has 40 random bits,
+  is kept only as a hash in memory, and works for one sign-in, within ten
+  minutes, only while the device that made it is signed in; the newest
+  code replaces any before. It is taken only from the sign-in form, never
+  from an address — a messenger's link preview would use it up. The paired
+  browser gets a device of its own, not the token; without a device store
+  no code works.
+- An agent's key (hashed on disk too) opens a read of the roster and a
+  recap, and posts its agents' progress lines on its own machine's panes;
+  it is refused at once anywhere else. One per machine, revocable in
+
   Settings; a revoked one is replaced when remuda next connects there.
 - Cross-origin mutations rejected (`Sec-Fetch-Site`).
 - Anyone with the token can type into your terminals — treat it like an SSH
@@ -1635,15 +1716,22 @@ says so and its tab stays, the denied calls listed there.
 **Activity** (the bell in the header) is what happened while you were
 away: every finish, question, watchdog note, failed schedule, trigger and
 workspace ready for another look, by day, newest first, from every machine — the same things the
-pushes carry, kept whether or not a device is subscribed. A row opens
-its pane; the bell wears a dot until you look. Chips at the top narrow
+pushes carry, kept whether or not a device is subscribed. It is an inbox
+shared across your devices: every new entry is unread until you mark it
+read — a row's own button marks it read or unread, a click opens its pane
+and marks that entry read, and opening the panel marks nothing — and the
+bell wears a dot while anything unread remains. Chips at the top narrow
 the list to a kind — questions, finishes, watchdog notes, triggers,
-schedules, budgets, review, machines, what was sent — and a select to
-one machine, each chip saying how many it holds; the bell's tooltip
-says when a filter is on. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
+schedules, budgets, review, machines, what was sent — with an Unread
+switch that keeps the unread entries and the questions an agent still
+waits on, and a select to one machine, each chip saying how many it holds;
+the bell's tooltip says when a filter is on. The panel's menu marks
+everything shown read or clears the read entries (after a confirm naming
+the count) — a question an agent still waits on stays, checked with its
+core as the clear runs. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
 quiet row there as well — "iPhone sent «yes» to api · w3:p1" — so you
-can see afterwards what went where from which device; those rows light
-no dot.
+can see afterwards what went where from which device; those rows are
+born read and light no dot.
 
 **Code is coloured** in the chat's fenced blocks and in the Changes lens's
 diffs — Go, TypeScript, Python, shell, JSON, YAML, TOML, CSS, HTML, Rust,
@@ -1674,9 +1762,30 @@ Markdown quote, after whatever you had typed, so you answer one point of a
 long answer without retyping it.
 **The queue**: an idea for the agent while it is still working? Alt+↵ (or
 the inbox button) keeps the text as a note above the box instead of
-sending it. Each note has its own *Send*, *Send all as one message* sends
-them numbered, a click on one puts it back in the box, × drops it. Nothing
-in the queue ever goes by itself; the notes stay on this device, per pane.
+sending it. The notes are shared by every device signed in to this remuda,
+per pane: a note queued on the computer is there on the phone in the same
+pane's chat, at once. Each note has its own *Send*, *Send all as one
+message* sends them numbered, and a click on a note edits it in place — its
+place and its text on every device. Its ⋯ menu moves it up or down, puts it
+back in the box or drops it. Nothing in the queue ever goes by itself; Send
+goes to the agent the pane runs now, also after `/clear`. A device showing
+an old queue is refused and shown the current one; a note whose send may
+have gone is marked and cannot be sent again from the queue. After
+upgrading, reload every open remuda tab: the notes a device queued before
+move into the shared queue the first time that pane's chat opens there.
+**A send whose answer was lost** (the connection dropped, the page reloaded, remuda restarted) is followed up over
+the composer instead of leaving you to guess: a quiet "Checking whether the agent got it…" turns into "The agent got
+it" and clears the draft once the server's receipt or the conversation's own transcript confirms delivery, or into
+"did not reach the agent" with *Send again* when it certainly never was typed (or into a warning to look at the
+conversation or the terminal before sending again when nothing can tell). Nothing is sent a second time by itself:
+an unsubmitted paste is said so without *Send again*, and the attempts stay on this device, per pane, until you
+dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.
+**An unsent draft stays**: the text in the box and the files you attached
+are kept on this device, per pane, and come back after a reload or a
+restart while the agent is still in the same conversation (Claude Code and
+Codex); a file that is gone since is marked, and emptying the box drops
+the draft. Right after `/clear` or `/resume` remuda may take a moment to
+notice the new conversation.
 **Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.
@@ -1891,7 +2000,14 @@ cost (or by its responses), and beside it the favourite model, the
 tokens, the sessions and the longest one, the active days and the
 streaks, the busiest day. A day that ended is read once and kept, so
 the first look on a long history reads in the background ("Reading
-365 days…") and every later one reads only today. While the screen is
+365 days…") and every later one reads only today. An idle Claude Code
+agent's line also shows about how long its prompt cache still lives
+(`~48m`, amber in the last five minutes, gone once it has run out or after
+a compaction): an estimate from the start of the last request and the
+lifetime of what it cached (1 h or 5 min), not shown when the transcript
+does not tell. A prompt after that may have to write part or all of the
+context to the cache again, which costs more. "Show the prompt cache
+countdown" in Settings › Sidebar turns it off. While the screen is
 shared, a hidden folder is left out of the year.
 
 **Budgets:** at the top of that report, a limit per day, week or month
@@ -1950,8 +2066,10 @@ dock tells you before you switch.
 machine — Claude Code's and Codex's session files, and opencode's own database — what you or an
 agent said, never tool output — filtered by
 machine, folder and period. A hit jumps to the turn in the running pane, or
-opens the old transcript read-only. No index: each machine
-scans its own session folders on demand — `~/.claude/projects` and `~/.codex/sessions` plus the folders its
+opens the old transcript read-only. Each machine keeps an index of what was said in its own remuda folder —
+the prompts and answers of the conversations a search has covered — and catches it up with what was written
+since the last search; anything not yet indexed, and every transcript when the index cannot be used, is
+scanned as before. The session folders are `~/.claude/projects` and `~/.codex/sessions` plus the folders its
 agents named for themselves (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), remembered once read so an agent that stopped
 is still searched (remuda's scanner where the
 binary is deployed, grep otherwise), and, where opencode runs, reads its SQLite database for the same words

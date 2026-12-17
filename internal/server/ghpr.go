@@ -13,9 +13,11 @@ import (
 )
 
 // The pull request panel: the checkout's and the repository's pull requests, one in full, its jobs, logs and files —
-// read with gh on the machine — and what the person writes on GitHub at a press. Every route is the person's alone: a
-// viewer link and an agent's key reach none (internal/auth). A gh that is not installed or not signed in answers a read
-// with {problem}, which the panel shows in place of everything.
+// read with gh on the machine — and what the person writes on GitHub at a press. A GitLab merge request is read the
+// same way, read-only, through glab by ?url=<merge request address> on /api/pr/detail and /api/pr/files; those answer
+// only the page's own requests (fromThePage: X-Remuda-Page or a bearer, never a cross-site Sec-Fetch-Site). Every
+// route is the person's alone: a viewer link and an agent's key reach none (internal/auth). A gh (or glab) that is not
+// installed or not signed in answers a read with {problem}, which the panel shows in place of everything.
 
 func (s *Server) ghprRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/pr/branch", s.handlePRBranch)
@@ -31,13 +33,13 @@ func (s *Server) ghprRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/pr/state", s.handlePRState)
 }
 
-// prRead writes a read's answer: a Problem as {problem}, any other failure as gh's words.
+// prRead writes a read's answer: a Problem as {problem}, any other failure as gh's (or glab's) words.
 func prRead(w http.ResponseWriter, v any, err error) {
 	if p, ok := ghpr.AsProblem(err); ok {
 		writeJSON(w, map[string]any{"problem": p})
 		return
 	}
-	if errors.Is(err, ghpr.ErrNotFound) {
+	if errors.Is(err, ghpr.ErrNotFound) || errors.Is(err, ghpr.ErrMergeNotFound) {
 		httpErr(w, 404, err)
 		return
 	}
@@ -131,8 +133,34 @@ func (s *Server) handlePRSearch(w http.ResponseWriter, r *http.Request) {
 	prRead(w, found, err)
 }
 
-// handlePRDetail is GET ?machine&repo&number: one pull request in full.
+// prMerge runs the GitLab branch of a panel read: ?url=<merge request address>, the page's own request only, the
+// address checked before any machine is asked. It returns false when the request has no url (the GitHub path).
+func (s *Server) prMerge(w http.ResponseWriter, r *http.Request, read func(*machines.Machine, string) (any, error)) bool {
+	address := r.URL.Query().Get("url")
+	if address == "" {
+		return false
+	}
+	if !fromThePage(r) {
+		httpErr(w, http.StatusForbidden, errors.New("this read is the page's own"))
+		return true
+	}
+	if _, err := ghpr.MergeOf(address); err != nil {
+		httpErr(w, 400, err)
+		return true
+	}
+	if mc, ok := s.prMachine(w, r, ""); ok {
+		v, err := read(mc, address)
+		prRead(w, v, err)
+	}
+	return true
+}
+
+// handlePRDetail is GET ?machine&repo&number: one pull request in full; ?url=<merge request address> reads a GitLab
+// merge request through glab instead.
 func (s *Server) handlePRDetail(w http.ResponseWriter, r *http.Request) {
+	if s.prMerge(w, r, func(mc *machines.Machine, address string) (any, error) { return ghpr.ReadMerge(mc, address) }) {
+		return
+	}
 	mc, ok := s.prMachine(w, r, "")
 	if !ok {
 		return
@@ -190,8 +218,12 @@ func (s *Server) handlePRLog(w http.ResponseWriter, r *http.Request) {
 	prRead(w, got, err)
 }
 
-// handlePRFiles is GET ?machine&repo&number: the files the pull request changes, with their patches.
+// handlePRFiles is GET ?machine&repo&number: the files the pull request changes, with their patches; ?url=<merge
+// request address> reads a GitLab merge request's diffs through glab instead.
 func (s *Server) handlePRFiles(w http.ResponseWriter, r *http.Request) {
+	if s.prMerge(w, r, func(mc *machines.Machine, address string) (any, error) { return ghpr.ReadMergeFiles(mc, address) }) {
+		return
+	}
 	mc, ok := s.prMachine(w, r, "")
 	if !ok {
 		return

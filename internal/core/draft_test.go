@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/core"
+	"github.com/dev1antdev/remuda/internal/core/coretest"
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/sessions"
@@ -210,6 +211,107 @@ func exitBehindATurn(t *testing.T, from string) {
 	eventually(t, adapter, func(s *coreapi.Snapshot) bool { return s.Pane(pane).AgentStatus == coreapi.StatusIdle })
 	if screen, _ := adapter.PaneRead(pane); strings.Contains(screen, "exit-while-it-works") {
 		t.Fatalf("the prompt went to the turn:\n%s", screen)
+	}
+}
+
+// AgentExit asks an idle Claude Code to leave once, through the same gate as a prompt: the exit pasted, the shell
+// back (the stand-in Claude Code that answers /exit, the one the core lifecycle tests use).
+func TestAgentExitAsksAnIdleAgentToLeave(t *testing.T) {
+	core.LiftPromptGate(t)
+	coretest.StandInClaude(t, "9b1c2d3e-4f50-4a6b-8c7d-0e1f2a3b4c5d")
+	client := coretest.Server(t).Client(t)
+	adapter := adapterOf(t, client, core.AdapterHooks{})
+	eventually(t, adapter, func(*coreapi.Snapshot) bool { return true })
+	made, err := adapter.WorkspaceCreate(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane := made.RootPane.PaneID
+	startStandIn(t, adapter, pane)
+	if err := adapter.AgentExit(pane, "/exit", 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, adapter, func(s *coreapi.Snapshot) bool {
+		p := s.Pane(pane)
+		return p != nil && p.Agent == ""
+	})
+}
+
+// A start's terminal.send names the shell's pid as the program it is for: one that took the terminal meanwhile has
+// the text refused, nothing pasted into it.
+func TestASendIsRefusedWhenAnotherProgramTookTheTerminal(t *testing.T) {
+	core.LiftPromptGate(t)
+	client := coretest.Server(t).Client(t)
+	adapter := adapterOf(t, client, core.AdapterHooks{})
+	eventually(t, adapter, func(*coreapi.Snapshot) bool { return true })
+	made, err := adapter.WorkspaceCreate(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane := made.RootPane.PaneID
+	var shellPID int
+	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(50 * time.Millisecond) {
+		if pid, err := adapter.PaneShellPID(pane); err == nil && pid != 0 {
+			shellPID = pid
+			break
+		}
+	}
+	if shellPID == 0 {
+		t.Fatal("the shell's pid was never read")
+	}
+	if err := adapter.PaneSendText(pane, "sleep 4\n"); err != nil {
+		t.Fatal(err)
+	}
+	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(50 * time.Millisecond) {
+		if at, err := adapter.PaneAtPrompt(pane); err == nil && !at {
+			break
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := client.Send(ctx, pane, "echo typed-past-the-shell", shellPID); err == nil {
+		t.Fatal("a send under the shell's pid went into the program that took the front")
+	}
+	time.Sleep(time.Second)
+	if screen, _ := adapter.PaneRead(pane); strings.Contains(screen, "typed-past-the-shell") {
+		t.Fatalf("the guarded send reached the program in front:\n%s", screen)
+	}
+}
+
+// AgentExit for an agent at work sends nothing.
+func TestAgentExitRefusesAnAgentAtWork(t *testing.T) {
+	core.LiftPromptGate(t)
+	client, adapter, pane := idleAgent(t)
+	typing(t, client, pane, "slow\r")
+	eventually(t, adapter, func(s *coreapi.Snapshot) bool { return s.Pane(pane).AgentStatus == coreapi.StatusWorking })
+	if err := adapter.AgentExit(pane, "/exit", 10*time.Second); !coreapi.IsCode(err, "agent_working") {
+		t.Fatalf("an exit for an agent at work: %v", err)
+	}
+	eventually(t, adapter, func(s *coreapi.Snapshot) bool { return s.Pane(pane).AgentStatus == coreapi.StatusIdle })
+	if screen, _ := adapter.PaneRead(pane); strings.Contains(screen, "/exit") {
+		t.Fatalf("the exit reached its screen:\n%s", screen)
+	}
+}
+
+// An exit the core holds for the person's fresh draft is withdrawn by AgentExit's deadline: once the person clears
+// the draft, no exit is pasted and the agent stands where it was.
+func TestAnExitHeldForAPersonsDraftIsWithdrawnByItsDeadline(t *testing.T) {
+	core.LiftPromptGate(t)
+	client, adapter, pane := idleAgent(t)
+	person := typing(t, client, pane, "draft")
+	if err := adapter.AgentExit(pane, "/exit", 2*time.Second); err == nil {
+		t.Fatal("an exit held for a person's draft came back as sent")
+	}
+	// the person clears the draft: a send the core still held would go now
+	if _, err := person.Write([]byte("\x15")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Second)
+	if screen, _ := adapter.PaneRead(pane); strings.Contains(screen, "/exit") {
+		t.Fatalf("the exit went once the draft was cleared:\n%s", screen)
+	}
+	if snap, _ := adapter.SessionSnapshot(); snap.Pane(pane) == nil || snap.Pane(pane).Agent != "claude" {
+		t.Fatalf("the agent left on an exit its deadline withdrew: %+v", snap.Pane(pane))
 	}
 }
 

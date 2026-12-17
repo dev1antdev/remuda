@@ -25,7 +25,9 @@
   counts an id once (the records sit together; the last wins), holding the
   pending one until the next id; `PriceTurns` (turns.go) prices a
   transcript's turns the same way for the chat. **Live meter**: `Tracker` keeps a sum per
-  transcript file, reading only its growth (`transcript.Reader.ReadFrom`: a
+  transcript file and, beside the live file a pane is bound to, the session it was resolved from;
+  `Tracker.Answered(machine, pane, session)` answers the last response's model only when that
+  session is still the pane's ("" otherwise) — the resume's model "as last used". It reads only its growth (`transcript.Reader.ReadFrom`: a
   seek locally, `tail -c +N` over ssh), at most every 20 s per file, whole
   lines only; `Tracker.ObserveSnapshot` takes every `events.Snapshot`
   (every agent pane's session file, and the files it continues after a
@@ -38,9 +40,22 @@
   in-flight read per machine, and a first read over 64 MB takes the tail
   only, `partial`);
   the roster pane carries `usage{model,name,context,window,cost,turns,
-  tokens,speed}` — context = the last response's input + cache tokens,
-  speed what it ran at ("fast" in fast mode, `internal/retire`'s word on a
-  live pane).
+  tokens,speed,cache_at,cache_ttl}` — context = the last response's input +
+  cache tokens, speed what it ran at ("fast" in fast mode, `internal/retire`'s
+  word on a live pane), `cache_at` the unix ms when the request behind the last
+  response began and `cache_ttl` the seconds the cache entry it wrote lives
+  (300 or 3600; with `cache_at`, or neither). Each Claude Code file keeps a
+  `cacheClock` (`cacheclock.go`), fed line by line in `read()`: the start of
+  the request before the latest main-conversation response and the tier that
+  response wrote (5 min if any of the write is in it, else 1 h). It comes from
+  the live file alone, is cold after a compaction and after a rewrite, and is
+  absent without an `api-request` record or after a response that only read (a
+  hit restarts the read entry's own lifetime, which the transcript does not
+  tell). It describes the newest entry only: earlier entries (an earlier 1 h
+  breakpoint, a global system prompt) may outlive it, so its expiry means "may
+  cost more" and no amount is claimed. The countdown is the page's agent line
+  (`features/roster/promptCache.ts`, pref `radar.cacheCountdown`). Billing is
+  unchanged.
   The live session's `<session>/subagents/*.jsonl` (listed in one round
   trip, `Reader.DirVersions`) and sidechain records count toward the pane
   too, less the copy of the parent's response a fork's file opens with

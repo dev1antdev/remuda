@@ -15,17 +15,19 @@ import (
 
 // Display is a pane's meter for the roster: the model, how full its context is, what the session has cost.
 type Display struct {
-	Model   string  `json:"model"`
-	Name    string  `json:"name"`
-	Context int64   `json:"context"`           // tokens the last response read
-	Window  int     `json:"window"`            // the model's context window
-	Cost    float64 `json:"cost"`              // USD, this file and the ones it continues
-	Turns   int     `json:"turns"`             // API responses
-	Tokens  Tokens  `json:"tokens"`            // the sums behind the cost
-	Updated int64   `json:"updated,omitempty"` // unix ms of the last response
-	Unknown bool    `json:"unknown,omitempty"` // a model with no price here
-	Partial bool    `json:"partial,omitempty"` // only a tail was read: the cost is a floor
-	Speed   string  `json:"speed,omitempty"`   // what the last response ran at, as the transcript says: "fast" in fast mode
+	Model    string  `json:"model"`
+	Name     string  `json:"name"`
+	Context  int64   `json:"context"`             // tokens the last response read
+	Window   int     `json:"window"`              // the model's context window
+	Cost     float64 `json:"cost"`                // USD, this file and the ones it continues
+	Turns    int     `json:"turns"`               // API responses
+	Tokens   Tokens  `json:"tokens"`              // the sums behind the cost
+	Updated  int64   `json:"updated,omitempty"`   // unix ms of the last response
+	Unknown  bool    `json:"unknown,omitempty"`   // a model with no price here
+	Partial  bool    `json:"partial,omitempty"`   // only a tail was read: the cost is a floor
+	Speed    string  `json:"speed,omitempty"`     // what the last response ran at, as the transcript says: "fast" in fast mode
+	CacheAt  int64   `json:"cache_at,omitempty"`  // unix ms: when the request behind the latest response began, which starts its prompt cache entry's lifetime
+	CacheTTL int64   `json:"cache_ttl,omitempty"` // seconds the entry that response wrote lives (300 or 3600); with cache_at, or neither
 }
 
 // Files is where a machine's transcript bytes come from: a stat, a folder's stats, a read from an offset.
@@ -53,6 +55,7 @@ type Tracker struct {
 	mu          sync.Mutex
 	files       map[string]*fileState // machine|path
 	panes       map[string]string     // machine|pane → path
+	sessions    map[string]string     // machine|pane → the session value its file was resolved from
 	pred        map[string]string     // machine|path → the file it continues
 	subs        map[string][]string   // machine|path → its subagent transcripts
 	subsChecked map[string]time.Time  // machine|path → when the subagent folder was last listed
@@ -68,6 +71,7 @@ type fileState struct {
 	checked time.Time
 	partial bool            // only the tail was read: the cost is a floor, the context exact
 	ids     map[string]bool // the message ids counted here: a continuation copies its predecessor's tail, so a lineage counts each once
+	clock   cacheClock      // when the latest main-conversation response's request began and how long the entry it wrote lives
 }
 
 const (
@@ -76,7 +80,7 @@ const (
 )
 
 func NewTracker() *Tracker {
-	return &Tracker{files: map[string]*fileState{}, panes: map[string]string{}, pred: map[string]string{}, subs: map[string][]string{}, subsChecked: map[string]time.Time{}, opencode: map[string]Display{}}
+	return &Tracker{files: map[string]*fileState{}, panes: map[string]string{}, sessions: map[string]string{}, pred: map[string]string{}, subs: map[string][]string{}, subsChecked: map[string]time.Time{}, opencode: map[string]Display{}}
 }
 
 func key(machineID, s string) string { return machineID + "|" + s }
@@ -106,7 +110,9 @@ func (t *Tracker) ObserveSnapshot(machineID string, source Source, snap *coreapi
 			}
 			var first string
 			var err error
+			session := ""
 			if pane.AgentSession != nil {
+				session = pane.AgentSession.Value
 				first, err = source.ResolveSession(pane.AgentSession.Agent, pane.Dir(), pane.AgentSession.Kind, pane.AgentSession.Value)
 			} else if pane.Agent == "opencode" { // it names no file to the core: its newest conversation is its own
 				first, err = source.ResolveSession("opencode", pane.Dir(), "", "")
@@ -116,7 +122,7 @@ func (t *Tracker) ObserveSnapshot(machineID string, source Source, snap *coreapi
 			if err != nil {
 				continue
 			}
-			t.Observe(machineID, source, pane.PaneID, source.Lineage(first))
+			t.observe(machineID, source, pane.PaneID, session, source.Lineage(first))
 		}
 	}()
 }
@@ -124,12 +130,18 @@ func (t *Tracker) ObserveSnapshot(machineID string, source Source, snap *coreapi
 // Observe keeps a pane's files current: the chain is oldest first, the last one live, each earlier one read once and
 // before the live one, which leaves out the responses it copied from them.
 func (t *Tracker) Observe(machineID string, files Files, paneID string, chain []string) {
+	t.observe(machineID, files, paneID, "", chain)
+}
+
+// observe is Observe with the session value the pane's file was resolved from, bound in the same critical section.
+func (t *Tracker) observe(machineID string, files Files, paneID, session string, chain []string) {
 	if len(chain) == 0 {
 		return
 	}
 	live := chain[len(chain)-1]
 	t.mu.Lock()
 	t.panes[key(machineID, paneID)] = live
+	t.sessions[key(machineID, paneID)] = session
 	for i := 1; i < len(chain); i++ {
 		t.pred[key(machineID, chain[i])] = chain[i-1]
 	}
@@ -265,6 +277,7 @@ func (t *Tracker) read(machineID string, files Files, path string, v transcript.
 	have := st.version
 	offset := st.offset
 	scanner := st.scanner
+	clock := st.clock
 	t.mu.Unlock()
 	if v == have {
 		return
@@ -296,13 +309,19 @@ func (t *Tracker) read(machineID string, files Files, path string, v transcript.
 	data = data[:cut+1]
 	if reset || scanner == nil {
 		scanner = transcript.NewUsageScanner(path)
+		clock = cacheClock{}
 	}
 	// parsed outside the lock: a big first read must not hold the roster
+	claude := transcript.FormatOf(path) == transcript.Claude
 	skip := skipOf()
 	var recs []transcript.UsageRecord
 	_ = transcript.Lines(bytes.NewReader(data), 64*1024*1024, func(line []byte) {
-		if r, ok := scanner.Scan(line); ok && !skip[r.MessageID] { // sidechains spend too
+		r, ok := scanner.Scan(line)
+		if ok && !skip[r.MessageID] { // sidechains spend too
 			recs = append(recs, r)
+		}
+		if claude {
+			clock.feed(line, r, ok, ok && skip[r.MessageID])
 		}
 	})
 	t.mu.Lock()
@@ -313,6 +332,7 @@ func (t *Tracker) read(machineID string, files Files, path string, v transcript.
 		st.ids = nil
 	}
 	st.scanner = scanner
+	st.clock = clock
 	for _, r := range recs {
 		st.acc.Add(r)
 		if r.MessageID != "" {
@@ -341,6 +361,7 @@ func (t *Tracker) ForgetMachine(machineID string) {
 	for k := range t.panes {
 		if strings.HasPrefix(k, prefix) {
 			delete(t.panes, k)
+			delete(t.sessions, k)
 		}
 	}
 	for k := range t.pred {
@@ -379,6 +400,11 @@ func (t *Tracker) prune(now time.Time) {
 			delete(t.files, k)
 		}
 	}
+	for k := range t.sessions {
+		if _, ok := t.panes[k]; !ok {
+			delete(t.sessions, k)
+		}
+	}
 }
 
 const day = 24 * time.Hour
@@ -386,6 +412,29 @@ const day = 24 * time.Hour
 func (t *Tracker) Display(machineID, paneID string) (Display, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.displayLocked(machineID, paneID)
+}
+
+// Answered is the model of the last response the meter read of the pane's conversation: "" when the pane's reading
+// is of another conversation, or nothing was read yet.
+func (t *Tracker) Answered(machineID, paneID, session string) string {
+	if session == "" {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := key(machineID, paneID)
+	if t.sessions[k] != session {
+		return ""
+	}
+	d, ok := t.displayLocked(machineID, paneID)
+	if !ok {
+		return ""
+	}
+	return d.Model
+}
+
+func (t *Tracker) displayLocked(machineID, paneID string) (Display, bool) {
 	if d, ok := t.opencode[key(machineID, paneID)]; ok {
 		return d, true
 	}
@@ -433,6 +482,9 @@ func (t *Tracker) Display(machineID, paneID string) (Display, bool) {
 	} else { // a model with no price here: named as the file names it, its window when the file says it (Codex does)
 		d.Unknown = true
 		d.Name, d.Window = last.Model, last.Window
+	}
+	if c := st.clock; transcript.FormatOf(path) == transcript.Claude && !c.at.IsZero() && c.ttl > 0 {
+		d.CacheAt, d.CacheTTL = c.at.UnixMilli(), int64(c.ttl/time.Second)
 	}
 	return d, true
 }

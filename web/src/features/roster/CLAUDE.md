@@ -36,6 +36,8 @@
   picker, the arenas, the scenes and their runs, Message several agents and Send to agent (a hidden
   folder's agent by the neutral name and its kind, `targetWords` in
   `agents/targets.ts`) and the chat's "Forwarded to …" notice after it —
+  and the sidebar's rows of worktrees being made in the background
+  (`CreatingRow.tsx`: a hidden folder's row says "new worktree" with no branch, its error through `redact`) —
   (`sharingDialogs.test.ts`; a rename's field keeps
   the name it changes). Nothing sent to or kept by the server changes; pushes,
   webhooks and usage reports are not masked.

@@ -26,18 +26,48 @@
   dropped), `DELETE /api/devices?others=1`. Settings' last section
   (`features/settings/DevicesSection.tsx`, `devices.ts` tested) lists
   them — the name edits in place, Revoke behind a confirm, "Sign out every
-  other device". **Agent keys** (`keys.go`): `Keys` at
-  `<state>/agent-keys.json`, one per machine, named after it (`Mint(name)`
-  replaces the machine's earlier key; only the sha256 is kept; `Check` in
-  constant time, `last_used` bumped at most once a minute); a bearer that
-  reads `rk_…` is a key and `Key.Allows(method, path)` keeps it to a GET of
+  other device". **Pairing codes** (`pairing.go`): `Guard.Pairing` keeps one
+  code at a time in memory — `PairingTTL` 10 minutes, only the sha256 of
+  `rand.Text()[:8]` shown `ABCD-EFGH`, its id, expiry and the device that
+  made it (`""` for the bearer token) — and remembers each sign-in it gave by
+  issuance id for `PairingTTL` after the sign-in, untouched by a replacement
+  (pruned lazily). A code is used up by one sign-in, matched after
+  normalization (case, dashes, blanks ignored; `0` read as `O`, `1` as `I`;
+  eight characters of base32). `Pairing.Redeem` holds `Pairing.mu` while it
+  checks the code and calls the mint (lock order `Pairing` → `Devices`), and
+  the mint is `Devices.MintPaired` (issuer check under `Devices.mu`), so a
+  revoke or "sign out every other device" serializes with a redemption: a
+  revoked issuer's code signs nobody in. The form's `HandleLogin` tries the
+  token, then the code — never from an address (a link preview would use it
+  up), never without a device store (403 "wrong token or code (a code works
+  once, within ten minutes)"; 500 when the device cannot be kept, the code
+  then used up). `internal/server/devices.go`: `POST /api/pairing-code` →
+  `{id, code, seconds}` once, `GET /api/pairing-code/{id}` → `{state,
+  device?}` (waiting, used with the device's name, expired, gone) and
+  `DELETE /api/pairing-code/{id}` → `{cancelled, state, device?}` under the
+  same lock as the cancel (a sign-in that beat the Cancel still reads
+  `used`); viewers and agent keys get the guard's 403, and all three 503
+  without a device store. Settings › Devices' `features/settings/PairDevice.tsx`
+  (`pairing.ts` tested: `countdown`, `pairingOutcome`, `afterCancel` with no
+  clock input) shows the code once while it polls the issuance's state and
+  never infers a sign-in from the device list; the countdown never ends the
+  row, the poll pauses while a Cancel is in flight, and Make a code is
+  disabled while a code shows. **Agent keys** (`keys.go`): `Keys` at
+  `<state>/agent-keys.json`, one per machine, `Mint(machine, name)`
+  replaces the key of that machine id (`Key.Machine`, not of another machine with the same label; a key from before
+  keys named their machine is replaced by its name); only the sha256 is kept; `Check` in
+  constant time, `last_used` bumped at most once a minute; `Key.Is(key)` says whether a key in clear is this record's);
+  a bearer that reads `rk_…` is a key and `Key.Allows(method, path)` keeps it to a GET of
   `/api/roster` and `/api/recap` (`readRoutes`: what the agents are doing,
-  so a scout sees who is on what) — anything else is a 403 "this key is
-  for reading the roster and a recap only" at once, logged once an hour
-  per key (`strayedKey`); the key's scope stays `"tasks"` on disk, as the
-  placed files were made with it. The key's name is `auth.CallerName(ctx)`
-  in a handler ("an agent" for a key of a machine with no name, never "",
-  which is the person's). **Viewer links** (the same `Keys` store,
+  so a scout sees who is on what) and a `PUT /api/progress` (`progressRoute`: the calling agent's own progress line) —
+  anything else is a 403 "this key is for reading the roster and a recap, and for its agents' progress updates" at
+  once, logged once an hour per key (`strayedKey`); the key's scope stays `"tasks"` on disk, as the
+  placed files were made with it. The key's name is `auth.CallerName(ctx)` and its record `auth.CallerKey(ctx)` (never
+  the key itself) in a handler ("an agent" for a key of a machine with no name, never "",
+  which is the person's; a viewer gets neither). No per-pane capability: the key file is 0600 for the machine's user,
+  who can already drive its terminals through remuda-core; `internal/server/progress.go` accepts a remote's write only
+  with `Machine.DoorKey()`. `EnsureDoor(dir, keys, machine, name, url)` re-mints when the file's key is another
+  machine's or another name's. **Viewer links** (the same `Keys` store,
   scope `viewer`, prefix `rv_…`, `MintViewer(name)` — several side by
   side, named for whose screen it is): a read-only sign-in for the TV in
   the office or a colleague watching a run. **remuda's own workspace, the

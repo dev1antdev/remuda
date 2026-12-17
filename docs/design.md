@@ -111,12 +111,25 @@ that stands out.
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`), state dots
   `.dot.dot-<status>` and `.dot.machine-state.is-<state>`.
+- **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
+  (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
+  row's read/unread button sits beside it, visible without hover.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help). A loading shape wears the one shimmer of `.git-loading-bar`, `.tree-skeleton` and
   `.issue-bone`.
 - `Dialog` is the only modal: one scrim, a head with icon, title, controls and ×, Escape, focus in and back out,
   `#root` inert while open. `FormDialog` and `ConfirmDialog` build on it. A note in place is a `Notice` (tones error,
   success, warn, info, hint); a passing word is a toast.
+- **The failed jobs dialog** of a GitLab merge request (`.modal.pr-pipeline`, `features/pr/Pipeline.tsx`) reuses the
+  pull request panel's `.pr-group`, `.pr-check-row`, `.pr-check-name` and `.pr-log` rules: each pipeline a
+  `.pr-group` with its `.pr-group-head` (its commit's short sha in `--mono`) and its `.pr-group-body`, each job a
+  `.pr-check-name` that unfolds to its reason and the end of its log, its icons in the panel's tones (`.is-bad`,
+  `.is-good`, `.is-warn`, `.is-dim`).
+- An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
+  (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
+  with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers
+  **Wake**. Nothing wakes it again by itself.
+
 - Reuse a rule before writing one.
 
 ## Icons and marks
@@ -127,6 +140,10 @@ that stands out.
   them, a light variant in a light theme.
 - An agent's mark is `Logo` in its vendor's hue (`ui/marks.ts`, `ui/brand.ts`); the marks are third parties'
   (`web/marks/NOTICE.md`) and imply no affiliation.
+- An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
+  (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
+  beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that
+  opening it wakes it.
 - remuda's own mark is the app icon: an orange square with cut corners on near black (`web/public/icons/`).
 
 ## Access

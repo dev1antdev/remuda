@@ -53,6 +53,13 @@ export function RadarFields({ prefs, onPrefs }: { prefs: RadarPrefs; onPrefs: (p
         <span>{t("List shell panes too")}</span>
         <input type="checkbox" checked={prefs.shells} onChange={(e) => onPrefs({ ...prefs, shells: e.target.checked })} />
       </label>
+      <label className="settings-row">
+        <span>
+          {t("Show the prompt cache countdown")}
+          <small>{t("An estimate of when an idle Claude agent's prompt cache runs out: a prompt after that costs more")}</small>
+        </span>
+        <input type="checkbox" checked={prefs.cacheCountdown} onChange={(e) => onPrefs({ ...prefs, cacheCountdown: e.target.checked })} />
+      </label>
     </>
   );
 }

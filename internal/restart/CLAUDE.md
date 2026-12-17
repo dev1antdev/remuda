@@ -17,11 +17,13 @@
   Code without the command, leave and come back: `AgentPrompt` with the
   agent's own `/exit` (Ctrl-C twice if it lingers), a wait for the shell
   prompt, then `AgentStartWith` with `--resume <session id>` (`codex resume`,
-  `gemini --resume`, `kimi --session`) from the snapshot's `agent_session`
-  — the resume arguments alone: the model, the person's own arguments and
-  the deny setting of an agent remuda started with nobody watching
-  (`sessions.Start`) are not carried, since the core's snapshot names no
-  arguments and remuda keeps none; the pane is at rest by then and what
+  `gemini --resume`, `kimi --session`) from the snapshot's `agent_session`,
+  the model and the launch arguments `LaunchOf` reads off the live pane
+  (`sessions.Relaunch`; the deny setting is carried verbatim in its
+  `--settings`), then `Confirm` (one look `ConfirmWithin` 3 s later: the pane
+  still runs that kind of agent and, once its session is read, the expected
+  one; `*OtherSession` when another conversation came up); the pane is at
+  rest by then and what
   it is sent next is the person's (a booked "continue" too). Idle/done chats
   go at once; working/blocked/unknown ones are booked and restarted after
   the watcher sees them settle (`events.PaneStatus` → `Restarter.OnStatus`,
@@ -76,8 +78,11 @@
   or closed the pane; a pane `Memory.Asleep` names (`sleep.Store.Holds`: a
   workspace the person put to sleep, its agents left at their word and
   the sleep's to wake — neither stopped by a reboot nor closed). The
-  roster carries `machine.stopped [{pane, agent, title, dir, command, from}]`
-  (`stoppedOf`: the folder and `Resume(kind, session)`) and
+  roster carries `machine.stopped [{pane, agent, title, dir, command, bare,
+  warning, from}]` (`stoppedOf`: the folder, `command` = `ResumeLine(kind,
+  session, launch)`, `bare` = `Resume(kind, session)` and `warning` =
+  `NotCarried(kind, launch)`; a restricted caller's roster gets `command` =
+  `bare`, never arguments) and
   `machine.resuming` while a recovery runs there (`Restarter.Recovering`,
   one at a time per machine, `claimRecovery`): the ⓘ's first concern
   ("2 chats stopped with the reboot: Claude Code in api, Codex in web",
@@ -90,8 +95,9 @@
   with a tick (all ticked), its agent's logo and name, "workspace ·
   machine", and the exact command in mono (`commandLine` in
   `features/sleep/resume.ts`, tested: `cd <dir> && claude --resume <id>`,
-  the folder left out under the screen-sharing mode), the line that the
-  model and the person's own arguments are not carried over, the switch
+  the folder and the arguments left out under the screen-sharing mode, where
+  `bare` stands), a warn `Notice` under a row whose `warning` says what the
+  resume leaves out, the switch
   **Resume automatically next time**, then Not now, Resume N (only while
   some but not every chat is ticked, `someLabel`) and Resume all; any
   other close is Not now (the episode marked seen). Resume is
@@ -212,7 +218,32 @@
   (named as the closed tab was), or a new workspace on it — the entry
   dropped once the agent is back; one reopen of an entry at a time
   (`ErrReopening`, a 409: a double click starts one agent), the entry
-  looked up again once claimed. The page (`features/reopen/`:
+  looked up again once claimed. **The launch and warnings** (restart/launch.go,
+  tested): `LaunchOf(pane, answered)` is `sessions.Relaunch` of the pane's
+  `AgentArgs` with the model as last used — `answered` is the meter's model of
+  that very session (`usage.Tracker.Answered`); when it differs from argv's
+  model (`sameModel`: canonical ids equal; the family aliases `opus`, `sonnet`,
+  `haiku` match their family; any other alias is the same model) the model is
+  the meter's and `StartedOn` keeps the argv one, `Switched` says so.
+  `NotCarried` names what is left out (flag names only; "its model and
+  arguments were not recorded" when `Launch` is nil); `ResumeLine` is the
+  command for the person's job log; `Confirm` is the post-start look.
+  `Chat.Launch` (`chats.json`) and `Closed.Launch` (`closed.json`) persist it,
+  a chat keeping its `Launch` when one snapshot's foreground is unknown for
+  the same kind and session, and `sameChat` comparing by value. Every resume
+  start is confirmed: a failure keeps the chat listed or asleep and the closed
+  entry, never a retry without options. While a reboot's or herdr's chat is
+  started the memory holds it (`trying`: no snapshot forgets it, takes it off
+  the list or wakes its herdr sleeper); released `back` false, the shell grace
+  has run out, so a bare shell there is listed again at once. **Displaced**
+  (D9): `*OtherSession`, or the "back already" look reading another session,
+  puts the conversation into the closed list (`displace`: the write first, the
+  entry in memory only after it succeeded; the folder is the agent's own,
+  `cmp.Or(Ran, Dir)` / `cmp.Or(ForegroundCWD, Dir)`), off the stopped list,
+  with `Resume` bare in the job and Activity. A warning goes in the job log
+  (`  ! not carried: …`), in one `recover` Activity row per run that left
+  something out (title "N without all of their options"), and a `Closed`
+  reopen with a warning writes one too. The page (`features/reopen/`:
   `closed.ts` tested — `closedTitle`, `closedWhere`, `justClosed`,
   `offerWords`, `reopenKeyAsked`; `offer.ts`, `ReopenDialog.tsx`,
   `useReopenKey.ts`): after a tab or workspace closed through the page,
@@ -228,3 +259,6 @@
   looks `LeavePoll` (1 s) apart for the shell under it, Ctrl-C twice and
   eight more when it lingers, answering `Left` — shell, gone (the pane
   closed with it), still, other, unseen; `swap` and the sleep share it.
+- `LeaveOnce(client, pane, kind, typed)` (`leave.go`, tested in `leave_once_test.go`): the idle sleep's exit, one
+  `Adapter.AgentExit` under `ExitWithin` (10 s) and `waitShell`; no keys, no second send after `status_mismatch`,
+  no retry; a client without `AgentExit` refuses before typing. `Leave` is unchanged.

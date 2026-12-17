@@ -18,8 +18,8 @@ import Comments from "./Comments";
 import Checks from "./Checks";
 import Files from "./Files";
 
-export default function PRDetail({ at, repo, number, stamp, onBack, onClose }: { at: PRAt; repo: string; number: number; stamp: number; onBack?: () => void; onClose: () => void }) {
-  const detail = useQuery(() => fetchDetail(at.machineId, repo, number), [at.machineId, repo, number, stamp], { every: 60_000, keep: true });
+export default function PRDetail({ at, repo, number, url, stamp, onBack, onClose }: { at: PRAt; repo: string; number: number; url?: string; stamp: number; onBack?: () => void; onClose: () => void }) {
+  const detail = useQuery(() => fetchDetail(at.machineId, { repo, number, url }), [at.machineId, repo, number, url, stamp], { every: 60_000, keep: true });
   const [section, setSection] = useState<Section>("overview");
   const [asking, setAsking] = useState<Action | null>(null);
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -71,8 +71,8 @@ export default function PRDetail({ at, repo, number, stamp, onBack, onClose }: {
         <b className="pr-title">
           {pr.title} <span className="pr-number">#{pr.number}</span>
         </b>
-        <Tip text={t("Open on GitHub")}>
-          <button type="button" className="icon-btn" aria-label={t("Open on GitHub")} onClick={() => openUrl(pr.url)}>
+        <Tip text={t("Open on {host}", { host: pr.gitlab ? "GitLab" : "GitHub" })}>
+          <button type="button" className="icon-btn" aria-label={t("Open on {host}", { host: pr.gitlab ? "GitLab" : "GitHub" })} onClick={() => openUrl(pr.url)}>
             <Icon name="external-link" size={16} />
           </button>
         </Tip>
@@ -84,7 +84,7 @@ export default function PRDetail({ at, repo, number, stamp, onBack, onClose }: {
         <ActionsMenu pr={pr} onPick={setAsking} />
       </div>
       {pr.state === "OPEN" && <StatsStrip pr={pr} onGo={go} />}
-      {asking && <ConfirmCard machineId={at.machineId} pr={pr} action={asking} onDone={() => {
+      {asking && !pr.gitlab && <ConfirmCard machineId={at.machineId} pr={pr} action={asking} onDone={() => {
             setAsking(null);
             detail.reload();
           }} onCancel={() => setAsking(null)} />}
@@ -110,6 +110,7 @@ function ActionsMenu({ pr, onPick }: { pr: Detail; onPick: (a: Action) => void }
         <Icon name="git-merge" size={12} /> {t("Merged")}
       </span>
     );
+  if (pr.gitlab) return null; // a GitLab merge request is read-only: no actions, no confirm
   const items: MenuItem[] = [];
   can.forEach((a, i) => {
     if (i > 0 && (a === "close" || a === "reopen")) items.push({ sep: true });
@@ -156,8 +157,8 @@ function SectionTabs({ pr, section, onSection }: { pr: Detail; section: Section;
     <div className="fv-tabs pr-tabs" role="tablist" aria-label={t("What the pull request shows")}>
       {tab("overview", t("Overview"), null)}
       {tab("comments", t("Comments"), <span className="badge quiet">{entries(pr).length}</span>)}
-      {tab("checks", t("Checks"), worst ? <Icon name={kindIcon(worst)} size={12} className={`is-${kindTone(worst)}`} /> : <span className="badge quiet">0</span>)}
-      {tab("files", t("Files"), <span className="badge quiet">{pr.changed_files}</span>)}
+      {!pr.gitlab && tab("checks", t("Checks"), worst ? <Icon name={kindIcon(worst)} size={12} className={`is-${kindTone(worst)}`} /> : <span className="badge quiet">0</span>)}
+      {tab("files", t("Files"), <span className="badge quiet">{pr.changed_more ? `${pr.changed_files}+` : pr.changed_files}</span>)}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import (
 )
 
 // The read side of the door: what the agents are doing, as the roster and a conversation's recap say it to the
-// person — for an agent that wants to know who is on what before it files or takes a task.
+// person — for an agent that wants to know who is on what. The door's one write is in progress.go.
 
 // Roster is the cockpit's roster as a program needs it: every machine with its workspaces, tabs and panes.
 type Roster struct {

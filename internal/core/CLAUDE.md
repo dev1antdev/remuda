@@ -108,8 +108,8 @@
   labelled for a tab or workspace the document lacks in one of its own, an
   unlabelled terminal in a workspace of its own (`core-<address>`, named
   after its folder); a tab with no live terminal and a workspace with no tab
-  are left out; a pane's id is its terminal's address, its size the
-  terminal's grid, its `CWD` the shell's — the terminal's folder, moved
+  are left out; a pane's id is its terminal's address and its `CreatedMs` the terminal's creation (`created_ms`), its
+  size the terminal's grid, its `CWD` the shell's — the terminal's folder, moved
   whenever its own shell holds it (`followShell`) — and `ForegroundCWD` the
   foreground process's; a workspace carries the document's folder as
   `WorkspaceInfo.Folder` (never from the core), which `Snapshot.WorkspaceDir`
@@ -124,6 +124,9 @@
   which `preview` asks too: the program or the script an interpreter runs,
   past its flags, a Windows path and `.exe` too), none while the terminal's
   own shell holds it (`atPrompt`: a shell's own process in front, never a
+  agent); when the foreground's argv names the agent, `paneOf` puts the words
+  after the agent word into `PaneInfo.AgentArgs` (nil otherwise: an agent
+  named only by OSC 7501 has none).
   terminal that `runsCommand` — its record's `literal`, or with none the
   `remuda.command` label — a scene pane's own command, whose `sh -c '…'`
   keeps itself in front all along and is no shell at its prompt that a tidy
@@ -202,7 +205,9 @@
   `truncated` past them; the terminal lens's find there searches xterm's own
   buffer and asks this only for what is older than it holds), each
   read only of a terminal the mirror holds, `PaneAtPrompt`
-  and `PaneShellPID` (off the mirror's `foreground` and `pid`), `AgentGet`.
+  and `PaneShellPID` (off the mirror's `foreground` and `pid`), `AgentGet`, and `AgentNow` — the agent straight from
+  its core's `terminal.get`, never the mirror, for the activity's clear: its status and whether it left (not `live`,
+  or its own shell at the prompt), `pane_not_found` for a terminal gone.
   **The actions** (Core 15, tested on coretest with a stand-in `claude`
   that reports through OSC 7501, `actions_test.go`, `input_test.go`):
   `places.go` — `WorkspaceCreate`, `TabCreate` / `TabCreateIn`, the
@@ -458,3 +463,8 @@
   page sends none, `handlePaneWS` drops it); `Viewers` counts the
   person's open ones, never a link's, so a TV watching never silences a
   push.
+- `Adapter.AgentExit(target, text, within)` is the idle sleep's one exit: the same look as `StagePrompt`, then a
+  single `terminal.send` under `within` and never a second send after `status_mismatch`; a context deadline
+  withdraws a send the core holds for a person's fresh draft. `Client.Send` takes an optional `foreground` pid, named
+  by `AgentStartWith` on a core with `send_foreground`, so a start is refused rather than pasted into a program that
+  took the terminal meanwhile.

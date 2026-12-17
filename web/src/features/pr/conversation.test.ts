@@ -2,7 +2,7 @@ import guardGo from "../../../../internal/prstatus/guard.go?raw";
 import { describe, expect, it } from "vitest";
 import { authorsOf, entries, fingerprint, hunkEnd, markSeen, MAX_SEEN, unseen } from "./conversation";
 import { COMMENT_PROMPT, commentMessage, GUARD, unresolvedMessage } from "./messages";
-import { filesURL, isPullURL, prFromURL } from "./links";
+import { filesURL, isMergeURL, opensPanel, prFromURL } from "./links";
 import { agentsOn, fileTree, fileTotals } from "./tree";
 import type { Machine } from "@/features/roster/api";
 import type { Detail, PRFile } from "./api";
@@ -91,10 +91,15 @@ describe("what goes to an agent", () => {
 describe("links, files and agents", () => {
   it("reads a pull request's address", () => {
     expect(prFromURL("https://github.com/octo/trips/pull/482/files#diff")).toEqual({ repo: "octo/trips", number: 482 });
-    expect(isPullURL("https://github.com/octo/trips/issues/3")).toBe(false);
-    expect(isPullURL("https://gitlab.com/o/r/-/merge_requests/3")).toBe(false);
+    expect(opensPanel("https://github.com/octo/trips/issues/3")).toBe(false);
+    expect(opensPanel("https://gitlab.com/o/r/-/merge_requests/3")).toBe(true);
     expect(prFromURL("https://github.com/../x/pull/1")).toBeNull();
     expect(filesURL("https://github.com/octo/trips/pull/482/")).toBe("https://github.com/octo/trips/pull/482/files");
+    expect(isMergeURL("https://gitlab.com/team/app/-/merge_requests/9")).toBe(true);
+    expect(isMergeURL("https://gitlab.example.com/group/sub/app/-/merge_requests/12#note_3")).toBe(true);
+    expect(isMergeURL("https://gitlab.example.com/team/app/merge_requests/3")).toBe(true);
+    expect(isMergeURL("https://github.com/octo/trips/pull/482")).toBe(false);
+    expect(isMergeURL("https://gitlab.com/team/app/-/issues/7")).toBe(false);
   });
   it("lays the files out as a tree, folders first, a closed one's rows left out", () => {
     const f = (path: string, additions = 1, deletions = 0): PRFile => ({ path, status: "modified", additions, deletions });

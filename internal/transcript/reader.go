@@ -31,6 +31,7 @@ type Reader struct {
 	sessionMiss  map[sessionKey]time.Time
 	continuation map[string]continuation // session file -> its continuation, as last looked
 	predecessor  map[string]string       // session file -> the file it continues ("" when none)
+	recorded     map[string]recordedStep // session file -> its continued-in predecessor, as last looked
 	learnedRoots map[Format]map[string]time.Time
 	kept         KeptRoots // the folders and conversations that outlive this run, see Keeping
 	store        *RootStore
@@ -53,6 +54,12 @@ type cachedTail struct {
 
 type continuation struct {
 	next string
+	at   time.Time
+}
+
+// recordedStep is a continued-in predecessor: a found file stands for good, a complete scan finding none for a minute.
+type recordedStep struct {
+	prev string
 	at   time.Time
 }
 
@@ -85,7 +92,7 @@ const (
 // NewReader reads the transcripts on host.
 func NewReader(host shell.Host) *Reader {
 	return &Reader{host: host, tails: map[string]*cachedTail{}, sessionPath: map[sessionKey]string{}, sessionAt: map[sessionKey]time.Time{}, sessionMiss: map[sessionKey]time.Time{},
-		continuation: map[string]continuation{}, predecessor: map[string]string{},
+		continuation: map[string]continuation{}, predecessor: map[string]string{}, recorded: map[string]recordedStep{},
 		learnedRoots: map[Format]map[string]time.Time{},
 		kept:         KeptRoots{Roots: map[Format][]string{}, Sessions: map[string]string{}},
 		active:       map[string]activeSession{},
@@ -744,13 +751,90 @@ func (r *Reader) Lineage(path string) []string {
 	return chain
 }
 
-// Whole says whether a parse of a file at this version takes it whole: within the tail this reader keeps — tailWindow
-// here, remoteTailCap over ssh.
-func (r *Reader) Whole(v Version) bool {
-	if r.host.Local() {
-		return v.Size <= int64(tailWindow)
+// Origin is the file a conversation began in, walked back through Claude Code's own continued-in records alone;
+// false when a step could not be read, never a guess.
+func (r *Reader) Origin(path string) (string, bool) {
+	style := rpath.For(r.host.Home())
+	path = style.Clean(path)
+	seen := map[string]bool{path: true}
+	for {
+		prev, ok := r.recordedPredecessor(path)
+		if !ok {
+			return "", false
+		}
+		if prev == "" || seen[prev] {
+			return path, true
+		}
+		seen[prev] = true
+		path = prev
 	}
-	return v.Size <= int64(remoteTailCap)
+}
+
+// recordedPredecessor is one hop back through continued-in records; an incomplete scan is never cached.
+func (r *Reader) recordedPredecessor(path string) (string, bool) {
+	style := rpath.For(r.host.Home())
+	r.mu.Lock()
+	known, ok := r.recorded[path]
+	r.mu.Unlock()
+	if ok && (known.prev != "" || time.Since(known.at) <= time.Minute) {
+		return known.prev, true
+	}
+	var prev string
+	if r.host.Local() {
+		var complete bool
+		if prev, complete = RecordedPredecessor(path); !complete {
+			return "", false
+		}
+	} else {
+		// Git Bash reads the machine's slash spelling of a Windows path whole, never its backslashes
+		out, err := shell.Text(r.host, RecordedPredecessorScript(script.Quote(style.Slash(path))), 30*time.Second)
+		if err != nil {
+			return "", false
+		}
+		if prev = strings.TrimSpace(out); prev == "?" {
+			return "", false
+		}
+		if prev != "" {
+			prev = style.Clean(prev)
+		}
+	}
+	r.mu.Lock()
+	r.recorded[path] = recordedStep{prev: prev, at: time.Now()}
+	r.mu.Unlock()
+	return prev, true
+}
+
+// Whole says whether Turns reads this file whole: a local file is parsed in full, a remote one only from its last
+// remoteTailCap.
+func (r *Reader) Whole(v Version) bool {
+	return r.host.Local() || v.Size <= remoteTailCap
+}
+
+// PredecessorOf is Predecessor with a look the machine could not answer returned as an error: nothing is known
+// then, so the caller that must be sure does not take it for "none".
+func (r *Reader) PredecessorOf(path string) (string, error) {
+	if FormatOf(path) != Claude {
+		return "", nil
+	}
+	r.mu.Lock()
+	earlier, ok := r.predecessor[path]
+	r.mu.Unlock()
+	if ok {
+		return earlier, nil
+	}
+	if r.host.Local() {
+		earlier = Predecessor(path)
+	} else {
+		out, err := shell.Text(r.host, PredecessorScript(script.Quote(path)), 30*time.Second)
+		if err != nil {
+			return "", err // not cached: asked again next time
+		}
+		earlier = strings.TrimSpace(out)
+	}
+	r.mu.Lock()
+	r.predecessor[path] = earlier
+	r.mu.Unlock()
+	return earlier, nil
 }
 
 // FreshLineage is Lineage with every forward hop asked anew rather than taken from the minute's cache, and a remote
@@ -774,7 +858,7 @@ func (r *Reader) FreshLineage(path string) ([]string, error) {
 		next = hop
 	}
 	for earlier := chain[0]; ; {
-		prev, err := r.predecessorOrErr(earlier)
+		prev, err := r.PredecessorOf(earlier)
 		if err != nil {
 			return nil, err
 		}
@@ -786,33 +870,6 @@ func (r *Reader) FreshLineage(path string) ([]string, error) {
 		earlier = prev
 	}
 	return chain, nil
-}
-
-// predecessorOrErr is Predecessor asking again when a remote fails: "" when there is none, the error when the
-// question could not be put.
-func (r *Reader) predecessorOrErr(path string) (string, error) {
-	if FormatOf(path) != Claude {
-		return "", nil
-	}
-	r.mu.Lock()
-	earlier, ok := r.predecessor[path]
-	r.mu.Unlock()
-	if ok {
-		return earlier, nil
-	}
-	if r.host.Local() {
-		earlier = Predecessor(path)
-	} else {
-		out, err := shell.Text(r.host, PredecessorScript(script.Quote(path)), 30*time.Second)
-		if err != nil {
-			return "", err
-		}
-		earlier = strings.TrimSpace(out)
-	}
-	r.mu.Lock()
-	r.predecessor[path] = earlier
-	r.mu.Unlock()
-	return earlier, nil
 }
 
 // freshContinuation is one forward hop asked anew: Continuation here, the script over ssh, whose failure is an error.
@@ -838,25 +895,7 @@ func (r *Reader) freshContinuation(path string) (string, error) {
 
 // Predecessor is the file a session file continues after a compaction ("" when none), cached for good.
 func (r *Reader) Predecessor(path string) string {
-	if FormatOf(path) != Claude {
-		return ""
-	}
-	r.mu.Lock()
-	earlier, ok := r.predecessor[path]
-	r.mu.Unlock()
-	if ok {
-		return earlier
-	}
-	if r.host.Local() {
-		earlier = Predecessor(path)
-	} else if out, err := shell.Text(r.host, PredecessorScript(script.Quote(path)), 30*time.Second); err == nil {
-		earlier = strings.TrimSpace(out)
-	} else {
-		return "" // not cached: asked again next time
-	}
-	r.mu.Lock()
-	r.predecessor[path] = earlier
-	r.mu.Unlock()
+	earlier, _ := r.PredecessorOf(path)
 	return earlier
 }
 

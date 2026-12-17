@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -421,7 +422,13 @@ func TestRunSpentRefusesAPartAfterTheAnchorThatIsTooLongToReadWhole(t *testing.T
 		lines = append(lines, rsLine(rsUser, fmt.Sprintf("u-big-%d", i), "2026-10-24T10:01:00Z", quote(big)))
 	}
 	rsWrite(t, next, lines...)
-	if _, err := rsConv(old).RunSpent("Scan the repo"); err == nil || !strings.Contains(err.Error(), "too long to read whole") {
-		t.Fatalf("a file after the anchor's over a whole read: %v", err)
+	// a local file is parsed in full, so the cut only befalls a remote file over remoteTailCap
+	host := &shell.Fake{Name: "gog", Remote: true, Answer: func(line string) (string, error) {
+		out, err := exec.Command("sh", "-c", line).Output()
+		return string(out), err
+	}}
+	conv := Conversation{Path: old, reader: transcript.NewReader(host)}
+	if _, err := conv.RunSpent("Scan the repo"); err == nil || !strings.Contains(err.Error(), "too long to read whole") {
+		t.Fatalf("a remote file after the anchor's over a whole read: %v", err)
 	}
 }

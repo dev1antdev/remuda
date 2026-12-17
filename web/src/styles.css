@@ -2721,6 +2721,7 @@ body.is-resizing iframe {
   min-width: 0;
 }
 
+.linkish.hc-title,
 .hc-title {
   overflow: hidden;
   color: var(--fg);
@@ -2730,6 +2731,18 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
+.linkish.hc-title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.hc-item.is-outdated .hc-title {
+  color: var(--fg-dim);
+}
 .hc-meta {
   display: flex;
   align-items: center;
@@ -3007,6 +3020,27 @@ body.is-resizing iframe {
   border: 1.5px solid var(--fg-faint);
 }
 
+/* an agent an idle sleep put to sleep: a moon in the muted ink, a filled dot when its finish was never read */
+.agent-shape.is-asleep {
+  position: relative;
+  color: var(--fg-faint);
+}
+
+.agent-shape.is-asleep.has-unseen::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--green);
+}
+
+.ws-agent-line.is-asleep .ws-agent-words {
+  color: var(--fg-dim);
+}
+
 .agent-shape.is-asking-square,
 .agent-shape.is-note {
   border-radius: var(--r-xs);
@@ -3219,6 +3253,25 @@ body.is-resizing iframe {
 /* an agent stopped on its plan limit says so in amber until it works again */
 .ws-item.is-limit > .ws-main .ws-words {
   color: var(--amber);
+}
+
+/* a worktree being made in the background (features/roster/CreatingRow.tsx): nothing to open; a failed one in red,
+   its Retry and Dismiss kept whole beside its words */
+.ws-item.is-creating > .ws-main {
+  cursor: default;
+}
+
+.ws-item.is-creating > .ws-main:hover {
+  background: transparent;
+}
+
+.ws-item.is-creating .ws-sub .linkish {
+  flex-shrink: 0;
+}
+
+.ws-item.is-failed > .ws-main .radar-mark,
+.ws-item.is-failed > .ws-main .ws-words {
+  color: var(--red);
 }
 
 /* the groups over the machines: "Needs you", the oldest wait first, and the pinned agents */
@@ -6687,7 +6740,8 @@ ul.pick-list {
 }
 
 /* ---- cost and context ---- */
-.radar-ctx {
+.radar-ctx,
+.radar-cache {
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--fs-11);
@@ -6698,7 +6752,14 @@ ul.pick-list {
   background: var(--bg-elev);
 }
 
+.radar-cache {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .radar-ctx.is-amber,
+.radar-cache.is-amber,
 .usage-pill.is-amber {
   color: var(--amber);
 }
@@ -10381,11 +10442,18 @@ body:has(.status-bar) .toasts {
   padding: 0;
 }
 
-.activity-row {
+.activity-item {
   display: flex;
   align-items: flex-start;
+  gap: 2px;
+}
+
+.activity-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
   gap: 8px;
-  width: 100%;
   padding: 6px 8px;
   border: 0;
   border-radius: var(--r-md);
@@ -10393,6 +10461,17 @@ body:has(.status-bar) .toasts {
   color: var(--fg);
   text-align: left;
   cursor: pointer;
+}
+
+/* the row's own read/unread button: always there, never only under the pointer */
+.activity-mark {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--fg-faint);
+}
+
+.activity-mark:hover {
+  color: var(--fg);
 }
 
 .activity-row:hover:not(:disabled) {
@@ -10431,7 +10510,29 @@ body:has(.status-bar) .toasts {
 }
 
 .activity-title {
+  position: relative;
+  padding-left: 12px;
   font-size: var(--fs-13);
+}
+
+/* an unread row: the title heavier and a dot — the dot's room is kept when read, so nothing moves */
+.activity-title::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(0.5em - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.activity-row.unread .activity-title {
+  font-weight: 600;
+}
+
+.activity-row.unread .activity-title::before {
+  background: var(--accent);
 }
 
 .activity-machine {
@@ -14014,6 +14115,69 @@ button.pr-line:hover {
   }
 }
 
+/* ---- the dialog of a merge request's failed jobs (features/pr/Pipeline.tsx) ---- */
+.modal.pr-pipeline .is-good {
+  color: var(--green);
+}
+.modal.pr-pipeline .is-bad {
+  color: var(--red);
+}
+.modal.pr-pipeline .is-warn {
+  color: var(--amber);
+}
+.modal.pr-pipeline .is-dim,
+.modal.pr-pipeline .is-none {
+  color: var(--fg-dim);
+}
+
+.pr-pipeline .icon.is-spinning {
+  animation: spin 1.2s linear infinite;
+}
+
+.pr-pipeline .pr-group-head {
+  height: auto;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding: 4px 6px;
+}
+
+.pr-pipeline .pr-group-head > span:not(.pr-group-aside) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pr-pipeline .pr-group-aside {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  text-align: right;
+}
+
+.pr-pipeline .pr-commit-sha {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+
+.pr-pipeline .pr-group-body {
+  min-width: 0;
+}
+
+.pr-pipeline .pr-check-row {
+  flex-wrap: wrap;
+}
+
+.pr-pipeline .pr-check-name {
+  height: auto;
+  min-height: var(--ctl-sm);
+}
+
+.pr-pipeline .pr-check-name > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ---- the composer's completion: a slash's commands or an @'s files, listed over the field ---- */
 .composer {
   position: relative;
@@ -14347,6 +14511,35 @@ button.pr-line:hover {
   color: var(--fg-faint);
 }
 
+/* a note edited in its own row: the field, the buttons under it, and a word on the newer text another device saved */
+.chat-queue-edit {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.chat-queue-field {
+  width: 100%;
+  resize: vertical;
+}
+
+.chat-queue-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.chat-queue-conflict,
+.chat-queue-uncertain {
+  color: var(--amber);
+  font-size: var(--fs-11);
+}
+
+.chat-queue-uncertain {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* ---- the arena: one prompt to several agents, their lanes side by side ---- */
 .arena-lanes {
   display: flex;
@@ -14568,6 +14761,52 @@ button.pr-line:hover {
   position: absolute;
   inset: 0;
   z-index: 4;
+}
+
+/* the waking panel over an asleep pane, and the notice over its opened shell (features/sleep/WakePanel.tsx) */
+.wake-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--fg-faint);
+  text-align: center;
+}
+
+.pane-body > .wake-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.wake-panel p {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: var(--fs-15);
+}
+
+.wake-panel .wake-why {
+  max-width: 48ch;
+  color: var(--fg-faint);
+  font-size: var(--fs-12);
+}
+
+.wake-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pane-body > .wake-notice {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
 }
 
 .sharing-veil p {

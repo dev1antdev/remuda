@@ -4,14 +4,21 @@
 
 import type { CSSProperties } from "react";
 import { Icon } from "@/ui";
-import type { Session } from "./api";
+import type { Pane, Session } from "./api";
 import { muteWords, mutedUntil } from "./mute";
+import { cacheLeft, cacheTone, cacheTip, cacheWords } from "./promptCache";
 import { markOf } from "./radar";
 import { needWords, workingWords, type Shape, type Tally } from "./sidebarAgents";
 import { t } from "@/lib/i18n";
 
 // AgentShape is one agent's state mark; compact, a question is the "!" square
-export function AgentShape({ shape, step, compact, style }: { shape: Shape; step: number; compact?: boolean; style?: CSSProperties }) {
+export function AgentShape({ shape, step, compact, style, unseen }: { shape: Shape; step: number; compact?: boolean; style?: CSSProperties; unseen?: boolean }) {
+  if (shape === "asleep")
+    return (
+      <span className={`agent-shape is-asleep${unseen ? " has-unseen" : ""}`} style={style} aria-label={unseen ? t("asleep, not read yet") : t("asleep")}>
+        <Icon name="moon" size={12} />
+      </span>
+    );
   if (shape === "working")
     return (
       <span className="agent-shape is-working" style={style} aria-label={t("working")}>
@@ -83,6 +90,19 @@ export function HeadSummary({ tally, step }: { tally: Tally; step: number }) {
           <Icon name="check" size={12} /> {tally.done}
         </span>
       )}
+    </span>
+  );
+}
+
+// CacheMark is an idle agent's estimated prompt cache time left: the clock and "~48m", amber in its last five minutes
+export function CacheMark({ pane, now }: { pane: Pane; now: number }) {
+  if (!pane.usage) return null;
+  const left = cacheLeft(pane, now);
+  if (left === null) return null;
+  return (
+    <span className={`radar-cache${cacheTone(left)}`} title={cacheTip(pane.usage, left)}>
+      <Icon name="clock" size={12} />
+      {cacheWords(left)}
     </span>
   );
 }

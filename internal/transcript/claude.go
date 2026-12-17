@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -66,6 +67,14 @@ type SessionInfo struct {
 	Agent   string    `json:"agent,omitempty"` // codex or gemini; "" for Claude Code
 }
 
+// baseName is the file name of a path in either a POSIX or a Windows spelling.
+func baseName(path string) string {
+	if i := strings.LastIndexAny(path, `/\`); i >= 0 {
+		return path[i+1:]
+	}
+	return path
+}
+
 // SessionID is the session id a transcript path names: the file's stem for Claude Code, the thread id in a
 // rollout's name for Codex, the id a Gemini chat's metadata carries.
 func SessionID(path string) string {
@@ -78,7 +87,7 @@ func SessionID(path string) string {
 		_, id, _ := opencodePathParts(path)
 		return id
 	}
-	return strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	return strings.TrimSuffix(baseName(path), ".jsonl")
 }
 
 // EncodePath mirrors Claude Code's project-dir encoding: every character
@@ -917,6 +926,52 @@ func Continuation(path string) string {
 		}
 	}
 	return ""
+}
+
+// RecordedPredecessor is the sibling whose continued-in record names path's session, or "" with ok when every
+// sibling was read and none does; ok is false when the folder or a sibling could not be read.
+func RecordedPredecessor(path string) (string, bool) {
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	id := SessionID(path)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if p == path {
+			continue
+		}
+		tail, err := tailBytes(p, continuedInTail)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return "", false
+		}
+		found := continuedInRe.FindAllSubmatch(tail, -1)
+		if len(found) > 0 && string(found[len(found)-1][1]) == id {
+			return p, true
+		}
+	}
+	return "", true
+}
+
+// RecordedPredecessorScript is RecordedPredecessor as a POSIX shell one-liner for a remote machine: prints the older
+// file, nothing when every sibling was read and none names the session, or a single "?" when a sibling or the folder
+// could not be read.
+func RecordedPredecessorScript(quotedPath string) string {
+	return `new=` + quotedPath + `; dir=$(dirname "$new"); id=$(basename "$new" .jsonl); ` +
+		`ls "$dir" >/dev/null 2>&1 || { printf '?'; exit 0; }; ` +
+		`for f in "$dir"/*.jsonl; do [ -e "$f" ] || continue; [ "$f" = "$new" ] && continue; ` +
+		`tmp=$(mktemp "${TMPDIR:-/tmp}/remuda-tail.XXXXXXXX") || { printf '?'; exit 0; }; ` +
+		`trap 'rm -f "$tmp"' EXIT; ` +
+		`tail -c 65536 "$f" >"$tmp" 2>/dev/null || { printf '?'; exit 0; }; ` +
+		`if grep -qF "\"continuedInSessionId\":\"$id\"" "$tmp"; then printf %s "$f"; exit 0; fi; ` +
+		`rm -f "$tmp"; done; exit 0`
 }
 
 // Predecessor is the older file in path's folder that path continues, or "": the sibling whose continued-in record

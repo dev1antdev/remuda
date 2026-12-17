@@ -8,10 +8,11 @@ import { Icon, Logo, Tip } from "@/ui";
 import { VENDOR_NAME, brandColor } from "@/ui/brand";
 import type { Machine, Pane } from "./api";
 import { agentKey, elbowOf, shapeOf, subagentCount, subagentsOf, subagentsWord } from "./sidebarAgents";
-import { AgentShape } from "./marks";
+import { AgentShape, CacheMark } from "./marks";
 import { displayOf, rowLabel, stateWords, type AgentRow, type RadarPrefs } from "./radar";
 import { hiddenWords } from "./sharing";
 import { agentWords, shortAge, since } from "./workspaces";
+import { asleepLineTip } from "@/features/sleep/sleep";
 import { t, tn } from "@/lib/i18n";
 
 // LineProps is what every agent line needs beside its row: the clocks, the selection, the pins and the folds
@@ -55,35 +56,39 @@ export function AgentLines({ rows, ...props }: LineProps & { rows: AgentRow[] })
 // AgentLine is one agent: a click opens it; its subagents follow unless folded
 export function AgentLine({ row: r, machine: m, prefs, step, now, selectedPane, onSelect, pins, onPin, subFolded, onFoldSubs, hidden, compact, where }: LineProps & { row: AgentRow }) {
   const p = r.pane;
+  const kind = p.agent || p.asleep?.agent || "";
+  const asleep = p.agent ? undefined : p.asleep; // an agent an idle sleep put to sleep: its line stays, marked
   const key = agentKey(m.id, p.id);
   const d = p.agent ? displayOf(p, prefs, now) : "idle";
   const shape = shapeOf(p, d);
   const pinned = pins.includes(key);
   const subs = p.agent ? subagentCount(p) : 0;
   const folded = !!subFolded[key];
-  const label = hidden ? (p.agent ? (VENDOR_NAME[p.agent] ?? p.agent) : t("terminal")) : rowLabel(p, r.tab, r.session.name, prefs); // a hidden folder's agent goes by its kind
-  const state = p.agent ? stateWords(d, p.radar?.last_active, now, p.radar?.since) : t("shell");
+  const vendor = kind ? (VENDOR_NAME[kind] ?? kind) : "";
+  const label = hidden ? (kind ? vendor : t("terminal")) : asleep ? asleep.title || vendor : rowLabel(p, r.tab, r.session.name, prefs); // a hidden folder's agent goes by its kind
+  const state = asleep ? t("asleep") : p.agent ? stateWords(d, p.radar?.last_active, now, p.radar?.since) : t("shell");
   const words = hidden || !p.agent ? "" : agentWords(r, prefs);
-  const tip = [`${p.agent || t("shell")} · ${p.radar?.alert || state}`, label, words !== label ? words : "", where ?? ""].filter(Boolean).join("\n");
+  const tip = asleep ? asleepLineTip(asleep.agent, label, asleep.at, !!asleep.unseen) : [`${p.agent || t("shell")} · ${p.radar?.alert || state}`, label, words !== label ? words : "", where ?? ""].filter(Boolean).join("\n");
   const open = () => onSelect(m.id, p.id);
   const spin: CSSProperties | undefined = shape === "working" && p.agent ? { color: brandColor(p.agent) } : undefined;
   return (
     <>
       <div
-        className={`ws-agent-line is-${p.agent ? d : "shell"} shape-${shape}${selectedPane === p.id ? " on" : ""}${pinned ? " is-pinned" : ""}`}
+        className={`ws-agent-line ${asleep ? "is-asleep shape-asleep" : `is-${p.agent ? d : "shell"} shape-${shape}`}${selectedPane === p.id ? " on" : ""}${pinned ? " is-pinned" : ""}`}
         role="button"
         tabIndex={0}
         onClick={open}
         onKeyDown={(e) => rowKey(e, open)}
         title={tip}
       >
-        {p.agent ? <Logo agent={p.agent} /> : <span className="radar-mark">$</span>}
+        {kind ? <Logo agent={kind} /> : <span className="radar-mark">$</span>}
         <span className="ws-agent-words">{label}</span>
         {where && <span className="agent-line-where">{where}</span>}
         {subs > 0 && <SubagentsFold paneKey={key} count={subs} folded={folded} onFold={onFoldSubs} />}
-        <span className="ws-age">{p.agent ? shortAge(since(r), now) : ""}</span>
-        {onPin && p.agent && <PinButton pinned={pinned} onPin={() => onPin(key)} />}
-        {p.agent && <AgentShape shape={shape} step={step} compact={compact} style={spin} />}
+        {prefs.cacheCountdown && p.agent && <CacheMark pane={p} now={now} />}
+        <span className="ws-age">{asleep ? shortAge(Date.parse(asleep.at), now) : p.agent ? shortAge(since(r), now) : ""}</span>
+        {onPin && kind && <PinButton pinned={pinned} onPin={() => onPin(key)} />}
+        {kind && <AgentShape shape={shape} step={step} compact={compact} style={spin} unseen={asleep?.unseen} />}
       </div>
       {subs > 0 && !folded && <SubagentTree machine={m} pane={p} hidden={hidden} step={step} />}
     </>

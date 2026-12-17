@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,6 +29,7 @@ func (s *Server) sessionRoutes(api *http.ServeMux) {
 	api.HandleFunc("PATCH /api/tabs/{id}", s.renameHandler(coreapi.API.TabRename))
 	api.HandleFunc("POST /api/worktrees", s.handleNewWorktree)
 	api.HandleFunc("POST /api/submit", s.handleSubmit)
+	api.HandleFunc("POST /api/submit/{id}/check", s.handleSubmitCheck)
 	api.HandleFunc("POST /api/keys", s.handleKeys)
 	api.HandleFunc("POST /api/seen", s.handleSeen)
 }
@@ -313,6 +315,7 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		Machine string `json:"machine"`
 		Pane    string `json:"pane"`
 		Text    string `json:"text"`
+		ID      string `json:"id"` // a tracked send's id: its outcome rides the answer's state, and the check route reads it
 	}
 	if !decode(w, r, &req) {
 		return
@@ -321,20 +324,60 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, fmt.Errorf("pane and text required"))
 		return
 	}
+	if req.ID != "" && !sessions.ReceiptID(req.ID) {
+		httpErr(w, 400, fmt.Errorf("bad id"))
+		return
+	}
 	mc, client, _, ok := s.ready(w, r, req.Machine)
 	if !ok {
 		return
 	}
-	if err := s.Input.Submit(client, events.PaneRef{Machine: mc.ID(), Pane: req.Pane}, req.Text); err != nil {
-		if sessions.NotDelivered(err) {
+	if err := s.Input.SubmitTracked(client, events.PaneRef{Machine: mc.ID(), Pane: req.Pane}, req.Text, req.ID); err != nil {
+		switch {
+		case errors.Is(err, sessions.ErrReceiptTaken):
 			httpErr(w, http.StatusConflict, err)
-			return
+		case errors.Is(err, sessions.ErrReceiptsFull):
+			httpErr(w, http.StatusServiceUnavailable, err)
+		case sessions.NotDelivered(err):
+			submitErr(w, req.ID, http.StatusConflict, err)
+		default:
+			submitErr(w, req.ID, rpcStatus(err), err)
 		}
-		rpcErr(w, err)
 		return
 	}
 	s.noteSent(r.Context(), mc.ID(), req.Pane, req.Text, false)
+	if req.ID != "" {
+		writeJSON(w, map[string]any{"ok": true, "state": sessions.ReceiptDelivered})
+		return
+	}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// submitErr answers a failed tracked send as httpErr does, with its outcome's state in the body beside the words.
+func submitErr(w http.ResponseWriter, id string, code int, err error) {
+	if id == "" {
+		httpErr(w, code, err)
+		return
+	}
+	state, _ := sessions.ReceiptOf(err)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "state": state})
+}
+
+// handleSubmitCheck answers what became of a tracked send: {state, error?, uptime, kept, boot}. An id never seen is
+// claimed as given up on, so a request arriving under it later is refused and types nothing.
+func (s *Server) handleSubmitCheck(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !sessions.ReceiptID(id) {
+		httpErr(w, 400, fmt.Errorf("bad id"))
+		return
+	}
+	if s.Input == nil || s.Input.Receipts == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("sends are not tracked on this server"))
+		return
+	}
+	writeJSON(w, s.Input.Receipts.Check(id))
 }
 
 func (s *Server) handleKeys(w http.ResponseWriter, r *http.Request) {

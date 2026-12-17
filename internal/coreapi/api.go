@@ -37,6 +37,9 @@ type API interface {
 	AgentStartWith(paneID, kind, name string, args []string, timeout time.Duration) error
 	AgentPrompt(target, text string) error
 	AgentGet(target string) (AgentInfo, error)
+	// AgentNow reads a terminal's agent from the core itself, never from the mirror a snapshot is built from;
+	// pane_not_found when the terminal is gone.
+	AgentNow(paneID string) (AgentNow, error)
 }
 
 // EventStream is one open event stream: the events in order, then the error it ended on.

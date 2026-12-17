@@ -1,17 +1,8 @@
 package transcript
 
 import (
-	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
-)
-
-// The harness's notes that are not the person's: a background task's report and a compaction's summary go on with the
-// run; the page reads the same prefixes (web/src/features/chat/notes.ts, timeline.ts).
-const (
-	taskNotificationPrefix = "<task-notification>"
-	compactionPrefix       = "This session is being continued from a previous conversation"
 )
 
 // ErrBackgroundRunning: work the run launched in the background has not reported back within it.
@@ -113,80 +104,28 @@ func personText(p Part) bool {
 		return false
 	}
 	said := strings.TrimSpace(p.Text)
-	return said != "" && !strings.HasPrefix(said, taskNotificationPrefix) && !strings.HasPrefix(said, compactionPrefix)
+	return said != "" && !strings.HasPrefix(said, taskNotePrefix) && !strings.HasPrefix(said, continuedWords)
 }
 
-var (
-	bgStartedRe  = regexp.MustCompile(`^Command running in background with ID: ([\w-]+)`)
-	bgFlagRe     = regexp.MustCompile(`"run_in_background"\s*:\s*true\b`)
-	bgStopTools  = map[string]bool{"TaskStop": true, "KillShell": true, "KillBash": true}
-	bgStopKeys   = []string{"task_id", "shell_id", "bash_id"}
-	bgEndTags    = []string{"tool-use-id", "task-id"}
-	bgInputWordR = `"(?:[^"\\]|\\.)*"`
-)
-
-// BackgroundLaunch says whether a tool call launched work in the background: a Bash result that opens with "Command
-// running in background with ID: <id>" (the id returned), or an input whose run_in_background is true — read from an
-// object input, or from the string a big input was cut to, as the page's inputWord does.
+// BackgroundLaunch says whether a tool call launched work in the background: a Bash result that names the task it
+// started ("Command running in background with ID: <id>"), or an input whose run_in_background is true — read from
+// an object input, or from the string a big input was cut to, as the page's inputWord does.
 func BackgroundLaunch(p Part) (taskID string, ok bool) {
 	if p.Type != "tool" || p.ToolID == "" || p.IsError {
 		return "", false
 	}
 	if p.ToolName == "Bash" {
-		if m := bgStartedRe.FindStringSubmatch(p.Output); m != nil {
+		if m := taskIDRe.FindStringSubmatch(p.Output); m != nil {
 			return m[1], true
 		}
 	}
-	if bgInputTrue(p.Input) {
-		if m := bgStartedRe.FindStringSubmatch(p.Output); m != nil {
+	if backgroundCall(p.Input) {
+		if m := taskIDRe.FindStringSubmatch(p.Output); m != nil {
 			return m[1], true
 		}
 		return "", true
 	}
 	return "", false
-}
-
-// bgInputTrue says whether a call's input asks for the background, in an object or in a cut string.
-func bgInputTrue(raw json.RawMessage) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) == nil {
-		v, ok := m["run_in_background"]
-		return ok && strings.TrimSpace(string(v)) == "true"
-	}
-	var s string
-	if json.Unmarshal(raw, &s) != nil {
-		return false
-	}
-	return bgFlagRe.MatchString(s)
-}
-
-// toolInputWord reads a string field of a call's input: an object, or the string the server cut a big one to.
-func toolInputWord(raw json.RawMessage, key string) string {
-	if len(raw) == 0 {
-		return ""
-	}
-	var m map[string]any
-	if json.Unmarshal(raw, &m) == nil {
-		s, _ := m[key].(string)
-		return s
-	}
-	var s string
-	if json.Unmarshal(raw, &s) != nil {
-		return ""
-	}
-	re := regexp.MustCompile(`"` + regexp.QuoteMeta(key) + `"\s*:\s*(` + bgInputWordR + `)`)
-	found := re.FindStringSubmatch(s)
-	if found == nil {
-		return ""
-	}
-	var out string
-	if json.Unmarshal([]byte(found[1]), &out) == nil {
-		return out
-	}
-	return found[1]
 }
 
 // BackgroundPending is the tool ids of the run's background launches that have not ended within it: no
@@ -202,11 +141,9 @@ func BackgroundPending(run []Turn) []string {
 			noteEnded(note, ended)
 		}
 		for _, p := range t.Parts {
-			if p.Type == "tool" && bgStopTools[p.ToolName] && !p.IsError && p.Output != "" {
-				for _, key := range bgStopKeys {
-					if id := toolInputWord(p.Input, key); id != "" {
-						ended[id] = true
-					}
+			if p.Type == "tool" && stopTools[p.ToolName] && !p.IsError && p.Output != "" {
+				if id := InputField(p.Input, "task_id", "shell_id", "bash_id"); id != "" {
+					ended[id] = true
 				}
 				continue
 			}
@@ -216,7 +153,7 @@ func BackgroundPending(run []Turn) []string {
 		}
 		if t.Role == "user" {
 			for _, p := range t.Parts {
-				if p.Type == "text" && strings.HasPrefix(strings.TrimSpace(p.Text), taskNotificationPrefix) {
+				if p.Type == "text" && strings.HasPrefix(strings.TrimSpace(p.Text), taskNotePrefix) {
 					noteEnded(p.Text, ended)
 				}
 			}
@@ -234,24 +171,9 @@ func BackgroundPending(run []Turn) []string {
 
 // noteEnded reads the ids a task notification ends: the call that started it and the task's own.
 func noteEnded(text string, ended map[string]bool) {
-	for _, tag := range bgEndTags {
-		if v := taggedText(text, tag); v != "" {
+	for _, tag := range []string{"tool-use-id", "task-id"} {
+		if v := taggedValue(text, tag); v != "" {
 			ended[v] = true
 		}
 	}
-}
-
-// taggedText is what a text holds between one of a task note's tags, "" without it.
-func taggedText(text, tag string) string {
-	open := "<" + tag + ">"
-	from := strings.Index(text, open)
-	if from < 0 {
-		return ""
-	}
-	from += len(open)
-	to := strings.Index(text[from:], "</"+tag+">")
-	if to < 0 {
-		return ""
-	}
-	return strings.TrimSpace(text[from : from+to])
 }

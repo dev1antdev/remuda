@@ -165,6 +165,13 @@ func (f *fakeCore) AgentStartWith(paneID, kind, name string, args []string, time
 		return f.refuse
 	}
 	f.started = append(f.started, paneID+" "+kind+" "+strings.Join(args, " "))
+	for i := range f.snap.Panes {
+		if f.snap.Panes[i].PaneID == paneID {
+			f.snap.Panes[i].Agent, f.snap.Panes[i].AgentSession = kind, nil
+			return nil
+		}
+	}
+	f.snap.Panes = append(f.snap.Panes, coreapi.PaneInfo{PaneID: paneID, Agent: kind})
 	return nil
 }
 

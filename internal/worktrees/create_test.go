@@ -121,7 +121,7 @@ func TestACreateSetsTheUpstreamAndKeepsTheLinks(t *testing.T) {
 	maker := gitMaker{t: t, root: main, home: host.home}
 
 	plan, _ := MakePlan(src, "cart", "", Pick{Kind: "pr", Number: 212, Head: "cart"})
-	if _, err := Create(host, maker, main, "w1", plan, "", ""); err != nil {
+	if _, err := Create(host, maker, main, "w1", plan, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitOut(t, main, "rev-parse", "--abbrev-ref", "cart@{upstream}"); got != "origin/cart" {
@@ -132,7 +132,7 @@ func TestACreateSetsTheUpstreamAndKeepsTheLinks(t *testing.T) {
 	}
 
 	plan, _ = MakePlan(src, "dev/feat/198", "", Pick{Kind: "issue", Number: 198})
-	created, err := Create(host, maker, main, "w1", plan, "", filepath.Join(host.home, "trees", "dev-feat-198"))
+	created, err := Create(host, maker, main, "w1", plan, "", filepath.Join(host.home, "trees", "dev-feat-198"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestAForksPullRequestIsFetchedAsABranchOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, _ := MakePlan(src, "their-fix", "", Pick{Kind: "pr", Number: 7, Head: "their-fix", CrossRepo: true})
-	if _, err := Create(host, gitMaker{t: t, root: main, home: host.home}, main, "w1", plan, "", ""); err != nil {
+	if _, err := Create(host, gitMaker{t: t, root: main, home: host.home}, main, "w1", plan, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitOut(t, main, "rev-parse", "their-fix"); got != gitOut(t, main, "rev-parse", "main") {
@@ -173,7 +173,7 @@ func TestAForksPullRequestIsFetchedAsABranchOfItsOwn(t *testing.T) {
 	if err != nil || plan.Action != "local" {
 		t.Fatalf("the fork's main plans %+v, %v", plan, err)
 	}
-	if _, err := Create(host, gitMaker{t: t, root: main, home: host.home}, main, "w1", plan, "", ""); err != nil {
+	if _, err := Create(host, gitMaker{t: t, root: main, home: host.home}, main, "w1", plan, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitOut(t, main, "rev-parse", "pr-8-main"); got != fork {
@@ -186,7 +186,7 @@ func TestAForksPullRequestIsFetchedAsABranchOfItsOwn(t *testing.T) {
 	// a branch of that name made after the plan was read is neither moved forward nor taken: the create fails
 	plan, _ = MakePlan(src, "late", "", Pick{Kind: "pr", Number: 8, Head: "late", CrossRepo: true})
 	gitIn(t, main, "branch", "late", before)
-	if _, err := Create(host, gitMaker{t: t, root: main, home: host.home}, main, "w1", plan, "", ""); err == nil {
+	if _, err := Create(host, gitMaker{t: t, root: main, home: host.home}, main, "w1", plan, "", "", nil); err == nil {
 		t.Error("a fork's head took a branch made meanwhile")
 	}
 	if got := gitOut(t, main, "rev-parse", "late"); got != before {

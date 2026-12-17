@@ -39,7 +39,7 @@ func TestOnlyThePersonsOwnBrowserOrTheTokenIsSignedIn(t *testing.T) {
 			viewer = c.Value
 		}
 	}
-	agentKey, _, _ := g.Keys.Mint("GOG")
+	agentKey, _, _ := g.Keys.Mint("GOG", "GOG")
 	for name, refused := range map[string]bool{
 		"a viewer link's screen": ask(viewer, ""),
 		"a viewer key":           ask("", viewerKey),

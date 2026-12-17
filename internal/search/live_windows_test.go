@@ -46,8 +46,46 @@ func TestOnWindowsAClaudeCodeSessionIsFoundReadAndSearchedThere(t *testing.T) {
 		t.Fatalf("its turns: %d, %v", len(turns), err)
 	}
 
-	result := Search([]shell.Host{host}, "windowsneedle", "", time.Time{})
+	result := Search("", []shell.Host{host}, "windowsneedle", "", time.Time{})
 	if len(result.Hits) != 1 || result.Hits[0].Session != session || result.Hits[0].Project != transcript.EncodePath(cwd) {
 		t.Fatalf("the search through remuda.exe there: %+v", result)
+	}
+
+	// remuda.exe search keeps its index in the user's own state dir under a drive letter; the first search filled it
+	// with the session's row and the session's message, and the next search answers from it.
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := IndexPath(filepath.Join(cfg, "remuda"))
+	db := openTestDB(t, index)
+	foundFile := false
+	rows, err := db.Query(`SELECT path FROM files WHERE size >= 0`)
+	if err != nil {
+		t.Fatalf("the search index at %s: %v", index, err)
+	}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(filepath.ToSlash(p), "/"+session+".jsonl") {
+			foundFile = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !foundFile {
+		t.Fatalf("remuda.exe search did not index the session into %s", index)
+	}
+	var indexedLines int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM lines WHERE CAST(line AS TEXT) LIKE ?`, `%"uuid":"u1"%`).Scan(&indexedLines); err != nil || indexedLines < 1 {
+		t.Fatalf("indexed lines with u1: %d, %v", indexedLines, err)
+	}
+	again := Search("", []shell.Host{host}, "windowsneedle", "", time.Time{})
+	if len(again.Hits) != 1 || again.Hits[0].Session != session {
+		t.Fatalf("the warm search through remuda.exe there: %+v", again)
 	}
 }
