@@ -750,6 +750,18 @@ could not come back stays asleep and the toast says why. Switch on
 one of its panes is enough. A workspace asleep is not offered back
 after a reboot or as a closed agent: it waits for its own wake.
 
+**Put an idle agent to sleep, its workspace awake.** Choose a timeout in
+Settings › Sleep and resume (**Put an idle agent to sleep after**, Off by
+default). A Claude Code that has finished, that nobody has open, with
+nothing typed in its prompt and nothing running in the background leaves
+on its own `/exit` after that long, its shell, pane and tab kept and the
+sibling panes running on. Its line in the sidebar stays, under a moon,
+with an unread dot when its finish was never looked at. Opening its pane
+shows a waking panel over a read-only terminal and resumes the same
+conversation; if that fails, the panel says why and offers **Wake again**
+or **Open its shell**, and a notice over the shell offers **Wake**. Only
+Claude Code in this version, and only while remuda is running.
+
 **A tab closed by mistake comes back.** When a tab or a workspace with
 an agent in it closes — from remuda or anywhere else — remuda keeps the
 agent's session for a while (the last 20 per machine). Right after a

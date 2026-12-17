@@ -61,6 +61,7 @@ type Readings struct {
 	State   func(machine string, pane *coreapi.PaneInfo) radar.Display // the radar's reading: working, blocked, done, idle
 	Context func(machine, pane string) (percent int, ok bool)          // the meter's share of the window its last answer read
 	Scratch func(machine, workspace string) bool                       // the floating terminal's own shell, never tidied
+	Asleep  func(machine, pane string) bool                            // a pane a sleep holds: never tidied
 }
 
 // planPanes is what the tidy does with one machine's panes: a shell at its prompt closed, an agent at rest for long
@@ -70,6 +71,9 @@ func planPanes(t Tidy, machine string, snap *coreapi.Snapshot, atPrompt func(pan
 	var out []Action
 	for i := range snap.Panes {
 		pane := &snap.Panes[i]
+		if read.Asleep != nil && read.Asleep(machine, pane.PaneID) {
+			continue // a sleeper's shell is kept for its wake
+		}
 		if read.Scratch != nil && read.Scratch(machine, pane.WorkspaceID) {
 			continue
 		}
@@ -211,6 +215,9 @@ func (s *Service) planMachine(t Tidy, mc Machine, now time.Time) Plan {
 func staleWhy(a Action, snap *coreapi.Snapshot, read Readings) string {
 	if a.Kind == ActWorktree {
 		return "no longer a clean leftover worktree"
+	}
+	if read.Asleep != nil && read.Asleep(a.Machine, a.Pane) {
+		return "asleep"
 	}
 	if snap == nil {
 		return "its machine has not been read again"

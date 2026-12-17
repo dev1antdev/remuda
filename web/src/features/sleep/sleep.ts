@@ -3,8 +3,9 @@
 // with their toasts are flows.ts.
 
 import { t, tn } from "@/lib/i18n";
+import { ago } from "@/lib/time";
 import { VENDOR_NAME } from "@/ui/brand";
-import type { Session } from "@/features/roster/api";
+import type { PaneAsleep, Session } from "@/features/roster/api";
 import type { Busy } from "./api";
 
 const agentName = (agent: string): string => VENDOR_NAME[agent] ?? agent;
@@ -43,3 +44,42 @@ export const asleepTip = (n: number): string => tn(n, "Asleep · {n} agent stopp
 
 // wakeKey names one sleep of one workspace: a wake on opening it is asked once per sleep, never again for the same
 export const wakeKey = (machine: string, s: Session): string => (s.asleep ? `${machine}|${s.id}|${s.asleep.at}` : "");
+
+// IDLE_CHOICES are the timeouts after which an idle Claude Code is put to sleep by itself: 0 is off; the server
+// accepts no other number.
+export const IDLE_CHOICES = [0, 15, 30, 60, 120] as const;
+
+// idleChoiceWords is one timeout as the settings row says it
+export function idleChoiceWords(minutes: number): string {
+  switch (minutes) {
+    case 0:
+      return t("Off");
+    case 15:
+      return t("15 minutes");
+    case 30:
+      return t("30 minutes");
+    case 60:
+      return t("1 hour");
+    case 120:
+      return t("2 hours");
+  }
+  return t("{n} minutes", { n: minutes });
+}
+
+// agentWakeKey names one sleep of one agent put to sleep by itself: a wake page-side asks once per sleep, never
+// again for the same one
+export const agentWakeKey = (machine: string, paneId: string, asleep: PaneAsleep): string => `${machine}|${paneId}|${asleep.at}`;
+
+// asleepLineTip is an asleep agent's line tooltip: who sleeps, unread or not, since when, and that opening the pane
+// brings it back on its conversation
+export const asleepLineTip = (agent: string, label: string, at: string, unseen: boolean): string => {
+  const name = agentName(agent);
+  return [
+    `${name} · ${unseen ? t("asleep, not read yet") : t("asleep")}`,
+    label,
+    t("Asleep since {time}", { time: ago(at) }),
+    t("Open it to wake it on its conversation"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+};

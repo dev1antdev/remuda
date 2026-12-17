@@ -117,6 +117,10 @@ that stands out.
 - `Dialog` is the only modal: one scrim, a head with icon, title, controls and ×, Escape, focus in and back out,
   `#root` inert while open. `FormDialog` and `ConfirmDialog` build on it. A note in place is a `Notice` (tones error,
   success, warn, info, hint); a passing word is a toast.
+- An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
+  (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
+  with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers
+  **Wake**. Nothing wakes it again by itself.
 - Reuse a rule before writing one.
 
 ## Icons and marks
@@ -127,6 +131,10 @@ that stands out.
   them, a light variant in a light theme.
 - An agent's mark is `Logo` in its vendor's hue (`ui/marks.ts`, `ui/brand.ts`); the marks are third parties'
   (`web/marks/NOTICE.md`) and imply no affiliation.
+- An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
+  (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
+  beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that
+  opening it wakes it.
 - remuda's own mark is the app icon: an orange square with cut corners on near black (`web/public/icons/`).
 
 ## Access

@@ -259,3 +259,6 @@
   head carries its agents' states (working / ? / ✓ counts).
   `web/marks/*.svg` are the vendor logos (MIT packaging, see NOTICE.md),
   `npm run marks` regenerates `src/ui/marks.ts`; drawn inline in currentColor.
+- `LookedAt(machine, pane)` is when the pane was last looked at through remuda (`Seen` stamps it, zero when none);
+  not persisted. The sidebar draws an agent an idle sleep put to sleep (`pane.asleep`) as `Shape "asleep"` — a moon,
+  an unread dot when `unseen`, the line muted.

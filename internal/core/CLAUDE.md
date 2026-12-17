@@ -458,3 +458,8 @@
   page sends none, `handlePaneWS` drops it); `Viewers` counts the
   person's open ones, never a link's, so a TV watching never silences a
   push.
+- `Adapter.AgentExit(target, text, within)` is the idle sleep's one exit: the same look as `StagePrompt`, then a
+  single `terminal.send` under `within` and never a second send after `status_mismatch`; a context deadline
+  withdraws a send the core holds for a person's fresh draft. `Client.Send` takes an optional `foreground` pid, named
+  by `AgentStartWith` on a core with `send_foreground`, so a start is refused rather than pasted into a program that
+  took the terminal meanwhile.

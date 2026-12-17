@@ -3007,6 +3007,27 @@ body.is-resizing iframe {
   border: 1.5px solid var(--fg-faint);
 }
 
+/* an agent an idle sleep put to sleep: a moon in the muted ink, a filled dot when its finish was never read */
+.agent-shape.is-asleep {
+  position: relative;
+  color: var(--fg-faint);
+}
+
+.agent-shape.is-asleep.has-unseen::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--green);
+}
+
+.ws-agent-line.is-asleep .ws-agent-words {
+  color: var(--fg-dim);
+}
+
 .agent-shape.is-asking-square,
 .agent-shape.is-note {
   border-radius: var(--r-xs);
@@ -14568,6 +14589,52 @@ button.pr-line:hover {
   position: absolute;
   inset: 0;
   z-index: 4;
+}
+
+/* the waking panel over an asleep pane, and the notice over its opened shell (features/sleep/WakePanel.tsx) */
+.wake-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--fg-faint);
+  text-align: center;
+}
+
+.pane-body > .wake-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.wake-panel p {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: var(--fs-15);
+}
+
+.wake-panel .wake-why {
+  max-width: 48ch;
+  color: var(--fg-faint);
+  font-size: var(--fs-12);
+}
+
+.wake-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pane-body > .wake-notice {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
 }
 
 .sharing-veil p {

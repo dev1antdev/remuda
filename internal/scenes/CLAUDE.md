@@ -115,3 +115,6 @@
   menu; never for a viewer. The e2e display suite saves a morning and an
   evening through the real route and fakes the runs and the plan
   (`fakeScenes`).
+- A tidy never plans or closes a pane a sleep holds (`Readings.Asleep` = `sleep.Store.HoldsPane`, `planPanes`
+  skips it, `staleWhy` says "asleep"); `act` closes a pane only under its hold (`Input.Hold`) after asking
+  `Readings.Asleep` again, so an agent an idle sleep put to sleep after the plan is skipped, not closed.

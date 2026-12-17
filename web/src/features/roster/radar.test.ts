@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
-import type { Pane, Tab } from "./api";
-import { DEFAULT_RADAR, displayOf, FRAMES, markOf, PULSE_STEPS, rowLabel, stateWords, tier } from "./radar";
+import type { Pane, Session, Tab } from "./api";
+import { agentRows, DEFAULT_RADAR, displayOf, FRAMES, markOf, PULSE_STEPS, rowLabel, stateWords, tier } from "./radar";
 
 const now = 1_000_000_000;
 const minutes = (n: number) => now - n * 60_000;
 const pane = (over: Partial<Pane>): Pane => ({ id: "p", title: "", agent: "claude", cwd: "/home/me/remuda", focused: false, status: "idle", cols: 80, rows: 24, ...over }) as Pane;
 const tab = (over: Partial<Tab>): Tab => ({ id: "t", label: "tab 1", named: false, panes: [] }) as unknown as Tab;
+
+describe("agentRows", () => {
+  it("keeps a pane an agent was put to sleep in, stamped by when it slept, and no other shell", () => {
+    const sleeper = pane({ id: "p1", agent: "", asleep: { agent: "claude", title: "Fix the tests", at: "2026-12-16T09:00:00Z", unseen: true } });
+    const shell = pane({ id: "p2", agent: "" });
+    const s = { id: "w", name: "api", status: "idle", active_tab_id: "t", tabs: [{ ...tab({ panes: [sleeper, shell] }), id: "t", panes: [sleeper, shell] }] } as unknown as Session;
+    const rows = agentRows(s, DEFAULT_RADAR);
+    expect(rows.map((r) => r.pane.id)).toEqual(["p1"]);
+    expect(rows[0]!.last).toBe(Date.parse("2026-12-16T09:00:00Z"));
+  });
+});
 
 describe("tier", () => {
   it("cools with the time since the last turn; no stamp is plain", () => {

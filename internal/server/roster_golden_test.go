@@ -56,7 +56,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 		}
 	}
 	write("limits.json", `{"bookings":{"local|w1:p1":{"machine":"local","pane":"w1:p1","at":"`+moment+`","text":"continue"}}}`)
-	write("asleep.json", `{"local":{"w2":{"name":"notes","dir":"/code/notes","at":"`+moment+`","agents":[{"pane":"w2:p1","tab":"w2:t1","kind":"claude","session":"s1","dir":"/code/notes"}]}}}`)
+	write("asleep.json", `{"local":{"w2":{"name":"notes","dir":"/code/notes","at":"`+moment+`","agents":[{"pane":"w2:p1","tab":"w2:t1","kind":"claude","session":"s1","dir":"/code/notes"},{"pane":"w2:p2","tab":"w2:t1","kind":"claude","session":"s2","dir":"/code/notes","title":"Fix the tests","idle":true,"unseen":true,"at":"`+moment+`"}]}}}`)
 	write("mutes.json", `[{"machine":"local","dir":"/code/app","until":"`+moment+`"}]`)
 	snap := &coreapi.Snapshot{
 		FocusedPaneID: "w1:p1",
@@ -75,6 +75,7 @@ func rosterFixture(t *testing.T) (*Server, time.Time) {
 			{PaneID: "w1:p1", TabID: "w1:t1", WorkspaceID: "w1", Agent: "claude", AgentStatus: coreapi.StatusBlocked, CWD: "/code/app", TerminalID: "t1"},
 			{PaneID: "w1:p2", TabID: "w1:t1", WorkspaceID: "w1", CWD: "/code/app", TerminalID: "t2"},
 			{PaneID: "w2:p1", TabID: "w2:t1", WorkspaceID: "w2", CWD: "/code/notes", TerminalID: "t3"},
+			{PaneID: "w2:p2", TabID: "w2:t1", WorkspaceID: "w2", CWD: "/code/notes", TerminalID: "t5"},
 			{PaneID: "w3:p1", TabID: "w3:t1", WorkspaceID: "w3", CWD: "/tmp/shell", TerminalID: "t4"},
 		},
 	}

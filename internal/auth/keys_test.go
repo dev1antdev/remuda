@@ -131,7 +131,7 @@ func TestAnAgentKeyReadsTheRosterAndARecapOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/api/roster/", "/api/recap/x", "/api/tasks", "/api/tasks/12", "/api/tasks/12/comments", "/api/tasks/projects", "/api/tasks/labels", "/api/tasks2", "/api/keys", "/api/submit", "/api/question/answer", "/ws/pane", "/api/jira/search", "/api/jira/issue", "/api/scorecard", "/", "/api/health", "/api/sleep/settings"} {
+	for _, path := range []string{"/api/roster/", "/api/recap/x", "/api/tasks", "/api/tasks/12", "/api/tasks/12/comments", "/api/tasks/projects", "/api/tasks/labels", "/api/tasks2", "/api/keys", "/api/submit", "/api/question/answer", "/ws/pane", "/api/jira/search", "/api/jira/issue", "/api/scorecard", "/", "/api/health", "/api/sleep/settings", "/api/panes/wake"} {
 		for _, method := range []string{"GET", "POST", "PATCH", "PUT", "DELETE"} {
 			if key.Allows(method, path) {
 				t.Errorf("%s %s allowed", method, path)

@@ -57,3 +57,10 @@
   never counts and a dialog over the box reads nothing; `GET
   /api/question` carries it as `progress {verb, seconds, tokens}` on the
   same screen read — no other read of the screen was added.
+- `Background(machine, pane, now)` says in a few words what the agent runs off its own loop — `run_in_background`
+  calls not reported back (`transcript.BackgroundTasks`) and subagents `working`/`quiet` — `""` for none; an error
+  when it cannot be sure (no session file, a remote read cut at `remoteTailCap` — `Reader.Whole` — a continuation
+  through `Reader.PredecessorOf` or the summary, a read that failed). `ParseDraft(screen)` (`draft.go`, tested on
+  real Claude Code screens in `testdata/draft-*.txt`) says whether Claude Code's input box (SGR-aware, faint
+  placeholder ignored, no-break spaces blank) holds typed text and whether it could be read at all (`ok` false: no
+  box or no `❯`/`>` row, e.g. a dialog instead).

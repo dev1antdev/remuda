@@ -61,6 +61,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/shell"
 	"github.com/dev1antdev/remuda/internal/signin"
 	"github.com/dev1antdev/remuda/internal/skillshare"
+	"github.com/dev1antdev/remuda/internal/sleep"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/subagents"
 	"github.com/dev1antdev/remuda/internal/timelapse"
@@ -497,6 +498,9 @@ func Run(ctx context.Context, o Options) error {
 		},
 	}
 
+	// the sweep that puts an idle Claude Code to sleep by itself, its workspace left awake
+	idleSleep(sleeps, fleet, watcher, tracker, chats, planLimits, schedules)
+
 	// who hears what
 	events.Subscribe(bus, func(e events.Snapshot) { tracker.Observe(e.Machine, e.Snap, e.At) })
 	events.Subscribe(bus, func(e events.Snapshot) {
@@ -552,7 +556,7 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.Snapshot) { keepAwake.Observe(e.Machine, awake.Working(e.Snap)) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { keepAwake.Forget(e.Machine) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { shells.Forget(e.Machine) })
-	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, turns.Tracker, meter, shells, pushSvc.Notify, activity)
+	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, turns.Tracker, meter, shells, sleeps.Store.HoldsPane, pushSvc.Notify, activity)
 	schedules.Scenes = sceneSchedules(sceneSet)
 
 	// a remote that stays unreachable, and one that answers again: the machines publish every move, the tracker says when it matters
@@ -620,6 +624,7 @@ func Run(ctx context.Context, o Options) error {
 		Notify:    pushSvc.Notify,
 	}).Run(time.Minute)
 	go schedules.Loop()
+	go sleeps.IdleLoop(sleep.IdleEvery, ctx.Done())
 	go hub.Run(ctx)
 	go budgets.Loop(5 * time.Minute)
 	go planLimits.Loop(30*time.Second, ctx.Done())
