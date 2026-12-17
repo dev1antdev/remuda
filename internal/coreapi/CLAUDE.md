@@ -12,7 +12,7 @@
   `events.go`: `Subscription`, `OutputMatch`, `Event` and its kinds (`pane.agent_status_changed`,
   `pane.output_matched`), `ErrEventsLost`. `error.go`: herdr's own `Error` and `IsCode` — the vocabulary of every
   refusal, in which the core answers too. `agents.go`: the one matcher of which programs are agents
-  (`AgentProgram`) and the commands that start them. `regex.go`, tested on what a throwaway herdr 0.9.5 refused and
+  (`AgentProgram`), `AgentArgs` (the words after the agent word; nil when argv names no agent) and the commands that start them. `PaneInfo.AgentArgs` is the arguments the agent's process runs with, remuda-core's alone and never served (`json:"-"`). `regex.go`, tested on what a throwaway herdr 0.9.5 refused and
   matched: **an output watch's regex is herdr's Rust dialect** — `CompileRegex` spells `\d`, `\w`, `\s` and their
   negations as Unicode classes (herdr matches `\bошибка\b`, `ошибка:\s+\w+` and `٣ failed`; Go's own are ASCII),
   leaves `\b` / `\B` out on a row outside ASCII (a row herdr matched is never missed, one it would not have may

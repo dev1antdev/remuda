@@ -37,9 +37,14 @@
   said; a pane gone gets a new tab of the workspace on its folder
   (`TabCreate` under the tab's own name, else `sessions.StartIn` on the
   agent's folder), and a start that fails there is tried in that same
-  tab next time; every start is `sessions.StartAgentResumed` (the kind's
-  resume arguments only — the model and the person's own arguments are
-  not carried, the core's snapshot names none). What stays asleep is
+  tab next time; every start is `sessions.StartAgentWith` with
+  `Agent.launch` (`asleep.json`: the model and safe arguments `sleep.Plan`
+  took off the pane by `restart.LaunchOf`, nil when not recorded), then
+  `restart.Confirm` within 3 s — an agent that leaves at once, or comes up on
+  another session, stays asleep. A wake that leaves something out names it in
+  the job log (`  ! not carried: …`) and writes one `recover` Activity row
+  through `Service.Note` ("api woke · N agent(s) without all of their
+  options"). What stays asleep is
   `Store.keep`'s; a partial wake is the job's error, "api is still partly
   asleep · not restarted (busy or gone): Codex in w1:p2 (something runs
   in its shell)". One sleep or wake per workspace at a time (`claim`).

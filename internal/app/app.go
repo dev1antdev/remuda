@@ -356,6 +356,9 @@ func Run(ctx context.Context, o Options) error {
 	// the chats a reboot stops: remembered here, offered back as one Resume, noted in the activity when they return
 	restarter.Memory = restart.OpenMemory(o.Dir)
 	restarter.Memory.Core = fleet.Core // a chat remembered in herdr, on a fleet moved to remuda-core, is offered to carry on there
+	answered := meter.Answered         // the model "as last used", by the session the meter read
+	restarter.Answered = answered
+	restarter.Memory.Answered = answered
 	restarter.Memory.Note = func(machineID, title, body string) {
 		activity.Add(feed.Entry{Kind: "recover", Machine: machineID, Title: title, Body: body})
 		hub.RosterChanged()
@@ -367,7 +370,7 @@ func Run(ctx context.Context, o Options) error {
 	// the sleep record and the restart memory's word of it are set before anything observes a snapshot: a pane's sleep
 	// state read while it is still nil would be taken for awake
 	updater := &updates.Service{Health: vitals, Jobs: runner, Restart: restarter, Watch: watcher, Machines: fleet, Scratch: o.Scratch}
-	sleeps := sleeper(o.Dir, bus, fleet, watcher, runner, input, restarter, updater, activity, hub.RosterChanged)
+	sleeps := sleeper(o.Dir, bus, fleet, watcher, runner, input, restarter, updater, activity, answered, hub.RosterChanged)
 	// the agents' subscription windows: read off every machine, warned of at 80 % and the limit, the agents stopped on
 	// one noted, and the person's bookings to continue them said when due
 	planLimits := limits.New(o.Dir)

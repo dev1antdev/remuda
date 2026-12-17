@@ -678,9 +678,14 @@ jobs; a pane whose folder or session file is gone, or that runs
 something else by then, is skipped with the reason — a session under a
 folder the agent named for itself (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) is
 still found there, because remuda keeps the folders and files it read.
-The model and the
-arguments an agent was first started with are not carried over (the core
-does not keep them). Nothing starts until you press a button — unless
+Each comes back with the model and the
+safe arguments it ran with, as far as remuda knows them to be safe — the
+model as it last was, even after `/model`; what a resume leaves out is named
+under its row, in the job's log and in the activity, never its value. An
+agent that leaves right after it starts is not counted as back: the chat
+stays listed. A chat whose conversation turned out to be open in its pane
+already waits in Reopen a closed agent (Alt+Z). Nothing starts until you
+press a button — unless
 you tick **Resume automatically next time** (in the dialog, or in
 Settings › Sleep and resume): then the chats a reboot stopped come back
 by themselves, and the activity says what came back. A chat you left
@@ -744,8 +749,10 @@ it asks first: "Sleep api? Still busy: Claude Code is working…
 Sleeping interrupts them. Waking resumes their conversations where they
 stopped." **Wake** in the same menu starts each agent again on its
 conversation in its own shell — never in a shell where something else
-runs — and in a new tab of the workspace when its pane was closed; what
-could not come back stays asleep and the toast says why. Switch on
+runs — and in a new tab of the workspace when its pane was closed; it comes
+back with its model and safe launch arguments, and what is left out is named
+in the log and the activity. What could not come back stays asleep and the
+toast says why. Switch on
 **Wake a sleeping workspace when I open it** in Settings and opening
 one of its panes is enough. A workspace asleep is not offered back
 after a reboot or as a closed agent: it waits for its own wake.

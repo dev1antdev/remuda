@@ -152,6 +152,9 @@ func paneOf(t *Terminal, tab, space string, sessionOf SessionLookup) coreapi.Pan
 	}
 	if t.Foreground != nil {
 		pane.ForegroundCWD = t.Foreground.Cwd
+		if pane.Agent != "" && coreapi.AgentProgram(t.Foreground.Argv) == pane.Agent {
+			pane.AgentArgs = coreapi.AgentArgs(t.Foreground.Argv)
+		}
 	}
 	if pane.Agent != "" && sessionOf != nil {
 		asked := AgentProcess{

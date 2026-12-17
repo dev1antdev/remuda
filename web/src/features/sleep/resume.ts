@@ -9,8 +9,9 @@ import type { StoppedChat } from "@/features/roster/api";
 // commandLine is the exact command a chat comes back with, in its folder; under the screen-sharing mode (masked) the
 // folder is left out
 export function commandLine(chat: StoppedChat, masked = false): string {
+  if (masked) return chat.bare || chat.command || `${chat.agent} --resume`;
   const command = chat.command || `${chat.agent} --resume`;
-  return chat.dir && !masked ? `cd ${shellQuote(chat.dir)} && ${command}` : command;
+  return chat.dir ? `cd ${shellQuote(chat.dir)} && ${command}` : command;
 }
 
 // chatName is the agent a row brings back

@@ -266,7 +266,7 @@ func restartPlan(kind string, snap *coreapi.Snapshot) (Update, int) {
 // restartCommand is what a restart types into a pane of the kind, for showing: the agent's own in-place restart
 // when it has one, with the exit and resume it falls back to, else the exit and resume alone.
 func restartCommand(kind, session string) string {
-	leave := restart.Resume(kind, session) + "   (after its own " + restart.Exit(kind) + ")"
+	leave := restart.Resume(kind, session) + " <with the model and the arguments it ran with>   (after its own " + restart.Exit(kind) + ")"
 	if in := restart.InPlace(kind); in != "" {
 		return in + "   (restarts in place, the session kept; without the command: " + leave + ")"
 	}

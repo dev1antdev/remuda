@@ -19,11 +19,16 @@ import (
 // neither stopped by a reboot nor closed, the chats a reboot stopped are resumed by themselves when the person said
 // so, a workspace that slept in herdr offers its agents to the memory once the fleet is on remuda-core, and a closed
 // workspace or a removed machine takes its record with it.
-func sleeper(dir string, bus *events.Bus, fleet *machines.Manager, watcher *watch.Watcher, runner *jobs.Runner, input *sessions.Input, restarter *restart.Restarter, updater *updates.Service, activity *feed.Service, changed func()) *sleep.Service {
+func sleeper(dir string, bus *events.Bus, fleet *machines.Manager, watcher *watch.Watcher, runner *jobs.Runner, input *sessions.Input, restarter *restart.Restarter, updater *updates.Service, activity *feed.Service, answered func(machineID, paneID, session string) string, changed func()) *sleep.Service {
 	store := sleep.Open(dir)
 	service := &sleep.Service{Store: store, Watch: watcher, Jobs: runner, Lock: input.Hold}
 	service.Typed = func(machineID, paneID, text string, keys bool) {
 		activity.Add(sent.Entry(sent.Remuda, text, keys, machineID, paneID, watcher.WorkspaceLabel(machineID, paneID)))
+	}
+	service.Answered = answered
+	service.Note = func(machineID, title, body string) {
+		activity.Add(feed.Entry{Kind: "recover", Machine: machineID, Title: title, Body: body})
+		changed()
 	}
 	restarter.Memory.Asleep = store.Holds
 	// a workspace that slept in herdr has its agents carried on through Resume after restart once the fleet is on remuda-core

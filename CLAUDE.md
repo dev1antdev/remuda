@@ -336,7 +336,16 @@ The folders, in the order this file lists them; what lives in each and why is in
   the Automatic tab's search reads the checkout's picture files on their
   machine (links skipped, 256 KB each) and fetches a GitHub owner's
   avatar under the same limits, only while the person has the tab open.
-  A run of an update must send back the command shown.
+  An agent's arguments are read off its process (`PaneInfo.AgentArgs`, never
+  served); only what `sessions.Relaunch`'s tables and value schemas admit —
+  no free-form text, no inline JSON but remuda's own deny setting, tool rules
+  only in their strict grammar, no `%` or `!`, no trailing `\`, no option's
+  value ever read as a flag, all of a launch's arguments or none, nothing
+  `internal/secrets` flags — reaches `chats.json`, `asleep.json`,
+  `closed.json`, the person's roster, a job log or a pane (where it is typed,
+  and seen by whoever watches that pane, as a launch line always was); the
+  roster of a viewer link or an agent key carries the bare resume command,
+  Activity names flags only. A run of an update must send back the command shown.
   The installer installs nothing whose sha256 is not the release's; the
   sign-in address reaches the browser through `osascript`'s stdin, never
   an argument; `uninstall.sh` asks before anything goes and deletes a

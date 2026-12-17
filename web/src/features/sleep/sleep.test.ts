@@ -45,6 +45,8 @@ describe("resume after restart", () => {
     expect(commandLine(chat({ dir: "/work/my app" }))).toBe("cd '/work/my app' && claude --resume 9b1c2d3e");
     expect(commandLine(chat({}), true)).toBe("claude --resume 9b1c2d3e");
     expect(commandLine(chat({ command: "", dir: "" }))).toBe("claude --resume");
+    expect(commandLine(chat({ bare: "claude --resume 9b1c2d3e", command: "claude --resume 9b1c2d3e --model opus" }), true)).toBe("claude --resume 9b1c2d3e");
+    expect(commandLine(chat({ command: "claude --resume 9b1c2d3e --model opus" }), true)).toBe("claude --resume 9b1c2d3e --model opus");
   });
 
   it("names the agent and where it lived", () => {

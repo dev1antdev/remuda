@@ -100,7 +100,20 @@
   `TrustPrompt` answered yes once for the folder, one `Notify` on any other
   question, and its ending as the last error and whether the timeout ran
   out.
-  The page's side is `features/roster/startOptions.ts` (pure, tested:
+  **The launch a resume carries** (`relaunch.go`, tested hard): `Launch{Model, Args, Dropped,
+  StartedOn, LeftOut}` and `Relaunch(kind, args)` for `claude` and `codex` only (nil for any other
+  kind); `Launch.Start(session)` feeds `sessions.StartArgs`, and `ModelOK` (a bounded id, no secret
+  `internal/secrets` flags) checks argv's model and the meter's alike. The allowlist tables hold
+  each safe flag with its arity and value schema (`token`, `models`, `path`, `rule`, `settings`,
+  `config`): a value passes only its schema (token, model list, absolute path only, tool rule in
+  its strict grammar, codex `-c` keys listed, remuda's own `denySettings` verbatim), has no `%` or
+  `!`, does not end in `\`, has no control character and nothing `internal/secrets` flags.
+  Session flags and positional words are dropped silently; an unknown flag is dropped and named
+  (option-shaped names only, `DroppedRest` for the words after a stop, `DroppedUnnamed`
+  otherwise), and an unknown flag followed by a dash word stops the pass — a required value is
+  consumed as the agent's own parser consumes it, so a value never becomes a flag. By D10 one
+  dropped flag leaves `Args` nil (`LeftOut`): all of a launch's arguments or only the model. The
+  page's side is `features/roster/startOptions.ts` (pure, tested:
   `modelChoices`, `optionsFor`, `choiceFor`, pref `start.model:<kind>`
   for the model last used) under the dialogs' folded **Options**
   (`StartOptionsFields` in `dialogs.tsx`: the model — Opus / Sonnet /

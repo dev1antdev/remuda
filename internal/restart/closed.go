@@ -37,6 +37,8 @@ type Closed struct {
 	Workspace string    `json:"workspace,omitempty"`
 	Tab       string    `json:"tab,omitempty"` // the tab's own name, when the person gave it one
 	At        time.Time `json:"at"`
+	// Launch is the model and safe arguments the agent ran with; never served on GET /api/closed.
+	Launch *sessions.Launch `json:"launch,omitempty"`
 }
 
 // paneFace is how a remembered pane looked the last time it was seen: the names a closed one is listed by.
@@ -53,30 +55,58 @@ func faceOf(snap *coreapi.Snapshot, p *coreapi.PaneInfo) paneFace {
 	return face
 }
 
-// noteClosedLocked lists a remembered chat whose pane went away, newest first, once per session.
-func (m *Memory) noteClosedLocked(machineID, key, paneID string, c Chat, at time.Time) {
-	face := m.faces[key]
+// closedWith is the machine's closed list with the entry of a chat whose pane went away: newest first, once per
+// session, the last ClosedKeep.
+func closedWith(list []Closed, machineID, paneID string, c Chat, face paneFace, at time.Time) []Closed {
 	entry := Closed{
 		ID: strconv.FormatInt(at.UnixNano(), 36) + "-" + paneID, Machine: machineID, Pane: paneID,
 		Agent: c.Kind, Session: c.Session, Dir: c.Dir,
-		Title: firstNonEmpty(face.title, c.Title), Workspace: face.workspace, Tab: face.tab, At: at,
+		Title: firstNonEmpty(face.title, c.Title), Workspace: face.workspace, Tab: face.tab, At: at, Launch: c.Launch,
 	}
-	list := []Closed{entry}
-	for _, old := range m.closed[machineID] {
-		if old.Session != c.Session && len(list) < ClosedKeep {
-			list = append(list, old)
+	out := []Closed{entry}
+	for _, old := range list {
+		if old.Session != c.Session && len(out) < ClosedKeep {
+			out = append(out, old)
 		}
 	}
-	m.closed[machineID] = list
+	return out
+}
+
+// noteClosedLocked lists a remembered chat whose pane went away, newest first, once per session.
+func (m *Memory) noteClosedLocked(machineID, key, paneID string, c Chat, at time.Time) {
+	m.closed[machineID] = closedWith(m.closed[machineID], machineID, paneID, c, m.faces[key], at)
 }
 
 func (m *Memory) saveClosedLocked() {
-	if m.dir == "" {
-		return
-	}
-	if err := state.SaveJSON(m.dir, closedFile, m.closed); err != nil {
+	if err := m.writeClosedLocked(m.closed); err != nil {
 		log.Printf("%s: %v", closedFile, err)
 	}
+}
+
+func (m *Memory) writeClosedLocked(list map[string][]Closed) error {
+	if m.dir == "" {
+		return nil
+	}
+	return state.SaveJSON(m.dir, closedFile, list)
+}
+
+// displace keeps a conversation whose pane came up on another one: an entry of the machine's closed list on dir,
+// the folder its agent ran in, written to closed.json and only then listed; an error, and nothing listed, when the
+// file could not be written.
+func (m *Memory) displace(machineID, paneID string, c Chat, dir string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c.Dir, c.Ran = dir, ""
+	next := make(map[string][]Closed, len(m.closed)+1)
+	for id, list := range m.closed {
+		next[id] = list
+	}
+	next[machineID] = closedWith(m.closed[machineID], machineID, paneID, c, m.faces[machineID+"|"+paneID], at)
+	if err := m.writeClosedLocked(next); err != nil {
+		return err
+	}
+	m.closed = next
+	return nil
 }
 
 // Closed is every machine's closed agents, newest first.
@@ -190,7 +220,7 @@ func (r *Restarter) reopenWith(client placer, machineID string, c Closed) (sessi
 	if _, ok := r.Memory.closedEntry(machineID, c.ID); !ok {
 		return sessions.Place{}, ErrNoSuchClosed
 	}
-	place, open, err := startOnSession(client, c.Dir, "", c.Tab, c.Agent, c.Session)
+	place, open, err := startOnSession(client, c.Dir, "", c.Tab, c.Agent, c.Session, c.Launch)
 	if open != nil {
 		r.Memory.dropClosed(machineID, c.ID)
 		return sessions.Place{Pane: open.PaneID, Workspace: open.WorkspaceID}, &OpenAlready{Pane: open.PaneID}
@@ -199,14 +229,17 @@ func (r *Restarter) reopenWith(client placer, machineID string, c Closed) (sessi
 		return place, err
 	}
 	r.Memory.dropClosed(machineID, c.ID)
+	if warning := NotCarried(c.Agent, c.Launch); warning != "" && r.Memory.Note != nil {
+		r.Memory.Note(machineID, Title(c.Agent)+" reopened without all of its options", c.Title+": "+warning)
+	}
 	return place, nil
 }
 
 // startOnSession starts the agent on its session in a tab of the folder's workspace, else a new workspace named
 // workspace, unless a pane runs that session already — the agents' sessions read again first (Reread), since a
 // /resume moves one under the same process, after a look that makes an agent started a moment ago one of those read —
-// that pane comes back instead, and nothing starts.
-func startOnSession(client placer, dir, workspace, tab, kind, session string) (sessions.Place, *coreapi.PaneInfo, error) {
+// that pane comes back instead, and nothing starts. The start is confirmed after ConfirmWithin.
+func startOnSession(client placer, dir, workspace, tab, kind, session string, launch *sessions.Launch) (sessions.Place, *coreapi.PaneInfo, error) {
 	if _, err := client.SessionSnapshot(); err != nil {
 		return sessions.Place{}, nil, err
 	}
@@ -220,8 +253,14 @@ func startOnSession(client placer, dir, workspace, tab, kind, session string) (s
 	if p := paneOnSession(snap, session); p != nil {
 		return sessions.Place{}, p, nil
 	}
-	place, err := sessions.StartIn(client, snap, dir, workspace, tab, kind, sessions.Start{Resume: session})
-	return place, nil, err
+	place, err := sessions.StartIn(client, snap, dir, workspace, tab, kind, launch.Start(session))
+	if err != nil {
+		return place, nil, err
+	}
+	if err := Confirm(client, place.Pane, kind, session); err != nil {
+		return place, nil, err
+	}
+	return place, nil, nil
 }
 
 // OpenAlready is a reopen of a session some pane runs already: that pane is the one to open.

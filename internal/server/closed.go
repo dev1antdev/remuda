@@ -36,6 +36,7 @@ func (s *Server) handleClosed(w http.ResponseWriter, r *http.Request) {
 	list := []restart.Closed{}
 	for _, c := range s.Updates.Restart.Closed() {
 		if !running(c.Machine, c.Session) {
+			c.Launch = nil // the page does not read it, and it is never served
 			list = append(list, c)
 		}
 	}

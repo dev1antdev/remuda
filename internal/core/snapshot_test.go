@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -99,6 +100,28 @@ func TestTheAgentIsTheForegroundProcessOrWhatTheProgramReported(t *testing.T) {
 	}
 	if got := statusOf(&Terminal{}); got != coreapi.StatusUnknown {
 		t.Errorf("no status reads %s", got)
+	}
+}
+
+func TestAPanesAgentArgsAreItsProcessesWordsAfterTheAgentAndNeverServed(t *testing.T) {
+	claude := Terminal{Address: "t1", State: "live", Pid: 1, Foreground: &Foreground{Pid: 2, Name: "claude",
+		Argv: []string{"claude", "--model", "opus", "--resume", "s1"}}}
+	reported := Terminal{Address: "t2", State: "live", Pid: 1, Foreground: &Foreground{Pid: 2, Name: "node", Argv: []string{"node", "cli.js"}},
+		Status: &Status{State: "idle", App: "claude-code"}}
+	shell := Terminal{Address: "t3", State: "live", Pid: 1, Foreground: &Foreground{Pid: 1, Name: "zsh", Argv: []string{"zsh"}}}
+	pane := paneOf(&claude, "tab", "w1", nil)
+	if want := []string{"--model", "opus", "--resume", "s1"}; !slices.Equal(pane.AgentArgs, want) {
+		t.Fatalf("agent args %q, want %q", pane.AgentArgs, want)
+	}
+	if p := paneOf(&reported, "tab", "w1", nil); p.Agent != "claude" || p.AgentArgs != nil {
+		t.Fatalf("an agent named only by its report has args %q", p.AgentArgs)
+	}
+	if p := paneOf(&shell, "tab", "w1", nil); p.Agent != "" || p.AgentArgs != nil {
+		t.Fatalf("a shell has args %q", p.AgentArgs)
+	}
+	raw, _ := json.Marshal(pane)
+	if strings.Contains(string(raw), "--resume") || strings.Contains(string(raw), "AgentArgs") {
+		t.Fatalf("the agent's arguments are served: %s", raw)
 	}
 }
 

@@ -137,6 +137,38 @@ func TestAForkedSubagentsCopyOfItsSpawningResponseCountsOnce(t *testing.T) {
 	}
 }
 
+func TestAnsweredAnswersOnlyForTheConversationBound(t *testing.T) {
+	tr := NewTracker()
+	tr.observe("m", continuedFiles(), "p1", "sA", []string{liveFile})
+	d, ok := tr.Display("m", "p1")
+	if !ok || d.Model == "" {
+		t.Fatalf("display %+v %v", d, ok)
+	}
+	if got := tr.Answered("m", "p1", "sA"); got != d.Model {
+		t.Errorf("answered for sA %q, want %q", got, d.Model)
+	}
+	if got := tr.Answered("m", "p1", "sB"); got != "" {
+		t.Errorf("answered for another conversation %q", got)
+	}
+	if got := tr.Answered("m", "p1", ""); got != "" {
+		t.Errorf("answered with no session %q", got)
+	}
+	if got := tr.Answered("m", "p2", "sA"); got != "" {
+		t.Errorf("answered for an unbound pane %q", got)
+	}
+	tr.observe("m", continuedFiles(), "p1", "sB", []string{liveFile})
+	if got := tr.Answered("m", "p1", "sA"); got != "" {
+		t.Errorf("answered for the old conversation after a rebind %q", got)
+	}
+	if got := tr.Answered("m", "p1", "sB"); got != d.Model {
+		t.Errorf("answered for the new conversation %q, want %q", got, d.Model)
+	}
+	tr.ForgetMachine("m")
+	if got := tr.Answered("m", "p1", "sB"); got != "" {
+		t.Errorf("answered after the machine was forgotten %q", got)
+	}
+}
+
 func TestTheMeterSaysTheSpeedOfTheLastResponse(t *testing.T) {
 	fast := strings.Replace(rec("m2", "claude-opus-4-8", "2026-11-20T10:01:00Z", 20), `"cache_creation_input_tokens":0`, `"cache_creation_input_tokens":0,"speed":"fast"`, 1)
 	files := memFiles{liveFile: []byte(rec("m1", "claude-opus-4-8", "2026-11-20T10:00:00Z", 10) + fast)}

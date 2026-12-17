@@ -3,6 +3,7 @@ package sleep
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,12 @@ import (
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/restart"
 )
+
+// TestMain sets restart.ConfirmWithin to zero so wake tests do not wait the real grace.
+func TestMain(m *testing.M) {
+	restart.ConfirmWithin = 0
+	os.Exit(m.Run())
+}
 
 const (
 	sidA = "9b1c2d3e-4f50-4a6b-8c7d-0e1f2a3b4c5d"
@@ -40,16 +47,18 @@ func shellPane(id, tab, dir string) coreapi.PaneInfo {
 // fakeHerdr is herdr as a sleep and a wake see it: panes whose agents leave on their exit (or not), an Esc that brings
 // a busy one to rest, shells that are free or not, tabs made, agents started.
 type fakeHerdr struct {
-	mu          sync.Mutex
-	snap        coreapi.Snapshot
-	stubborn    map[string]bool   // panes whose agent never leaves, Ctrl-C or not
-	busyShell   map[string]bool   // panes whose shell runs something
-	refuse      map[string]error  // panes where a start fails
-	moved       map[string]string // panes whose agent moved to another conversation the next fresh read finds
-	rereadFails error
-	typed       []string
-	started     []string
-	tabs        []string
+	mu           sync.Mutex
+	snap         coreapi.Snapshot
+	stubborn     map[string]bool   // panes whose agent never leaves, Ctrl-C or not
+	busyShell    map[string]bool   // panes whose shell runs something
+	refuse       map[string]error  // panes where a start fails
+	moved        map[string]string // panes whose agent moved to another conversation the next fresh read finds
+	leaveAfter   map[string]bool   // panes whose started agent leaves at once
+	startSession map[string]string // panes whose started agent comes up on this session
+	rereadFails  error
+	typed        []string
+	started      []string
+	tabs         []string
 }
 
 func newFake(panes ...coreapi.PaneInfo) *fakeHerdr {
@@ -60,6 +69,7 @@ func newFake(panes ...coreapi.PaneInfo) *fakeHerdr {
 			Panes:      panes,
 		},
 		stubborn: map[string]bool{}, busyShell: map[string]bool{}, refuse: map[string]error{},
+		leaveAfter: map[string]bool{}, startSession: map[string]string{},
 	}
 }
 
@@ -125,7 +135,14 @@ func (f *fakeHerdr) AgentStartWith(paneID, kind, name string, args []string, _ t
 	}
 	f.started = append(f.started, fmt.Sprintf("%s %s %s", paneID, kind, strings.Join(args, " ")))
 	if p := f.pane(paneID); p != nil {
-		p.Agent, p.AgentStatus = kind, coreapi.StatusIdle
+		if f.leaveAfter[paneID] {
+			p.Agent, p.AgentStatus, p.AgentSession = "", "", nil
+		} else {
+			p.Agent, p.AgentStatus, p.AgentSession = kind, coreapi.StatusIdle, nil
+			if sid := f.startSession[paneID]; sid != "" {
+				p.AgentSession = &coreapi.AgentSession{Kind: "id", Value: sid}
+			}
+		}
 	}
 	return nil
 }
