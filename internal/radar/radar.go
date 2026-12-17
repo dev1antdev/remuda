@@ -51,6 +51,7 @@ type pane struct {
 	shown     string
 	alert     string
 	known     bool
+	lookedAt  time.Time // the last look through remuda (Seen), for the idle sleep
 }
 
 type Tracker struct {
@@ -215,6 +216,9 @@ func (t *Tracker) Forget(machineID string) {
 func (t *Tracker) Seen(machineID, paneID string) {
 	t.mu.Lock()
 	st := t.panes[key(machineID, paneID)]
+	if st != nil {
+		st.lookedAt = time.Now()
+	}
 	cameDown := st != nil && (st.doneHeld || st.doneSeen && !st.looked)
 	if cameDown {
 		st.doneHeld, st.doneSeen, st.looked = false, true, true
@@ -224,6 +228,17 @@ func (t *Tracker) Seen(machineID, paneID string) {
 	if cameDown && t.OnSeen != nil {
 		t.OnSeen(machineID, paneID)
 	}
+}
+
+// LookedAt is when the pane was last looked at through remuda (Seen), zero for a pane the tracker does not hold or
+// one not looked at since it was first seen.
+func (t *Tracker) LookedAt(machineID, paneID string) time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if st := t.panes[key(machineID, paneID)]; st != nil {
+		return st.lookedAt
+	}
+	return time.Time{}
 }
 
 // Looked says whether the pane's finish was looked at through remuda since the agent last worked: a push of it would

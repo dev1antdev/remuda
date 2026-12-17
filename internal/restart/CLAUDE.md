@@ -259,3 +259,6 @@
   looks `LeavePoll` (1 s) apart for the shell under it, Ctrl-C twice and
   eight more when it lingers, answering `Left` — shell, gone (the pane
   closed with it), still, other, unseen; `swap` and the sleep share it.
+- `LeaveOnce(client, pane, kind, typed)` (`leave.go`, tested in `leave_once_test.go`): the idle sleep's exit, one
+  `Adapter.AgentExit` under `ExitWithin` (10 s) and `waitShell`; no keys, no second send after `status_mismatch`,
+  no retry; a client without `AgentExit` refuses before typing. `Leave` is unchanged.

@@ -49,6 +49,7 @@ type PaneInfo struct {
 	TabID         string        `json:"tab_id"`
 	WorkspaceID   string        `json:"workspace_id"`
 	TerminalID    string        `json:"terminal_id"`
+	CreatedMs     int64         `json:"created_ms,omitempty"` // when the pane's terminal was made, unix ms; 0 unknown
 	Agent         string        `json:"agent"`
 	DisplayAgent  string        `json:"display_agent"`
 	AgentStatus   string        `json:"agent_status"` // blocked|done|idle|unknown|working

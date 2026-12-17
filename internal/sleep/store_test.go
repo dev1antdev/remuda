@@ -33,9 +33,10 @@ func TestTheRecordOutlivesARestartAndMergesASecondSleep(t *testing.T) {
 	if !again.Holds("gog", "w1", "w1:p2") || again.Holds("gog", "w2", "w1:p2") || again.Holds("gog", "w1", "w1:p3") {
 		t.Fatal("Holds")
 	}
-	again.keep("gog", "w1", nil)
+	again.settle("gog", "w1", "w1:p1", nil)
+	again.settle("gog", "w1", "w1:p2", nil)
 	if _, ok := again.Of("gog", "w1"); ok {
-		t.Fatal("kept with nobody: awake")
+		t.Fatal("settled with nobody: awake")
 	}
 	if err := os.WriteFile(filepath.Join(dir, asleepFile), []byte("{nope"), 0o600); err != nil {
 		t.Fatal(err)

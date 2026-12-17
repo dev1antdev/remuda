@@ -35,11 +35,13 @@ import (
 	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/live"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/notequeue"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/opinion"
 	"github.com/dev1antdev/remuda/internal/ports"
 	"github.com/dev1antdev/remuda/internal/prefs"
 	"github.com/dev1antdev/remuda/internal/preview"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/quick"
@@ -54,6 +56,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/said"
 	"github.com/dev1antdev/remuda/internal/schedule"
 	"github.com/dev1antdev/remuda/internal/scratch"
+	"github.com/dev1antdev/remuda/internal/search"
 	"github.com/dev1antdev/remuda/internal/sent"
 	"github.com/dev1antdev/remuda/internal/server"
 	"github.com/dev1antdev/remuda/internal/sessions"
@@ -61,6 +64,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/shell"
 	"github.com/dev1antdev/remuda/internal/signin"
 	"github.com/dev1antdev/remuda/internal/skillshare"
+	"github.com/dev1antdev/remuda/internal/sleep"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/subagents"
 	"github.com/dev1antdev/remuda/internal/timelapse"
@@ -71,6 +75,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/watchdog"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 	"github.com/dev1antdev/remuda/web"
 )
 
@@ -129,11 +134,11 @@ func Run(ctx context.Context, o Options) error {
 	// the door: every machine's agents read the roster and a recap here with an agent's key, the machine's own when it still passes
 	var door *machines.Door
 	if o.Door {
-		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(name, have string) (string, error) {
-			if _, ok := keys.Check(have); ok {
+		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(machine, name, have string) (string, error) {
+			if rec, ok := keys.Check(have); ok && rec.Machine == machine {
 				return have, nil
 			}
-			key, _, err := keys.Mint(name)
+			key, _, err := keys.Mint(machine, name)
 			return key, err
 		}}
 	} else {
@@ -144,7 +149,7 @@ func Run(ctx context.Context, o Options) error {
 	fleet.SetServer(o.Server)
 	defer fleet.Close()
 	if local, err := fleet.Get(machines.LocalID); err == nil && o.Door && !o.Server {
-		if err := auth.EnsureDoor(o.Dir, keys, local.Label(), auth.LoopbackURL(o.Addr)); err != nil {
+		if err := auth.EnsureDoor(o.Dir, keys, local.ID(), local.Label(), auth.LoopbackURL(o.Addr)); err != nil {
 			log.Printf("WARNING: %v; the agents on this machine cannot reach the tasks", err)
 		}
 	}
@@ -177,6 +182,8 @@ func Run(ctx context.Context, o Options) error {
 		Version:     chats.ConversationVersion,
 		Remote:      func(id string) bool { mc, err := fleet.Get(id); return err == nil && !mc.Local() },
 	})
+	noteQueue := notequeue.Open(o.Dir)
+	noteQueue.OnChange = hub.QueueChanged
 	defer hub.Close()
 	defer pushSvc.Sockets.Close() // the Mac app's alert stream ends with "remuda is stopping", as the page's events do
 	pushSvc.OnAlert = func(p push.Payload) {
@@ -500,6 +507,11 @@ func Run(ctx context.Context, o Options) error {
 		},
 	}
 
+	// the sweep that puts an idle Claude Code to sleep by itself, its workspace left awake
+	idleSleep(sleeps, fleet, watcher, tracker, chats, planLimits, schedules)
+
+	progressStore := progress.Open(o.Dir)
+
 	// who hears what
 	events.Subscribe(bus, func(e events.Snapshot) { tracker.Observe(e.Machine, e.Snap, e.At) })
 	events.Subscribe(bus, func(e events.Snapshot) {
@@ -522,10 +534,12 @@ func Run(ctx context.Context, o Options) error {
 	})
 	events.Subscribe(bus, restarter.Observe)
 	events.Subscribe(bus, restarter.OnSnapshot)
+	events.Subscribe(bus, func(e events.Snapshot) { progressStore.Observe(e.Machine, e.Snap, e.First) })
 	events.Subscribe(bus, func(e events.Snapshot) { hub.RosterChanged() })
 	events.Subscribe(bus, func(e events.MachineRemoved) {
 		tracker.Forget(e.Machine)
 		sayings.Forget(e.Machine)
+		progressStore.Forget(e.Machine)
 		hub.RosterChanged()
 		requests.Forget(e.Machine)
 		restarter.Memory.Forget(e.Machine)
@@ -555,7 +569,7 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.Snapshot) { keepAwake.Observe(e.Machine, awake.Working(e.Snap)) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { keepAwake.Forget(e.Machine) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { shells.Forget(e.Machine) })
-	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, turns.Tracker, meter, shells, pushSvc.Notify, activity)
+	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, turns.Tracker, meter, shells, sleeps.Store.HoldsPane, pushSvc.Notify, activity)
 	schedules.Scenes = sceneSchedules(sceneSet)
 
 	// a remote that stays unreachable, and one that answers again: the machines publish every move, the tracker says when it matters
@@ -623,6 +637,7 @@ func Run(ctx context.Context, o Options) error {
 		Notify:    pushSvc.Notify,
 	}).Run(time.Minute)
 	go schedules.Loop()
+	go sleeps.IdleLoop(sleep.IdleEvery, ctx.Done())
 	go hub.Run(ctx)
 	go budgets.Loop(5 * time.Minute)
 	go planLimits.Loop(30*time.Second, ctx.Done())
@@ -643,6 +658,9 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.MachineRemoved) { fleetSetup.Forget(e.Machine) })
 	projectSettings := repos.Open(o.Dir) // each repository's worktree defaults, setup script and run actions
 	events.Subscribe(bus, func(e events.MachineRemoved) { projectSettings.Forget(e.Machine) })
+	creations := worktrees.NewCreations() // the worktrees made in the background, shown on the roster until done
+	creations.OnChange = hub.RosterChanged
+	events.Subscribe(bus, func(e events.MachineRemoved) { creations.Forget(e.Machine) })
 	herdr := herdrStillThere(fleet)
 	holding := holderOf(fleet, watcher, turns.Tracker, herdr)
 	repoSync := repositories(o.Dir, fleet, watcher, reviews, holding, ownWorkspace)
@@ -685,12 +703,15 @@ func Run(ctx context.Context, o Options) error {
 		Awake:       keepAwake,
 		Icons:       icons.New(o.Dir),
 		Notes:       notes.Open(o.Dir),
+		NoteQueue:   noteQueue,
+		Progress:    progressStore,
 		Arena:       arenas,
 		Limits:      planLimits,
 		Scratch:     shells,
 		Jira:        issues,
 		Backup:      backups,
 		SelfPort:    auth.PortOf(o.Addr),
+		SearchIndex: searchIndex(o.Dir, o.Scratch),
 		Opinions:    opinions,
 		Subagents:   subagentCounts,
 		Timelapse:   recorder,
@@ -703,6 +724,7 @@ func Run(ctx context.Context, o Options) error {
 		Stage:      stage,
 		Scenes:     sceneSet,
 		Repos:      projectSettings,
+		Creations:  creations,
 		Sleep:      sleeps,
 		Issues:     githubIssues,
 		Sync:       repoSync,
@@ -790,6 +812,15 @@ func tailnetPreviews(node func() *tsnetx.Node) func(port int, host string) (net.
 // recovery use: its agents may hold a checkout there until its server is stopped at the person's press, and a check
 // that cannot tell holds too. The vitals say the same for the page, but a probe a quarter of an hour old is no proof
 // at the moment a write is pressed.
+// searchIndex is the local machine's conversation-search index: none for a scratch instance, so a second remuda
+// beside the real one never copies the person's conversations into a folder of its own.
+func searchIndex(dir string, scratch bool) string {
+	if scratch {
+		return ""
+	}
+	return search.IndexPath(dir)
+}
+
 func herdrStillThere(fleet *machines.Manager) func(machineID string) string {
 	return func(machineID string) string {
 		mc, err := fleet.Get(machineID)

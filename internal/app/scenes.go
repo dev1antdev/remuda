@@ -92,7 +92,7 @@ func sceneSchedules(runner *scenes.Service) schedule.Scenes {
 
 // sceneRunner is the scenes over the fleet: the recipes they name, each pane's radar and meter readings, the floating
 // terminal's shells left alone, a first prompt not delivered pushed, a /compact a quiet row of the activity.
-func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, watcher *watch.Watcher, input *sessions.Input, tracker *radar.Tracker, turns *undo.Tracker, meter *usage.Tracker, shells *scratch.Store, notify func(push.Payload), activity *feed.Service) *scenes.Service {
+func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, watcher *watch.Watcher, input *sessions.Input, tracker *radar.Tracker, turns *undo.Tracker, meter *usage.Tracker, shells *scratch.Store, asleep func(machine, pane string) bool, notify func(push.Payload), activity *feed.Service) *scenes.Service {
 	recipe := func(id string) (recipes.Recipe, bool) {
 		for _, r := range cookbook.List() {
 			if r.ID == id {
@@ -139,6 +139,7 @@ func sceneRunner(dir string, cookbook *recipes.Store, fleet *machines.Manager, w
 				return int(reading.Context * 100 / int64(reading.Window)), true
 			},
 			Scratch: shells.Is,
+			Asleep:  asleep,
 		},
 		Input:  input,
 		Notify: notify,

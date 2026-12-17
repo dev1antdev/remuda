@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,7 +16,8 @@ import (
 // The New worktree dialog's routes, after Orca's: what a repository offers a new worktree (its branches and
 // checkouts, origin's issues and pull requests through gh on its machine, a number looked up), a fetch from origin at
 // the person's press, and the create itself — herdr's worktree.create around git's fetch and upstream, the setup script,
-// the agent. The person's only: neither a viewer link nor an agent's key reaches them.
+// the agent — carried out in the background once accepted, with a failed one retried or dismissed. The person's only:
+// neither a viewer link nor an agent's key reaches them.
 
 func (s *Server) worktreeRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/worktrees/source", s.handleWorktreeSource)
@@ -24,6 +26,8 @@ func (s *Server) worktreeRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/worktrees/fetch", s.handleWorktreeFetch)
 	api.HandleFunc("GET /api/worktrees/{id}/removal", s.handleWorktreeRemoval)
 	api.HandleFunc("POST /api/worktrees/{id}/remove", s.handleWorktreeRemoveAsShown)
+	api.HandleFunc("POST /api/worktrees/creations/{id}/retry", s.handleCreationRetry)
+	api.HandleFunc("DELETE /api/worktrees/creations/{id}", s.handleCreationDismiss)
 }
 
 // handleWorktreeSource is GET /api/worktrees/source?machine&dir: the repository the folder is in, read on its machine,
@@ -140,8 +144,8 @@ type newWorktreeReq struct {
 	Setup string         `json:"setup"` // run | skip; "" leaves it to the project's settings
 }
 
-// handleNewWorktree is POST /api/worktrees: with a pick, the dialog's create (worktrees.Service.New); without one, the
-// plain worktree.create of a branch on a base, as the API has always taken it.
+// handleNewWorktree is POST /api/worktrees: with a pick, the dialog's create (worktrees.Service.Start); without one,
+// the plain worktree.create of a branch on a base, as the API has always taken it.
 func (s *Server) handleNewWorktree(w http.ResponseWriter, r *http.Request) {
 	var req newWorktreeReq
 	if !decode(w, r, &req) {
@@ -161,11 +165,12 @@ func (s *Server) worktrees() *worktrees.Service {
 		notify = s.Push.Notify
 	}
 	return &worktrees.Service{
-		Repos: s.Repos, Watch: s.Watch, Input: s.Input, Notify: notify, FirstPrompt: s.firstPrompt,
+		Repos: s.Repos, Watch: s.Watch, Input: s.Input, Creations: s.Creations, Notify: notify, FirstPrompt: s.firstPrompt,
 	}
 }
 
-// newWorktree is the dialog's create: the request as worktrees.Service takes it, and its refusals as the API gives them.
+// newWorktree is the dialog's create: the request as worktrees.Service takes it, and its refusals as the API gives
+// them. A creation carried out in the background is answered 202 with its id.
 func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWorktreeReq) {
 	start, err := req.start()
 	if err != nil {
@@ -176,20 +181,83 @@ func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWor
 	if !ok {
 		return
 	}
-	answer, err := s.worktrees().New(mc, client, worktrees.Request{
+	if s.Creations == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("worktree creations are not kept here"))
+		return
+	}
+	answer, err := s.worktrees().Start(mc, client, worktrees.Request{
 		Root: req.Root, Workspace: req.Workspace, Name: req.Name, Branch: req.Branch, Base: req.Base,
 		Setup: req.Setup, Agent: req.Agent, Prompt: req.Prompt, Pick: req.Pick, Start: start,
 	})
 	if err != nil {
-		switch {
-		case errors.Is(err, worktrees.ErrInvalid):
-			httpErr(w, 400, err)
-		case errors.Is(err, worktrees.ErrUnreachable):
-			httpErr(w, http.StatusBadGateway, err)
-		default: // herdr's own refusal of the create: its code, as rpcErr gives it
-			rpcErr(w, err)
-		}
+		writeWorktreeErr(w, err)
+		return
+	}
+	if answer.Creation != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(answer)
 		return
 	}
 	writeJSON(w, answer)
+}
+
+// writeWorktreeErr gives a worktree create's refusals their HTTP codes: the request's own 400, one already going or
+// failed 409, one not there 404, a repository not read 502, and the core's answer as rpcErr gives it.
+func writeWorktreeErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, worktrees.ErrInvalid):
+		httpErr(w, 400, err)
+	case errors.Is(err, worktrees.ErrBusy):
+		httpErr(w, http.StatusConflict, err)
+	case errors.Is(err, worktrees.ErrNotFound):
+		httpErr(w, http.StatusNotFound, err)
+	case errors.Is(err, worktrees.ErrUnreachable):
+		httpErr(w, http.StatusBadGateway, err)
+	default: // herdr's own refusal of the create: its code, as rpcErr gives it
+		rpcErr(w, err)
+	}
+}
+
+// handleCreationRetry is POST /api/worktrees/creations/{id}/retry {machine}: a failed background create repeated as
+// Create would be made again with the same request, from a fresh read of the repository.
+func (s *Server) handleCreationRetry(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Machine string `json:"machine"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	mc, client, _, ok := s.ready(w, r, req.Machine)
+	if !ok {
+		return
+	}
+	if s.Creations == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("worktree creations are not kept here"))
+		return
+	}
+	if err := s.worktrees().Retry(mc, client, r.PathValue("id")); err != nil {
+		writeWorktreeErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// handleCreationDismiss is DELETE /api/worktrees/creations/{id}?machine=: a failed background create forgotten; nothing
+// on the machine is touched.
+func (s *Server) handleCreationDismiss(w http.ResponseWriter, r *http.Request) {
+	mc, err := s.machineFor(r, "")
+	if err != nil {
+		httpErr(w, http.StatusNotFound, err)
+		return
+	}
+	if s.Creations == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("worktree creations are not kept here"))
+		return
+	}
+	if err := s.Creations.Dismiss(mc.ID(), r.PathValue("id")); err != nil {
+		writeWorktreeErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
 }

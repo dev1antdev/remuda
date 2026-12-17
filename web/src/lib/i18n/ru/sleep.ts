@@ -47,4 +47,22 @@ export const sleep: Dictionary = {
     "Пространство, усыплённое из его меню, просыпается, как только вы открываете одну из его панелей, и агенты возвращаются к своим разговорам. Если выключено, это делает «Разбудить» в его меню.",
   "When a machine comes back from a reboot, the chats it stopped start again on their sessions by themselves, a row in the activity saying what came back. Off, a toast and the machine's ⓘ offer them in Resume after restart.":
     "Когда машина возвращается после перезагрузки, остановленные чаты сами запускаются снова на своих сессиях, а строка в событиях говорит, что вернулось. Если выключено, их предлагают уведомление и ⓘ машины в окне «Возобновить после перезапуска».",
+  "Put an idle agent to sleep after": "Усыплять бездействующего агента через",
+  "A Claude Code that finished, that nobody has open, with nothing typed in its prompt and nothing running in the background leaves after this long, its shell kept; opening it brings it back on its conversation. Off, agents run until you stop them.":
+    "Claude Code, который закончил, никем не открыт, без набранного текста в поле ввода и без фоновой работы, выходит через это время, его оболочка остаётся; открыв его, вы вернёте его к тому же разговору. Выкл. — агенты работают, пока вы их не остановите.",
+  "15 minutes": "15 минут",
+  "30 minutes": "30 минут",
+  "1 hour": "1 час",
+  "2 hours": "2 часа",
+  asleep: "спит",
+  "asleep, not read yet": "спит, не прочитано",
+  "Asleep since {time}": "Спит с {time}",
+  "Open it to wake it on its conversation": "Откройте, чтобы разбудить его в том же разговоре",
+  "Waking {agent} on its conversation…": "Бужу {agent} в том же разговоре…",
+  "{agent} did not wake": "{agent} не проснулся",
+  "Wake again": "Разбудить снова",
+  "Open its shell": "Открыть оболочку",
+  "{agent} is asleep here.": "{agent} здесь спит.",
+  "Waking {agent}…": "Бужу {agent}…",
+  "{n} minutes": "{n} минут",
 };

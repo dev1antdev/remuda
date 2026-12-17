@@ -54,6 +54,16 @@ func NotDelivered(err error) bool {
 	return false
 }
 
+// Untouched says the client refused the text before typing any of it: the agent asking, at work, or none there.
+func Untouched(err error) bool {
+	for _, known := range []error{ErrAgentBusy, ErrNoAgent, ErrAgentWorking} {
+		if errors.Is(err, known) {
+			return true
+		}
+	}
+	return false
+}
+
 const (
 	claudeAgent   = "claude"
 	pastingWords  = "Pasting"

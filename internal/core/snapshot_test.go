@@ -71,6 +71,12 @@ func TestTheSnapshotLaysTheDocumentOutAndPlacesEveryLiveTerminal(t *testing.T) {
 	if snap.Version != "remuda-core 0.2.0" {
 		t.Fatalf("version %q", snap.Version)
 	}
+	// each pane carries the creation of its own terminal: the address is given out again to a later terminal
+	for _, p := range snap.Panes {
+		if got, want := p.CreatedMs, int64(map[string]int64{"t1": 1, "t2": 2, "t3": 3, "t4": 4, "t5": 5, "t6": 6}[p.PaneID]); got != want {
+			t.Fatalf("pane %s carries CreatedMs %d, want %d", p.PaneID, got, want)
+		}
+	}
 }
 
 func TestTheAgentIsTheForegroundProcessOrWhatTheProgramReported(t *testing.T) {

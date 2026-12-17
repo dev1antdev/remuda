@@ -133,7 +133,7 @@ func TestSearchLooksInASessionFolderAnAgentNamed(t *testing.T) {
 	roots := transcript.RootsOf(home)
 	roots[transcript.Claude] = append(roots[transcript.Claude], filepath.Join(own, "projects"))
 	host := rootedHost{Host: shell.Local{Name: "local"}, roots: roots}
-	result := Search([]shell.Host{host}, "needle of its own folder", "", time.Time{})
+	result := Search("", []shell.Host{host}, "needle of its own folder", "", time.Time{})
 	if len(result.Hits) != 1 || !strings.Contains(result.Hits[0].Snippet, "needle of its own folder") {
 		t.Fatalf("the folder the agent named is not searched: %+v", result)
 	}

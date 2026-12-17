@@ -51,7 +51,7 @@ export default function ResumeDialog({ machineId, onClose }: { machineId: string
   const flipAuto = async (on: boolean) => {
     setFailure("");
     try {
-      const saved = await saveSleepSettings({ ...(settings.data ?? { wake_on_open: false, resume_automatically: false }), resume_automatically: on });
+      const saved = await saveSleepSettings({ ...(settings.data ?? { wake_on_open: false, resume_automatically: false, idle_minutes: 0 }), resume_automatically: on });
       settings.mutate(() => saved);
     } catch (e) {
       setFailure(errMsg(e));

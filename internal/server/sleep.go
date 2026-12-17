@@ -8,13 +8,42 @@ import (
 	"github.com/dev1antdev/remuda/internal/sleep"
 )
 
-// A workspace put to sleep and woken, and the two switches beside them: the person's only, never a viewer's or a key's.
+// A workspace put to sleep and woken, one agent put to sleep by itself and woken, and the switches beside them: the
+// person's only, never a viewer's or a key's.
 
 func (s *Server) sleepRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/sessions/{id}/sleep", s.handleSleep)
 	api.HandleFunc("POST /api/sessions/{id}/wake", s.handleWake)
+	api.HandleFunc("POST /api/panes/wake", s.handlePaneWake)
 	api.HandleFunc("GET /api/sleep/settings", s.handleSleepSettings)
 	api.HandleFunc("PUT /api/sleep/settings", s.handlePutSleepSettings)
+}
+
+// handlePaneWake is POST /api/panes/wake {machine, pane}: one agent an idle sleep put to sleep started again on its
+// session, in a job, in its own shell or a new tab of its workspace.
+func (s *Server) handlePaneWake(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Machine string `json:"machine"`
+		Pane    string `json:"pane"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	mc, _, _, ok := s.ready(w, r, req.Machine)
+	if !ok {
+		return
+	}
+	started, err := s.Sleep.WakePane(mc, req.Pane)
+	switch {
+	case errors.Is(err, sleep.ErrNotAsleep):
+		httpErr(w, 400, err)
+		return
+	case err != nil:
+		httpErr(w, 409, err)
+		return
+	}
+	s.rosterMoved()
+	writeJSON(w, started)
 }
 
 // handleSleep is POST /api/sessions/{id}/sleep {machine, anyway}: the workspace's agents recorded and asked to leave
@@ -82,10 +111,14 @@ func (s *Server) handleSleepSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.Sleep.Store.Settings())
 }
 
-// handlePutSleepSettings is PUT /api/sleep/settings, both switches whole.
+// handlePutSleepSettings is PUT /api/sleep/settings, every switch whole.
 func (s *Server) handlePutSleepSettings(w http.ResponseWriter, r *http.Request) {
 	var req sleep.Settings
 	if !decode(w, r, &req) {
+		return
+	}
+	if err := req.Check(); err != nil {
+		httpErr(w, 400, err)
 		return
 	}
 	if err := s.Sleep.Store.SetSettings(req); err != nil {

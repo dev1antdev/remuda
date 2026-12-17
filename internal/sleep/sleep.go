@@ -41,8 +41,14 @@ type Service struct {
 	// Note records what a wake left out, in the activity; nil logs only.
 	Note func(machineID, title, body string)
 
-	mu    sync.Mutex
-	doing map[string]string // machine|workspace → "sleep" | "wake" while one runs
+	// Idle is what the sweep that puts idle agents to sleep reads, wired in internal/app; every field is required.
+	Idle Idle
+
+	mu         sync.Mutex
+	doing      map[string]string    // machine|workspace → "sleep" | "wake" while one runs
+	viewed     map[string]time.Time // machine|pane → when a viewer kept it awake
+	sweeping   bool
+	idleWarned bool
 }
 
 // ErrNotAsleep is a wake of a workspace that is awake.
@@ -129,27 +135,34 @@ func Plan(snap *coreapi.Snapshot, workspaceID string, answered func(paneID, sess
 			left = append(left, fmt.Sprintf("%s in %s", restart.Title(p.Agent), p.PaneID))
 			continue
 		}
-		tab := tabs[p.TabID]
-		name := ""
-		if tab.Label != "" && tab.Label != strconv.Itoa(tab.Number) {
-			name = tab.Label
-		}
-		dir := p.Dir()
-		if dir == "" {
-			dir = w.Dir
-		}
+		a := planAgent(tabs, p, w.Dir)
 		ans := ""
 		if answered != nil {
 			ans = answered(p.PaneID, session)
 		}
-		w.Agents = append(w.Agents, Agent{Pane: p.PaneID, Tab: p.TabID, TabName: name, Kind: p.Agent, Session: session, Dir: dir, Title: p.DisplayTitle(),
-			Launch: restart.LaunchOf(p, ans)})
+		a.Launch = restart.LaunchOf(p, ans)
+		w.Agents = append(w.Agents, a)
 		if p.AgentStatus == coreapi.StatusWorking || p.AgentStatus == coreapi.StatusBlocked {
 			busy = append(busy, Busy{Pane: p.PaneID, Agent: p.Agent, Status: p.AgentStatus})
 		}
 	}
 	sort.Slice(w.Agents, func(i, j int) bool { return w.Agents[i].Pane < w.Agents[j].Pane })
 	return w, busy, left, nil
+}
+
+// planAgent is the record of one agent pane of a workspace: its kind and session, its tab (by its own name when the
+// person gave it one), its folder (its own, else the workspace's) and its title.
+func planAgent(tabs map[string]coreapi.TabInfo, p *coreapi.PaneInfo, wsDir string) Agent {
+	tab := tabs[p.TabID]
+	name := ""
+	if tab.Label != "" && tab.Label != strconv.Itoa(tab.Number) {
+		name = tab.Label
+	}
+	dir := p.Dir()
+	if dir == "" {
+		dir = wsDir
+	}
+	return Agent{Pane: p.PaneID, Tab: p.TabID, TabName: name, Kind: p.Agent, Session: restart.SessionOf(p), Dir: dir, Title: p.DisplayTitle()}
 }
 
 // Sleep puts a workspace of the machine to sleep: its agents recorded at once, so the roster says asleep, then each

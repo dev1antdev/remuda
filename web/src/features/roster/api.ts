@@ -27,7 +27,12 @@ export type Pane = {
   limit?: PaneLimit; // a subscription limit the agent stopped on, and the person's booking to continue it after the reset
   subagents?: PaneSubagents; // the subagents a Claude Code conversation runs: the sidebar's tree
   serves?: ServeOffer; // a dev server the pane announced and the previews found listening, offered as a preview
+  asleep?: PaneAsleep; // a bare shell an agent put to sleep by itself left: who sleeps there, since when, unseen
 };
+
+// PaneAsleep is an agent an idle sleep put to sleep in its pane: its kind, its title, when it went, and whether its
+// finish was never looked at
+export type PaneAsleep = { agent: string; title?: string; at: string; unseen?: boolean };
 
 // PaneSubagents is how many of a conversation's subagents work, the oldest few of them by name with the tool call each is
 // on, and the id of the conversation's file the transcript viewer opens one in
@@ -124,6 +129,25 @@ export type Risk = { score: number; level: "low" | "medium" | "high"; reasons: R
 // JiraIssue is an issue a workspace's branch or agents name, as last read from the person's Jira site
 export type JiraIssue = { key: string; summary: string; status: string; category: string; assignee?: string; url: string };
 
+// Progress is one agent's own progress line on its workspace's card, with the agent and when it was published
+export type Progress = { pane: string; agent: string; text: string; at: string; outdated?: boolean };
+// CreationStep is the step a background worktree create is on: before its workspace exists (queued, fetch, checkout)
+// and after (files, setup, agent)
+export type CreationStep = "queued" | "fetch" | "checkout" | "files" | "setup" | "agent";
+
+// Creation is a worktree being made in the background, or one that failed and awaits Retry or Dismiss in the sidebar
+export type Creation = {
+  id: string;
+  root: string; // the repository's main folder, the folder the sidebar groups by
+  branch: string;
+  name?: string; // the workspace's name, when the person typed one
+  step: CreationStep;
+  failed?: boolean;
+  error?: string; // git's or the core's last line, for a failed one
+  started: string; // the moment it began, RFC 3339
+};
+
+
 export type Session = {
   id: string;
   name: string;
@@ -136,6 +160,7 @@ export type Session = {
   folder?: string; // the folder the sidebar groups by: the repository's main folder for a checkout, else the workspace's
   icon?: FolderIconRef; // the folder's icon, the person's own
   note?: string; // the person's note on this checkout, kept after the workspace closes
+  progress?: Progress[]; // the agents' own progress updates, current first, newest first
   review?: { changed: number; fresh: number; ready?: boolean; risk?: Risk }; // uncommitted files; fresh = moved since the reviewer looked; ready = rejected at the last look and the agent says it is ready for another; risk = how risky its review is, and why
   collisions?: Collision[]; // the other checkouts of its repository changing the same files against the main branch, the same lines first
   muted_until?: string; // the folder is silenced until then: no push, no webhook, no feed row
@@ -143,6 +168,7 @@ export type Session = {
   jira?: JiraIssue[]; // the Jira issues its branch and its agents name, once the person set a site
   ports?: ListeningPort[]; // the ports its processes listen on, as last read while a page looks (internal/ports)
   asleep?: Asleep; // put to sleep by the person: its agents left, waking resumes them (features/sleep)
+  creating?: CreationStep; // the step of the background create that opened this workspace, until it ends
   tabs: Tab[];
 };
 
@@ -224,6 +250,7 @@ export type Machine = {
   limits?: MachineLimits; // the agents' plan limits as the machine last reported them
   retiring?: RetiringHit[]; // what starts or runs there on a model or mode being retired
   resuming?: boolean; // the stopped chats are being resumed there now, pressed or by themselves: no Resume offered meanwhile
+  creating?: Creation[]; // background worktree creates whose workspace is not in this roster yet, and the ones that failed
 };
 
 // StoppedChat is a chat whose pane came back from a reboot as a bare shell: the agent it ran and the pane's title
@@ -241,9 +268,16 @@ export type ServerHost = { id: string; label: string; health?: Health };
 
 export type Roster = { machines: Machine[]; agents: AgentKind[]; version?: string; latest?: Latest; tailscale?: Tailscale; feed?: number; budgets?: BudgetStatus[]; jira?: string; server?: ServerHost; retirements?: Retirement[]; offers?: string[]; withdrawn?: string[] }; // feed: the newest activity entry's id; withdrawn: the tags of the notifications taken back within a day; budgets: the spending limits with their spend so far; jira: the Jira site, when set; retirements: the models and modes being retired; offers: the plan limits' open offers, by id
 
+let boot: string | null = null;
+
+// serverBoot is the id of the remuda process this page last heard from (the roster's X-Remuda-Boot): a send's
+// check names the same one only while no restart of remuda lies between them.
+export const serverBoot = (): string | null => boot;
+
 // fetchRoster returns null when the roster is unchanged (304 via ETag); viewOnly says a viewer link signed this page in.
 export async function fetchRoster(etag: string | null): Promise<{ roster: Roster | null; etag: string | null; version: string | null; viewOnly: boolean }> {
   const res = await fetch("/api/roster", { headers: etag ? { "If-None-Match": etag } : {} });
+  boot = res.headers.get("X-Remuda-Boot");
   const version = res.headers.get("X-Remuda-Version");
   const viewOnly = res.headers.get("X-Remuda-Viewer") === "1";
   if (res.status === 304) return { roster: null, etag, version, viewOnly };

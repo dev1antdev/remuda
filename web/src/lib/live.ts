@@ -1,4 +1,4 @@
-// One socket per page for the server's word that something moved — the roster, a pane's transcript — so the screens
+// One socket per page for the server's word that something moved — the roster, a pane's transcript, a pane's queued notes — so the screens
 // reload at once and poll only as a safety net (lib/query.ts). The page tells the socket which panes it shows; the
 // socket closes while nothing of ours is visible and comes back with a growing pause. The hooks never see a socket,
 // only events and the connected flag.
@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { createStore } from "./store";
 import { pageVisible, watchVisibility } from "./visibility";
 
-export type LiveTopic = "roster" | "chat";
+export type LiveTopic = "roster" | "chat" | "queue";
 export type LiveEvent = { topic: LiveTopic; machine?: string; pane?: string; version?: string };
 
 const state = createStore<{ connected: boolean }>({ connected: false });
@@ -46,7 +46,7 @@ export function parseEvent(text: string): LiveEvent | null {
     const value: unknown = JSON.parse(text);
     if (!value || typeof value !== "object") return null;
     const { topic, machine, pane, version } = value as Record<string, unknown>;
-    if (topic !== "roster" && topic !== "chat") return null;
+    if (topic !== "roster" && topic !== "chat" && topic !== "queue") return null;
     return {
       topic,
       machine: typeof machine === "string" ? machine : undefined,

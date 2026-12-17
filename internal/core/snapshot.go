@@ -146,7 +146,7 @@ func addToTab(tabs []placedTab, id, space string, t *Terminal) []placedTab {
 
 func paneOf(t *Terminal, tab, space string, sessionOf SessionLookup) coreapi.PaneInfo {
 	pane := coreapi.PaneInfo{
-		PaneID: t.Address, TabID: tab, WorkspaceID: space, TerminalID: t.Address,
+		PaneID: t.Address, TabID: tab, WorkspaceID: space, TerminalID: t.Address, CreatedMs: t.CreatedMs,
 		Agent: agentOf(t), AgentStatus: statusOf(t), CWD: t.Cwd,
 		Title: t.Title, TitleStripped: strings.TrimLeftFunc(t.Title, notWordStart), Restored: t.restored,
 	}

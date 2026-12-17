@@ -37,6 +37,8 @@ describe("shapeOf", () => {
     expect(shapeOf(pane({ radar: { state: "working", alert: "stuck 25 min" } }), "working")).toBe("note");
     expect(shapeOf(pane({ radar: { state: "done" } }), "done")).toBe("done");
     for (const d of ["idle", "idle_fresh", "idle_stale", "unknown"] as const) expect(shapeOf(pane({ radar: { state: "idle" } }), d)).toBe("idle");
+    expect(shapeOf(pane({ agent: "", asleep: { agent: "claude", at: "2026-12-16T09:00:00Z", unseen: true } }), "idle")).toBe("asleep");
+    expect(shapeOf(pane({ asleep: { agent: "claude", at: "2026-12-16T09:00:00Z" } }), "done")).toBe("done"); // an agent running is never asleep
   });
 });
 
@@ -84,6 +86,13 @@ describe("pins", () => {
     expect(livePins(machines, [agentKey("gog", a.id), "gog|w9:p9", "pi|w1:p1", "gone|w1:p1"])).toEqual([agentKey("gog", a.id), "pi|w1:p1"]);
     expect(livePins([], ["gog|w9:p9"])).toEqual(["gog|w9:p9"]);
     expect(livePins([machine("gog", [])], ["gog|w9:p9"])).toEqual(["gog|w9:p9"]);
+  });
+
+  it("keeps the line and the pin of an agent an idle sleep put to sleep", () => {
+    const sleeper = pane({ agent: "", asleep: { agent: "claude", title: "Fix the tests", at: "2026-12-16T09:00:00Z", unseen: true } });
+    const fleet = [machine("gog", [session("api", [sleeper])])];
+    expect(pinnedRows(fleet, [agentKey("gog", sleeper.id)]).map((r) => r.row.pane)).toEqual([sleeper]);
+    expect(walkOrder(fleet, DEFAULT_RADAR, []).map((a) => agentKey(a.machineId, a.paneId))).toEqual([agentKey("gog", sleeper.id)]);
   });
 
   it("keeps the pin of an agent whose pane stands as a bare shell for a while: asleep, restarting, after a reboot", () => {

@@ -1,13 +1,20 @@
 package app
 
 import (
+	"errors"
 	"log"
+	"time"
 
+	"github.com/dev1antdev/remuda/internal/chat"
+	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/feed"
 	"github.com/dev1antdev/remuda/internal/jobs"
+	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/radar"
 	"github.com/dev1antdev/remuda/internal/restart"
+	"github.com/dev1antdev/remuda/internal/schedule"
 	"github.com/dev1antdev/remuda/internal/sent"
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/sleep"
@@ -53,4 +60,70 @@ func sleeper(dir string, bus *events.Bus, fleet *machines.Manager, watcher *watc
 	})
 	events.Subscribe(bus, func(e events.MachineRemoved) { store.Forget(e.Machine) })
 	return service
+}
+
+// idleSleep wires the sweep that puts an idle Claude Code to sleep by itself: the fleet, the watcher's snapshots and
+// the radar's reading of each agent, the person's viewers through this remuda, the plan limits and the schedules,
+// the conversation's background work and the input box read off the pane's screen.
+func idleSleep(service *sleep.Service, fleet *machines.Manager, watcher *watch.Watcher, tracker *radar.Tracker, chats *chat.Service, planLimits *limits.Service, schedules *schedule.Store) {
+	service.Idle = sleep.Idle{
+		Machines: fleet.List,
+		Snapshot: func(machineID string) *coreapi.Snapshot {
+			snap, err := watcher.Snapshot(machineID)
+			if err != nil {
+				return nil
+			}
+			return snap
+		},
+		Rest: func(machineID string, p *coreapi.PaneInfo) sleep.Rest {
+			d := tracker.Display(machineID, p)
+			r := sleep.Rest{State: d.State, LookedAt: tracker.LookedAt(machineID, p.PaneID)}
+			if d.LastActive > 0 {
+				r.LastWork = time.UnixMilli(d.LastActive)
+			}
+			return r
+		},
+		Viewers: func(machineID, terminalID string) int {
+			_, _, attach, err := fleet.Ready(machineID)
+			if err != nil {
+				return 1 // not known: attended
+			}
+			return attach.Viewers(terminalID)
+		},
+		Limited: func(machineID, paneID string) bool {
+			return planLimits.PaneOf(machineID, paneID) != nil
+		},
+		Scheduled: func(machineID, dir, paneID string) bool {
+			for _, sc := range schedules.List() {
+				if !sc.Enabled {
+					continue
+				}
+				if (sc.Kind == schedule.KindPrompt || sc.Kind == "") && sc.Machine == machineID && sc.Dir == dir {
+					return true
+				}
+				if sc.LastPane != nil && sc.LastPane.Machine == machineID && sc.LastPane.Pane == paneID {
+					return true
+				}
+			}
+			return false
+		},
+		Background: func(machineID, paneID string) (string, error) {
+			return chats.Background(machineID, paneID, time.Now())
+		},
+		Draft: func(machineID, paneID string) (bool, error) {
+			_, client, _, err := fleet.Ready(machineID)
+			if err != nil {
+				return false, err
+			}
+			screen, err := client.PaneScreen(paneID)
+			if err != nil {
+				return false, err
+			}
+			draft, ok := chat.ParseDraft(screen.Text)
+			if !ok {
+				return false, errors.New("its input box could not be read")
+			}
+			return draft, nil
+		},
+	}
 }

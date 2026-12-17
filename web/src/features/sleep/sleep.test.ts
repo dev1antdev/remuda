@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pane, Session, StoppedChat } from "@/features/roster/api";
-import { asleepTip, busyOf, canSleep, sleepAsk, sleptWords, wakeKey, wokeWords } from "./sleep";
+import { agentWakeKey, asleepLineTip, asleepTip, busyOf, canSleep, IDLE_CHOICES, idleChoiceWords, sleepAsk, sleptWords, wakeKey, wokeWords } from "./sleep";
 import { chatName, chatWhere, commandLine, firstPicks, someLabel, stillPicked, toggled, unseen } from "./resume";
 
 const pane = (over: Partial<Pane>): Pane => ({ id: "w1:p1", title: "", agent: "", cwd: "/work/api", focused: false, status: "shell", cols: 80, rows: 24, ...over });
@@ -34,6 +34,24 @@ describe("a sleep", () => {
   it("wakes on opening once per sleep", () => {
     expect(wakeKey("gog", session([], { asleep: { at: "2026-11-13T09:00:00Z", agents: 2 } }))).toBe("gog|w1|2026-11-13T09:00:00Z");
     expect(wakeKey("gog", session([]))).toBe("");
+  });
+});
+
+describe("an idle sleep", () => {
+  it("offers Off and the four timeouts", () => {
+    expect(IDLE_CHOICES).toEqual([0, 15, 30, 60, 120]);
+    expect(IDLE_CHOICES.map(idleChoiceWords)).toEqual(["Off", "15 minutes", "30 minutes", "1 hour", "2 hours"]);
+  });
+
+  it("names one sleep of one agent by its pane and the moment it slept", () => {
+    const asleep = { agent: "claude", at: "2026-12-16T09:00:00Z", unseen: true };
+    expect(agentWakeKey("gog", "w1:p2", asleep)).toBe("gog|w1:p2|2026-12-16T09:00:00Z");
+  });
+
+  it("says on its line what sleeps there, whether unread, since when, and that opening wakes it", () => {
+    const tip = asleepLineTip("claude", "Fix the tests", new Date(Date.now() - 25 * 60_000).toISOString(), true);
+    expect(tip.split("\n")).toEqual(["Claude Code · asleep, not read yet", "Fix the tests", "Asleep since 25 min ago", "Open it to wake it on its conversation"]);
+    expect(asleepLineTip("claude", "Fix the tests", new Date().toISOString(), false).split("\n")[0]).toBe("Claude Code · asleep");
   });
 });
 
