@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,6 +151,51 @@ func TestAWorkspaceOnACoreSleepsAndWakesOnItsSession(t *testing.T) {
 	screenHas(t, client, pane, "args: --resume "+movedSession)
 	if _, asleep := s.Store.Of(mc.ID(), space); asleep {
 		t.Fatal("the workspace is still asleep")
+	}
+}
+
+// An idle Claude Code on a core is put to sleep by itself in the one pane its workspace holds, its record names it
+// idle and confirmed, and WakePane brings it back on its session in the same pane.
+func TestAnIdleAgentOnACoreSleepsAloneAndWakesOnItsSession(t *testing.T) {
+	_, mc, space, pane := claudeOnCore(t)
+	client, _, _ := mc.Ready()
+	s := &sleep.Service{Store: sleep.Open(""), Jobs: jobs.New(events.NewBus())}
+	if err := s.Store.SetSettings(sleep.Settings{IdleMinutes: 15}); err != nil {
+		t.Fatal(err)
+	}
+	s.Idle = sleep.Idle{
+		Machines: func() []*machines.Machine { return []*machines.Machine{mc} },
+		Snapshot: func(string) *coreapi.Snapshot { snap, _ := client.SessionSnapshot(); return snap },
+		Rest: func(string, *coreapi.PaneInfo) sleep.Rest {
+			return sleep.Rest{State: coreapi.StatusIdle, LastWork: time.Now().Add(-time.Hour)}
+		},
+		Viewers:    func(string, string) int { return 0 },
+		Limited:    func(string, string) bool { return false },
+		Scheduled:  func(string, string, string) bool { return false },
+		Background: func(string, string) (string, error) { return "", nil },
+		Draft:      func(string, string) (bool, error) { return false, nil },
+	}
+	s.SweepIdle(time.Now())
+	machineSays(t, client, func(snap *coreapi.Snapshot) bool { p := snap.Pane(pane); return p != nil && p.Agent == "" })
+	ws, a, ok := s.Store.IdleAgent(mc.ID(), pane)
+	if !ok || ws != space || !a.Idle || a.Exit != "" || a.Kind != "claude" || a.Session != lifeSession {
+		t.Fatalf("the idle sleeper on the core: %q %+v %v", ws, a, ok)
+	}
+	started, err := s.WakePane(mc, pane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished(t, s.Jobs, started.Job)
+	machineSays(t, client, func(snap *coreapi.Snapshot) bool {
+		p := snap.Pane(pane)
+		return p != nil && p.Agent == "claude" && p.AgentStatus == coreapi.StatusIdle && restart.SessionOf(p) == lifeSession
+	})
+	screenHas(t, client, pane, "args: --resume "+lifeSession)
+	if s.Store.HoldsPane(mc.ID(), pane) {
+		t.Fatal("the woken agent is still on the record")
+	}
+	if _, err := s.WakePane(mc, pane); !errors.Is(err, sleep.ErrNotAsleep) {
+		t.Fatalf("a wake of a pane no idle sleep holds: %v", err)
 	}
 }
 

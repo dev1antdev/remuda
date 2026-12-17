@@ -1,8 +1,9 @@
 // Package sleep puts a workspace to sleep and wakes it, after Orca's hibernate mod: every agent of the workspace
 // with a session is recorded in <state>/asleep.json and asked to leave the way a restart leaves one, its shell, pane
 // and tab left standing; waking starts each again on its session in its own shell, a new tab for a pane gone, and
-// never in a shell that runs something. The person's two switches — wake a workspace when it is opened, resume the
-// chats a reboot stopped by themselves — are kept beside it.
+// never in a shell that runs something. An idle Claude Code may also leave by itself after the person's timeout
+// (idle.go), its agent marked idle in the same record. The person's two switches — wake a workspace when it is
+// opened, resume the chats a reboot stopped by themselves — and that timeout are kept beside it.
 package sleep
 
 import (
@@ -31,6 +32,13 @@ type Agent struct {
 	Session string `json:"session"`
 	Dir     string `json:"dir"`
 	Title   string `json:"title,omitempty"`
+	// Idle marks an agent put to sleep by itself, its workspace awake; Unseen, its finish was not looked at when it
+	// went; At, when it went; Exit is "pending" while an exit it left by may still be on its way, "" once a bare shell
+	// confirmed it.
+	Idle   bool      `json:"idle,omitempty"`
+	Unseen bool      `json:"unseen,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+	Exit   string    `json:"exit,omitempty"`
 }
 
 // Workspace is a workspace asleep: its name and folder when it went to sleep, when, and the agents it stopped.
@@ -49,11 +57,35 @@ type Status struct {
 	Agents int       `json:"agents"`
 }
 
-// Settings are the person's two switches: wake a sleeping workspace when it is opened on the page, and resume the
-// chats a reboot stopped without asking. Both off until switched on.
+// PaneStatus is what the roster says of a bare shell an idle agent left: who slept there, its title, since when, and
+// whether its finish was never looked at.
+type PaneStatus struct {
+	Agent  string    `json:"agent"`
+	Title  string    `json:"title,omitempty"`
+	At     time.Time `json:"at"`
+	Unseen bool      `json:"unseen,omitempty"`
+}
+
+// Settings are the person's two switches — wake a sleeping workspace when it is opened on the page, and resume the
+// chats a reboot stopped without asking — and the timeout after which an idle Claude Code is put to sleep by itself
+// (minutes; 0, the default, is off).
 type Settings struct {
 	WakeOnOpen          bool `json:"wake_on_open"`
 	ResumeAutomatically bool `json:"resume_automatically"`
+	IdleMinutes         int  `json:"idle_minutes"`
+}
+
+// IdleChoices are the timeouts the idle sleep offers, in minutes; 0 is off.
+var IdleChoices = []int{0, 15, 30, 60, 120}
+
+// Check refuses an idle timeout that is not one of IdleChoices.
+func (s Settings) Check() error {
+	for _, n := range IdleChoices {
+		if s.IdleMinutes == n {
+			return nil
+		}
+	}
+	return fmt.Errorf("idle_minutes must be 0, 15, 30, 60 or 120")
 }
 
 // Store keeps the workspaces asleep, by machine and workspace id, and the settings.
@@ -96,13 +128,23 @@ func (s *Store) Of(machineID, workspaceID string) (Workspace, bool) {
 	return w, ok
 }
 
-// Status is the roster's word on a workspace: nil while it is awake.
+// Status is the roster's word on a workspace: nil while it is awake; an agent put to sleep by itself leaves its
+// workspace awake.
 func (s *Store) Status(machineID, workspaceID string) *Status {
 	w, ok := s.Of(machineID, workspaceID)
 	if !ok {
 		return nil
 	}
-	return &Status{At: w.At, Agents: len(w.Agents)}
+	n := 0
+	for _, a := range w.Agents {
+		if !a.Idle {
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return &Status{At: w.At, Agents: n}
 }
 
 // Holds says whether the pane is one a sleep stopped and a wake has not brought back yet.
@@ -118,12 +160,16 @@ func (s *Store) Holds(machineID, workspaceID, paneID string) bool {
 }
 
 // put records a workspace asleep; the agents a record of it held already stay, the newer word for a pane winning.
+// An agent that went to sleep by itself becomes an ordinary sleeper of the workspace sleep.
 func (s *Store) put(machineID, workspaceID string, w Workspace) error {
 	w.Core = s.Core != nil && s.Core()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if old, ok := s.asleep[machineID][workspaceID]; ok {
-		w.At = old.At
+		if hadSleeper(old.Agents) {
+			w.At = old.At
+		}
+		old.Agents = sleepers(old.Agents)
 		w.Agents = merged(old.Agents, w.Agents)
 	}
 	if s.asleep[machineID] == nil {
@@ -131,6 +177,27 @@ func (s *Store) put(machineID, workspaceID string, w Workspace) error {
 	}
 	s.asleep[machineID][workspaceID] = w
 	return s.saveLocked()
+}
+
+// hadSleeper says whether the record holds an agent a workspace sleep stopped (not one asleep by itself): its start
+// is then kept when another sleep of the workspace comes.
+func hadSleeper(agents []Agent) bool {
+	for _, a := range agents {
+		if !a.Idle {
+			return true
+		}
+	}
+	return false
+}
+
+// sleepers are the record's agents as a workspace sleep's own: idle and unseen cleared, an exit still pending kept.
+func sleepers(agents []Agent) []Agent {
+	out := make([]Agent, len(agents))
+	for i, a := range agents {
+		a.Idle, a.Unseen = false, false
+		out[i] = a
+	}
+	return out
 }
 
 // merged is the agents of both lists, one per pane, the later list's word for a pane kept.
@@ -146,23 +213,6 @@ func merged(old, now []Agent) []Agent {
 		}
 	}
 	return out
-}
-
-// keep leaves the workspace asleep with these agents alone; none wakes it.
-func (s *Store) keep(machineID, workspaceID string, agents []Agent) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	w, ok := s.asleep[machineID][workspaceID]
-	if !ok {
-		return
-	}
-	if len(agents) == 0 {
-		s.dropLocked(machineID, workspaceID)
-	} else {
-		w.Agents = agents
-		s.asleep[machineID][workspaceID] = w
-	}
-	_ = s.saveLocked()
 }
 
 // awake takes these panes off the workspace's record, the others staying asleep; none left wakes it.
@@ -202,6 +252,7 @@ func (s *Store) dropLocked(machineID, workspaceID string) {
 // Observe forgets a workspace asleep that a watched snapshot no longer shows: it was closed. A machine's first
 // snapshot after it was away decides nothing, since herdr may still be restoring what it had. On a fleet moved to
 // remuda-core a workspace that slept in herdr is no snapshot's to forget: its agents wait in Resume after restart.
+// It settles the agents put to sleep by themselves (settleIdleLocked).
 func (s *Store) Observe(e events.Snapshot) bool {
 	if e.Snap == nil || e.First {
 		return false
@@ -215,6 +266,9 @@ func (s *Store) Observe(e events.Snapshot) bool {
 			s.dropLocked(e.Machine, workspaceID)
 			changed = true
 		}
+	}
+	if s.settleIdleLocked(e) {
+		changed = true
 	}
 	if changed {
 		_ = s.saveLocked()

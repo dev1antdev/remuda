@@ -81,7 +81,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   const busy = status === "run" || status === "input";
 
   // the transcript, at the pane's pace: two seconds while the agent works or asks, ten otherwise
-  const { data: chat, error: fetchError } = useChat({ machineId, paneId, sessionId, dir, every: busy ? 2000 : 10000, active, subagent });
+  const { data: chat, error: fetchError, fresh } = useChat({ machineId, paneId, sessionId, dir, every: busy ? 2000 : 10000, active, subagent });
   // the pane's own session id goes to the store, so the Pins list can tell its pins from an older session's
   useEffect(() => {
     if (readOnly || sessionId !== null || !chat?.session_id) return;
@@ -92,6 +92,12 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   // a long conversation mounts from its end: the last turns at once, the earlier ones in idle slices; the find bar and a
   // jump to an earlier turn want them all at once. `revealed` belongs to one session, so a switch starts over.
   const turns = chat?.turns ?? [];
+  // the pane's own live conversation as it stands, for a lost composer send's transcript check: only while the chat
+  // shows the pane's live session, the body is fresh for these inputs and the conversation is its own (never the
+  // folder's newest fallback)
+  const liveAtSendRef = useRef<{ session: string; turns: Turn[] } | null>(null);
+  liveAtSendRef.current = !readOnly && sessionId === null && fresh && chat?.own && chat.session_id ? { session: chat.session_id, turns } : null;
+  const liveAtSend = useCallback(() => liveAtSendRef.current, []);
   // the shells the agent started in the background, as the turns shown tell of them
   const shells = useMemo(() => shellsOf(chat?.turns ?? []), [chat?.turns]);
   const loaded = chat?.session_id; // the file on screen, which the revealed count belongs to
@@ -345,7 +351,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
       )}
       {!readOnly && !older && <ShellsLine shells={shells} onOpen={viewOnly ? undefined : (shell) => onOpenFile({ path: shell.output, prefer: "file" })} />}
       {underWay && <ProgressLine live={underWay} />}
-      {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} />}
+      {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} liveAtSend={liveAtSend} shownSession={chat?.session_id} active={active} />}
       {!readOnly && viewOnly && <div className="chat-viewonly">{t("Viewing only")}</div>}
       {forwarded && (
         <Notice tone="success" icon="check" className="chat-notice" onDismiss={clearForwarded}>

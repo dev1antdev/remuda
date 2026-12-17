@@ -50,6 +50,9 @@ type fakeHerdr struct {
 	typed       []string
 	started     []string
 	tabs        []string
+	exits       []string            // the exits asked for by one-attempt sleeps (AgentExit)
+	exitErr     error               // what AgentExit fails with: nil completes the leave
+	onStart     func(paneID string) // called after a start, outside the fake's lock
 }
 
 func newFake(panes ...coreapi.PaneInfo) *fakeHerdr {
@@ -97,6 +100,20 @@ func (f *fakeHerdr) AgentPrompt(target, text string) error {
 	return nil
 }
 
+// AgentExit is the one-attempt exit an idle sleep asks for: recorded, then the agent leaves unless stubborn or exitErr.
+func (f *fakeHerdr) AgentExit(target, text string, within time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.exits = append(f.exits, target+" "+text)
+	if f.exitErr != nil {
+		return f.exitErr
+	}
+	if p := f.pane(target); p != nil && !f.stubborn[target] {
+		p.Agent, p.AgentStatus, p.AgentSession = "", "", nil
+	}
+	return nil
+}
+
 func (f *fakeHerdr) PaneSendKeys(paneID string, keys []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -119,13 +136,18 @@ func (f *fakeHerdr) AgentStart(paneID, kind string) error {
 
 func (f *fakeHerdr) AgentStartWith(paneID, kind, name string, args []string, _ time.Duration) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	if err := f.refuse[paneID]; err != nil {
+		f.mu.Unlock()
 		return err
 	}
 	f.started = append(f.started, fmt.Sprintf("%s %s %s", paneID, kind, strings.Join(args, " ")))
 	if p := f.pane(paneID); p != nil {
 		p.Agent, p.AgentStatus = kind, coreapi.StatusIdle
+	}
+	hook := f.onStart
+	f.mu.Unlock()
+	if hook != nil {
+		hook(paneID)
 	}
 	return nil
 }

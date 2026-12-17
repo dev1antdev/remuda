@@ -160,4 +160,4 @@ func toolResult(text string, isError bool) map[string]any {
 }
 
 // instructions is what the client shows its model about this server.
-const instructions = `remuda shows what the person's coding agents are doing: agents_list is every agent on every machine with its state and last answer, agent_recap what one conversation came to. Look there before you take work, so nothing is picked up that another agent is already on. Nothing here is written: to reach another agent, tell the person.`
+const instructions = `remuda shows what the person's coding agents are doing: agents_list is every agent on every machine with its state and last answer, agent_recap what one conversation came to. Look there before you take work, so nothing is picked up that another agent is already on. progress_update publishes a short line of progress for your own workspace's card. The one thing written here is your own progress line on your workspace's card; to reach another agent, tell the person.`

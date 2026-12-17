@@ -1,7 +1,8 @@
 // Package search finds what was said across every transcript on every machine: Claude Code's
-// and Codex's. There is no index: each machine scans its own session folders — a home's defaults
-// and the folders its agents named for themselves — on demand, in-process here and through the
-// remuda deployed on a remote (`remuda search`), else a plain grep over Claude Code's files.
+// and Codex's. Each machine keeps an index of the candidate records of the transcripts a search lists
+// (index.go) in its own state dir, catches it up at the start of each search and answers from it, with the
+// unindexed remainder—and everything when the index cannot be used—scanned on demand in-process here and
+// through the remuda deployed on a remote (`remuda search`), else a plain grep over Claude Code's files.
 package search
 
 import (
@@ -45,11 +46,13 @@ const (
 	limit      = 200
 	lineCap    = 300000   // a record longer than this is a tool result, cut
 	outputCap  = 20 << 20 // bytes per machine
-	timeout    = 45 * time.Second
+	timeout    = 45*time.Second + indexBudget + 2*time.Second
 )
 
 // Search runs on the given machines at once; dir narrows to one project folder, since to records after a time.
-func Search(hosts []shell.Host, q, dir string, since time.Time) Result {
+// index is the local machine's search index (IndexPath of the state dir), "" to scan every time; a remote machine
+// uses its own.
+func Search(index string, hosts []shell.Host, q, dir string, since time.Time) Result {
 	res := Result{Hits: []Hit{}, Errors: map[string]string{}}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -57,7 +60,7 @@ func Search(hosts []shell.Host, q, dir string, since time.Time) Result {
 		wg.Add(1)
 		go func(host shell.Host) {
 			defer wg.Done()
-			hits, err := one(host, q, dir, since)
+			hits, err := one(host, index, q, dir, since)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -78,12 +81,12 @@ func Search(hosts []shell.Host, q, dir string, since time.Time) Result {
 	return res
 }
 
-func one(host shell.Host, q, dir string, since time.Time) ([]Hit, error) {
+func one(host shell.Host, index, q, dir string, since time.Time) ([]Hit, error) {
 	roots := transcript.RootsFor(host)
 	var out string
 	if host.Local() {
 		var b strings.Builder
-		if err := ScanRoots(roots, q, dir, since, perMachine, &b); err != nil {
+		if err := ScanRoots(index, roots, q, dir, since, perMachine, &b); err != nil {
 			return nil, err
 		}
 		if err := ScanOpencode(host, q, dir, since, perMachine, &b); err != nil {

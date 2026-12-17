@@ -39,6 +39,7 @@ func stateDir(t *testing.T) (string, *sql.DB) {
 	write(t, filepath.Join(dir, "backups", "rp", "remuda-20260101T000000Z.tar.gz"), "old")
 	write(t, filepath.Join(dir, "timelapse", "local", "20261104T120000Z-abcdef.json.gz"), "a recording")
 	write(t, filepath.Join(dir, "undo", "turns", "20261104T120000Z-abcdef.end.patch"), "a turn")
+	write(t, filepath.Join(dir, "search", "index.db"), "rows")
 	write(t, filepath.Join(dir, "review.json.123456789"), "half written")
 	write(t, filepath.Join(dir, "serve.lock"), "")
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "tasks.db")+"?_pragma=journal_mode(WAL)&_pragma=wal_autocheckpoint(0)")

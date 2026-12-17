@@ -187,3 +187,18 @@ func TestCloseEndsEveryStream(t *testing.T) {
 	}
 	hub.RosterChanged() // nothing booked after Close
 }
+
+func TestQueueChangedReachesThePanesWatchersOnly(t *testing.T) {
+	hub := New(Inputs{})
+	page := hub.Subscribe()
+	defer page.Close()
+	page.Watch([]string{"local|w1:p1"})
+	hub.QueueChanged("local", "w9:p9")
+	if ev, ok := receive(t, page, 20*time.Millisecond); ok {
+		t.Fatalf("another pane's queue is not this page's news, got %+v", ev)
+	}
+	hub.QueueChanged("local", "w1:p1")
+	if ev, ok := receive(t, page, time.Second); !ok || ev.Topic != "queue" || ev.Machine != "local" || ev.Pane != "w1:p1" || ev.Version != "" {
+		t.Fatalf("want the queue event, got %+v %v", ev, ok)
+	}
+}

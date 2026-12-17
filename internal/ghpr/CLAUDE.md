@@ -135,4 +135,6 @@
   `agentsOn`). The e2e display suite fakes `/api/pr/…` in the browser
   (`e2e/fake-pr.mjs`, `prScreens`) and opens both lists, a pull request
   on each tab and the merge's confirm with its blockers, cancelled. Not
-  covered: GitLab merge requests, GitHub Enterprise hosts.
+  covered: GitLab merge requests (their failed jobs and child pipelines
+  are the separate dialog `features/pr/Pipeline.tsx`, `internal/prstatus`'s
+  `pipeline.go`), GitHub Enterprise hosts.

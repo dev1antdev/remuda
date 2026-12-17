@@ -4,7 +4,7 @@
 // unseen would attach at 80×24 and resize the shared pane. The split view (app/split.ts) shows the chat and the
 // terminal side by side, the store's lens naming the focused side; the terminal is the same mounted lens either way.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMedia } from "@/lib/media";
 import { isMac, isTouch } from "@/lib/prefs";
 import { basename } from "@/lib/text";
@@ -28,6 +28,9 @@ import { onWindows } from "@/features/roster/system";
 import { TerminalLens, TerminalTools, useTerminalViewItems } from "@/features/terminal/TerminalLens";
 import { timelapseRows } from "@/features/terminal/timelapse/row";
 import { LimitNotice } from "@/features/usage/LimitNotice";
+import { agentWakeKey } from "@/features/sleep/sleep";
+import { shellOpened, subscribeWakes, wakesVersion } from "@/features/sleep/wakeAgent";
+import { AsleepNotice, WakePanel } from "@/features/sleep/WakePanel";
 import { accountWindows } from "@/features/usage/limits";
 import { Empty, Icon, Notice, PANELS, Resizer } from "@/ui";
 import { WindowsPaths } from "@/ui/Markdown";
@@ -57,6 +60,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const wide = useMedia(SPLIT_QUERY);
   const split = splitOn(splitAsked && !!agent, wide, isTouch, lens); // the chat beside the terminal; lens is then the focused side
   const { refresh, viewOnly, machines, server } = useRoster();
+  useSyncExternalStore(subscribeWakes, wakesVersion, wakesVersion);
   const share = useSharing();
   const [revealed, setRevealed] = useState(""); // the pane shown anyway while sharing, until another is on screen
   const body = useRef<HTMLDivElement>(null);
@@ -182,6 +186,11 @@ export default function PaneArea({ current }: { current: Located | null }) {
   }
   const { machine, session, tab, pane } = current;
   const folder = folderOf(current);
+  // an agent an idle sleep put to sleep: the person opening its pane gets the waking panel over a read-only
+  // terminal, then the shell and a notice with Wake; a viewer has the terminal read-only as ever
+  const asleep = !viewOnly ? pane.asleep : undefined;
+  const asleepKey = asleep ? agentWakeKey(machine.id, pane.id, asleep) : "";
+  const waking = !!asleep && !shellOpened(asleepKey);
   return (
     <main className="pane-area">
       <TabStrip
@@ -215,6 +224,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
       <FollowPRLinks machineId={machine.id} dir={folder} paneId={pane.id} off={viewOnly}>
       <div className={`pane-body${split ? " is-split" : ""}${covered ? " is-covered" : ""}`} ref={body}>
         {covered && <SharingVeil onShow={() => setRevealed(paneKey)} />}
+        {waking && asleep && <WakePanel machineId={machine.id} paneId={pane.id} asleep={asleep} />}
         {seen("changes") && (
           <div className="lens-pane" hidden={!shown("changes")}>
             <Review key={`${machine.id}|${session.id}|${folder}`} machineId={machine.id} paneId={pane.id} dir={folder} agent={pane.agent} onSeen={refresh} active={shown("changes")} editor={!onWindows(machine)} />
@@ -247,9 +257,10 @@ export default function PaneArea({ current }: { current: Located | null }) {
         {split && <Resizer spec={PANELS.split} edge="right" label={tr("Chat width in the split")} />}
         {seen("terminal") && (
           <div className={`lens-pane${split ? " split-terminal" : ""}`} hidden={!shown("terminal")} onFocusCapture={() => focusSide("terminal")} onPointerDownCapture={() => focusSide("terminal")}>
-            <TerminalLens key={`${machine.id}|${pane.id}`} machineId={machine.id} paneId={pane.id} cols={pane.cols} rows={pane.rows} agent={pane.agent !== ""} active={shown("terminal")} focused={lens === "terminal"} readOnly={viewOnly} />
+            <TerminalLens key={`${machine.id}|${pane.id}`} machineId={machine.id} paneId={pane.id} cols={pane.cols} rows={pane.rows} agent={pane.agent !== ""} active={shown("terminal")} focused={lens === "terminal"} readOnly={viewOnly || waking} />
           </div>
         )}
+        {asleep && !waking && <AsleepNotice machineId={machine.id} paneId={pane.id} asleep={asleep} />}
         {footprint && pane.agent && <Resizer spec={PANELS.rail} edge="left" label={tr("Files rail width")} />}
         {footprint && pane.agent && (
           <FilesRail

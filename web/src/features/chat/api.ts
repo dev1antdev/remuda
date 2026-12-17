@@ -1,7 +1,7 @@
 // The chat lens: a pane's conversation as the server reads it from the session file, and the saved quick prompts.
 
 import type { Denial } from "@/features/agents/deny";
-import { check, getJSON, sendJSON } from "@/lib/http";
+import { check, getJSON, postJSONOr409, sendJSON } from "@/lib/http";
 
 // a queued part is a message sent to the agent while it worked, in the turn it was typed into: the person's, or with from another agent's
 export type Part = {
@@ -58,7 +58,8 @@ export type PlanItem = {
 };
 
 // denied: the calls Claude Code refused without asking in the conversation, nobody being there to approve them (the lens's answer only)
-export type ChatResponse = { session_id?: string; subagent?: string; sessions: SessionInfo[]; turns: Turn[]; plan?: PlanItem[]; subagents?: Subagent[]; denied?: Denial[] };
+// own: on a pane's read, the conversation is the pane's own session (or the one asked for), never the folder's newest fallback
+export type ChatResponse = { session_id?: string; subagent?: string; sessions: SessionInfo[]; turns: Turn[]; plan?: PlanItem[]; subagents?: Subagent[]; denied?: Denial[]; own?: boolean };
 
 // chatQuery is a read's query. The server counts a pane's read as the person's look — its finish's notification taken
 // back, or never sent — so a page whose own document is hidden says it is none (look=0), and so does a read that is no
@@ -92,6 +93,11 @@ export async function fetchChat(
   await check(res);
   return { body: (await res.json()) as ChatResponse, etag: res.headers.get("ETag") };
 }
+
+// fetchConversation is the id of the file the pane's own conversation began in ("" when unknown), the identity a kept
+// chat draft is bound to
+export const fetchConversation = (machineId: string, paneId: string): Promise<string> =>
+  getJSON<{ conversation: string }>(`/api/chat/conversation?${new URLSearchParams({ machine: machineId, pane: paneId })}`).then((r) => r.conversation ?? "");
 
 // ---- a handover: this conversation continued by another agent in a new tab of the same workspace ----
 
@@ -135,3 +141,76 @@ export const fetchPaths = (machineId: string, dir: string): Promise<{ paths: str
 // new tab of its workspace; agent_error says why the tab came up without the agent
 export const forkConversation = (machine: string, pane: string, session?: string): Promise<{ id: string; pane: string; agent_error?: string }> =>
   sendJSON("POST", "/api/fork", { machine, pane, ...(session ? { session } : {}) });
+
+// ---- the notes queued for the pane's agent: one queue for every device (internal/notequeue) ----
+export type QueuedNote = { id: string; text: string; at: string; state?: "sending" | "uncertain" };
+export type NoteQueue = { version: string; notes: QueuedNote[] };
+// QueueAnswer is an answer of the queue's routes: the queue as it now is, the message of a send, or on a 409 the refusal's words
+export type QueueAnswer = { queue: NoteQueue; sent?: string; error?: string };
+export const fetchQueue = (machine: string, dir: string, pane: string): Promise<NoteQueue> =>
+  getJSON<NoteQueue>(`/api/queue?${new URLSearchParams({ machine, dir, pane })}`);
+const queuePost = (path: string, body: unknown): Promise<QueueAnswer> => postJSONOr409<QueueAnswer>(path, body, (conflict) => !!conflict.queue);
+export const addNotes = (machine: string, dir: string, pane: string, notes: { id: string; text: string }[], moved = false): Promise<QueueAnswer> =>
+  queuePost("/api/queue/add", { machine, dir, pane, notes, ...(moved ? { moved: true } : {}) });
+export const editNote = (machine: string, dir: string, pane: string, id: string, base: string, text: string): Promise<QueueAnswer> =>
+  queuePost("/api/queue/edit", { machine, dir, pane, id, base, text });
+export const orderNotes = (machine: string, dir: string, pane: string, version: string, ids: string[]): Promise<QueueAnswer> =>
+  queuePost("/api/queue/order", { machine, dir, pane, version, ids });
+export const dropNote = (machine: string, dir: string, pane: string, id: string, base: string): Promise<QueueAnswer> =>
+  queuePost("/api/queue/drop", { machine, dir, pane, id, base });
+export const sendNotes = (machine: string, dir: string, pane: string, version: string, ids: string[]): Promise<QueueAnswer> =>
+  queuePost("/api/queue/send", { machine, dir, pane, version, ids });
+
+// ---- a tracked send: what became of a message whose answer was lost ----
+
+// SendReceipt is the check route's answer: the outcome, the words of a refusal, a paste left unsubmitted or an unsure
+// ending, how long the server's receipts have been kept and how long they live (seconds), and its process's boot id.
+export type SendReceipt = {
+  state: "pending" | "delivered" | "refused" | "pasted" | "unconfirmed" | "unknown";
+  error?: string;
+  uptime: number;
+  kept: number;
+  boot: string;
+};
+
+// SendAnswer is how a tracked POST /api/submit went: the outcome from the body's state; a direct refusal (the body's
+// words with no state — nothing was typed and no receipt was made); or "lost" when no readable answer came and the
+// page asks later by id.
+export type SendAnswer =
+  | { state: "delivered" | "refused" | "pasted" | "unconfirmed"; error?: string }
+  | { direct: string }
+  | "lost";
+
+const TRACKED_STATES = new Set(["delivered", "refused", "pasted", "unconfirmed"]);
+
+// checkSend asks what became of a tracked send by its id; a failure or a non-ok answer throws.
+export const checkSend = (id: string): Promise<SendReceipt> => sendJSON<SendReceipt>("POST", `/api/submit/${encodeURIComponent(id)}/check`);
+
+// postTracked sends a message under an id and reads how it went from the body under any status: the state is the
+// outcome, an error with no state is a direct refusal before admission or an id already taken, and anything unreadable
+// — a dropped fetch, a body cut off, a proxy's page — is "lost", to be asked about later by id. A 401 reloads the
+// page into sign-in as check does.
+export async function postTracked(machine: string, pane: string, text: string, id: string): Promise<SendAnswer> {
+  let res: Response;
+  try {
+    res = await fetch("/api/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ machine, pane, text, id }) });
+  } catch {
+    return "lost";
+  }
+  if (res.status === 401) await check(res); // reloads into sign-in; check throws
+  let body: unknown;
+  try {
+    const raw = await res.text();
+    body = raw ? JSON.parse(raw) : null;
+  } catch {
+    return "lost";
+  }
+  if (body && typeof body === "object") {
+    const b = body as { state?: unknown; error?: unknown };
+    if (typeof b.state === "string" && TRACKED_STATES.has(b.state)) {
+      return { state: b.state as "delivered" | "refused" | "pasted" | "unconfirmed", ...(typeof b.error === "string" ? { error: b.error } : {}) };
+    }
+    if (typeof b.error === "string") return { direct: b.error };
+  }
+  return "lost";
+}

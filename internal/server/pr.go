@@ -22,6 +22,8 @@ func (s *Server) prRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/pr/failure", s.prHandoff(prstatus.Failure))
 	api.HandleFunc("POST /api/pr/review", s.prHandoff(prstatus.ReviewComments))
 	api.HandleFunc("POST /api/pr/refresh", s.handlePRRefresh)
+	api.HandleFunc("GET /api/pr/pipeline", s.handlePRPipeline)
+	api.HandleFunc("GET /api/pr/trace", s.handlePRTrace)
 }
 
 // handlePRRefresh is POST {machine, panes}: a hover card opened on a workspace's requests, each read again on the
@@ -118,6 +120,67 @@ func (s *Server) prHandoff(compose func(host shell.Shell, label, url string) (st
 		}
 		writeJSON(w, map[string]any{"ok": true, "label": link.Label, "chars": len(text)})
 	}
+}
+
+// mergeLink reads the pane's merge request from the query: the pane must be named, and its agent must have named a
+// GitLab merge request — the request carries no URL of its own.
+func (s *Server) mergeLink(w http.ResponseWriter, r *http.Request) (*machines.Machine, transcript.Link, bool) {
+	mc, ok := s.prMachine(w, r, "")
+	if !ok {
+		return nil, transcript.Link{}, false
+	}
+	pane := r.URL.Query().Get("pane")
+	if pane == "" {
+		httpErr(w, 400, fmt.Errorf("pane required"))
+		return nil, transcript.Link{}, false
+	}
+	link, ok := s.Said.Link(mc.ID(), pane)
+	if !ok {
+		httpErr(w, 404, fmt.Errorf("the agent has named no merge request"))
+		return nil, transcript.Link{}, false
+	}
+	if !prstatus.GitLab(link.URL) {
+		httpErr(w, 400, fmt.Errorf("%s is not a GitLab merge request", link.Label))
+		return nil, transcript.Link{}, false
+	}
+	return mc, link, true
+}
+
+// handlePRPipeline is GET ?machine&pane: the merge request's head pipeline and every downstream pipeline its trigger
+// jobs started, with the failed and canceled jobs of each.
+func (s *Server) handlePRPipeline(w http.ResponseWriter, r *http.Request) {
+	mc, link, ok := s.mergeLink(w, r)
+	if !ok {
+		return
+	}
+	tree, err := prstatus.ReadPipelines(mc, link.Label, link.URL)
+	if err != nil {
+		httpErr(w, http.StatusBadGateway, fmt.Errorf("glab on %s: %w", mc.Label(), err))
+		return
+	}
+	writeJSON(w, tree)
+}
+
+// handlePRTrace is GET ?machine&pane&project&job: the end of a job's log of the pane's merge request.
+func (s *Server) handlePRTrace(w http.ResponseWriter, r *http.Request) {
+	mc, link, ok := s.mergeLink(w, r)
+	if !ok {
+		return
+	}
+	job, ok := jobOf(w, r)
+	if !ok {
+		return
+	}
+	trace, err := prstatus.ReadTrace(mc, link.URL, r.URL.Query().Get("project"), job)
+	if errors.Is(err, prstatus.ErrBadJob) {
+		httpErr(w, 400, err)
+		return
+	}
+	if err != nil {
+		httpErr(w, http.StatusBadGateway, fmt.Errorf("glab on %s: %w", mc.Label(), err))
+		return
+	}
+	writeJSON(w, trace)
 }
 
 // landedIn is the pull or merge requests an agent of the workspace named that gh or glab read as merged.

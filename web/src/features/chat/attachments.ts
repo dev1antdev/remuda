@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { uploadFiles, type Upload } from "@/features/files/api";
+import { fsStat, fileUrl, uploadFiles, type Upload } from "@/features/files/api";
+import { t } from "@/lib/i18n";
 import { errMsg } from "@/lib/text";
+import { MAX_ATTACHMENTS, type SavedFile } from "./draft";
 
 // Attachments: files from the phone's picker, the clipboard (a pasted
 // screenshot) or a drop. Each is uploaded into the pane's folder at once; the
 // agent only hears about it when the user sends the message that mentions it.
 
+export { MAX_ATTACHMENTS };
+
 export type Attachment = {
   id: string;
-  file: File;
-  thumb: string | null; // object URL for images
+  name: string;
+  file?: File;
+  thumb: string | null; // object URL for images, or a file URL once restored
   upload: Upload | null;
   error: string | null;
 };
-
-export const MAX_ATTACHMENTS = 4;
 
 const IMAGE = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 
@@ -24,7 +27,7 @@ export function useAttachments(machineId: string, paneId: string) {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
-  const revoke = (list: Attachment[]) => list.forEach((a) => a.thumb && URL.revokeObjectURL(a.thumb));
+  const revoke = (list: Attachment[]) => list.forEach((a) => a.thumb && a.thumb.startsWith("blob:") && URL.revokeObjectURL(a.thumb));
   useEffect(() => () => revoke(itemsRef.current), []);
 
   const add = useCallback(
@@ -35,6 +38,7 @@ export function useAttachments(machineId: string, paneId: string) {
       if (batch.length === 0) return [];
       const fresh: Attachment[] = batch.map((file) => ({
         id: `a${++seq.current}`,
+        name: file.name,
         file,
         thumb: IMAGE.test(file.type) ? URL.createObjectURL(file) : null,
         upload: null,
@@ -62,6 +66,36 @@ export function useAttachments(machineId: string, paneId: string) {
     [machineId, paneId],
   );
 
+  // restore brings back the uploaded files a kept draft mentions, every one, and flags any whose file is gone
+  const restore = useCallback(
+    (files: SavedFile[]) => {
+      if (files.length === 0) return;
+      const fresh = files.map((f) => ({
+        source: f,
+        item: {
+          id: `a${++seq.current}`,
+          name: f.name,
+          thumb: f.upload.kind === "image" ? fileUrl(machineId, f.upload.path) : null,
+          upload: f.upload,
+          error: null,
+        } as Attachment,
+      }));
+      itemsRef.current = [...itemsRef.current, ...fresh.map((f) => f.item)];
+      setItems((cur) => [...cur, ...fresh.map((f) => f.item)]);
+      for (const { source, item } of fresh) {
+        void fsStat(machineId, paneId, source.upload.path).then(
+          (info) => {
+            if (info.kind !== "missing") return;
+            // functional: the latest array may already hold an upload that completed meanwhile
+            setItems((cur) => cur.map((a) => (a.id === item.id ? { ...a, error: t("The file is no longer there"), thumb: null } : a)));
+          },
+          () => {},
+        );
+      }
+    },
+    [machineId, paneId],
+  );
+
   // remove and clear update the ref at once: an upload finishing a moment later checks it
   const remove = useCallback((id: string) => {
     revoke(itemsRef.current.filter((a) => a.id === id));
@@ -74,5 +108,5 @@ export function useAttachments(machineId: string, paneId: string) {
     setItems([]);
   }, []);
 
-  return { items, add, remove, clear, uploading: items.some((a) => !a.upload && !a.error) };
+  return { items, add, remove, clear, restore, uploading: items.some((a) => !a.upload && !a.error) };
 }

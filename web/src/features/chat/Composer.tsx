@@ -1,16 +1,20 @@
 // The composer owns the draft, so typing never re-renders the transcript: attachments uploaded at once,
 // quick prompts, dictation, Enter to send (Shift+Enter a new line; on a phone the button sends), ↑ in an empty
 // line to bring back what was sent before; a quote of the answer put after what is typed; Alt+Enter keeps the text as a
-// note in the agent's queue, sent only from the queue's own buttons. It is one box: the attachments' chips, the field
-// across its whole width, then a row of its tools with Stop and Send at its end.
+// note in the pane's shared queue (useQueue), sent only from the queue's own buttons. Its text and uploaded attachments
+// are kept on this device per pane and come back in the same conversation (`useSavedDraft`). It is one box: the
+// attachments' chips, the field across its whole width, then a row of its tools with Stop and Send at its end.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { sendKeys, submitPrompt } from "@/features/roster/api";
-import { isTouch, usePref } from "@/lib/prefs";
+import { sendKeys } from "@/features/roster/api";
+import { isTouch } from "@/lib/prefs";
 import { errMsg } from "@/lib/text";
 import { filesFrom } from "@/lib/transfer";
 import { Icon, Notice, Tip } from "@/ui";
+import type { QueuedNote, Turn } from "./api";
+import DeliveryNotices from "./DeliveryNotices";
 import { MAX_ATTACHMENTS, useAttachments, type Attachment } from "./attachments";
+import { useDelivery } from "./useDelivery";
 import { useDictation } from "./dictation";
 import { expandPrompt, QuickPromptsButton, QuickPromptsDialog } from "./QuickPrompts";
 import { leftAfterSend } from "./history";
@@ -18,15 +22,13 @@ import { useHistory } from "./useHistory";
 import { applyPick, listFor, stillDismissed, tokenAt, type Dismissed, type Item } from "./complete";
 import { CompletionList, useCompletion } from "./Completion";
 import { ModeChip, type ScreenMode } from "./ModeChip";
-import { addNote, numbered, queueKey, removeNote, sentAway, type QueuedNote } from "./queue";
 import { QueueList } from "./QueueList";
+import { useQueue } from "./useQueue";
 import { withQuote } from "./quote";
-import { t } from "@/lib/i18n";
+import { useSavedDraft } from "./useSavedDraft";
+import { t, tn } from "@/lib/i18n";
 
-const NO_NOTES: QueuedNote[] = [];
-const noteId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
-export default function Composer({ machineId, paneId, working, dir, agent = "", quote, screen }: {
+export default function Composer({ machineId, paneId, working, dir, agent = "", quote, screen, liveAtSend, shownSession, active: visible }: {
   machineId: string;
   paneId: string;
   working: boolean;
@@ -34,13 +36,18 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
   agent?: string;
   quote?: { text: string; n: number }; // a quote of the answer to put in the box; n moves with every new one
   screen?: ScreenMode; // the chat's read of the pane's screen, for the permission mode chip of a Claude Code pane
+  liveAtSend?: () => { session: string; turns: Turn[] } | null; // the pane's own live conversation, for a lost send's transcript check
+  shownSession?: string; // the session the chat shows: a change asks the pane's conversation again
+  active: boolean; // the lens on screen: a hidden chat keeps its queue and waits
 }) {
   // the insertions read the draft through a ref: a state updater must stay free of side effects
   const [draft, setDraftState] = useState("");
   const draftRef = useRef("");
+  const draftRev = useRef(0); // bumped on every change, so a late delivery clears only a draft nobody edited since
   const setDraft = (next: string | ((d: string) => string)) => {
     const v = typeof next === "function" ? next(draftRef.current) : next;
     draftRef.current = v;
+    draftRev.current += 1;
     setDraftState(v);
   };
   const [manage, setManage] = useState(false);
@@ -51,7 +58,24 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
   const picker = useRef<HTMLInputElement>(null);
   const att = useAttachments(machineId, paneId);
   const history = useHistory(machineId, dir);
-  const [notes, setNotes] = usePref<QueuedNote[]>(queueKey(machineId, dir, paneId), NO_NOTES);
+  // a composer send's captured draft revision and chips, by attempt id: a delivery confirmed later clears the draft
+  // only in this instance and only while the revision stands
+  const pending = useRef(new Map<string, { rev: number; chips: string[] }>());
+  const delivery = useDelivery({
+    machineId,
+    paneId,
+    dir,
+    liveAtSend: liveAtSend ?? (() => null),
+    onDelivered: (record) => {
+      history.add(record.text);
+      const captured = pending.current.get(record.id);
+      pending.current.delete(record.id);
+      if (captured && draftRev.current === captured.rev) {
+        setDraft("");
+        captured.chips.forEach((chip) => att.remove(chip));
+      }
+    },
+  });
 
   // the completion: the token under the caret, its list from the machine, the row the keys are on, the token Esc closed
   // (forgotten once the caret has left it, so the next slash or @ at the same place gets its list again)
@@ -70,6 +94,19 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
 
   // the paperclip steals focus, so the caret is remembered on every blur
   const caret = useRef<number | null>(null);
+  const saved = useSavedDraft({
+    machineId,
+    dir,
+    paneId,
+    shownSession,
+    text: draft,
+    items: att.items,
+    onRestore: (text, files) => {
+      caret.current = text.length;
+      setDraft(text);
+      att.restore(files);
+    },
+  });
   const dictation = useDictation((text) => {
     caret.current = null;
     setDraft((d) => (d ? d.replace(/\s*$/, " ") : "") + text);
@@ -96,6 +133,28 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     area.current?.setSelectionRange(at, at);
   }, [draft]);
 
+  // appendToBox puts text after the draft, the caret under it, the box focused; undo takes it back out only if the
+  // draft is still exactly what the append wrote
+  const appendToBox = (text: string, notice?: string): (() => boolean) => {
+    const before = draftRef.current;
+    const base = before.replace(/\s+$/, "");
+    const next = base ? `${base}\n\n${text}` : text;
+    caret.current = next.length;
+    moveCaret.current = next.length;
+    setDraft(next);
+    if (notice) setError(notice);
+    area.current?.focus();
+    return () => {
+      if (draftRef.current !== next) return false;
+      caret.current = before.length;
+      moveCaret.current = before.length;
+      setDraft(before);
+      area.current?.focus();
+      return true;
+    };
+  };
+  const queue = useQueue({ machineId, dir, paneId, active: visible, onToBox: appendToBox });
+
   // a quote of the answer goes after what is typed, the caret under it, the box focused to write the reply
   const quoteN = quote?.n;
   useEffect(() => {
@@ -107,40 +166,23 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     area.current?.focus();
   }, [quoteN]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the queue: the draft kept as a note for later; a send through the chat's own path takes notes away only once it went
-  const queueDraft = () => {
+  // the queue (useQueue): the draft kept as a note for later, sent from the queue's own buttons through the server. A
+  // file still uploading would land its @mention in the next draft.
+  const queueDraft = async () => {
     const text = draftRef.current;
-    if (!text.trim() || att.uploading) return; // a file still uploading would land its @mention in the next draft
-    setNotes((list) => addNote(list, text, noteId(), Date.now()));
-    setDraft("");
+    if (!text.trim() || att.uploading || queue.busy || queue.transferring) return;
+    if (!(await queue.add(text))) return;
+    setDraft((d) => leftAfterSend(d, text));
     att.clear();
     history.reset();
     area.current?.focus();
   };
   const sendNotes = async (list: QueuedNote[]) => {
-    if (!list.length || sending) return;
-    const text = numbered(list);
-    setSending(true);
-    try {
-      await submitPrompt(machineId, paneId, text);
-      history.add(text);
-      setNotes((all) => sentAway(all, list));
-      setError(null);
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setSending(false);
-    }
+    if (!list.length) return;
+    const sent = await queue.send(list.map((note) => note.id));
+    if (sent) history.add(sent);
   };
-  const editNote = (note: QueuedNote) => {
-    setNotes((list) => removeNote(list, note.id));
-    const before = draftRef.current.replace(/\s+$/, "");
-    const next = before ? `${before}\n\n${note.text}` : note.text;
-    caret.current = next.length;
-    moveCaret.current = next.length;
-    setDraft(next);
-    area.current?.focus();
-  };
+  const lostEdit = (text: string) => appendToBox(text, t("The note was sent or dropped on another device; your edit is in the box"));
 
   // pick puts the row's text in place of the token and leaves the caret after it, the field still focused
   const pick = (item: Item) => {
@@ -172,16 +214,24 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
   const send = async () => {
     const sent = draftRef.current;
     const text = sent.trim();
-    if (!text || sending || att.uploading) return;
+    if (!text || sending || att.uploading || queue.transferring) return;
+    const rev = draftRev.current;
     const went = att.items.map((a) => a.id);
     setSending(true);
+    saved.sending({ sent, ids: went });
     try {
-      await submitPrompt(machineId, paneId, text);
-      history.add(text);
-      setDraft((d) => leftAfterSend(d, sent));
-      went.forEach((id) => att.remove(id));
+      const { id, outcome } = await delivery.send(text);
+      if (outcome === "sent") {
+        history.add(text);
+        setDraft((d) => leftAfterSend(d, sent));
+        went.forEach((chip) => att.remove(chip));
+      } else {
+        pending.current.set(id, { rev, chips: went });
+      }
       setError(null);
+      saved.settled(true);
     } catch (e) {
+      saved.settled(false);
       setError(errMsg(e));
     } finally {
       setSending(false);
@@ -195,7 +245,42 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
           {error}
         </Notice>
       )}
-      {notes.length > 0 && <QueueList notes={notes} busy={sending} onSend={(list) => void sendNotes(list)} onEdit={editNote} onRemove={(note) => setNotes((list) => removeNote(list, note.id))} />}
+      {queue.notice && (
+        <Notice tone="error" className="chat-notice" onDismiss={queue.clearNotice}>
+          {queue.notice}
+        </Notice>
+      )}
+      {queue.kept.length > 0 && (
+        <Notice
+          tone="warn"
+          className="chat-notice"
+          action={
+            <button type="button" className="btn sm" onClick={queue.keepToBox}>
+              {t("Put them in the box")}
+            </button>
+          }
+        >
+          {tn(queue.kept.length, "{n} note kept on this device is too long to share", "{n} notes kept on this device are too long to share")}
+        </Notice>
+      )}
+      <DeliveryNotices
+        tracked={delivery.tracked}
+        delivered={delivery.delivered}
+        onRetry={(id) => void delivery.retry(id).catch((e) => setError(errMsg(e)))}
+        onDismiss={delivery.dismiss}
+      />
+      {queue.notes.length > 0 && (
+        <QueueList
+          notes={queue.notes}
+          busy={queue.busy}
+          onSend={(list) => void sendNotes(list)}
+          onSave={queue.edit}
+          onMove={(id, by) => void queue.move(id, by)}
+          onToBox={(note) => void queue.toBox(note)}
+          onDrop={(note) => void queue.drop(note)}
+          onLost={lostEdit}
+        />
+      )}
       <div
         className={`composer${dragOver ? " drag" : ""}`}
         onDragOver={(e) => {
@@ -230,7 +315,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
           {att.items.length > 0 && (
             <div className="attachments">
               {att.items.map((a) => (
-                <div key={a.id} className={`attachment${a.error ? " failed" : ""}${a.upload ? "" : " pending"}`} title={a.error ?? a.upload?.rel ?? a.file.name}>
+                <div key={a.id} className={`attachment${a.error ? " failed" : ""}${a.upload ? "" : " pending"}`} title={a.error ?? a.upload?.rel ?? a.name}>
                   {a.thumb ? (
                     <img src={a.thumb} alt="" />
                   ) : (
@@ -238,7 +323,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
                       <Icon name="file" size={18} />
                     </span>
                   )}
-                  <span className="attachment-name">{a.file.name}</span>
+                  <span className="attachment-name">{a.name}</span>
                   {!a.upload && !a.error && <span className="attachment-spin" />}
                   <Tip text={t("Remove")}>
                     <button type="button" className="icon-btn sm danger attachment-x" aria-label={t("Remove")} onClick={() => removeAttachment(a)}>
@@ -289,10 +374,10 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
                   return;
                 }
               }
-              // Alt+Enter keeps the text as a note in the queue, in the lens
+              // Alt+Enter keeps the text as a note in the shared queue
               if (e.key === "Enter" && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                queueDraft();
+                void queueDraft();
                 return;
               }
               // phone keyboards have no Shift+Enter: there Enter breaks the line and the button sends
@@ -331,7 +416,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
               onManage={() => setManage(true)}
             />
             <Tip text={t("Queue it as a note for the agent (Alt+↵): sent only when you press Send on it")}>
-              <button type="button" className="icon-btn lg composer-attach composer-queue" aria-label={t("Add to the queue")} disabled={!draft.trim() || att.uploading} onClick={queueDraft}>
+              <button type="button" className="icon-btn lg composer-attach composer-queue" aria-label={t("Add to the queue")} disabled={!draft.trim() || att.uploading || queue.busy || queue.transferring} onClick={() => void queueDraft()}>
                 <Icon name="inbox" size={16} />
               </button>
             </Tip>
@@ -356,7 +441,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
                 </button>
               </Tip>
             )}
-            <button type="button" className="btn primary composer-send" disabled={sending || att.uploading || !draft.trim()} onClick={() => void send()} title={isTouch ? t("Send") : t("Send (Enter)")}>
+            <button type="button" className="btn primary composer-send" disabled={sending || att.uploading || !draft.trim() || queue.transferring} onClick={() => void send()} title={isTouch ? t("Send") : t("Send (Enter)")}>
               <span>{sending ? "…" : att.uploading ? t("Uploading…") : t("Send")}</span>
               <Icon name="send" size={14} />
             </button>
