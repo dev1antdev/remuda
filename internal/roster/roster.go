@@ -24,6 +24,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/ports"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/radar"
@@ -61,6 +62,7 @@ type Sources struct {
 	Icons      *icons.Store
 	Push       *push.Service
 	Notes      *notes.Store
+	Progress   *progress.Store
 	Jira       *jira.Service
 	Ports      *ports.Tracker
 	Collisions *collisions.Service
@@ -144,21 +146,22 @@ type Worktree struct {
 }
 
 type Session struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Status      string       `json:"status"`
-	ActiveTabID string       `json:"active_tab_id"`
-	Worktree    *Worktree    `json:"worktree,omitempty"`
-	Dir         string       `json:"dir,omitempty"`
-	Branch      string       `json:"branch,omitempty"` // the branch the folder has checked out, read with the review badges
-	Sync        *review.Sync `json:"sync,omitempty"`   // that branch against its upstream as of the last fetch; none without an upstream
-	Folder      string       `json:"folder,omitempty"` // the folder the sidebar groups by: the repository's main checkout, else the workspace's own
-	Icon        *icons.Icon  `json:"icon,omitempty"`   // the folder's icon, an emoji or a stored picture's hash
-	Note        string       `json:"note,omitempty"`   // the person's note on this checkout, kept after the workspace closes
-	Review      *Review      `json:"review,omitempty"`
-	Jira        []jira.Issue `json:"jira,omitempty"`        // the Jira issues its branch and its agents name, as last read from the person's site
-	MutedUntil  *time.Time   `json:"muted_until,omitempty"` // the folder is silenced until then: no push, no webhook, no feed row
-	Scratch     bool         `json:"scratch,omitempty"`     // the floating terminal's own shell: the drawer shows it, the sidebar does not
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Status      string            `json:"status"`
+	ActiveTabID string            `json:"active_tab_id"`
+	Worktree    *Worktree         `json:"worktree,omitempty"`
+	Dir         string            `json:"dir,omitempty"`
+	Branch      string            `json:"branch,omitempty"`   // the branch the folder has checked out, read with the review badges
+	Sync        *review.Sync      `json:"sync,omitempty"`     // that branch against its upstream as of the last fetch; none without an upstream
+	Folder      string            `json:"folder,omitempty"`   // the folder the sidebar groups by: the repository's main checkout, else the workspace's own
+	Icon        *icons.Icon       `json:"icon,omitempty"`     // the folder's icon, an emoji or a stored picture's hash
+	Note        string            `json:"note,omitempty"`     // the person's note on this checkout, kept after the workspace closes
+	Progress    []progress.Update `json:"progress,omitempty"` // the agents' own progress updates, current first, newest first
+	Review      *Review           `json:"review,omitempty"`
+	Jira        []jira.Issue      `json:"jira,omitempty"`        // the Jira issues its branch and its agents name, as last read from the person's site
+	MutedUntil  *time.Time        `json:"muted_until,omitempty"` // the folder is silenced until then: no push, no webhook, no feed row
+	Scratch     bool              `json:"scratch,omitempty"`     // the floating terminal's own shell: the drawer shows it, the sidebar does not
 	// the other checkouts of its repository changing the same files against the main branch, the same lines first
 	Collisions []collisions.Collision `json:"collisions,omitempty"`
 	Ports      []ports.Port           `json:"ports,omitempty"`    // the ports its processes listen on, as last read while a page looks
@@ -319,6 +322,7 @@ func (s Sources) Sessions(machineID string, snap *coreapi.Snapshot) []Session {
 			}
 			session.Note = s.Notes.Of(machineID, session.Dir)
 		}
+		session.Progress = s.Progress.Of(machineID, snap, ws.WorkspaceID)
 		session.Jira = s.Issues(machineID, session)
 		session.Ports = s.Ports.For(machineID, ws.WorkspaceID)
 		if session.Dir != "" {

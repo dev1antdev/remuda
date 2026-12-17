@@ -1,5 +1,6 @@
 // Package mcp is `remuda mcp`: what the person's agents are doing, as a Model Context Protocol server over stdio —
-// JSON-RPC 2.0, one request or notification a line. It reads the cockpit's door (internal/doorapi) and writes nothing.
+// JSON-RPC 2.0, one request or notification a line. It reads the cockpit's door (internal/doorapi); its one write is
+// the calling agent's own progress line on its workspace's card.
 package mcp
 
 import (
@@ -53,6 +54,10 @@ func Specs() []Spec {
 				"pane":    prop("string", "the pane as agents_list lists it, like w3:p1"),
 				"since":   prop("string", "the period: midnight, 24h, 7d, a date YYYY-MM-DD or an RFC 3339 moment; omit for the whole conversation"),
 			})},
+		{Name: "progress_update", Description: "Publish one short line of progress for your own workspace, shown on its card beside the person's note (never in it) with your agent and the time: one line of at most 200 characters, for example \"Reproduced the bug; running regression tests.\" An empty text clears yours. It is marked outdated when your session ends. Use it at meaningful milestones, not every step.",
+			InputSchema: schema([]string{"text"}, map[string]any{
+				"text": prop("string", "one line, at most 200 characters; empty clears your progress update"),
+			})},
 	}
 }
 
@@ -94,6 +99,12 @@ func (t *Tools) Call(name string, args json.RawMessage) (string, error) {
 			return "", fmt.Errorf("bad arguments: %w", err)
 		}
 		return t.AgentRecap(a)
+	case "progress_update":
+		var a ProgressArgs
+		if err := json.Unmarshal(args, &a); err != nil {
+			return "", fmt.Errorf("bad arguments: %w", err)
+		}
+		return t.Progress(a.Text)
 	}
 	return "", fmt.Errorf("%w: %s", errNoTool, name)
 }

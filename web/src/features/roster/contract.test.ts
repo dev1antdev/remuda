@@ -57,6 +57,7 @@ const session: Shape<Session> = {
   folder: "optional",
   icon: "optional",
   note: "optional",
+  progress: "optional",
   review: "optional",
   collisions: "optional",
   muted_until: "optional",

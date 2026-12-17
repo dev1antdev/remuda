@@ -129,6 +129,8 @@ export type Risk = { score: number; level: "low" | "medium" | "high"; reasons: R
 // JiraIssue is an issue a workspace's branch or agents name, as last read from the person's Jira site
 export type JiraIssue = { key: string; summary: string; status: string; category: string; assignee?: string; url: string };
 
+// Progress is one agent's own progress line on its workspace's card, with the agent and when it was published
+export type Progress = { pane: string; agent: string; text: string; at: string; outdated?: boolean };
 // CreationStep is the step a background worktree create is on: before its workspace exists (queued, fetch, checkout)
 // and after (files, setup, agent)
 export type CreationStep = "queued" | "fetch" | "checkout" | "files" | "setup" | "agent";
@@ -145,6 +147,7 @@ export type Creation = {
   started: string; // the moment it began, RFC 3339
 };
 
+
 export type Session = {
   id: string;
   name: string;
@@ -157,6 +160,7 @@ export type Session = {
   folder?: string; // the folder the sidebar groups by: the repository's main folder for a checkout, else the workspace's
   icon?: FolderIconRef; // the folder's icon, the person's own
   note?: string; // the person's note on this checkout, kept after the workspace closes
+  progress?: Progress[]; // the agents' own progress updates, current first, newest first
   review?: { changed: number; fresh: number; ready?: boolean; risk?: Risk }; // uncommitted files; fresh = moved since the reviewer looked; ready = rejected at the last look and the agent says it is ready for another; risk = how risky its review is, and why
   collisions?: Collision[]; // the other checkouts of its repository changing the same files against the main branch, the same lines first
   muted_until?: string; // the folder is silenced until then: no push, no webhook, no feed row

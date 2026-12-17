@@ -12,7 +12,7 @@ export function keyLine(key: Pick<AgentKey, "scope" | "created" | "last_used">, 
   return parts.join(" · ");
 }
 
-// revokeKeyQuestion is the confirm before a key is revoked: the machine's agents lose the roster and the recaps until remuda hands it a new one
+// revokeKeyQuestion is the confirm before a key is revoked: the machine's agents lose the roster, the recaps and their progress updates until remuda hands it a new one
 export function revokeKeyQuestion(key: Pick<AgentKey, "name">): { text: string; label: string } {
-  return { text: t("Revoke the key of “{name}”? Its agents lose the roster and the recaps until remuda connects to it again and hands it a new one.", { name: key.name }), label: t("Revoke") };
+  return { text: t("Revoke the key of “{name}”? Its agents lose the roster, the recaps and their progress updates until remuda connects to it again and hands it a new one.", { name: key.name }), label: t("Revoke") };
 }

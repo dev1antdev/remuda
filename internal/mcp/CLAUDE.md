@@ -6,8 +6,10 @@
   dependency — `initialize` answers the client's protocol version when
   it is a known one, else `Version`; `tools/list`, `tools/call`, `ping`;
   empty resources and prompts; an unknown method is -32601, a bad line
-  -32700, and a notification gets no answer). Its two tools (`mcp.Tools`,
-  tested): `agents_list`, every agent pane on every connected machine as
+  -32700, and a notification gets no answer). Its three tools (`mcp.Tools`,
+  tested): `progress_update {text}` — the one write this server makes: the calling agent's own one-line (≤200
+  characters) progress update on the pane it runs in (`Source`, from `RC_TERMINAL_ID`), empty text clears it, nothing
+  sent outside a remuda terminal, answered "cleared" or quoting the text; `agents_list`, every agent pane on every connected machine as
   a table with its state and for how long (`agentState` from the roster's
   `radar`), the first line of its last answer, its PR link and its
   conversation's cost, shells left out, the caller's own pane marked
@@ -22,7 +24,8 @@
   cockpit's routes with `Authorization: Bearer <key>`, a refusal as
   `*doorapi.Error`, tested on `httptest`; `read.go` is the read side —
   `Roster()` into `doorapi.Roster` with `Machine.AgentPanes()`,
-  `Recap(machine, pane, session, since)`, the route's `markdown`)
+  `Recap(machine, pane, session, since)`, the route's `markdown`; `progress.go` is the one write,
+  `Progress(pane, text)` as `PUT /api/progress`)
   found by `doorapi.FindDoor()`: `REMUDA_AGENT_URL` / `REMUDA_AGENT_KEY`,
   else the state dir's `agent-url` and `agent-key` files the cockpit
   leaves on every machine its agents run on (`http://127.0.0.1:7317` on

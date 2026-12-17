@@ -1,6 +1,6 @@
 // Package doorapi is the door a program on a machine opens to the remuda that runs its agents: the address and the
-// key, left in the machine's state dir (or in the environment), and the two reads behind it — the roster and a
-// conversation's recap. `remuda mcp` speaks through it; it writes nothing.
+// key, left in the machine's state dir (or in the environment), the two reads behind it — the roster and a
+// conversation's recap — and one write: the calling agent's own progress line. `remuda mcp` speaks through it.
 package doorapi
 
 import (

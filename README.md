@@ -130,8 +130,14 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   grey draft, violet merged, red closed, failing or in conflict, amber
   changes requested — with `+1` for another its agents opened; ⌘-click
   opens it on GitHub, a click opens its menu (its failed checks or its
-  review handed to the agent). Rest the pointer on a card and its hover
-  card comes beside it: the note in full, each pull request with its
+  review handed to the agent). While an agent works, the card's second
+  line says its own progress update ("Reproduced the bug; running
+  regression tests." — its agent may publish one through the remuda MCP
+  tool `progress_update`), and once the session ends the update is marked
+  outdated. Rest the pointer on a card and its hover
+  card comes beside it: the note in full, the agents' progress updates
+  with the agent and when each was published (outdated ones dimmed and
+  tagged), each pull request with its
   title, checks and review, the Jira issue and the GitHub issues the
   request closes, the live ports, and how fresh it all is ("Refreshing
   from GitHub…", "Updated 3 min ago", "Couldn't reach GitHub · from 5 min
@@ -860,11 +866,17 @@ HttpOnly cookie carries a secret of its own, never the token, and Settings ›
 Devices lists every one ("Chrome on macOS", "Safari on iPhone", renameable,
 with when it was last seen and from where). Lost a phone? Revoke that device
 there, or sign out every other device at once; the rest keep working and the
-token stays what it was.
+token stays what it was. To add a phone or another browser without handing it
+the token, press **Make a code** in Settings › Devices on a device already
+signed in and type the code (like `ABCD-EFGH`) on the new one's sign-in page.
+It works once, within ten minutes, while that device stays signed in, and
+makes a device of its own; **Make a code** is off until the shown code is
+cancelled or ends.
 
-**The agents' key.** The agents on every machine get a key of their own that
-opens a read of what the other agents are doing — the roster and a
-conversation's recap — and nothing else: remuda places it,
+**The agents' key.** The agents on every machine get a key of their own, tied
+to that machine, that opens a read of what the other agents are doing — the
+roster and a conversation's recap — and lets its agents post their progress
+lines on their own machine's cards, and nothing else: remuda places it,
 with the address to reach it at, in the machine's own state dir (on a remote,
 over the same SSH connection, with this remuda's port forwarded back to the
 machine's loopback), and `remuda mcp` there reads the two
@@ -927,7 +939,7 @@ Then, from the cockpit, two steps: `remuda setup -host pc` puts remuda-core and
 `remuda.exe` there (`~\.local\bin\remuda.exe`) — no service: there is nothing on Windows for it to serve — and **+ PC**
 in the sidebar, with that ssh host, adds it to the roster and connects it like the others (the core's own machine list is not read).
 A PC added before remuda-core reached it offers **Install remuda-core** in its Updates.
-`remuda mcp install -host pc` connects its agents to the roster and the recaps, and the
+`remuda mcp install -host pc` connects its agents to the roster, the recaps and their progress lines on the cards, and the
 Updates panel offers the agents' updates and a newer `remuda.exe` from the release.
 
 What works on a Windows PC: its agents in the sidebar, the chat with its composer and question card, the Changes lens and
@@ -1291,12 +1303,15 @@ agent's key cannot reach it.
 
 Any coding agent remuda runs — Claude Code, Codex, Gemini CLI, Kimi Code —
 can see what the others are doing through **MCP**: `remuda mcp` is a Model
-Context Protocol server over stdio with two tools — `agents_list` (every
+Context Protocol server over stdio with three tools — `agents_list` (every
 agent on every machine, its state and for how long, its last answer, its
-pull request, its cost; the agent's own pane marked) and `agent_recap`
-(what one conversation came to, as the Recap dialog shows it) — so an agent
-looks before it picks up work and tells you when another is already on it.
-Nothing there is written: to reach another agent, it tells you.
+pull request, its cost; the agent's own pane marked), `agent_recap`
+(what one conversation came to, as the Recap dialog shows it), and
+`progress_update` (a short one-line progress update for the agent's own
+workspace, shown on its card beside the note you keep — the one thing
+written there) — so an agent
+looks before it picks up work, tells you when another is already on it and
+says what it is doing. To reach another agent, it tells you.
 
 One command registers the server with every agent on a machine, through the
 agent's own CLI (`claude mcp add`, `codex mcp add`, `gemini mcp add`; Kimi
@@ -1310,8 +1325,9 @@ or the row **Connect the agents** under a machine's ⓘ → Updates. An agent
 already running sees the tools once it is restarted.
 
 How the agents get in: the remuda leaves an `agent-key` and an `agent-url`
-in remuda's state dir on every machine its agents run on; the key opens a
-read of the roster and a recap, nothing else, on the cockpit itself or
+in remuda's state dir on every machine its agents run on; the key — tied to
+its machine — opens a read of the roster and a recap and posts its agents'
+progress lines, nothing else, on the cockpit itself or
 through its door forwarded over ssh (`REMUDA_AGENT_URL` and
 `REMUDA_AGENT_KEY` override them, for a script of your own). When the
 connection to a machine drops, the door opens again with the reconnect, on
@@ -1356,8 +1372,8 @@ tailscale serve --bg --https=443 http://127.0.0.1:7317   # your tailnet only
 ssh -L 7317:127.0.0.1:7317 your-mac                       # plain SSH tunnel
 ```
 
-Either way, open the address in the phone browser, sign in with the token
-once, then "Add to Home Screen" — it installs as a PWA.
+Either way, open the address in the phone browser, sign in with the token, or a
+pairing code from a device already signed in, once, then "Add to Home Screen" — it installs as a PWA.
 
 **Never** expose the port directly to the internet.
 
@@ -1374,8 +1390,17 @@ once, then "Add to Home Screen" — it installs as a PWA.
 - Single bearer token, constant-time compared, no accounts. A signed-in
   browser holds a device cookie (a random secret, hashed on disk), never the
   token: a device is revoked in Settings without touching the others.
-- An agent's key (hashed on disk too) reaches the task routes and nothing
-  else; it is refused at once anywhere else. One per machine, revocable in
+- A pairing code (Settings › Devices › **Make a code**) has 40 random bits,
+  is kept only as a hash in memory, and works for one sign-in, within ten
+  minutes, only while the device that made it is signed in; the newest
+  code replaces any before. It is taken only from the sign-in form, never
+  from an address — a messenger's link preview would use it up. The paired
+  browser gets a device of its own, not the token; without a device store
+  no code works.
+- An agent's key (hashed on disk too) opens a read of the roster and a
+  recap, and posts its agents' progress lines on its own machine's panes;
+  it is refused at once anywhere else. One per machine, revocable in
+
   Settings; a revoked one is replaced when remuda next connects there.
 - Cross-origin mutations rejected (`Sec-Fetch-Site`).
 - Anyone with the token can type into your terminals — treat it like an SSH
