@@ -40,6 +40,9 @@ func (s *Server) handleRoster(w http.ResponseWriter, r *http.Request) {
 	restricted := viewer || auth.CallerName(r.Context()) != ""
 	body, etag := s.roster().Body(viewer, restricted)
 	w.Header().Set("X-Remuda-Version", buildversion.Build) // a page older than the server offers a reload
+	if s.Input != nil && s.Input.Receipts != nil {
+		w.Header().Set("X-Remuda-Boot", s.Input.Receipts.Boot()) // the process the page may ask about a send it lost: another is a restart
+	}
 	if viewer {
 		w.Header().Set("X-Remuda-Viewer", "1") // a viewer link signed this page in: it draws, and hides every control that would type or change
 	}

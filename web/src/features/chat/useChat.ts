@@ -22,7 +22,7 @@ export function useChat({ machineId, paneId, sessionId, dir, every, active, last
   active: boolean; // on screen: a hidden chat keeps its turns and waits
   last?: number; // only the last N turns
   subagent?: string; // one subagent's own conversation
-}): Query<ChatResponse> {
+}): Query<ChatResponse> & { fresh: boolean } {
   const key = chatKey({ machineId, paneId, sessionId, dir, last, subagent });
   const shown = useRef<ChatRead | null>(null); // the read this hook displays, and the only one its ETag may name
   const connected = useLiveConnected();
@@ -60,6 +60,7 @@ export function useChat({ machineId, paneId, sessionId, dir, every, active, last
   return {
     ...query,
     data: query.data?.body ?? null,
+    fresh: query.data?.key === key, // the body on screen is this key's answer, not one kept across a change of pane or session
     mutate: (fn) =>
       query.mutate((current) => {
         const body = fn(current?.body ?? null);

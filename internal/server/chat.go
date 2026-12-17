@@ -109,6 +109,9 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		sessions = []transcript.SessionInfo{}
 	}
 	answer := map[string]any{"session_id": conv.ID, "sessions": sessions, "turns": tail.Turns}
+	if paneID != "" {
+		answer["own"] = conv.Own // the pane's own session (or the one asked for), never the folder's newest fallback
+	}
 	if len(tail.Plan) > 0 {
 		answer["plan"] = tail.Plan
 	}

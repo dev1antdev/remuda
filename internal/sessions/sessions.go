@@ -306,6 +306,7 @@ type StagedPrompter interface {
 type Input struct {
 	Machines *machines.Manager
 	Watch    *watch.Watcher
+	Receipts *Receipts // what became of the chat's tracked sends, for a page that lost the answer
 
 	mu      sync.Mutex
 	locks   map[events.PaneRef]*sync.Mutex
@@ -313,7 +314,7 @@ type Input struct {
 }
 
 func NewInput(m *machines.Manager, w *watch.Watcher) *Input {
-	return &Input{Machines: m, Watch: w, locks: map[events.PaneRef]*sync.Mutex{}, prompts: map[events.PaneRef]*sync.Mutex{}}
+	return &Input{Machines: m, Watch: w, Receipts: NewReceipts(), locks: map[events.PaneRef]*sync.Mutex{}, prompts: map[events.PaneRef]*sync.Mutex{}}
 }
 
 // Lock is the pane's typing lock; a restart holds it from the exit to the resumed agent.
@@ -384,10 +385,13 @@ func (d *Delivery) Try() error {
 	if !ok {
 		lock.Lock()
 		defer lock.Unlock()
-		if err := d.client.AgentPrompt(d.ref.Pane, d.text); err != nil || d.then == nil {
-			return err
+		if err := d.client.AgentPrompt(d.ref.Pane, d.text); err != nil {
+			return sendFailed(err)
 		}
-		return d.then()
+		if d.then == nil {
+			return nil
+		}
+		return settleFailed(d.then())
 	}
 	order := d.in.paneMutex(d.in.prompts, d.ref)
 	order.Lock()
@@ -401,12 +405,15 @@ func (d *Delivery) Try() error {
 	if err != nil {
 		return err
 	}
-	if err := send(); err != nil || d.then == nil {
-		return err
+	if err := send(); err != nil {
+		return sendFailed(err)
+	}
+	if d.then == nil {
+		return nil
 	}
 	lock.Lock()
 	defer lock.Unlock()
-	return d.then()
+	return settleFailed(d.then())
 }
 
 // Submit delivers what a person wrote for the pane's agent, the way the chat does: herdr's own submit, and for a message
@@ -421,6 +428,19 @@ func (in *Input) Submit(client Prompter, ref events.PaneRef, text string) error 
 		d.then = func() error { return enterAfterPaste(two, ref.Pane) }
 	}
 	return refused(d.Try())
+}
+
+// SubmitTracked is Submit with a receipt under id, which a page that lost the answer reads (Receipts.Check); "" is Submit.
+func (in *Input) SubmitTracked(client Prompter, ref events.PaneRef, text, id string) error {
+	if id == "" || in.Receipts == nil {
+		return in.Submit(client, ref, text)
+	}
+	if err := in.Receipts.Begin(id); err != nil {
+		return err
+	}
+	err := in.Submit(client, ref, text)
+	in.Receipts.Settle(id, err)
+	return err
 }
 
 // ErrNoAgent: the pane has no agent up to take the text, and what was written for one must not reach its shell, which

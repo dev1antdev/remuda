@@ -241,9 +241,16 @@ export type ServerHost = { id: string; label: string; health?: Health };
 
 export type Roster = { machines: Machine[]; agents: AgentKind[]; version?: string; latest?: Latest; tailscale?: Tailscale; feed?: number; budgets?: BudgetStatus[]; jira?: string; server?: ServerHost; retirements?: Retirement[]; offers?: string[]; withdrawn?: string[] }; // feed: the newest activity entry's id; withdrawn: the tags of the notifications taken back within a day; budgets: the spending limits with their spend so far; jira: the Jira site, when set; retirements: the models and modes being retired; offers: the plan limits' open offers, by id
 
+let boot: string | null = null;
+
+// serverBoot is the id of the remuda process this page last heard from (the roster's X-Remuda-Boot): a send's
+// check names the same one only while no restart of remuda lies between them.
+export const serverBoot = (): string | null => boot;
+
 // fetchRoster returns null when the roster is unchanged (304 via ETag); viewOnly says a viewer link signed this page in.
 export async function fetchRoster(etag: string | null): Promise<{ roster: Roster | null; etag: string | null; version: string | null; viewOnly: boolean }> {
   const res = await fetch("/api/roster", { headers: etag ? { "If-None-Match": etag } : {} });
+  boot = res.headers.get("X-Remuda-Boot");
   const version = res.headers.get("X-Remuda-Version");
   const viewOnly = res.headers.get("X-Remuda-Viewer") === "1";
   if (res.status === 304) return { roster: null, etag, version, viewOnly };
