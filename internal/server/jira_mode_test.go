@@ -123,7 +123,7 @@ func TestTheJiraModeIsThePersonsAlone(t *testing.T) {
 	h := s.Guard.Middleware(mux)
 
 	cookie, _, _ := devices.Mint("10.0.0.1", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
-	agentKey, _, _ := keys.Mint("GOG")
+	agentKey, _, _ := keys.Mint("GOG", "GOG")
 	viewerKey, _, _ := keys.MintViewer("the office TV")
 	for _, path := range []string{"/api/jira/search", "/api/jira/issue?key=CRMOPS-6279"} {
 		if code, body := keyCall(h, "GET", path, &http.Cookie{Name: auth.CookieName, Value: cookie}, ""); code != 200 {

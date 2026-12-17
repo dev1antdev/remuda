@@ -20,19 +20,20 @@ const (
 	DoorURLFile = "agent-url"
 )
 
-// EnsureDoor keeps the cockpit's own door files: the key file holds a key of the name given (minted when the file is
-// missing or holds a key the store no longer knows), the url file the loopback address.
-func EnsureDoor(dir string, keys *Keys, name, url string) error {
+// EnsureDoor keeps the cockpit's own door files: the key file holds the key of the machine with that id and label
+// (minted when the file is missing or holds a key the store no longer knows, or one of another machine or name), the
+// url file the loopback address.
+func EnsureDoor(dir string, keys *Keys, machine, name, url string) error {
 	keyPath := filepath.Join(dir, DoorKeyFile)
 	have, _ := os.ReadFile(keyPath)
 	current := strings.TrimSpace(string(have))
-	if rec, ok := keys.Check(current); !ok || rec.Name != name {
+	if rec, ok := keys.Check(current); !ok || rec.Name != name || rec.Machine != machine {
 		if ok {
-			if _, err := keys.Revoke(rec.ID); err != nil { // the machine was renamed: the key under the old name goes with the file's
+			if _, err := keys.Revoke(rec.ID); err != nil { // the machine was renamed or another holds the file: its old key goes with the file's
 				return fmt.Errorf("door: %w", err)
 			}
 		}
-		key, _, err := keys.Mint(name)
+		key, _, err := keys.Mint(machine, name)
 		if err != nil {
 			return fmt.Errorf("door: %w", err)
 		}

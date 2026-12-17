@@ -32,7 +32,7 @@ func (s *Server) keys(w http.ResponseWriter) (*auth.Keys, bool) {
 	return s.Keys, true
 }
 
-// handleAgentKeys is GET /api/agent-keys: every agent key, the most recently used first. A key caller never gets here: the guard keeps it to a read of the roster and a recap.
+// handleAgentKeys is GET /api/agent-keys: every agent key, the most recently used first. A key caller never gets here: the guard keeps it to a read of the roster and a recap, and its own progress line.
 func (s *Server) handleAgentKeys(w http.ResponseWriter, r *http.Request) {
 	store, ok := s.keys(w)
 	if !ok {

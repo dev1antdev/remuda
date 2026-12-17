@@ -40,7 +40,7 @@ func offerServer(t *testing.T) (h http.Handler, svc *limits.Service, person, scr
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, _, err = keys.Mint("GOG")
+	key, _, err = keys.Mint("GOG", "GOG")
 	if err != nil {
 		t.Fatal(err)
 	}

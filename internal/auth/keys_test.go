@@ -23,7 +23,7 @@ func openKeys(t *testing.T, dir string) *Keys {
 func TestAKeyTheFileCouldNotLoseStillWorks(t *testing.T) {
 	dir := t.TempDir()
 	keys := openKeys(t, dir)
-	key, rec, err := keys.Mint("GOG")
+	key, rec, err := keys.Mint("GOG", "GOG")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestAKeyTheFileCouldNotLoseStillWorks(t *testing.T) {
 func TestKeysMintCheckRevoke(t *testing.T) {
 	dir := t.TempDir()
 	keys := openKeys(t, dir)
-	key, rec, err := keys.Mint(" GOG ")
+	key, rec, err := keys.Mint(" GOG ", " GOG ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestKeysMintCheckRevoke(t *testing.T) {
 		t.Fatalf("ByName: %v %+v", ok, got)
 	}
 
-	again, rec2, err := keys.Mint("GOG")
+	again, rec2, err := keys.Mint("GOG", "GOG")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestKeysNoteUseOnceAMinute(t *testing.T) {
 	keys := openKeys(t, t.TempDir())
 	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
 	keys.now = func() time.Time { return now }
-	key, rec, _ := keys.Mint("Roofr")
+	key, rec, _ := keys.Mint("Roofr", "Roofr")
 	now = now.Add(30 * time.Second)
 	if got, _ := keys.Check(key); !got.LastUsed.Equal(rec.LastUsed) {
 		t.Fatalf("bumped within the minute: %v", got.LastUsed)
@@ -119,7 +119,7 @@ func TestKeysNoteUseOnceAMinute(t *testing.T) {
 	}
 }
 
-func TestAnAgentKeyReadsTheRosterAndARecapOnly(t *testing.T) {
+func TestAnAgentKeyReadsTheRosterAndARecapAndPutsItsProgressOnly(t *testing.T) {
 	key := Key{Scope: ScopeAgent}
 	for _, path := range []string{"/api/roster", "/api/recap"} {
 		if !key.Allows("GET", path) {
@@ -131,15 +131,95 @@ func TestAnAgentKeyReadsTheRosterAndARecapOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/api/roster/", "/api/recap/x", "/api/tasks", "/api/tasks/12", "/api/tasks/12/comments", "/api/tasks/projects", "/api/tasks/labels", "/api/tasks2", "/api/keys", "/api/submit", "/api/question/answer", "/ws/pane", "/api/jira/search", "/api/jira/issue", "/api/scorecard", "/", "/api/health", "/api/sleep/settings"} {
+	if !key.Allows("PUT", "/api/progress") {
+		t.Error("PUT /api/progress refused to an agent's key")
+	}
+	for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
+		if key.Allows(method, "/api/progress") {
+			t.Errorf("%s /api/progress allowed", method)
+		}
+	}
+	viewer := Key{Scope: ScopeViewer}
+	if viewer.Allows("PUT", "/api/progress") {
+		t.Error("a viewer key may write a progress line")
+	}
+	for _, path := range []string{"/api/roster/", "/api/recap/x", "/api/progress/", "/api/progressx", "/api/notes", "/api/tasks", "/api/tasks/12", "/api/tasks/12/comments", "/api/tasks/projects", "/api/tasks/labels", "/api/tasks2", "/api/keys", "/api/submit", "/api/question/answer", "/ws/pane", "/api/jira/search", "/api/jira/issue", "/api/scorecard", "/", "/api/health", "/api/sleep/settings"} {
 		for _, method := range []string{"GET", "POST", "PATCH", "PUT", "DELETE"} {
 			if key.Allows(method, path) {
 				t.Errorf("%s %s allowed", method, path)
 			}
 		}
 	}
-	if (Key{}).Allows("GET", "/api/roster") {
+	if (Key{}).Allows("GET", "/api/roster") || (Key{}).Allows("PUT", "/api/progress") {
 		t.Error("a key without a scope opens nothing")
+	}
+}
+
+// A key belongs to the machine it was minted for: minting another machine's key under the same label keeps both; a
+// key from before keys named their machine is replaced by its name.
+func TestAMachinesKeyIsReplacedByTheMachineNotByTheName(t *testing.T) {
+	keys := openKeys(t, t.TempDir())
+	first, rec1, err := keys.Mint("m1", "PC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec1.Machine != "m1" || rec1.Name != "PC" {
+		t.Fatalf("minted %+v", rec1)
+	}
+	second, _, err := keys.Mint("m2", "PC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := keys.List(); len(list) != 2 {
+		t.Fatalf("two machines with the same label should keep a key each: %+v", list)
+	}
+	if _, ok := keys.Check(first); !ok {
+		t.Fatal("m1's key went with m2's minting")
+	}
+	renamed, rec3, err := keys.Mint("m1", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys.Check(first); ok {
+		t.Fatal("the old key of m1 still passes")
+	}
+	if _, ok := keys.Check(second); !ok {
+		t.Fatal("m2's key went with m1's renaming")
+	}
+	if _, ok := keys.Check(renamed); !ok || rec3.Machine != "m1" || rec3.Name != "Studio" {
+		t.Fatalf("the renamed key: %+v", rec3)
+	}
+	if list := keys.List(); len(list) != 2 {
+		t.Fatalf("still one key per machine: %+v", list)
+	}
+	// a key kept from before keys named their machine: replaced by its name
+	legacy := &Key{ID: "old", Hash: hashOf(KeyPrefix + strings.Repeat("a", 48)), Name: "Legacy", Scope: ScopeAgent}
+	keys.mu.Lock()
+	keys.list[legacy.ID] = legacy
+	keys.mu.Unlock()
+	if _, _, err := keys.Mint("m3", "Legacy"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys.Check(KeyPrefix + strings.Repeat("a", 48)); ok {
+		t.Fatal("the legacy key under that name still passes")
+	}
+	if _, ok := keys.Check(second); !ok {
+		t.Fatal("m2's key went with the legacy key's replacement")
+	}
+}
+
+func TestAKeyKnowsItsOwnKeyInClear(t *testing.T) {
+	keys := openKeys(t, t.TempDir())
+	key, rec, err := keys.Mint("m1", "PC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rec.Is(key) {
+		t.Fatal("a record does not know its own key")
+	}
+	other, _, _ := keys.Mint("m2", "PC")
+	if rec.Is(other) || rec.Is("") || (Key{}).Is("") {
+		t.Fatal("a record claims another key or an empty one")
 	}
 }
 
@@ -173,37 +253,49 @@ func withKeyMethod(h http.Handler, method, path, bearer string) (int, string) {
 	return rec.Code, strings.TrimSpace(string(body))
 }
 
-func TestGuardLetsAnAgentKeyDoTheReadsOnly(t *testing.T) {
+func TestGuardLetsAnAgentKeyDoTheReadsAndItsProgressOnly(t *testing.T) {
 	dir := t.TempDir()
 	devices, _ := OpenDevices(dir)
 	keys := openKeys(t, dir)
 	g := NewGuard(testToken, devices, keys)
 	h := g.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "caller="+CallerName(r.Context())+" device="+DeviceID(r.Context()))
+		caller, _ := CallerKey(r.Context())
+		io.WriteString(w, "caller="+CallerName(r.Context())+" device="+DeviceID(r.Context())+" key="+caller.Machine)
 	}))
-	key, rec, _ := keys.Mint("GOG")
+	key, rec, _ := keys.Mint("GOG", "GOG")
 
-	if code, body := withKey(h, "/api/roster", key); code != 200 || body != "caller=GOG device=" {
+	if code, body := withKey(h, "/api/roster", key); code != 200 || body != "caller=GOG device= key=GOG" {
 		t.Fatalf("a read of the roster with the key: %d %q", code, body)
 	}
-	if code, body := withKey(h, "/api/recap?machine=local&pane=w1:p1", key); code != 200 || body != "caller=GOG device=" {
+	if code, body := withKeyMethod(h, "PUT", "/api/progress", key); code != 200 || body != "caller=GOG device= key=GOG" {
+		t.Fatalf("a progress line with the key: %d %q", code, body)
+	}
+	for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
+		if code, body := withKeyMethod(h, method, "/api/progress", key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
+			t.Fatalf("%s /api/progress with the key: %d %q", method, code, body)
+		}
+	}
+	if code, _ := withKeyMethod(h, "PUT", "/api/notes", key); code != 403 {
+		t.Fatalf("a note written with the key: %d", code)
+	}
+	if code, body := withKey(h, "/api/recap?machine=local&pane=w1:p1", key); code != 200 || body != "caller=GOG device= key=GOG" {
 		t.Fatalf("a read of a recap with the key: %d %q", code, body)
 	}
 	for _, path := range []string{"/api/tasks", "/api/tasks/3/comments"} {
-		if code, body := withKey(h, path, key); code != 403 || body != "this key is for reading the roster and a recap only" {
+		if code, body := withKey(h, path, key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 			t.Fatalf("%s with the key: %d %q", path, code, body)
 		}
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/tasks/7/start", key); code != 403 || body != "this key is for reading the roster and a recap only" {
+	if code, body := withKeyMethod(h, "POST", "/api/tasks/7/start", key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 		t.Fatalf("a task started with the key: %d %q", code, body)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/recap", key); code != 403 || body != "this key is for reading the roster and a recap only" {
+	if code, body := withKeyMethod(h, "POST", "/api/recap", key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 		t.Fatalf("a write to a read route with the key: %d %q", code, body)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/submit", key); code != 403 || body != "this key is for reading the roster and a recap only" {
+	if code, body := withKeyMethod(h, "POST", "/api/submit", key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 		t.Fatalf("submit with the key: %d %q", code, body)
 	}
-	if code, body := withKeyMethod(h, "POST", "/api/question/answer", key); code != 403 || body != "this key is for reading the roster and a recap only" {
+	if code, body := withKeyMethod(h, "POST", "/api/question/answer", key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 		t.Fatalf("answering a question with the key: %d %q", code, body)
 	}
 	if code, _ := withKey(h, "/api/agent-keys", key); code != 403 {
@@ -217,8 +309,15 @@ func TestGuardLetsAnAgentKeyDoTheReadsOnly(t *testing.T) {
 	if code, _ := withKey(h, "/api/roster", KeyPrefix+strings.Repeat("f", 48)); code != 401 {
 		t.Fatalf("a wrong key: %d", code)
 	}
-	if code, body := withKey(h, "/api/roster", testToken); code != 200 || body != "caller= device=" {
+	if code, body := withKey(h, "/api/roster", testToken); code != 200 || body != "caller= device= key=" {
 		t.Fatalf("the token: %d %q", code, body)
+	}
+	viewer, _, _ := keys.MintViewer("the office TV")
+	if code, body := withKey(h, "/api/roster", viewer); code != 200 || body != "caller=the office TV device= key=" {
+		t.Fatalf("a viewer's read of the roster: %d %q", code, body)
+	}
+	if code, body := withKeyMethod(h, "PUT", "/api/progress", viewer); code != 403 || body != "this link is for viewing only" {
+		t.Fatalf("a viewer's progress line: %d %q", code, body)
 	}
 	if _, err := keys.Revoke(rec.ID); err != nil {
 		t.Fatal(err)
@@ -241,7 +340,7 @@ func TestAKeyWithNoNameIsStillAnAgent(t *testing.T) {
 	h := g.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "caller="+CallerName(r.Context()))
 	}))
-	key, _, err := keys.Mint("   ")
+	key, _, err := keys.Mint("m", "   ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +351,7 @@ func TestAKeyWithNoNameIsStillAnAgent(t *testing.T) {
 
 func TestKeysUnderConcurrentUse(t *testing.T) {
 	keys := openKeys(t, t.TempDir())
-	key, _, _ := keys.Mint("GOG")
+	key, _, _ := keys.Mint("GOG", "GOG")
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
@@ -261,7 +360,7 @@ func TestKeysUnderConcurrentUse(t *testing.T) {
 			for j := 0; j < 20; j++ {
 				keys.Check(key)
 				if i == 0 {
-					keys.Mint("Roofr")
+					keys.Mint("Roofr", "Roofr")
 				}
 				keys.List()
 			}

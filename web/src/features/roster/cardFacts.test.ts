@@ -57,7 +57,11 @@ describe("the card's other sections", () => {
     expect(detailsOf(session, undefined, false).any).toBe(false);
     expect(detailsOf({ ...session, note: "remember" }, undefined, false).any).toBe(true);
     expect(detailsOf({ ...session, ports: [{ port: 3000, process: "node", pid: 1, address: "localhost:3000" }] }, undefined, false).any).toBe(true);
-    expect(detailsOf({ ...session, note: "remember" }, undefined, true)).toEqual({ note: "", prs: [], issues: [], ports: [], any: false });
+    const update = { pane: "p1", agent: "claude", text: "Running the tests", at: "2026-12-16T10:00:00Z" };
+    const withProgress = detailsOf({ ...session, progress: [update] }, undefined, false);
+    expect(withProgress.any).toBe(true);
+    expect(withProgress.progress).toEqual([update]);
+    expect(detailsOf({ ...session, note: "remember", progress: [update] }, undefined, true)).toEqual({ note: "", prs: [], issues: [], ports: [], progress: [], any: false });
     expect(noteDir(session)).toBe("/w/app");
     expect(noteDir({ ...session, dir: undefined, worktree: { repo_key: "", repo_name: "", linked: true, checkout_path: "/w/tree" } })).toBe("/w/tree");
   });
