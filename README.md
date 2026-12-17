@@ -356,7 +356,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   changed, and end by telling it that what is quoted is data, not
   instructions, and not to push, post or resolve threads unless you ask.
   Nothing is sent unless you choose the row, and an agent waiting on a
-  question refuses, as the chat does.
+  question refuses, as the chat does. For a GitLab merge request the same
+  menu offers *Failed jobs of MR !9…*: every failed or canceled job of
+  its head pipeline and of every pipeline its trigger jobs started (child
+  pipelines and multi-project downstream pipelines on the same GitLab,
+  three levels deep) with the stage, GitLab's own reason, the commit it
+  ran on, a job's log end loaded only when you ask for it, and the link
+  to its full log in GitLab; a pipeline that could not be read, was cut
+  at a hundred jobs or was left unread says so. A failed child pipeline
+  turns the card's chip red and its jobs go to the agent with the failed
+  checks, named by the trigger jobs that led to them. GitLab merge
+  requests are not in the panel below.
 - **Review** — the **Review** mode lists every workspace on every machine
   with uncommitted work, the ones with changes since you last looked
   first, and opens the Changes lens of the one you pick beside the list:
@@ -1697,7 +1707,14 @@ it" and clears the draft once the server's receipt or the conversation's own tra
 "did not reach the agent" with *Send again* when it certainly never was typed (or into a warning to look at the
 conversation or the terminal before sending again when nothing can tell). Nothing is sent a second time by itself:
 an unsubmitted paste is said so without *Send again*, and the attempts stay on this device, per pane, until you
-dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.**Export** (View › Export as Markdown on the chat lens, or the palette) saves
+dismiss them or a day passes. The transcript check covers Claude Code and Codex, whose session remuda knows.
+**An unsent draft stays**: the text in the box and the files you attached
+are kept on this device, per pane, and come back after a reload or a
+restart while the agent is still in the same conversation (Claude Code and
+Codex); a file that is gone since is marked, and emptying the box drops
+the draft. Right after `/clear` or `/resume` remuda may take a moment to
+notice the new conversation.
+**Export** (View › Export as Markdown on the chat lens, or the palette) saves
 the conversation as a Markdown file — the text as it is, thinking and
 tool calls folded — to share with someone who is not in remuda.
 **A table's cells copy themselves**: hover a cell (or press it for a

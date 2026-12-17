@@ -117,6 +117,11 @@ that stands out.
 - `Dialog` is the only modal: one scrim, a head with icon, title, controls and ×, Escape, focus in and back out,
   `#root` inert while open. `FormDialog` and `ConfirmDialog` build on it. A note in place is a `Notice` (tones error,
   success, warn, info, hint); a passing word is a toast.
+- **The failed jobs dialog** of a GitLab merge request (`.modal.pr-pipeline`, `features/pr/Pipeline.tsx`) reuses the
+  pull request panel's `.pr-group`, `.pr-check-row`, `.pr-check-name` and `.pr-log` rules: each pipeline a
+  `.pr-group` with its `.pr-group-head` (its commit's short sha in `--mono`) and its `.pr-group-body`, each job a
+  `.pr-check-name` that unfolds to its reason and the end of its log, its icons in the panel's tones (`.is-bad`,
+  `.is-good`, `.is-warn`, `.is-dim`).
 - Reuse a rule before writing one.
 
 ## Icons and marks

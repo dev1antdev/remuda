@@ -474,7 +474,7 @@ func MatchCodexLine(line []byte, q string) (Match, bool) {
 // history, rollout-<time>-<id>_<rollout id>.jsonl, the file that keeps the thread's id and replays the part of it that
 // stayed.
 func CodexSessionID(path string) string {
-	name := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	name := strings.TrimSuffix(baseName(path), ".jsonl")
 	if i := strings.Index(name, "_"); i >= 0 {
 		name = name[:i] // a revert's own rollout id is no part of the thread's
 	}

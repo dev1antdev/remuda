@@ -1,7 +1,12 @@
 # web/src/features/chat
 
 - `web/src/features/chat/attachments.ts` — `useAttachments` (upload at
-  once, chips with thumbnails); `lib/transfer.ts` has `filesFrom`
+  once, chips with thumbnails; `restore` brings back a kept draft's
+  uploaded files via `fileUrl`, flags a missing one through `fsStat`);
+  `draft.ts` / `useSavedDraft.ts` keep the composer's draft and its
+  uploaded attachments per pane on this device (`chat.draft:<machine>|<dir>|<pane>`,
+  not synced), restored only in the same conversation from
+  `GET /api/chat/conversation`; `lib/transfer.ts` has `filesFrom`
   (drop/paste → files; a pasted screenshot gets a name), `lib/text.ts`
   `shellQuote`. The chat composer (`chat/Composer.tsx`) inserts `@<rel>`
   at the caret and strips it when the chip is removed; the terminal lens

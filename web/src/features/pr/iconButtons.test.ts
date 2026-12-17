@@ -5,6 +5,7 @@ import detail from "./PRDetail.tsx?raw";
 import overview from "./Overview.tsx?raw";
 import comments from "./Comments.tsx?raw";
 import problem from "./GhProblem.tsx?raw";
+import pipeline from "./Pipeline.tsx?raw";
 
 // iconButtons are the opening tags of the icon-only buttons in a source, each with the line before it
 function iconButtons(source: string): { tag: string; before: string }[] {
@@ -18,7 +19,7 @@ function iconButtons(source: string): { tag: string; before: string }[] {
 
 describe("the pull request panel's icon-only buttons", () => {
   it("say what they do through a Tip and an aria-label, never a title alone (AGENTS.md)", () => {
-    for (const [name, source] of [["PRPanel", panel], ["PRLists", lists], ["PRDetail", detail], ["Overview", overview], ["Comments", comments], ["GhProblem", problem]] as const) {
+    for (const [name, source] of [["PRPanel", panel], ["PRLists", lists], ["PRDetail", detail], ["Overview", overview], ["Comments", comments], ["GhProblem", problem], ["Pipeline", pipeline]] as const) {
       const buttons = iconButtons(source);
       expect(buttons.length, name).toBeGreaterThan(0);
       for (const { tag, before } of buttons) {

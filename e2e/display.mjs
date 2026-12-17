@@ -2864,6 +2864,56 @@ async function runPass() {
   });
   await sceneScreens();
   await prScreens({ screen, palette, tap, present, until, evaluate, count, failed, check, onAgents, sleep });
+  // a GitLab merge request's failed jobs: the card's badge menu opens the dialog of its head and child pipelines, a job
+  // unfolds to its reason and the end of its log on demand (the "!9" badge is dressed on the notes workspace's pane)
+  await screen("pr-pipeline", {
+    open: async () => {
+      await onAgents();
+      await sidebarOpen();
+      DRESS[paneN] = {
+        agent: "claude",
+        status: "run",
+        title: "Inspect the failed jobs",
+        radar: { state: "working", since: now, last_active: now },
+        pr: {
+          url: "https://gitlab.example.com/team/app/-/merge_requests/9",
+          label: "MR !9",
+          status: { title: "Draw the failed jobs", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "", checks: { total: 2, pass: 1, fail: 1, pending: 0, skipped: 0 }, at: iso(now) },
+        },
+      };
+      const badgeOf = `[...document.querySelectorAll('.ws-pr')].find((b) => b.querySelector('.ws-pr-num')?.textContent === '!9')`;
+      const cardOf = `[...document.querySelectorAll('.ws-item')].find((item) => item.querySelector('.ws-pr-num')?.textContent === '!9')`;
+      if (!(await until(() => evaluate(`!!${badgeOf}`), 30))) throw new Error("the card of MR !9 never came");
+      const notesHead = `[...document.querySelectorAll('.ws-folder-head')].find((h) => h.querySelector('.ws-folder-name')?.textContent === 'notes')`;
+      if (await evaluate(`!!${notesHead}?.closest('.ws-folder.folded')`)) await tap(await mark(notesHead, "notes-folder"));
+      await tap(await mark(badgeOf, "mr-badge"));
+      if (!(await until(() => present("[role=menu] [role=menuitem]"), 2))) {
+        // a touch screen's tap on the badge opens the card's details; the workspace's ⋯ menu offers the same row
+        await key("Escape", "Escape");
+        await sleep(250);
+        await tap(await mark(`${cardOf}?.querySelector('.ws-menu-btn')`, "mr-menu"));
+      }
+      const row = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((i) => i.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "Упавшие задания MR !9" : "Failed jobs of MR !9")}))`;
+      if (!(await until(() => evaluate(`!!${row}`), 3))) throw new Error("the merge request's menu offers no failed jobs");
+      await tap(await mark(row, "pipeline-row"));
+      if (!(await until(() => present(".pr-pipeline .pr-group"), 6))) throw new Error("the failed jobs dialog did not open");
+      check((await count(".pr-pipeline .pr-check-name")) === 4, `the dialog lists ${await count(".pr-pipeline .pr-check-name")} failed jobs, not the head's three and the child's one`);
+      check(
+        await evaluate(`!![...document.querySelectorAll(".pr-pipeline .pr-check-row")].find((r) => r.textContent.includes("audit"))?.querySelector(".is-dim")`),
+        "a failure allowed to fail is not drawn skipped",
+      );
+      await evaluate(`[...document.querySelectorAll('.pr-pipeline .pr-check-name')].find((b) => b.textContent.trim() === 'unit')?.click()`);
+      if (!(await until(() => present(".pr-pipeline .pr-check-body"), 4))) failed("a failed job does not unfold");
+      const show = pass.lang === "ru" ? "Показать конец лога" : "Show the end of the log";
+      await evaluate(`[...document.querySelectorAll('.pr-pipeline .pr-check-body .linkish')].find((b) => b.textContent.includes(${JSON.stringify(show)}))?.click()`);
+      if (!(await until(() => present(".pr-pipeline .pr-log"), 6))) failed("the end of the log does not load on demand");
+    },
+    expect: [".pr-pipeline .pr-group", ".pr-pipeline .pr-check-name", ".pr-pipeline .pr-log"],
+    close: async () => {
+      delete DRESS[paneN];
+      await closeAll();
+    },
+  });
   await issueScreens();
   await repoScreens();
   await screen("float-terminal", {

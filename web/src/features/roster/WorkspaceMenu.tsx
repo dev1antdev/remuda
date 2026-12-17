@@ -15,7 +15,7 @@ import type { MenuItem } from "@/ui";
 import { killSession, muteWorkspace, unmuteWorkspace, type Machine, type Session } from "./api";
 import { leftWords, muteChoices, mutedUntil } from "./mute";
 import { actionLabel, actionsFor } from "./prActions";
-import { handPR } from "./prMenu";
+import { handPR, pipelineRow } from "./prMenu";
 import { cardDetailsRows, cardNoteRows, folderNoteRows } from "./cardMenu";
 import { prWords } from "./prStatus";
 import { isPullURL } from "@/features/pr/links";
@@ -94,6 +94,7 @@ export function workspaceMenuItems(m: Machine, session: Session, shown: Shown): 
   if (folder) rows.push({ sep: true }, ...folderRows(m, folder, basename(folder), session.icon, session.worktree || session.branch ? session : null, shown));
   if (pr) {
     rows.push({ sep: true }, { label: t("Open {pr}", { pr: pr.label }), icon: "external-link", hint: pr.status ? prWords(pr.status) : undefined, onSelect: () => openUrl(pr.url) });
+    if (chat && !shown.masked) rows.push(...pipelineRow(m.id, chat.id, pr));
     if (chat) for (const action of actionsFor(pr)) rows.push({ label: actionLabel(action, pr.label), icon: "send", onSelect: () => void handPR(action, m.id, chat.id, pr.label) });
   }
   const checkout = session.dir ?? folder;

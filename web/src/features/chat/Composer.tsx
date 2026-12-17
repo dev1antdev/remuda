@@ -1,8 +1,9 @@
 // The composer owns the draft, so typing never re-renders the transcript: attachments uploaded at once,
 // quick prompts, dictation, Enter to send (Shift+Enter a new line; on a phone the button sends), ↑ in an empty
 // line to bring back what was sent before; a quote of the answer put after what is typed; Alt+Enter keeps the text as a
-// note in the pane's shared queue (useQueue), sent only from the queue's own buttons. It is one box: the attachments' chips, the field
-// across its whole width, then a row of its tools with Stop and Send at its end.
+// note in the pane's shared queue (useQueue), sent only from the queue's own buttons. Its text and uploaded attachments
+// are kept on this device per pane and come back in the same conversation (`useSavedDraft`). It is one box: the
+// attachments' chips, the field across its whole width, then a row of its tools with Stop and Send at its end.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sendKeys } from "@/features/roster/api";
@@ -24,9 +25,10 @@ import { ModeChip, type ScreenMode } from "./ModeChip";
 import { QueueList } from "./QueueList";
 import { useQueue } from "./useQueue";
 import { withQuote } from "./quote";
+import { useSavedDraft } from "./useSavedDraft";
 import { t, tn } from "@/lib/i18n";
 
-export default function Composer({ machineId, paneId, working, dir, agent = "", quote, screen, liveAtSend, active: visible }: {
+export default function Composer({ machineId, paneId, working, dir, agent = "", quote, screen, liveAtSend, shownSession, active: visible }: {
   machineId: string;
   paneId: string;
   working: boolean;
@@ -35,6 +37,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
   quote?: { text: string; n: number }; // a quote of the answer to put in the box; n moves with every new one
   screen?: ScreenMode; // the chat's read of the pane's screen, for the permission mode chip of a Claude Code pane
   liveAtSend?: () => { session: string; turns: Turn[] } | null; // the pane's own live conversation, for a lost send's transcript check
+  shownSession?: string; // the session the chat shows: a change asks the pane's conversation again
   active: boolean; // the lens on screen: a hidden chat keeps its queue and waits
 }) {
   // the insertions read the draft through a ref: a state updater must stay free of side effects
@@ -91,6 +94,19 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
 
   // the paperclip steals focus, so the caret is remembered on every blur
   const caret = useRef<number | null>(null);
+  const saved = useSavedDraft({
+    machineId,
+    dir,
+    paneId,
+    shownSession,
+    text: draft,
+    items: att.items,
+    onRestore: (text, files) => {
+      caret.current = text.length;
+      setDraft(text);
+      att.restore(files);
+    },
+  });
   const dictation = useDictation((text) => {
     caret.current = null;
     setDraft((d) => (d ? d.replace(/\s*$/, " ") : "") + text);
@@ -202,6 +218,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     const rev = draftRev.current;
     const went = att.items.map((a) => a.id);
     setSending(true);
+    saved.sending({ sent, ids: went });
     try {
       const { id, outcome } = await delivery.send(text);
       if (outcome === "sent") {
@@ -212,7 +229,9 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
         pending.current.set(id, { rev, chips: went });
       }
       setError(null);
+      saved.settled(true);
     } catch (e) {
+      saved.settled(false);
       setError(errMsg(e));
     } finally {
       setSending(false);
@@ -296,7 +315,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
           {att.items.length > 0 && (
             <div className="attachments">
               {att.items.map((a) => (
-                <div key={a.id} className={`attachment${a.error ? " failed" : ""}${a.upload ? "" : " pending"}`} title={a.error ?? a.upload?.rel ?? a.file.name}>
+                <div key={a.id} className={`attachment${a.error ? " failed" : ""}${a.upload ? "" : " pending"}`} title={a.error ?? a.upload?.rel ?? a.name}>
                   {a.thumb ? (
                     <img src={a.thumb} alt="" />
                   ) : (
@@ -304,7 +323,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
                       <Icon name="file" size={18} />
                     </span>
                   )}
-                  <span className="attachment-name">{a.file.name}</span>
+                  <span className="attachment-name">{a.name}</span>
                   {!a.upload && !a.error && <span className="attachment-spin" />}
                   <Tip text={t("Remove")}>
                     <button type="button" className="icon-btn sm danger attachment-x" aria-label={t("Remove")} onClick={() => removeAttachment(a)}>
