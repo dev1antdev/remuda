@@ -57,6 +57,18 @@ export const worktrees: Dictionary = {
   "From PR #{n} · ": "Из PR #{n} · ",
   // after a create
   "Its workspace was open already: it is in front now.": "Его пространство уже было открыто — теперь оно впереди.",
+  // a worktree being made in the background, in the sidebar
+  "waiting for another worktree of this repository": "ждёт другой worktree этого репозитория",
+  "fetching from origin…": "забираю с origin…",
+  "checking out…": "извлекаю ветку…",
+  "copying the .worktreeinclude files…": "копирую файлы .worktreeinclude…",
+  "running the setup script…": "выполняю скрипт setup…",
+  "starting the agent…": "запускаю агента…",
+  "The fetch from origin failed: {error}": "Не удалось забрать с origin: {error}",
+  "The checkout failed: {error}": "Не удалось извлечь ветку: {error}",
+  "worktree-action|Retry": "Повторить",
+  "worktree-action|Dismiss": "Убрать",
+  "new worktree": "новый worktree",
   "The setup script runs first in the new worktree; the agent starts once it is done.": "Сначала в новом worktree идёт скрипт подготовки; агент запустится, когда он закончит.",
   "The setup script runs in the workspace's Setup tab.": "Скрипт подготовки идёт на вкладке Setup пространства.",
   // the remove dialog

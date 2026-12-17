@@ -124,6 +124,22 @@ export type Risk = { score: number; level: "low" | "medium" | "high"; reasons: R
 // JiraIssue is an issue a workspace's branch or agents name, as last read from the person's Jira site
 export type JiraIssue = { key: string; summary: string; status: string; category: string; assignee?: string; url: string };
 
+// CreationStep is the step a background worktree create is on: before its workspace exists (queued, fetch, checkout)
+// and after (files, setup, agent)
+export type CreationStep = "queued" | "fetch" | "checkout" | "files" | "setup" | "agent";
+
+// Creation is a worktree being made in the background, or one that failed and awaits Retry or Dismiss in the sidebar
+export type Creation = {
+  id: string;
+  root: string; // the repository's main folder, the folder the sidebar groups by
+  branch: string;
+  name?: string; // the workspace's name, when the person typed one
+  step: CreationStep;
+  failed?: boolean;
+  error?: string; // git's or the core's last line, for a failed one
+  started: string; // the moment it began, RFC 3339
+};
+
 export type Session = {
   id: string;
   name: string;
@@ -143,6 +159,7 @@ export type Session = {
   jira?: JiraIssue[]; // the Jira issues its branch and its agents name, once the person set a site
   ports?: ListeningPort[]; // the ports its processes listen on, as last read while a page looks (internal/ports)
   asleep?: Asleep; // put to sleep by the person: its agents left, waking resumes them (features/sleep)
+  creating?: CreationStep; // the step of the background create that opened this workspace, until it ends
   tabs: Tab[];
 };
 
@@ -224,6 +241,7 @@ export type Machine = {
   limits?: MachineLimits; // the agents' plan limits as the machine last reported them
   retiring?: RetiringHit[]; // what starts or runs there on a model or mode being retired
   resuming?: boolean; // the stopped chats are being resumed there now, pressed or by themselves: no Resume offered meanwhile
+  creating?: Creation[]; // background worktree creates whose workspace is not in this roster yet, and the ones that failed
 };
 
 // StoppedChat is a chat whose pane came back from a reboot as a bare shell: the agent it ran and the pane's title

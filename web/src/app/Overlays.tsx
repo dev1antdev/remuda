@@ -5,7 +5,6 @@
 import { addMachine, createSession, createTab, renameMachine, renameSession, renameTab, type Created } from "@/features/roster/api";
 import NewWorktreeDialog from "@/features/roster/worktree/NewWorktreeDialog";
 import RemoveWorktreeDialog from "@/features/roster/worktree/RemoveWorktreeDialog";
-import { madeWords } from "@/features/roster/worktree/made";
 import ProjectSettingsDialog from "@/features/roster/project/ProjectSettingsDialog";
 import IconDialog from "@/features/icons/IconDialog";
 import LeftoversDialog from "@/features/roster/LeftoversDialog";
@@ -177,8 +176,9 @@ export default function Overlays() {
           onMade={(made) => {
             actions.closeDialog();
             refresh();
-            if (made.pane) actions.selectPane(worktreeOn.id, made.pane);
-            for (const text of madeWords(made)) actions.notify(text, { error: !!made.warning && text === made.warning });
+            if (!made.opened) return; // a background create shows its progress in the sidebar and takes no focus
+            actions.selectPane(worktreeOn.id, made.pane);
+            actions.notify(t("Its workspace was open already: it is in front now."));
           }}
         />
       )}

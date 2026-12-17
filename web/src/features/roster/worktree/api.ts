@@ -1,11 +1,9 @@
 // The New worktree dialog's and the remove dialog's calls.
 
 import { getJSON, sendJSON, withMachine } from "@/lib/http";
-import { t } from "@/lib/i18n";
 import type { Settings } from "../project/project";
 import type { Outcome } from "../tidy";
 import type { StartExtras } from "../api";
-import { includedWords, type Included } from "../included";
 import type { Pick } from "./plan";
 import type { Lists, Source } from "./sources";
 
@@ -26,22 +24,20 @@ export const fetchOrigin = (machine: string, root: string): Promise<void> => sen
 
 export type NewWorktree = { machine: string; workspace: string; root: string; branch: string; base: string; name: string; agent: string; pick: Pick; setup: "" | "run" | "skip" } & StartExtras;
 
-// Made is what a create answers: the pane to show, whether it opened a workspace that stood there already, how the
-// setup runs, and what of it to say
-export type Made = { pane: string; opened: boolean; setup?: "first" | "tab"; warning?: string; notes: string[] };
+// Made is what a create answers: a workspace standing open already (its pane to show), or a background creation the
+// sidebar shows the progress of, named by its id
+export type Made = { opened: true; pane: string } | { opened: false; creation: string };
 
 export async function createFrom(req: NewWorktree): Promise<Made> {
-  const body = await sendJSON<{ pane: string; opened?: boolean; setup?: "first" | "tab"; agent_error?: string; setup_error?: string; included?: Included; include_error?: string; notes?: string[] }>("POST", "/api/worktrees", req);
-  const included = includedWords(body.included, body.include_error);
-  const notes = [...(body.notes ?? []), ...(body.setup_error ? [body.setup_error] : []), ...(included ? [included] : [])];
-  return {
-    pane: body.pane,
-    opened: !!body.opened,
-    setup: body.setup,
-    warning: body.agent_error ? t("Created, but the agent failed to start: {error}", { error: body.agent_error }) : undefined,
-    notes,
-  };
+  const body = await sendJSON<{ pane?: string; opened?: boolean; creation?: string }>("POST", "/api/worktrees", req);
+  if (body.creation) return { opened: false, creation: body.creation };
+  return { opened: true, pane: body.pane ?? "" };
 }
+
+// Retry repeats a failed background create as Create would be made again; Dismiss forgets it, touching nothing else
+export const retryCreation = (machine: string, id: string): Promise<unknown> => sendJSON("POST", `/api/worktrees/creations/${q(id)}/retry`, { machine });
+
+export const dismissCreation = (machine: string, id: string): Promise<unknown> => sendJSON("DELETE", withMachine(`/api/worktrees/creations/${q(id)}`, machine));
 
 // Removal is the remove dialog's table, read on the worktree's machine
 export type Removal = {
