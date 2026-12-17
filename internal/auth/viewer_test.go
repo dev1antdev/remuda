@@ -68,6 +68,11 @@ func TestViewerKeyReadsAndNeverTypes(t *testing.T) {
 	if !rec.Allows("GET", "/api/roster") || rec.Allows("POST", "/api/roster") || rec.Allows("GET", "/api/tasks") {
 		t.Fatal("Allows for the viewer scope")
 	}
+	for _, path := range []string{"/api/feed/read", "/api/feed/clear"} {
+		if ViewerAllows("POST", path) || rec.Allows("POST", path) {
+			t.Fatalf("a viewer may POST %s", path)
+		}
+	}
 }
 
 func TestViewerLinkSignsAScreenInReadOnly(t *testing.T) {

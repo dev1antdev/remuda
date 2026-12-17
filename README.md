@@ -763,7 +763,8 @@ on), **Resume after restart** a chat a reboot stopped, and **Reopen a
 closed agent** one you closed. A workspace you closed before the rollback
 is gone from the document; open a workspace on its folder and start an
 agent on the conversation there. Nothing in your transcripts is deleted
-and nothing has to be reinstalled.
+and nothing has to be reinstalled. Activity's read marks are lost on the
+way back: every entry reads as read.
 
 **Put a workspace to sleep, wake it later.** "Sleep…" in a workspace's
 ⋯ menu (or the palette) asks every agent in it to leave the way you
@@ -1688,15 +1689,22 @@ says so and its tab stays, the denied calls listed there.
 **Activity** (the bell in the header) is what happened while you were
 away: every finish, question, watchdog note, failed schedule, trigger and
 workspace ready for another look, by day, newest first, from every machine — the same things the
-pushes carry, kept whether or not a device is subscribed. A row opens
-its pane; the bell wears a dot until you look. Chips at the top narrow
+pushes carry, kept whether or not a device is subscribed. It is an inbox
+shared across your devices: every new entry is unread until you mark it
+read — a row's own button marks it read or unread, a click opens its pane
+and marks that entry read, and opening the panel marks nothing — and the
+bell wears a dot while anything unread remains. Chips at the top narrow
 the list to a kind — questions, finishes, watchdog notes, triggers,
-schedules, budgets, review, machines, what was sent — and a select to
-one machine, each chip saying how many it holds; the bell's tooltip
-says when a filter is on. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
+schedules, budgets, review, machines, what was sent — with an Unread
+switch that keeps the unread entries and the questions an agent still
+waits on, and a select to one machine, each chip saying how many it holds;
+the bell's tooltip says when a filter is on. The panel's menu marks
+everything shown read or clears the read entries (after a confirm naming
+the count) — a question an agent still waits on stays, checked with its
+core as the clear runs. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
 quiet row there as well — "iPhone sent «yes» to api · w3:p1" — so you
-can see afterwards what went where from which device; those rows light
-no dot.
+can see afterwards what went where from which device; those rows are
+born read and light no dot.
 
 **Code is coloured** in the chat's fenced blocks and in the Changes lens's
 diffs — Go, TypeScript, Python, shell, JSON, YAML, TOML, CSS, HTML, Rust,
