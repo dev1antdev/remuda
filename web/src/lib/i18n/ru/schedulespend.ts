@@ -15,4 +15,5 @@ export const schedulespend: Dictionary = {
   "{n} without usage data": ["{n} без данных о расходе", "{n} без данных о расходе", "{n} без данных о расходе"],
   "{n} still running": ["{n} ещё идёт", "{n} ещё идут", "{n} ещё идут"],
   "Usage is not counted for {agent}": "Расход для {agent} не считается",
+  "Usage is not counted for {agent} on Windows": "Расход для {agent} на Windows не считается",
 };

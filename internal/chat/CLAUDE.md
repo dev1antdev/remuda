@@ -84,4 +84,12 @@
   call's result + 2 s; or a background launch ended in the run) and `Reader.Whole`; an unmatched required spawn is
   an error, an unfinished subagent is `transcript.ErrSubagentNotDone`; responses are deduped by `MessageID`
   (parents once in `RunTurns`, fork copies here), none → `ErrNoUsage`; priced by `usage.Accumulator`; no prompt →
-  `ErrPromptNotFound`.
+  `ErrPromptNotFound`. A Codex conversation (`runspend_codex.go`, tested in `runspend_codex_test.go` on the real
+  rollouts under `transcript/testdata/codex-delegation`) goes through `codexRunSpent`: the root rollout is refused
+  when reverted or a child (`session_id` not its own id); the run is `transcript.CodexThread.Run`; its records are the
+  own token records of the root and of every child thread at any depth found through a run turn's `SubAgentActivity
+  started` (resolved by `Reader.ResolveSession("codex", "", "id", id)`, at most `maxCodexThreads` 64, a child of
+  another session or id refused) whose `root_turn_id` is a run turn; every run turn must be ended and every child's
+  spawner must have recorded `completed`/`interrupted`, else `transcript.ErrBackgroundRunning`; any `Unread` run turn,
+  a reported child not found, a short read or a reverted thread is an error; each response id once, none →
+  `ErrNoUsage`. Gemini and opencode → "its agent's usage is not counted".

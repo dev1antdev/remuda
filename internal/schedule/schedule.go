@@ -107,6 +107,9 @@ func New(dir string, submit Submit, notify func(push.Payload)) *Store {
 	if st.runs.Since.IsZero() {
 		st.runs.Since = st.now()
 	}
+	if st.runs.CodexSince.IsZero() {
+		st.runs.CodexSince = st.now()
+	}
 	var list []*Schedule
 	if err := state.LoadJSON(dir, file, &list); err != nil {
 		log.Printf("%s is unreadable (%v): no schedules until it is fixed", file, err)

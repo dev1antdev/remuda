@@ -14,7 +14,7 @@ const totals = (input: number, output: number, cost: number, turns: number, unkn
   unknown,
 });
 
-const report = (since = "2026-12-10T00:00:00Z", counted_since = "2026-12-01T00:00:00Z"): Pick<ScheduleSpendReport, "since" | "counted_since"> => ({
+const report = (since = "2026-12-10T00:00:00Z", counted_since = "2026-12-01T00:00:00Z"): { since: string; counted_since: string } => ({
   since,
   counted_since,
 });
@@ -85,27 +85,46 @@ describe("spendWords", () => {
       ),
     ).toBe("2 runs · last run without usage data · 2 without usage data");
   });
+  it("shows a last run in tokens when its model has no price", () => {
+    const total = totals(700_000, 300_000, 0, 3, 3);
+    total.cache_read = 400_000;
+    expect(
+      spendWords(
+        spend({
+          runs: 3,
+          measured: 3,
+          total,
+          last: { at: "2026-12-16T10:00:00Z", state: "measured", spent: totals(100, 10, 0, 1, 1) },
+        }),
+        report(),
+      ),
+    ).toBe("3 runs · 1.4M tokens · no price for its model · last run 110 tokens");
+  });
 });
 
 describe("agentSpendWords", () => {
   const full: ScheduleSpendReport = {
     since: "2026-12-10T00:00:00Z",
     days: 7,
-    counted_since: "2026-12-01T00:00:00Z",
-    counted: ["claude"],
+    counted: { claude: "2026-12-01T00:00:00Z", codex: "2026-12-15T00:00:00Z" },
+    not_on_windows: ["codex"],
     schedules: { a: spend() },
   };
   it("shows an automation's runs when it has any in the period", () => {
-    expect(agentSpendWords({ id: "a", agent: "claude" }, full, "Claude Code")).toBe("1 run · 110 tokens · ~$0.42");
+    expect(agentSpendWords({ id: "a", agent: "claude" }, full, "Claude Code", false)).toBe("1 run · 110 tokens · ~$0.42");
   });
-  it("says usage is not counted for another agent", () => {
-    expect(agentSpendWords({ id: "c", agent: "codex" }, full, "Codex")).toBe("Usage is not counted for Codex");
+  it("says usage is not counted for an uncounted agent", () => {
+    expect(agentSpendWords({ id: "g", agent: "gemini" }, full, "Gemini", false)).toBe("Usage is not counted for Gemini");
   });
-  it("shows a swapped Claude Code run of a not-counted automation", () => {
-    const swapped = { ...full, schedules: { c: spend() } };
-    expect(agentSpendWords({ id: "c", agent: "codex" }, swapped, "Codex")).toBe("1 run · 110 tokens · ~$0.42");
+  it("says usage is not counted for Codex on Windows", () => {
+    expect(agentSpendWords({ id: "c", agent: "codex" }, full, "Codex", true)).toBe("Usage is not counted for Codex on Windows");
   });
-  it("says a counted automation had no runs in the period", () => {
-    expect(agentSpendWords({ id: "b", agent: "claude" }, full, "Claude Code")).toBe("No runs in this period");
+  it("shows a swapped run of an uncounted automation", () => {
+    const swapped = { ...full, schedules: { g: spend() } };
+    expect(agentSpendWords({ id: "g", agent: "gemini" }, swapped, "Gemini", false)).toBe("1 run · 110 tokens · ~$0.42");
+  });
+  it("says a counted automation had no runs in the period, or none since its agent's counting began", () => {
+    expect(agentSpendWords({ id: "b", agent: "claude" }, full, "Claude Code", false)).toBe("No runs in this period");
+    expect(agentSpendWords({ id: "c", agent: "codex" }, full, "Codex", false)).toBe(`No runs since ${fmtDate("2026-12-15T00:00:00Z")}`);
   });
 });

@@ -125,11 +125,14 @@
   project's agents and the second opinion's dialog); a row names a
   switch that is on (" · denies instead of asking") and the last run's
   denied calls (`deniedWords` in `agent.ts`)).
-  **What the runs spent** (`runs.go`, tested in `runs_test.go`): only **Claude Code** agent schedules
-  (`CountedAgent`) are counted — another agent's run is not recorded and the panel's row says `Usage is not
-  counted for {agent}`. `<state>/schedule-runs.json` keeps the book (`Run`: id, schedule, machine, pane, at,
-  prompt until measured, `delivered`, `spent` (`usage.Totals`), `missing` why), runs kept `RunsKept` 90 days,
-  `since` when counting began; `Store.Delivered` is the launcher's report of the first prompt's delivery
+  **What the runs spent** (`runs.go`, tested in `runs_test.go`): **Claude Code** and **Codex** agent schedules
+  (`CountedAgents`; `Counted(agent, windows)`) are counted — another agent's run is not recorded and the panel's row
+  says `Usage is not counted for {agent}`. `NotOnWindows` (`codex`) is not recorded on a Windows PC (`Agents.Windows`,
+  the app's machine OS) and its row says `Usage is not counted for {agent} on Windows`. `<state>/schedule-runs.json`
+  keeps the book (`Run`: id, schedule, machine, pane, at, prompt until measured, `delivered`, `spent`
+  (`usage.Totals`), `missing` why), runs kept `RunsKept` 90 days, `since` when Claude Code counting began and
+  `codex_since` when Codex's did (a book from before gets it at `New`); `Store.Delivered` is the launcher's report
+  of the first prompt's delivery
   (`StartInFolder`'s callback); a failed start removes the run; `Put` moving a schedule to another machine and
   `Delete` mark `missing` / drop its runs. The run is recorded **before** `Agents.Start`; a run still unmeasured
   when the next run of its schedule is recorded (or started on another machine, or whose tab went `Gone`, or whose
@@ -144,8 +147,10 @@
   run is `sweepAfter` old or past `UnmeasuredAfter` (24 h), never closes, pushes or touches `LastPane`; it shares
   `through(status, worked, answer)` with `previousRun`. `Store.Spend(since)` totals each schedule's runs in the
   period (`runs`, `measured`, `running`, `missing`, `total`, `last`; a running run past `UnmeasuredAfter` reads
-  `missing`) and carries `CountedSince`, `Counted`; `GET /api/schedules/spend?days=&tz=` (days default 7, clamped
-  90, `periodOf` shared with `/api/usage`). The panel (`features/schedules/spend.ts`, tested) draws a period
+  `missing`) and carries `Counted` (each counted agent's counting date) and `NotOnWindows`;
+  `GET /api/schedules/spend?days=&tz=` (days default 7, clamped 90, `periodOf` shared with `/api/usage`) writes
+  `counted` (agent → date) and `not_on_windows`. The panel (`features/schedules/spend.ts`, tested) draws a period
   picker from `PERIODS` (`features/usage/format.ts`) and one `.schedule-sub` line per agent row (`spendWords`,
-  `agentSpendWords`): never `$0` for missing data, `no price for its model` / `+ unpriced tokens` for unpriced
-  tokens.
+  `agentSpendWords` with the machine's Windows flag): never `$0` for missing data, `no price for its model` /
+  `+ unpriced tokens` for unpriced tokens, a wholly unpriced last run in tokens (`last run 110 tokens`), and the
+  explicit Windows line for Codex.
