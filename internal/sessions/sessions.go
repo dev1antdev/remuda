@@ -520,30 +520,34 @@ func (in *Input) FirstPrompt(client Prompter, ref events.PaneRef, text string, t
 // ErrAgentWorking: the agent is in the middle of a turn, and a schedule's prompt waits for its next run rather than piling up behind it.
 var ErrAgentWorking = errors.New("the agent is still working; nothing was sent")
 
+// FolderPane is the agent pane SubmitToFolder took a text to, or would have: its id, its title for words, its agent.
+type FolderPane struct{ Pane, Title, Agent string }
+
 // SubmitToFolder gives the text to the agent running in a machine's folder, the scheduler's door: never while that agent
-// works (ErrAgentWorking) or asks something (ErrAgentBusy); the pane's title names where it went, or would have.
-func (in *Input) SubmitToFolder(machineID, dir, text string) (string, error) {
+// works (ErrAgentWorking) or asks something (ErrAgentBusy); the pane names where it went, or would have.
+func (in *Input) SubmitToFolder(machineID, dir, text string) (FolderPane, error) {
 	mc, err := in.Machines.Get(machineID)
 	if err != nil {
-		return "", err
+		return FolderPane{}, err
 	}
 	client, _, err := mc.Ready()
 	if err != nil {
-		return "", err
+		return FolderPane{}, err
 	}
 	snap, _ := in.Watch.Snapshot(machineID)
 	if snap == nil {
-		return "", fmt.Errorf("%s has no snapshot yet", mc.Label())
+		return FolderPane{}, fmt.Errorf("%s has no snapshot yet", mc.Label())
 	}
 	pane := snap.AgentPaneIn(dir)
 	if pane == nil {
-		return "", fmt.Errorf("no agent is running in %s on %s", dir, mc.Label())
+		return FolderPane{}, fmt.Errorf("no agent is running in %s on %s", dir, mc.Label())
 	}
+	found := FolderPane{Pane: pane.PaneID, Title: pane.DisplayTitle(), Agent: pane.Agent}
 	if pane.AgentStatus == coreapi.StatusWorking {
-		return pane.DisplayTitle(), ErrAgentWorking
+		return found, ErrAgentWorking
 	}
 	if err := in.SubmitToAgent(client, events.PaneRef{Machine: machineID, Pane: pane.PaneID}, text); err != nil {
-		return pane.DisplayTitle(), err
+		return found, err
 	}
-	return pane.DisplayTitle(), nil
+	return found, nil
 }

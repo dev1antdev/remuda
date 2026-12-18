@@ -12,7 +12,7 @@ import { Dialog, Empty, Icon, Logo, Notice, Tip } from "@/ui";
 import { agentWords, deniedWords, watchedWords } from "./agent";
 import { PERIODS } from "@/features/usage/format";
 import Select from "@/ui/Select";
-import { agentSpendWords } from "./spend";
+import { agentSpendWords, promptSpendWords } from "./spend";
 import { deleteSchedule, fetchScheduleSpend, fetchSchedules, putSchedule, runSchedule, type Schedule } from "./api";
 import { NEVER } from "./cron";
 import { cronWords } from "./cronWords";
@@ -73,68 +73,72 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
       )}
       {items && items.length === 0 && !editing && <Empty small icon="calendar" title={t("No schedules yet.")} />}
       <div className="schedules-list">
-        {items?.map((s) => (
-          <div key={s.id} className={`schedule${s.enabled ? "" : " off"}`}>
-            <input type="checkbox" checked={s.enabled} title={s.enabled ? t("On") : t("Off")} aria-label={s.enabled ? t("On") : t("Off")} onChange={(e) => toggle(s, e.target.checked)} />
-            <div className="schedule-copy">
-              <div className="schedule-label">
-                {kindOf(s) === "scene" && <Icon name="layers" size={12} className="schedule-kind-mark" aria-label={t("Runs a scene")} />}
-                {kindOf(s) === "agent" && (
-                  <span className="schedule-agent-mark" aria-label={t("Starts {agent}", { agent: agentLabel(s.agent) })}>
-                    <Logo agent={s.agent ?? ""} />
-                  </span>
-                )}
-                {s.label}
-              </div>
-              <div className="schedule-sub">
-                {cronWords(s.cron) ?? <code>{s.cron}</code>} ·{" "}
-                {kindOf(s) === "scene"
-                  ? sceneScheduleWords(s, scenes)
-                  : kindOf(s) === "agent"
-                    ? agentWords(s, machineLabel(machines, s.machine), basename(s.dir), agentLabel(s.agent))
-                    : `${machineLabel(machines, s.machine)} · ${basename(s.dir)}`}
-                {watchedWords(s) && <span> · {watchedWords(s)}</span>}
-                {s.enabled && s.next && s.next !== NEVER && <span> · {t("next {when}", { when: whenAhead(s.next) })}</span>}
-                {s.last_run && s.last_run !== NEVER && (
-                  <>
-                    {" · "}
-                    <span className={resultTone(s)}>
-                      {t("last {ago}: {result}", { ago: ago(s.last_run), result: resultWords(s) })}
+        {items?.map((s) => {
+          const promptSpend = kindOf(s) === "prompt" && spend ? promptSpendWords(s, spend) : undefined;
+          return (
+            <div key={s.id} className={`schedule${s.enabled ? "" : " off"}`}>
+              <input type="checkbox" checked={s.enabled} title={s.enabled ? t("On") : t("Off")} aria-label={s.enabled ? t("On") : t("Off")} onChange={(e) => toggle(s, e.target.checked)} />
+              <div className="schedule-copy">
+                <div className="schedule-label">
+                  {kindOf(s) === "scene" && <Icon name="layers" size={12} className="schedule-kind-mark" aria-label={t("Runs a scene")} />}
+                  {kindOf(s) === "agent" && (
+                    <span className="schedule-agent-mark" aria-label={t("Starts {agent}", { agent: agentLabel(s.agent) })}>
+                      <Logo agent={s.agent ?? ""} />
                     </span>
-                  </>
+                  )}
+                  {s.label}
+                </div>
+                <div className="schedule-sub">
+                  {cronWords(s.cron) ?? <code>{s.cron}</code>} ·{" "}
+                  {kindOf(s) === "scene"
+                    ? sceneScheduleWords(s, scenes)
+                    : kindOf(s) === "agent"
+                      ? agentWords(s, machineLabel(machines, s.machine), basename(s.dir), agentLabel(s.agent))
+                      : `${machineLabel(machines, s.machine)} · ${basename(s.dir)}`}
+                  {watchedWords(s) && <span> · {watchedWords(s)}</span>}
+                  {s.enabled && s.next && s.next !== NEVER && <span> · {t("next {when}", { when: whenAhead(s.next) })}</span>}
+                  {s.last_run && s.last_run !== NEVER && (
+                    <>
+                      {" · "}
+                      <span className={resultTone(s)}>
+                        {t("last {ago}: {result}", { ago: ago(s.last_run), result: resultWords(s) })}
+                      </span>
+                    </>
+                  )}
+                </div>
+                {kindOf(s) === "agent" && spend && (
+                  <div className="schedule-sub">{agentSpendWords(s, spend, agentLabel(s.agent), onWindows(machines.find((m) => m.id === s.machine)))}</div>
+                )}
+                {promptSpend && <div className="schedule-sub">{promptSpend}</div>}
+                {deniedWords(s) && (
+                  <div className="schedule-denied">
+                    <Icon name="alert-triangle" size={12} /> {deniedWords(s)}
+                  </div>
                 )}
               </div>
-              {kindOf(s) === "agent" && spend && (
-                <div className="schedule-sub">{agentSpendWords(s, spend, agentLabel(s.agent), onWindows(machines.find((m) => m.id === s.machine)))}</div>
-              )}
-              {deniedWords(s) && (
-                <div className="schedule-denied">
-                  <Icon name="alert-triangle" size={12} /> {deniedWords(s)}
-                </div>
-              )}
+              <Tip text={t("Run now")}>
+                <button type="button" className="icon-btn" aria-label={t("Run now")} onClick={() => void runSchedule(s.id ?? "").then(() => { reload(); reloadSpend(); }, fail)}>
+                  <Icon name="zap" size={14} />
+                </button>
+              </Tip>
+              <Tip text={t("Edit")}>
+                <button type="button" className="icon-btn" aria-label={t("Edit")} onClick={() => setEditing(s)}>
+                  <Icon name="sliders" size={14} />
+                </button>
+              </Tip>
+              <Tip text={t("Delete")}>
+                <button
+                  type="button"
+                  className="icon-btn danger"
+                  aria-label={t("Delete")}
+                  onClick={() => ask(t("Delete the schedule “{label}”?", { label: s.label }), t("Delete"), () => void deleteSchedule(s.id ?? "").then(reload, fail))}
+                >
+                  <Icon name="trash" size={14} />
+                </button>
+              </Tip>
             </div>
-            <Tip text={t("Run now")}>
-              <button type="button" className="icon-btn" aria-label={t("Run now")} onClick={() => void runSchedule(s.id ?? "").then(() => { reload(); reloadSpend(); }, fail)}>
-                <Icon name="zap" size={14} />
-              </button>
-            </Tip>
-            <Tip text={t("Edit")}>
-              <button type="button" className="icon-btn" aria-label={t("Edit")} onClick={() => setEditing(s)}>
-                <Icon name="sliders" size={14} />
-              </button>
-            </Tip>
-            <Tip text={t("Delete")}>
-              <button
-                type="button"
-                className="icon-btn danger"
-                aria-label={t("Delete")}
-                onClick={() => ask(t("Delete the schedule “{label}”?", { label: s.label }), t("Delete"), () => void deleteSchedule(s.id ?? "").then(reload, fail))}
-              >
-                <Icon name="trash" size={14} />
-              </button>
-            </Tip>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {editing && (
         <ScheduleEditor

@@ -12,6 +12,8 @@ import (
 // The reasons a run has no figure.
 var (
 	ErrPromptNotFound = errors.New("its prompt is not in the conversation")
+	ErrPromptNotSent  = errors.New("its prompt is not the first thing written in the conversation after it was sent")
+	ErrMessageMidRun  = errors.New("a message was sent to it while it worked")
 	ErrNoUsage        = errors.New("no usage was recorded for it")
 )
 
@@ -20,8 +22,9 @@ var (
 const finishSlack = 2 * time.Second
 
 // RunSpent is what one scheduled run spent in the pane's own conversation (never another session of its folder); a
-// pane whose session the machine has not named yet is asked about once more first.
-func (c *Service) RunSpent(machineID, paneID, prompt string) (usage.Totals, error) {
+// pane whose session the machine has not named yet is asked about once more first. A timed prompt's span is placed
+// on the agent machine's clock; the zero Sent keeps the anchor on the last matching text.
+func (c *Service) RunSpent(machineID, paneID, prompt string, sent transcript.Sent) (usage.Totals, error) {
 	mc, err := c.Machines.Get(machineID)
 	if err != nil {
 		return usage.Totals{}, err
@@ -48,13 +51,22 @@ func (c *Service) RunSpent(machineID, paneID, prompt string) (usage.Totals, erro
 	if conv.Path == "" {
 		return usage.Totals{}, errors.New("its conversation was not found")
 	}
-	return conv.RunSpent(prompt)
+	var span transcript.Span
+	if sent.Timed() {
+		lo, hi, err := conv.reader.ClockOffset()
+		if err != nil {
+			return usage.Totals{}, err
+		}
+		span = sent.OnMachine(lo, hi)
+	}
+	return conv.RunSpent(prompt, span)
 }
 
 // RunSpent is what the turns one prompt set off spent: their API responses and those of every subagent their Agent
 // calls spawned, each response once, priced as the meter prices them; an error where any of it cannot be read whole
-// or is not finished (transcript.ErrSubagentNotDone).
-func (conv Conversation) RunSpent(prompt string) (usage.Totals, error) {
+// or is not finished (transcript.ErrSubagentNotDone). A span set anchors the run on the first text of the person's
+// written in it (transcript.RunTurnsWritten); the zero span on the last matching text.
+func (conv Conversation) RunSpent(prompt string, span transcript.Span) (usage.Totals, error) {
 	if conv.reader == nil || conv.Path == "" {
 		return usage.Totals{}, errors.New("its conversation was not found")
 	}
@@ -69,27 +81,55 @@ func (conv Conversation) RunSpent(prompt string) (usage.Totals, error) {
 	if err != nil {
 		return usage.Totals{}, err
 	}
+	windowed := !span.After.IsZero()
 	versions := make([]transcript.Version, len(paths))
 	files := make([][]transcript.Turn, len(paths))
+	read := make([]bool, len(paths))
 	for i, path := range paths {
 		v, err := conv.reader.Version(path)
 		if err != nil {
 			return usage.Totals{}, err
 		}
+		versions[i] = v
+		if windowed && v.Time().Add(time.Second).Before(span.After) {
+			continue // untouched since before the window: nothing in it is the run's
+		}
 		turns, err := conv.reader.Turns(path, v)
 		if err != nil {
 			return usage.Totals{}, err
 		}
-		versions[i] = v
+		read[i] = true
 		files[i] = turns
 	}
-	run, file, ok := transcript.RunTurns(files, prompt)
-	if !ok {
-		return usage.Totals{}, ErrPromptNotFound
+	var run []transcript.Turn
+	var file int
+	var ok bool
+	if windowed {
+		run, file, ok = transcript.RunTurnsWritten(files, prompt, span)
+		if !ok {
+			return usage.Totals{}, ErrPromptNotSent
+		}
+	} else {
+		run, file, ok = transcript.RunTurns(files, prompt)
+		if !ok {
+			return usage.Totals{}, ErrPromptNotFound
+		}
 	}
 	for i := file + 1; i < len(paths); i++ {
+		if !read[i] {
+			continue
+		}
 		if !conv.reader.Whole(versions[i]) {
 			return usage.Totals{}, errors.New("a part of its conversation is too long to read whole")
+		}
+	}
+	if windowed {
+		for _, t := range run {
+			for _, p := range t.Parts {
+				if p.Type == "queued" {
+					return usage.Totals{}, ErrMessageMidRun
+				}
+			}
 		}
 	}
 	if pending := transcript.BackgroundPending(run); len(pending) > 0 {

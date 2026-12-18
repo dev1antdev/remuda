@@ -67,3 +67,10 @@ export function agentSpendWords(schedule: Pick<Schedule, "id" | "agent">, report
   if (windows && report.not_on_windows.includes(agent)) return t("Usage is not counted for {agent} on Windows", { agent: agentName });
   return spendWords(undefined, period);
 }
+
+// promptSpendWords is a prompt automation's line: its counted runs in the period, undefined when it had none
+export function promptSpendWords(schedule: Pick<Schedule, "id">, report: ScheduleSpendReport): string | undefined {
+  const spend = report.schedules[schedule.id ?? ""];
+  if (!spend) return undefined;
+  return spendWords(spend, { since: report.since, counted_since: report.prompt_counted_since });
+}

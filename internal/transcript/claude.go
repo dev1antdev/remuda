@@ -37,6 +37,9 @@ type Part struct {
 	// Record is the uuid of the record the part came from, where the format has one: what tells a part a compaction
 	// copied into the next file from new work.
 	Record string `json:"-"`
+	// Written is the record's own time on a part of the person's turn, where the format has one: what places a prompt
+	// on the machine's clock. Not served.
+	Written string `json:"-"`
 }
 
 // Turn is one chat turn. Adjacent assistant records merge into one turn.
@@ -424,6 +427,9 @@ func parseRecords(r io.Reader, keepSidechain bool) ([]Turn, error) {
 
 	appendPart := func(role, ts, uuid string, p Part) {
 		p.Record = uuid
+		if role == "user" {
+			p.Written = ts
+		}
 		n := len(turns)
 		if n > 0 && turns[n-1].Role == role {
 			t := &turns[n-1]

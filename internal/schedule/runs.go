@@ -60,7 +60,8 @@ var backgroundRetry = 2 * time.Minute
 // sweepAfter is how long a run is left to its own status change before the sweep looks at it.
 var sweepAfter = time.Minute
 
-// Run is one run of an agent schedule that started a counted agent, and what it spent once it was through.
+// Run is one run of an agent schedule that started a counted agent, or of a prompt schedule that reached Claude Code,
+// and what it spent once it was through.
 type Run struct {
 	ID        string        `json:"id"`
 	Schedule  string        `json:"schedule"`
@@ -69,14 +70,17 @@ type Run struct {
 	At        time.Time     `json:"at"`
 	Prompt    string        `json:"prompt,omitempty"`    // what it was given, kept until it is measured
 	Delivered bool          `json:"delivered,omitempty"` // the launcher said its first prompt reached the agent
+	SentFrom  time.Time     `json:"sent_from,omitzero"`  // a prompt run: just before its delivery was asked, on remuda's clock
+	SentBy    time.Time     `json:"sent_by,omitzero"`    // just after the delivery returned
 	Spent     *usage.Totals `json:"spent,omitempty"`
 	Missing   string        `json:"missing,omitempty"` // why it has no figure
 }
 
 type runBook struct {
-	Since      time.Time `json:"since"`                 // when Claude Code counting began
-	CodexSince time.Time `json:"codex_since,omitempty"` // when Codex counting began
-	Runs       []Run     `json:"runs"`
+	Since       time.Time `json:"since"`                 // when Claude Code counting began
+	CodexSince  time.Time `json:"codex_since,omitempty"` // when Codex counting began
+	PromptSince time.Time `json:"prompt_since,omitzero"` // when prompt runs began to be counted
+	Runs        []Run     `json:"runs"`
 }
 
 // runningRun says whether a run still awaits its figure.
@@ -111,6 +115,15 @@ func (st *Store) saveRunsLocked() {
 func (st *Store) recordRunLocked(scheduleID, machine, prompt string, at time.Time) string {
 	id := state.NewID()
 	st.runs.Runs = append(st.runs.Runs, Run{ID: id, Schedule: scheduleID, Machine: machine, At: at, Prompt: prompt})
+	st.saveRunsLocked()
+	return id
+}
+
+// recordPromptRunLocked adds a prompt run that was delivered to a counted agent, with the window it was sent in; it
+// never marks earlier runs of the schedule missing (the next run's prompt ends this one).
+func (st *Store) recordPromptRunLocked(scheduleID, machine, pane, prompt string, sent transcript.Sent) string {
+	id := state.NewID()
+	st.runs.Runs = append(st.runs.Runs, Run{ID: id, Schedule: scheduleID, Machine: machine, Pane: pane, At: sent.From, Prompt: prompt, Delivered: true, SentFrom: sent.From, SentBy: sent.By})
 	st.saveRunsLocked()
 	return id
 }
@@ -244,11 +257,12 @@ func (st *Store) measureRun(runID, machine, pane string, closing bool) {
 		return
 	}
 	prompt := r.Prompt
+	sent := transcript.Sent{From: r.SentFrom, By: r.SentBy}
 	ch := make(chan struct{})
 	st.measuring[runID] = ch
 	st.mu.Unlock()
 
-	spent, err := st.Agents.Spent(machine, pane, prompt)
+	spent, err := st.Agents.Spent(machine, pane, prompt, sent)
 
 	st.mu.Lock()
 	if errors.Is(err, transcript.ErrBackgroundRunning) && !closing {
@@ -328,7 +342,8 @@ func (st *Store) sweepRuns() {
 			continue
 		}
 		if it.watched == nil {
-			// its watch was released by OnStatus answered or by claim: its status tells whether it is through
+			// its watch was released by OnStatus answered or by claim, or it is a prompt run (never watched): its
+			// status tells whether it is through
 			if status == "" || status == coreapi.StatusWorking || status == coreapi.StatusBlocked {
 				continue
 			}
@@ -367,11 +382,12 @@ type ScheduleSpend struct {
 }
 
 // Spend is what the Automations panel shows over a period: each schedule's runs, when each counted agent's counting
-// began, and which counted agents are not counted on a Windows PC.
+// began, when prompt runs began to be counted, and which counted agents are not counted on a Windows PC.
 type Spend struct {
-	Counted      map[string]time.Time     `json:"counted"`        // each counted agent: when its counting began
-	NotOnWindows []string                 `json:"not_on_windows"` // counted agents not counted on a Windows PC
-	Schedules    map[string]ScheduleSpend `json:"schedules"`      // by id, those with a run in the period; never nil
+	Counted            map[string]time.Time     `json:"counted"`              // each counted agent: when its counting began
+	PromptCountedSince time.Time                `json:"prompt_counted_since"` // when prompt runs began to be counted
+	NotOnWindows       []string                 `json:"not_on_windows"`       // counted agents not counted on a Windows PC
+	Schedules          map[string]ScheduleSpend `json:"schedules"`            // by id, those with a run in the period; never nil
 }
 
 // Spend answers every schedule's runs since a moment; a running run older than UnmeasuredAfter reads as missing.
@@ -380,9 +396,10 @@ func (st *Store) Spend(since time.Time) Spend {
 	defer st.mu.Unlock()
 	now := st.now()
 	out := Spend{
-		Counted:      map[string]time.Time{"claude": st.runs.Since, "codex": st.runs.CodexSince},
-		NotOnWindows: append([]string(nil), NotOnWindows...),
-		Schedules:    map[string]ScheduleSpend{},
+		Counted:            map[string]time.Time{"claude": st.runs.Since, "codex": st.runs.CodexSince},
+		PromptCountedSince: st.runs.PromptSince,
+		NotOnWindows:       append([]string(nil), NotOnWindows...),
+		Schedules:          map[string]ScheduleSpend{},
 	}
 	for _, r := range st.runs.Runs {
 		if r.At.Before(since) {

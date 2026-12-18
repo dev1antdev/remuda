@@ -33,8 +33,10 @@ func TestADeleteThatCouldNotBeSavedIsAFailure(t *testing.T) {
 func TestScheduleSpendRoute(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now().UTC()
+	promptSince := now.Add(-2 * 24 * time.Hour).Truncate(time.Second)
 	book, _ := json.Marshal(map[string]any{
-		"since": now.Add(-100 * 24 * time.Hour),
+		"since":        now.Add(-100 * 24 * time.Hour),
+		"prompt_since": promptSince,
 		"runs": []map[string]any{
 			{"id": "r1", "schedule": "sc", "machine": "local", "pane": "w1:p1", "at": now, "spent": map[string]any{"input": 100, "output": 10, "cost": 0.5, "turns": 1}},
 			{"id": "r2", "schedule": "sc", "machine": "local", "pane": "w1:p1", "at": now.Add(-72 * time.Hour)},
@@ -82,6 +84,9 @@ func TestScheduleSpendRoute(t *testing.T) {
 	}
 	if out["since"] == "" {
 		t.Fatalf("the answer should name the period's start: %v", out)
+	}
+	if got := out["prompt_counted_since"]; got != promptSince.UTC().Format(time.RFC3339) {
+		t.Fatalf("prompt_counted_since = %v, want %v", got, promptSince.UTC().Format(time.RFC3339))
 	}
 	if _, ok := out["counted_since"]; ok {
 		t.Fatalf("counted_since is replaced by counted: %v", out)

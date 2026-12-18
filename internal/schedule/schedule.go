@@ -75,7 +75,7 @@ type Schedule struct {
 }
 
 // Submit delivers a prompt to the agent in a folder and names the pane it went to.
-type Submit func(machineID, dir, text string) (pane string, err error)
+type Submit func(machineID, dir, text string) (pane sessions.FolderPane, err error)
 
 type Store struct {
 	dir    string
@@ -109,6 +109,9 @@ func New(dir string, submit Submit, notify func(push.Payload)) *Store {
 	}
 	if st.runs.CodexSince.IsZero() {
 		st.runs.CodexSince = st.now()
+	}
+	if st.runs.PromptSince.IsZero() {
+		st.runs.PromptSince = st.now()
 	}
 	var list []*Schedule
 	if err := state.LoadJSON(dir, file, &list); err != nil {
@@ -332,11 +335,15 @@ func (st *Store) fire(s *Schedule, swap *Swap) {
 	}
 }
 
-// firePrompt hands the prompt to the agent in the folder; one still at work or asking something skips the run.
+// firePrompt hands the prompt to the agent in the folder; one still at work or asking something skips the run. A
+// delivery to Claude Code is recorded in the run book after it went, with the window it was sent in; nothing is
+// written or measured before or during the delivery.
 func (st *Store) firePrompt(s *Schedule) {
-	pane, err := st.submit(s.Machine, s.Dir, s.Prompt)
+	from := st.now()
+	sent, err := st.submit(s.Machine, s.Dir, s.Prompt)
+	by := st.now()
 	if why := skipOf(err); why != "" {
-		st.noteSkip(s.ID, why, promptSkipWords(why, pane))
+		st.noteSkip(s.ID, why, promptSkipWords(why, sent.Title))
 		return
 	}
 	st.mu.Lock()
@@ -346,11 +353,14 @@ func (st *Store) firePrompt(s *Schedule) {
 		st.mu.Unlock()
 		return
 	}
-	cur.LastRun, cur.Skipped = st.now(), ""
+	cur.LastRun, cur.Skipped = by, ""
 	if err != nil {
 		cur.LastOK, cur.LastResult = false, err.Error()
 	} else {
-		cur.LastOK, cur.LastResult = true, "sent to "+pane
+		cur.LastOK, cur.LastResult = true, "sent to "+sent.Title
+		if sent.Agent == "claude" && sent.Pane != "" { // prompt runs are counted for Claude Code alone
+			st.recordPromptRunLocked(cur.ID, s.Machine, sent.Pane, s.Prompt, transcript.Sent{From: from, By: by})
+		}
 	}
 	if serr := st.saveLocked(); serr != nil {
 		log.Printf("schedules: %v", serr)

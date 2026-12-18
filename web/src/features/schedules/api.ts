@@ -47,6 +47,7 @@ export type ScheduleSpendReport = {
   since: string;
   days: number;
   counted: Record<string, string>;
+  prompt_counted_since: string;
   not_on_windows: string[];
   schedules: Record<string, ScheduleSpend>;
 };

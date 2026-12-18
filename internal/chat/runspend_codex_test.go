@@ -62,7 +62,7 @@ func rsRewriteLines(t *testing.T, path string, change func(lines []string) []str
 
 func TestCodexRunSpentCountsTheRootAndItsChildren(t *testing.T) {
 	_, root := rsCodexSet(t, "waited")
-	tot, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.")
+	tot, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestCodexRunSpentCountsTheRootAndItsChildren(t *testing.T) {
 
 func TestCodexRunSpentWaitsForAnUnreportedChild(t *testing.T) {
 	_, root := rsCodexSet(t, "unreported")
-	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this, in order: 1) Run the shell command: echo start. 2) After you have its output, use the spawn_agent tool to start ONE sub-agent with task_name 'sleeper'. Its task: 'Use the sleep tool to pause for 25 seconds, then reply with the single word done.' 3) Do NOT call wait_agent. Right after spawning, end your turn by replying with the single word spawned.")
+	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this, in order: 1) Run the shell command: echo start. 2) After you have its output, use the spawn_agent tool to start ONE sub-agent with task_name 'sleeper'. Its task: 'Use the sleep tool to pause for 25 seconds, then reply with the single word done.' 3) Do NOT call wait_agent. Right after spawning, end your turn by replying with the single word spawned.", transcript.Span{})
 	if !errors.Is(err, transcript.ErrBackgroundRunning) {
 		t.Fatalf("an unreported child should be still running: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestCodexRunSpentWaitsForAChildTurnNotEnded(t *testing.T) {
 		}
 		return kept
 	})
-	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.")
+	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{})
 	if !errors.Is(err, transcript.ErrBackgroundRunning) {
 		t.Fatalf("a child with a turn not ended should be still running: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestCodexRunSpentRefusesAMissingReportedChild(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "rollout-2026-12-18T02-11-08-01a286b3-ecdb-7901-97c5-da121a49be83.jsonl")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.")
+	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{})
 	if err == nil || errors.Is(err, transcript.ErrBackgroundRunning) || !strings.Contains(err.Error(), "could not be found") {
 		t.Fatalf("a reported child that cannot be found should be an error: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestCodexRunSpentRefusesAChildOfAnotherConversation(t *testing.T) {
 		lines[0] = string(data)
 		return lines
 	})
-	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.")
+	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{})
 	if err == nil || !strings.Contains(err.Error(), "not of its conversation") {
 		t.Fatalf("a child of another root should be refused: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestCodexRunSpentStopsAtTheNextPersonsTurn(t *testing.T) {
 		`{"timestamp":"2026-12-18T01:12:04.000Z","ordinal":904,"type":"event_msg","payload":{"type":"task_complete","turn_id":"next-turn","root_turn_id":"next-turn"}}`,
 	}
 	rsRewriteLines(t, root, func(lines []string) []string { return append(lines, next...) })
-	tot, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.")
+	tot, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestCodexRunSpentRefusesAnUnreadableRunTurn(t *testing.T) {
 	rsRewriteLines(t, root, func(lines []string) []string {
 		return append(lines, `{"timestamp":"2026-12-18T01:12:00.000Z","ordinal":900,"type":"event_msg","payload":{"type":"raw_response_completed","guardian":{"parent_turn_id":"01a286b3-d126-74a3-ba16-59d570132366","model":"gpt-6.3-astra"}}}`)
 	})
-	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.")
+	_, err := rsConv(root).RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{})
 	if err == nil || !strings.Contains(err.Error(), "approval review") {
 		t.Fatalf("an unreadable run turn should be refused: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestCodexRunSpentRefusesAnUnreadableRunTurn(t *testing.T) {
 
 func TestCodexRunSpentRefusesAPromptNotInTheRollout(t *testing.T) {
 	_, root := rsCodexSet(t, "waited")
-	_, err := rsConv(root).RunSpent("A prompt nobody sent")
+	_, err := rsConv(root).RunSpent("A prompt nobody sent", transcript.Span{})
 	if !errors.Is(err, ErrPromptNotFound) {
 		t.Fatalf("missing prompt: %v", err)
 	}
@@ -181,14 +181,14 @@ func TestCodexRunSpentRefusesAShortRemoteRead(t *testing.T) {
 		return string(out), err
 	}}
 	conv := Conversation{Path: root, reader: transcript.NewReader(host)}
-	if _, err := conv.RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands."); err == nil || !strings.Contains(err.Error(), "too long to read whole") {
+	if _, err := conv.RunSpent("This is a test of sub-agent delegation. Do exactly this: 1) Use the spawn_agent tool to start ONE sub-agent with task_name 'relay'. Its task: 'Use spawn_agent to start one sub-agent with task_name echo whose task is to reply with the single word pong; wait for it with wait_agent; then reply with what it said.' 2) Wait for the relay agent with wait_agent until it has finished. 3) Reply with one line: what the relay agent reported. Do not run any shell commands.", transcript.Span{}); err == nil || !strings.Contains(err.Error(), "too long to read whole") {
 		t.Fatalf("a short read should be refused: %v", err)
 	}
 }
 
 func TestRunSpentRefusesAGeminiConversation(t *testing.T) {
 	conv := Conversation{Path: "/home/me/.gemini/tmp/x/chats/session-1.jsonl", reader: transcript.NewReader(shell.Local{})}
-	if _, err := conv.RunSpent("anything"); err == nil || !strings.Contains(err.Error(), "not counted") {
+	if _, err := conv.RunSpent("anything", transcript.Span{}); err == nil || !strings.Contains(err.Error(), "not counted") {
 		t.Fatalf("Gemini should not be counted: %v", err)
 	}
 }
