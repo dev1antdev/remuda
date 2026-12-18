@@ -38,7 +38,7 @@ import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
-import { keepsTerminal, lensOn } from "./paneLens";
+import { keepsTerminal, lensOn, lensPanelId, lensTabId } from "./paneLens";
 import { SPLIT_QUERY, shownLenses, splitOn } from "./split";
 import ViewMenu from "./ViewMenu";
 import { t as tr } from "@/lib/i18n";
@@ -191,6 +191,8 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const asleep = !viewOnly ? pane.asleep : undefined;
   const asleepKey = asleep ? agentWakeKey(machine.id, pane.id, asleep) : "";
   const waking = !!asleep && !shellOpened(asleepKey);
+  // the lenses' panels answer the header's tabs of an agent's pane; a shell's switch is vacant, so its one panel has no role
+  const agentPanel: "tabpanel" | undefined = pane.agent ? "tabpanel" : undefined;
   return (
     <main className="pane-area">
       <TabStrip
@@ -226,17 +228,17 @@ export default function PaneArea({ current }: { current: Located | null }) {
         {covered && <SharingVeil onShow={() => setRevealed(paneKey)} />}
         {waking && asleep && <WakePanel machineId={machine.id} paneId={pane.id} asleep={asleep} />}
         {seen("changes") && (
-          <div className="lens-pane" hidden={!shown("changes")}>
+          <div className="lens-pane" id={lensPanelId("changes")} hidden={!shown("changes")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("changes") : undefined}>
             <Review key={`${machine.id}|${session.id}|${folder}`} machineId={machine.id} paneId={pane.id} dir={folder} agent={pane.agent} onSeen={refresh} active={shown("changes")} editor={!onWindows(machine)} />
           </div>
         )}
         {seen("git") && (
-          <div className="lens-pane" hidden={!shown("git")}>
+          <div className="lens-pane" id={lensPanelId("git")} hidden={!shown("git")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("git") : undefined}>
             <GitLens key={`${machine.id}|${session.id}|${folder}`} machineId={machine.id} dir={folder} active={shown("git")} viewOnly={viewOnly} onChanges={() => actions.setLens("changes")} />
           </div>
         )}
         {seen("chat") && (
-          <div className={`lens-pane${split ? " split-chat" : ""}`} hidden={!shown("chat")} onFocusCapture={() => focusSide("chat")} onPointerDownCapture={() => focusSide("chat")}>
+          <div className={`lens-pane${split ? " split-chat" : ""}`} id={lensPanelId("chat")} hidden={!shown("chat")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("chat") : undefined} onFocusCapture={() => focusSide("chat")} onPointerDownCapture={() => focusSide("chat")}>
             <Chat
               key={`${machine.id}|${pane.id}`}
               machineId={machine.id}
@@ -256,7 +258,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
         )}
         {split && <Resizer spec={PANELS.split} edge="right" label={tr("Chat width in the split")} />}
         {seen("terminal") && (
-          <div className={`lens-pane${split ? " split-terminal" : ""}`} hidden={!shown("terminal")} onFocusCapture={() => focusSide("terminal")} onPointerDownCapture={() => focusSide("terminal")}>
+          <div className={`lens-pane${split ? " split-terminal" : ""}`} id={lensPanelId("terminal")} hidden={!shown("terminal")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("terminal") : undefined} onFocusCapture={() => focusSide("terminal")} onPointerDownCapture={() => focusSide("terminal")}>
             <TerminalLens key={`${machine.id}|${pane.id}`} machineId={machine.id} paneId={pane.id} cols={pane.cols} rows={pane.rows} agent={pane.agent !== ""} active={shown("terminal")} focused={lens === "terminal"} readOnly={viewOnly || waking} />
           </div>
         )}

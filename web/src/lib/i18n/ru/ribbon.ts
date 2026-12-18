@@ -19,7 +19,7 @@ export const ribbon: Dictionary = {
   "{n} tools": ["{n} вызов", "{n} вызова", "{n} вызовов"],
   "no tools": "без вызовов",
   "{time} so far, {tools}{failed}": "уже {time}, {tools}{failed}",
-  "What the agent did in the last 30 minutes: {turn}. The arrow keys walk it.": "Что агент делал последние 30 минут: {turn}. Стрелки проходят по отрезкам.",
+  "What the agent did in the last 30 minutes. The arrow keys walk it.": "Что агент делал последние 30 минут. Стрелки проходят по отрезкам.",
   "Go to its turn": "К этому ходу",
   "30 min → now": "30 мин → сейчас",
   "Before the compaction: this file goes on from a summary of the one before": "До сжатия: этот файл продолжает беседу по сводке предыдущего",
