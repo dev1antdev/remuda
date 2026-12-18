@@ -26,7 +26,7 @@
   machine. `Build(machines, at)` is the `Table`: `Column`s, `Section`s
   agents (`agent.version`, `agent.via` per agent of `health.Agents`), remuda (`remuda.version`,
   `code.version`, `core.version`, `mcp` per
-  agent installed, `statusline`), claude (`claude.model`, `claude.fast`),
+  agent installed), claude (`claude.model`, `claude.fast`),
   instructions, and a `repo` section per repository on two machines or
   more (`repoKey`: `teleport.RemoteKey` of the origin, else `root:<first
   commit>`; named owner/repo, `folders` by machine for the sharing mode;
@@ -43,7 +43,7 @@
   best gets the machine's own offered `updates.Update` as its `Action`
   when it offers it (`agent.version` → the agent,
   `remuda.version` → remuda-release else remuda,
-  `code.version` → code, `core.version` → core, `mcp` → mcp, `statusline` → statusline); the
+  `code.version` → code, `core.version` → core, `mcp` → mcp); the
   machines below the best with no such update, and every other marked
   cell not at the best value (each of them in a row that ranks nothing:
   a hash, a model, a branch), are the row's `hand`, the page's to say by

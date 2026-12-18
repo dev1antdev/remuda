@@ -155,17 +155,24 @@
   of the View menu and two of Settings › Look; the floating terminal's
   drawer and the toasts sit above it. Segments of fixed room with tabular
   figures, so nothing moves when a value does. **Plan limits** (left,
-  `LimitsSegment.tsx` over `pace.ts`, tested): "Used" or "Remaining", then
-  per agent whose windows remuda reads (`accountWindows`) its logo and "5h
-  38% · wk 54%" in `limitTone` (amber from 80 %, red at the limit — the
-  colour keyed to what is used when what remains is shown); hovering one is
-  a `Tip` dressed as a card (`Tip`'s `className`, `.tip-card`): each
-  window's 96 px bar with a tick at the share of its time gone
-  (`elapsedShare` over `windowMs`, 5 h or a week), the verdict (`verdict`,
-  ±`PACE_MARGIN` 10 points: "you are using it faster than the time passes" /
-  "on pace" / "under pace") and `timeGone`, the reset, remuda's forecast,
-  and "last reading 12 min ago" faded past `STALE_MS` 15 min; a click opens
-  the Usage panel. **The pane's place** (middle, `PlaceSegment.tsx` over
+  `LimitsSegment.tsx` over `pace.ts`, tested): the machine on screen's
+  own limits — the current pane's, else the first connected machine's
+  (`machineWindows(machine)` with its `accounts`, grouped `byAgent`):
+  "Used" or "Remaining", then per agent of that machine its logo and its
+  plan's own windows "5h 38% · wk 54%" (scoped ones stay in the card), else
+  its spend limit's month "mo 6%" (`spendSegment`), else why nothing was
+  read (`errorShort`, the button faded) — in `limitTone` (amber from 80 %,
+  red at the limit, a scoped window toning the group too — the colour keyed
+  to what is used when what remains is shown); hovering one is a `Tip`
+  dressed as a card (`Tip`'s `className`, `.tip-card`): the plan beside the
+  agent's name, each window's 96 px bar with a tick at the share of its time
+  gone (`elapsedShare` over `windowMs`, 5 h or a week; a scoped window
+  titled "Weekly · Fable"), the verdict (`verdict`, ±`PACE_MARGIN` 10
+  points: "you are using it faster than the time passes" / "on pace" /
+  "under pace") and `timeGone`, the reset, remuda's forecast, a spend
+  row ("Extra usage this month" with `spendWords`), why an agent failed
+  (`errorWords`, amber), and "last reading 12 min ago" faded past `STALE_MS`
+  15 min; a click opens the Usage panel. **The pane's place** (middle, `PlaceSegment.tsx` over
   `place.ts`, tested): the workspace's branch, the pane's pull request
   (else the workspace's first) with its icon in its state's colour
   (`prTone`: open green, a draft dim, merged mauve, closed red) and the

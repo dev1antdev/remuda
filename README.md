@@ -255,10 +255,12 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   phone the sections are a row of chips. It opens where you left it, and
   the palette has a row for each ("Settings › Backups").
 - **The status bar** — a thin line along the foot of the page at a desk:
-  each agent's plan limits ("5h 38% · wk 54%", amber from 80 %), whose
-  card on hover puts a tick on every window's bar at the share of its time
-  already gone and says whether you are using it faster than the time
-  passes, on pace or under it, with the forecast and when it resets; the
+  the plan limits of the machine whose pane is on screen ("5h 38% · wk
+  54%", amber from 80 %; a spend limit's month "mo 6%", or why an agent
+  could not be read), whose card on hover puts a tick on every window's
+  bar at the share of its time already gone and says whether you are
+  using it faster than the time passes, on pace or under it, with the
+  forecast, when it resets, the plan and a spend limit's amounts; the
   pane's branch, its pull request in the colour of its state and its Jira
   issue; and for the pane's machine what its terminals weigh on it ("CPU
   12 % · 3.8 GB", a click lists its workspaces by memory), the ports their
@@ -675,7 +677,7 @@ Updates dialog, the machine's ⋯ menu, the Server place, or the palette):
 a column per machine and a row per fact — each agent's version and how
 it was installed, remuda-core, remuda and code-server, whether remuda's
 MCP server is registered with
-each agent, Claude Code's status line, default model and fast mode, the
+each agent, Claude Code's default model and fast mode, the
 global `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
 `~/.gemini/GEMINI.md`, and for every repository checked out on two
 machines or more its branch, how far it is behind its upstream as of the
@@ -684,7 +686,7 @@ The value most machines share is the norm and the one that differs is
 marked; a row's tooltip says what it is. Only the rows that differ show
 until you ask for every fact. What an update remuda already has can fix
 — an agent or remuda-core update, `remuda mcp
-install`, `remuda statusline install`, code-server — is listed under
+install`, code-server — is listed under
 **Bring in line** with its command, and Run… opens that machine's Updates
 on it; the rest (another CLAUDE.md, another default model, a checkout
 behind) is said as what to do by hand. Reading it changes nothing: one
@@ -2005,24 +2007,37 @@ measure, not a bill. opencode's own database is read too, on the machine
 where it runs: its answers' tokens and cost join the same report and its
 pane's meter.
 
-**Plan limits:** what a subscription really runs out of — Claude's and
-Codex's 5-hour and weekly windows — at the very top of the report, in
-the usage pill's tooltip (its colour turns amber at 80 %) and in each
-machine's ⓘ: "Claude 5 h: 62 %, resets 14:00". Each window is **seen
-coming**: from its recent readings remuda says when it runs out at this
-pace — "runs out ≈ 15:40 at this pace", amber when that is well before
-the reset, or "lasts to its reset" — with no guess from too few readings
-or a flat line. A push comes at 80 %, when a window is used up, and once
-when it is forecast to run out half an hour or more before its reset.
-An agent schedule whose agent's window is nearly spent skips its run
-and offers it on the other vendor instead — a toast and a push with the
-button, run only when you press it. Codex writes its limits into
-its own files (`~/.codex/sessions`, or wherever its `CODEX_HOME` puts them), so they show by themselves. Claude Code hands them only to
-its status line: Updates in a machine's ⓘ offers "Show Claude Code's
-plan limits", which puts remuda in front of your status line in
-`~/.claude/settings.json` (your file backed up first) — remuda notes the
-numbers and runs your own status line as before; `remuda statusline
-uninstall` puts it back. When an agent stops on a limit, its sidebar row
+**Plan limits:** what a subscription really runs out of — read from the
+providers themselves, on each machine by that machine's own `remuda
+limits`, every five minutes — at the very top of the report, in the
+status bar and the usage pill's tooltip (its colour turns amber at
+80 %), on the pane's machine alone, and in each machine's ⓘ: "Claude
+5 h: 62 %, resets 14:00". **Claude Code:** its 5-hour and weekly
+windows, each model-scoped weekly window ("weekly · Fable"), the plan
+(Team, Enterprise, …) and, on an Enterprise seat, the monthly extra
+usage ($91.23 of $1,500.00), through Anthropic's own usage endpoint
+with Claude Code's sign-in as it stands on that machine (its Keychain
+item or `~/.claude/.credentials.json`; remuda only reads it, never
+refreshes or sends it anywhere but Anthropic). **Codex:** its 5-hour and
+weekly windows, asked of its own `codex app-server` with its own
+sign-in. **OpenCode Go:** its rolling 5-hour, weekly and monthly
+windows through its key in opencode's database. The credentials stay on
+their machine; only percentages, resets, a plan's name and a spend
+limit's amounts leave it. When an agent cannot be read, remuda says
+why — sign-in expired (it renews with the next Claude Code session
+there), a locked Keychain, not signed in, the provider's refusal, no
+plan, or the provider asking to wait — and keeps what it last read.
+Each window is **seen coming**: from its recent readings remuda says
+when it runs out at this pace — "runs out ≈ 15:40 at this pace", amber
+when that is well before the reset, or "lasts to its reset" — with no
+guess from too few readings or a flat line. A push comes at 80 %, when
+a window is used up, and once when it is forecast to run out half an
+hour or more before its reset. An agent schedule whose agent's window
+is nearly spent skips its run and offers it on the other vendor instead
+— a toast and a push with the button, run only when you press it. The
+status line wrapper is no longer needed; `remuda statusline uninstall`
+takes away one installed before, and `remuda statusline install` stays
+for anyone who wants the snapshot. When an agent stops on a limit, its sidebar row
 says so and the chat offers "Continue after the reset": at the moment
 the window resets, remuda says "continue" to it — your booking, called
 off with one click, and never sent to an agent that is busy again,

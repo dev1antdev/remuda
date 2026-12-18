@@ -76,8 +76,7 @@
   `Plan(what, report)` / `Offered(report, latest)` are the commands for the
   agents and remuda-core (`what = mcp`, "Connect the agents":
   `remuda mcp install` on every machine with a remuda, see
-  `internal/mcp/CLAUDE.md`; `what = statusline`, "Show Claude Code's plan limits":
-  `remuda statusline install`, see `internal/limits/CLAUDE.md`), `ReleaseUpdate(have, os, arch, rel, local)` offers
+  `internal/mcp/CLAUDE.md`), `ReleaseUpdate(have, os, arch, rel, local)` offers
   `what = remuda-release` ("Download & install remuda vX") when the
   release's x.y.z is newer than the machine's (a build past a tag,
   `v0.4.0-24-g…`, is 0.4.0) and it has `remuda-<os>-<arch>` for the

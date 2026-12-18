@@ -40,8 +40,6 @@ export function rowLabel(row: FleetRow): string {
       return "remuda-core";
     case "mcp":
       return t("Tasks for {agent} (MCP)", { agent });
-    case "statusline":
-      return t("Plan limits in the status line");
     case "claude.model":
       return t("Default model");
     case "claude.fast":
@@ -72,8 +70,6 @@ export function rowExplain(row: FleetRow): string {
       return t("The remuda-core on each machine: the terminal runtime remuda's agents run in.");
     case "mcp":
       return t("Whether remuda's MCP server — what the agents are doing, for the agents — is registered in {agent}'s own config there.", { agent });
-    case "statusline":
-      return t("Whether Claude Code's status line goes through remuda there, which keeps its plan limits for the meter.");
     case "claude.model":
       return t("The default model Claude Code's user settings keep there, in ~/.claude/settings.json.");
     case "claude.fast":
@@ -199,8 +195,6 @@ export function handWords(row: FleetRow, hand: string[], others: string[], missi
       return t("Run remuda core install on {machines}.", { machines });
     case "mcp":
       return t("Run remuda mcp install on {machines}.", { machines });
-    case "statusline":
-      return t("Run remuda statusline install on {machines}, or remuda statusline uninstall where it is not wanted.", { machines });
     case "claude.model":
       return t("Set Claude Code's default model on {machines} by hand: /model in Claude Code there saves the pick, or edit ~/.claude/settings.json. remuda never writes the agents' settings.", { machines });
     case "claude.fast":

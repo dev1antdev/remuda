@@ -1,6 +1,7 @@
 package limits
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -37,9 +38,9 @@ func (p *pushes) titles() []string {
 	return out
 }
 
-// reading is a machine's answer carrying Claude's 5-hour window at the use given
+// reading is a machine's legacy answer carrying Claude's 5-hour window at the use given
 func reading(claude5h float64) string {
-	return script.RS + "\n" + `{"at":"2026-11-04T10:05:00Z","rate_limits":{"five_hour":{"used_percentage":` + strconv.FormatFloat(claude5h, 'f', -1, 64) + `,"resets_at":1793801000}}}` + "\n" + script.RS + "\n\n"
+	return legacyMarker + script.RS + "\n" + `{"at":"2026-11-04T10:05:00Z","rate_limits":{"five_hour":{"used_percentage":` + strconv.FormatFloat(claude5h, 'f', -1, 64) + `,"resets_at":1793801000}}}` + "\n" + script.RS + "\n\n"
 }
 
 // rooted is a machine as the limits reader sees it: a host whose reader knows the session folders its agents named.
@@ -69,7 +70,7 @@ func TestReadAsksForACodexHomeItsAgentNamed(t *testing.T) {
 	}
 }
 
-func TestWarnsOncePerWindowAndLevel(t *testing.T) {
+func TestWarnsOncePerWindowAndLevelOnEachMachine(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Unix(1793790000, 0)
 	var got pushes
@@ -87,13 +88,16 @@ func TestWarnsOncePerWindowAndLevel(t *testing.T) {
 	s.Read(host, "GOG")
 	s.Read(host, "GOG")
 	other := &shell.Fake{Name: "roofr", Remote: true, Answer: func(string) (string, error) { return answer, nil }}
-	s.Read(other, "Roofr") // the same account read on another machine
-	if titles := got.titles(); len(titles) != 1 || titles[0] != "Claude's 5-hour limit at 82 %" {
+	s.Read(other, "Roofr") // each machine is its own account: the same numbers there warn there too
+	if titles := got.titles(); len(titles) != 2 || titles[0] != "Claude's 5-hour limit at 82 %" || titles[1] != "Claude's 5-hour limit at 82 %" {
 		t.Fatalf("at 82 %%: %v", titles)
+	}
+	if got.sent[0].Tag == got.sent[1].Tag {
+		t.Fatalf("two machines' warnings share one tag: %q", got.sent[0].Tag)
 	}
 	answer = reading(100)
 	s.Read(host, "GOG")
-	if titles := got.titles(); len(titles) != 2 || titles[1] != "Claude's 5-hour limit reached" {
+	if titles := got.titles(); len(titles) != 3 || titles[2] != "Claude's 5-hour limit reached" {
 		t.Fatalf("at the limit: %v", titles)
 	}
 
@@ -101,7 +105,7 @@ func TestWarnsOncePerWindowAndLevel(t *testing.T) {
 	again.now = s.now
 	again.Notify = got.notify
 	again.Read(host, "GOG")
-	if len(got.titles()) != 2 {
+	if len(got.titles()) != 3 {
 		t.Fatalf("a restart warned again: %v", got.titles())
 	}
 	if r := again.Of("gog"); len(r.Windows) != 1 || r.Windows[0].Used != 100 {
@@ -117,7 +121,7 @@ func TestAWarningIsForgottenOnceItsWindowResets(t *testing.T) {
 	now := time.Unix(1793790000, 0)
 	s.now = func() time.Time { return now }
 	s.kept.Alerted["claude|5h|1"] = 80 // reset long ago
-	s.warn("GOG", Reading{})
+	s.warn("gog", "GOG", Reading{})
 	if len(s.kept.Alerted) != 0 {
 		t.Fatalf("kept: %v", s.kept.Alerted)
 	}
@@ -357,5 +361,219 @@ func TestABookingWithNoConversationIsNotTypedIntoWhicheverOneRuns(t *testing.T) 
 	}
 	if titles := got.titles(); len(titles) != 1 || !strings.Contains(got.sent[0].Body, "not known") {
 		t.Fatalf("pushes: %+v", got.sent)
+	}
+}
+
+// jsonReading marshals a machine's own JSON answer.
+func jsonReading(windows []Window, accounts []Account) string {
+	b, _ := json.Marshal(Reading{Windows: windows, Accounts: accounts})
+	return string(b)
+}
+
+// TestAC010TheScriptRunsLimitsOrTheLegacySources: the script a machine runs begins with PATH, runs `remuda limits`
+// behind the version guard for this very remuda, and falls back to the legacy sources marked as such.
+func TestAC010TheScriptRunsLimitsOrTheLegacySources(t *testing.T) {
+	home, named := "/home/me", "/srv/codex/sessions"
+	host := rooted{
+		Fake:  &shell.Fake{Name: "gog", Dir: home, Remote: true, Answer: func(string) (string, error) { return reading(50), nil }},
+		roots: transcript.Roots{transcript.Codex: {home + "/.codex/sessions", named}},
+	}
+	s := New(t.TempDir())
+	s.Read(host, "GOG")
+	ran := host.Scripts()
+	if len(ran) != 1 {
+		t.Fatalf("scripts: %q", ran)
+	}
+	for _, want := range []string{script.PATH, "remuda", "-version", " limits;", "legacy", script.Quote(named)} {
+		if !strings.Contains(ran[0], want) {
+			t.Fatalf("the script lacks %q: %s", want, ran[0])
+		}
+	}
+	// a machine's own JSON answer is kept as it is
+	answered := jsonReading([]Window{{Agent: "claude", Name: "5h", Used: 12, ResetsAt: time.Now().Add(time.Hour), At: time.Now()}}, []Account{{Agent: "claude", Plan: "team", At: time.Now()}})
+	local := &shell.Fake{Name: "local", Answer: func(string) (string, error) { return answered, nil }}
+	s.Read(local, "local")
+	if r := s.Of("local"); len(r.Windows) != 1 || r.Windows[0].Used != 12 || len(r.Accounts) != 1 || r.Accounts[0].Plan != "team" {
+		t.Fatalf("reading: %+v", r)
+	}
+	// an answer that is neither is left alone
+	if _, ok := decodeReading("{not json", time.Now()); ok {
+		t.Fatal("an unreadable answer was taken as a reading")
+	}
+}
+
+// TestAC009AFailedAgentKeepsItsLastReading: an agent with an error keeps the plan, spend, last reading and the
+// windows of its not yet reset that it last reported; an agent absent from the reading loses its windows.
+func TestAC009AFailedAgentKeepsItsLastReading(t *testing.T) {
+	now := testNow
+	answer := jsonReading(
+		[]Window{
+			{Agent: "claude", Name: "week", Used: 40, ResetsAt: now.Add(48 * time.Hour), At: now},
+			{Agent: "codex", Name: "5h", Used: 10, ResetsAt: now.Add(2 * time.Hour), At: now},
+		},
+		[]Account{
+			{Agent: "claude", Plan: "team", Spend: &Spend{Used: 1, Limit: 10, Percent: 10, Currency: "USD"}, At: now},
+			{Agent: "codex", Plan: "plus", At: now},
+		},
+	)
+	host := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) { return answer, nil }}
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Read(host, "GOG")
+
+	now = testNow.Add(10 * time.Minute)
+	answer = jsonReading(nil, []Account{{Agent: "claude", Error: "expired"}})
+	s.Read(host, "GOG")
+	r := s.Of("gog")
+	if len(r.Accounts) != 1 || r.Accounts[0].Agent != "claude" || r.Accounts[0].Error != "expired" || r.Accounts[0].Plan != "team" || r.Accounts[0].Spend == nil || !r.Accounts[0].At.Equal(testNow) {
+		t.Fatalf("accounts: %+v", r.Accounts)
+	}
+	if len(r.Windows) != 1 || r.Windows[0].Agent != "claude" || r.Windows[0].Name != "week" {
+		t.Fatalf("windows kept: %+v", r.Windows)
+	}
+}
+
+// TestAC011HoldsAndForecastsStayOnTheirMachine: a window read on one machine holds nothing on another, and one
+// machine's readings never forecast another's window; a scoped window never holds or offers.
+func TestAC011HoldsAndForecastsStayOnTheirMachine(t *testing.T) {
+	now := testNow
+	resets := now.Add(3 * time.Hour)
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	m1 := &shell.Fake{Name: "m1", Remote: true, Answer: func(string) (string, error) {
+		return jsonReading([]Window{{Agent: "claude", Name: "5h", Used: 100, ResetsAt: resets, At: now}}, []Account{{Agent: "claude", At: now}}), nil
+	}}
+	m2 := &shell.Fake{Name: "m2", Remote: true, Answer: func(string) (string, error) {
+		return jsonReading(nil, []Account{{Agent: "claude", At: now}}), nil
+	}}
+	s.Read(m1, "M1")
+	s.Read(m2, "M2")
+	if _, ok := s.Holding("m1", "claude"); !ok {
+		t.Fatal("m1 was not held at 100 %")
+	}
+	if hold, ok := s.Holding("m2", "claude"); ok {
+		t.Fatalf("m2 was held by m1's window: %+v", hold)
+	}
+
+	// one machine's recent readings forecast its own window alone
+	end := now
+	m3 := &shell.Fake{Name: "m3", Remote: true}
+	var rising []Window
+	m3.Answer = func(string) (string, error) { return jsonReading(rising, nil), nil }
+	for i := 0; i < 6; i++ {
+		now = end.Add(-time.Duration(5-i) * 5 * time.Minute)
+		rising = []Window{{Agent: "claude", Name: "5h", Used: 40 + float64(i)*2, ResetsAt: resets, At: now}}
+		s.Read(m3, "M3")
+	}
+	now = end
+	m4 := &shell.Fake{Name: "m4", Remote: true, Answer: func(string) (string, error) {
+		return jsonReading([]Window{{Agent: "claude", Name: "5h", Used: 50, ResetsAt: resets, At: now}}, nil), nil
+	}}
+	s.Read(m4, "M4")
+	if w := s.Of("m3").Windows[0]; w.Forecast == nil {
+		t.Fatalf("m3 has no forecast: %+v", w)
+	}
+	if w := s.Of("m4").Windows[0]; w.Forecast != nil {
+		t.Fatalf("m4 was forecast from m3's samples: %+v", w)
+	}
+}
+
+// TestAC003AScopedWindowWarnsButDoesNotHold: a model-scoped window warns (its title and tag naming the scope) but
+// never holds a start nor makes an offer.
+func TestAC003AScopedWindowWarnsButDoesNotHold(t *testing.T) {
+	now := testNow
+	var got pushes
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Notify = got.notify
+	s.readings["m1"] = Reading{Windows: []Window{{Agent: "claude", Name: "week", Scope: "Fable", Used: 100, ResetsAt: now.Add(48 * time.Hour), At: now}}}
+	s.warn("m1", "M1", s.Of("m1"))
+	if titles := got.titles(); len(titles) != 1 || titles[0] != "Claude's weekly (Fable) limit reached" {
+		t.Fatalf("pushes: %v", titles)
+	}
+	if tag := got.sent[0].Tag; tag != "limits|m1|claude|week|Fable" {
+		t.Fatalf("tag: %q", tag)
+	}
+	if hold, ok := s.Holding("m1", "claude"); ok {
+		t.Fatalf("a scoped window held a start: %+v", hold)
+	}
+	if s.OfferInstead(Offer{Kind: OfferSchedule, Schedule: "nightly", Machine: "m1"}, "claude", "m1", "", "why") {
+		t.Fatal("a scoped window made an offer")
+	}
+}
+
+// TestAC008ARetryAfterBacksOffTheNextRefresh: a provider's asked wait postpones the machine's next read.
+func TestAC008ARetryAfterBacksOffTheNextRefresh(t *testing.T) {
+	now := testNow
+	answered := make(chan struct{}, 4)
+	host := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		answered <- struct{}{}
+		return jsonReading(nil, []Account{{Agent: "claude", Error: "rate_limited", RetryAfter: 1200}}), nil
+	}}
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Read(host, "GOG")
+	<-answered
+	if r := s.Of("gog"); len(r.Accounts) != 1 || r.Accounts[0].Error != "rate_limited" || r.Accounts[0].RetryAfter != 0 {
+		t.Fatalf("of: %+v", r)
+	}
+	before := len(host.Scripts())
+	now = testNow.Add(19 * time.Minute)
+	s.Refresh(host, "GOG")
+	if got := len(host.Scripts()); got != before {
+		t.Fatalf("read during the back-off: %d scripts", got)
+	}
+	now = testNow.Add(21 * time.Minute)
+	s.Refresh(host, "GOG")
+	select {
+	case <-answered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("not read after the back-off")
+	}
+}
+
+// TestAC017NoMachineIsReadTwiceWithinFiveMinutes: Refresh asks a machine at most every Five minutes, never twice over.
+func TestAC017NoMachineIsReadTwiceWithinFiveMinutes(t *testing.T) {
+	now := testNow
+	answered := make(chan struct{}, 4)
+	host := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		answered <- struct{}{}
+		return jsonReading(nil, []Account{{Agent: "claude", At: now}}), nil
+	}}
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Refresh(host, "GOG")
+	select {
+	case <-answered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("not read at all")
+	}
+	// let the sweep finish
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		busy := s.sweeps["gog"].busy
+		s.mu.Unlock()
+		if !busy {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the sweep never finished")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	now = testNow.Add(4 * time.Minute)
+	s.Refresh(host, "GOG")
+	select {
+	case <-answered:
+		t.Fatal("read again within five minutes")
+	case <-time.After(100 * time.Millisecond):
+	}
+	now = testNow.Add(5*time.Minute + time.Second)
+	s.Refresh(host, "GOG")
+	select {
+	case <-answered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("not read after five minutes")
 	}
 }

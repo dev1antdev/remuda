@@ -62,13 +62,18 @@ type OpencodeUsage struct {
 	Updated    int64 // unix ms of the session's last write
 }
 
+// OpencodeDBHere is opencode's database path in the home given: XDG_DATA_HOME, else ~/.local/share.
+func OpencodeDBHere(home string) string {
+	if data := os.Getenv("XDG_DATA_HOME"); data != "" {
+		return filepath.Join(data, "opencode", "opencode.db")
+	}
+	return filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+}
+
 // opencodeDB is the database's path on the machine: XDG_DATA_HOME, else ~/.local/share.
 func (r *Reader) opencodeDB() (string, error) {
 	if r.host.Local() {
-		if data := os.Getenv("XDG_DATA_HOME"); data != "" {
-			return filepath.Join(data, "opencode", "opencode.db"), nil
-		}
-		return filepath.Join(r.host.Home(), ".local", "share", "opencode", "opencode.db"), nil
+		return OpencodeDBHere(r.host.Home()), nil
 	}
 	out, err := shell.Text(r.host, `printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db"`, 10*time.Second)
 	if err != nil {
