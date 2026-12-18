@@ -24,12 +24,14 @@ func haveTimeout(t *testing.T) {
 	}
 }
 
-// fakeSession stands in for ssh as a session that outlives the local client being killed: it runs the line as a child and
-// waits, as OpenSSH's session does, so killing the local side leaves the script running there.
+// fakeSession stands in for ssh as a session that outlives the local client being killed: it runs the line as a child
+// and waits, as OpenSSH's session does, so killing the local side leaves the script running there. The child stays in
+// the foreground (a trailing ":" keeps the shell from exec'ing it): a background command would get /dev/null as stdin
+// in dash, even with <&0.
 func fakeSession(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	stub := "#!/bin/sh\ncase \"$*\" in *\" -G \"*) exit 1 ;; esac\nfor line; do :; done\nsh -c \"$line\" <&0 &\nwait $!\n"
+	stub := "#!/bin/sh\ncase \"$*\" in *\" -G \"*) exit 1 ;; esac\nfor line; do :; done\nsh -c \"$line\"\n:\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
