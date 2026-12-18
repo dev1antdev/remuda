@@ -259,7 +259,8 @@ that stands out.
   stays on its logo); an open question amber, a "Waiting" pill (`.needs-pill`) or a compact "?" square
   (`.agent-shape.is-asking-square`, `aria-label` "Waiting"); a watchdog note or a plan-limit stop a red "!" square
   (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. The
-  Needs-you rows repeat the compact "?" or "!" mark.
+  Needs-you rows repeat the compact "?" or "!" mark and lead their ask with their reason in words
+  (`.inbox-reason`: Permission, Question, Stuck, Reason unknown), in the ask's own ink.
 - An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
   (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
   beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that

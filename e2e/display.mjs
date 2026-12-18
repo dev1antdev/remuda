@@ -1690,6 +1690,41 @@ const settingsSection = async (id) => {
 // setPref writes a pref the way another tab of the page would, so every hook of it reads it again at once
 const setPref = (key, value) =>
   evaluate(`(() => { localStorage.setItem(${JSON.stringify(`remuda.${key}`)}, ${JSON.stringify(JSON.stringify(value))}); dispatchEvent(new StorageEvent("storage", { key: ${JSON.stringify(`remuda.${key}`)} })); })()`);
+// installInputRecorder watches for anything that would type into an agent or a terminal while a screen navigates the
+// queue: a non-GET request to a route that types or answers, or a terminal input frame; restoreInputRecorder puts
+// fetch and WebSocket.send back and hands back what it saw
+const installInputRecorder = () =>
+  evaluate(`(() => {
+    window.__input = [];
+    window.__origFetch = window.fetch;
+    window.__origSend = WebSocket.prototype.send;
+    const watched = ["/api/submit", "/api/keys", "/api/question/answer", "/api/queue/", "/api/term/input"];
+    window.fetch = function (...args) {
+      const url = String(args[0]?.url ?? args[0] ?? "");
+      const method = String(args[1]?.method ?? "GET").toUpperCase();
+      if (method !== "GET" && watched.some((p) => url.includes(p))) window.__input.push(method + " " + url);
+      return window.__origFetch.apply(this, args);
+    };
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === "string") {
+        try {
+          if (JSON.parse(data)?.type === "input") window.__input.push("ws input");
+        } catch {}
+      }
+      return window.__origSend.apply(this, arguments);
+    };
+    return true;
+  })()`);
+const restoreInputRecorder = () =>
+  evaluate(`(() => {
+    const sent = window.__input ?? [];
+    if (window.__origFetch) window.fetch = window.__origFetch;
+    if (window.__origSend) WebSocket.prototype.send = window.__origSend;
+    delete window.__origFetch;
+    delete window.__origSend;
+    delete window.__input;
+    return sent;
+  })()`);
 const folderHead = (name) => `[...document.querySelectorAll('.ws-folder-head')].find((h) => h.querySelector('.ws-folder-name')?.textContent === ${JSON.stringify(name)})`;
 const firstCardOf = (folder) => `${folderHead(folder)}?.parentElement.querySelector('.ws-item')`;
 const mark = async (expression, attr) => {
@@ -3845,9 +3880,21 @@ async function workspaceNavScreens() {
         check(await paneShown("viewer"), "a viewer link's Files button remounted the lens");
         await tap(".files-toggle");
         if (!(await until(async () => !(await present(".footprint")), 4))) failed("a viewer link's Files button did not close the rail");
+        // REM-60: a viewer sees the queue's reasons and opens a waiting row with nothing typed
+        await sidebarOpen();
+        if (!(await until(() => present(".needs-you .inbox-row .inbox-reason"), 6))) failed("a viewer link's Needs you row names no reason");
+        const viewerReason = pass.lang === "ru" ? "Разрешение" : "Permission";
+        check(await evaluate(`[...document.querySelectorAll(".needs-you .inbox-row .inbox-reason")].some((el) => el.textContent === ${JSON.stringify(viewerReason)})`), "a viewer link's Needs you row does not say its reason");
+        await installInputRecorder();
+        const viewerBefore = await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`);
+        await tap(".needs-you .inbox-row");
+        if (!(await until(async () => (await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`)) !== viewerBefore, 5))) failed("a viewer link's Needs you row did not open its pane");
+        const viewedSent = await restoreInputRecorder();
+        check(viewedSent.length === 0, `a viewer link's queue sent input: ${viewedSent.join("; ")}`);
       },
       expect: [".topbar .viewonly-badge", ".tabstrip .lens-switch", ".files-toggle"],
       close: async () => {
+        await restoreInputRecorder();
         if (viewerKey) await api("DELETE", `/api/viewer-keys/${encodeURIComponent(viewerKey)}`).catch(() => {});
         await evaluate(`localStorage.removeItem("remuda.footprint")`).catch(() => {});
         await send("Network.clearBrowserCookies").catch(() => {});
@@ -3965,6 +4012,11 @@ async function runPass() {
     open: async () => {
       await sidebarOpen();
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
+      const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
+      check(
+        await evaluate(`(() => { const row = [...document.querySelectorAll(".needs-you .inbox-row")].find((el) => el.querySelector(".inbox-ask")?.textContent.includes("go build ./...")); const label = row?.getAttribute("aria-label") ?? ""; return row?.querySelector(".inbox-reason")?.textContent === ${JSON.stringify(permission)} && label.includes(${JSON.stringify(permission)}) && label.includes("Codex"); })()`),
+        "the asking row does not name its reason in words, its agent in its name, or both",
+      );
       check(await present(".sidebar-find"), "the sidebar has no Find an agent entry");
       const lines = await evaluate(`${firstCardOf("app")}?.querySelectorAll(".ws-agent-line").length ?? 0`);
       check(lines === 2, `the repository's card has ${lines} agent lines, not its two agents'`);
@@ -4054,6 +4106,8 @@ async function runPass() {
         await evaluate(`(() => { const note = document.querySelector(".inbox-row.is-note .agent-shape.is-note"); const ask = document.querySelector(".inbox-row:not(.is-note) .agent-shape.is-asking-square"); return note?.textContent.trim() === "!" && ask?.textContent.trim() === "?"; })()`),
         "the Needs you rows do not pair a blocked ! with a waiting ?",
       );
+      const stuck = pass.lang === "ru" ? "Застрял" : "Stuck";
+      check(await evaluate(`document.querySelector(".inbox-row.is-note .inbox-reason")?.textContent === ${JSON.stringify(stuck)}`), "the stuck row does not name its reason in words");
       check(await evaluate(`!!document.querySelector(".ws-agent-line.shape-note")`), "a watchdog note does not mark its agent line blocked");
       check(await evaluate(`document.querySelector(".machine-offline")?.textContent === ${JSON.stringify(pass.lang === "ru" ? "недоступна" : "unreachable")}`), "the unreachable machine does not say it in words");
       check(await evaluate(`[...document.querySelectorAll(".ws-agent-line .ws-agent-words")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title workspace is not drawn");
@@ -4063,6 +4117,119 @@ async function runPass() {
     close: async () => {
       DRESS[paneB] = savedPaneB;
       dressFleet = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
+    },
+  });
+  // REM-60: the queue's rows open their panes, Enter and Alt+N move between the waiting agents, and nothing typed into
+  // any pane; a browser request or WebSocket frame that would type is recorded and must stay empty
+  let savedPaneBInput = DRESS[paneB];
+  await screen("sidebar-queue-input", {
+    open: async () => {
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 30 * 60e3, last_active: now - 25 * 60e3, alert: "quiet for 25 min — working, but nothing written" } };
+      await setPref("open.lens", "chat");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed queue");
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`document.querySelectorAll(".needs-you .inbox-row").length >= 2`), 10))) return failed("the dressed queue does not show both waiting agents");
+      await installInputRecorder();
+      const shownPane = () => evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`);
+      let before = await shownPane();
+      await tap(".needs-you .inbox-row");
+      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the first waiting row did not open its pane");
+      await sidebarOpen();
+      before = await shownPane();
+      await tap(".needs-you .inbox-row + .inbox-row");
+      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the second waiting row did not open its pane");
+      if (!pass.phone) {
+        await sidebarOpen();
+        await evaluate(`document.querySelector(".needs-you .inbox-row")?.focus()`);
+        before = await shownPane();
+        await activate();
+        if (!(await until(async () => (await shownPane()) !== before, 5))) failed("Enter on a waiting row did not open its pane");
+        await evaluate("document.activeElement?.blur?.()");
+        before = await shownPane();
+        await key("n", "KeyN", 1);
+        if (!(await until(async () => (await shownPane()) !== before, 5))) failed("Alt+N did not move to the next waiting agent");
+        before = await shownPane();
+        await key("n", "KeyN", 1);
+        if (!(await until(async () => (await shownPane()) !== before, 5))) failed("a second Alt+N did not move on");
+      }
+      const sent = await restoreInputRecorder();
+      check(sent.length === 0, `navigating the queue sent input: ${sent.join("; ")}`);
+      await sidebarOpen();
+      if (!(await until(() => present(".needs-you .inbox-row"), 3))) failed("the queue is not on screen after navigating it");
+    },
+    expect: [".needs-you .inbox-row", ".inbox-reason"],
+    close: async () => {
+      await restoreInputRecorder();
+      DRESS[paneB] = savedPaneBInput;
+      await setPref("open.lens", "terminal");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
+    },
+  });
+  // REM-60: while sharing the screen, the queue's rows mask the ask and the names, and a hidden row's reason is unknown
+  let savedPaneBShare = DRESS[paneB];
+  await screen("sidebar-queue-sharing", {
+    open: async () => {
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 30 * 60e3, last_active: now - 25 * 60e3, alert: "quiet for 25 min — working, but nothing written" } };
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed queue");
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`document.querySelectorAll(".needs-you .inbox-row").length >= 2`), 10))) return failed("the shared queue does not show both waiting agents");
+      const unknown = pass.lang === "ru" ? "Причина неизвестна" : "Reason unknown";
+      const waiting = pass.lang === "ru" ? "ждёт вашего ответа" : "waiting for your answer";
+      check(
+        await evaluate(`(() => {
+          const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+          return rows.length >= 2 && rows.every((row) => {
+            const reason = row.querySelector(".inbox-reason")?.textContent ?? "";
+            const ask = row.querySelector(".inbox-ask")?.textContent ?? "";
+            const ws = row.querySelector(".inbox-workspace")?.textContent ?? "";
+            const title = row.getAttribute("title") ?? "";
+            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
+          });
+        })()`),
+        "the shared queue leaks its ask or a real folder name, or does not say the reason is unknown",
+      );
+    },
+    expect: [".sharing-chip", ".inbox-row.is-note", ".inbox-reason"],
+    close: async () => {
+      DRESS[paneB] = savedPaneBShare;
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
+    },
+  });
+  // REM-60: with nobody waiting the Needs-you group is gone and the foot says so; Alt+N says so too
+  let savedPaneA2Empty = DRESS[paneA2];
+  let savedPaneBEmpty = DRESS[paneB];
+  await screen("sidebar-queue-empty", {
+    open: async () => {
+      DRESS[paneA2] = { ...DRESS[paneA2], agent: "codex", status: "run", radar: { state: "working", since: now - 60e3, last_active: now } };
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 5 * 60e3, last_active: now } };
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with no one waiting");
+      await sidebarOpen();
+      const nobody = pass.lang === "ru" ? "никто вас не ждёт" : "nobody needs you";
+      if (!(await until(() => evaluate(`!document.querySelector(".needs-you") && (document.querySelector(".sidebar-foot")?.textContent ?? "").includes(${JSON.stringify(nobody)})`), 6)))
+        failed("an empty queue is not clear in the foot, or its group is still drawn");
+      if (!pass.phone) {
+        await evaluate("document.activeElement?.blur?.()");
+        await key("n", "KeyN", 1);
+        const said = pass.lang === "ru" ? "Сейчас никто вас не ждёт" : "Nobody needs you right now";
+        if (!(await until(() => evaluate(`[...document.querySelectorAll(".toast")].some((toast) => (toast.textContent ?? "").includes(${JSON.stringify(said)}))`), 2))) failed("Alt+N did not say that nobody needs you");
+      }
+    },
+    expect: [".sidebar-foot"],
+    close: async () => {
+      DRESS[paneA2] = savedPaneA2Empty;
+      DRESS[paneB] = savedPaneBEmpty;
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       await until(() => present(".topbar"), 15);
       await closeAll();

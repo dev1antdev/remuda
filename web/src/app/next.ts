@@ -1,5 +1,5 @@
-// The next agent that needs the person — a question open, a watchdog note, a finish not looked at — on Alt+N and from the
-// palette: its pane opens as a notification opens it; the roster's order, round and round.
+// The next agent that needs the person — the Needs-you queue in its order first, then a finish not looked at and the
+// rest in the roster's order — on Alt+N and from the palette: its pane opens as a notification opens it, round and round.
 // And Alt+] / Alt+[, every agent one after another in the sidebar's order.
 
 import { useCallback, useEffect, useRef } from "react";

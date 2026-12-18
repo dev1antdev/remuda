@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ASKING, askedOf, questionLine, sameQuestions } from "./questions";
+import type { Question } from "@/features/chat/api";
+import { MAX_ASKING, askedOf, dialogKind, questionLine, sameQuestions, type Asked } from "./questions";
+
+const ask = (text: string, labels: string[], over: Partial<Question> = {}): Question => ({
+  text,
+  key: "k",
+  options: labels.map((label, i) => ({ n: i + 1, label, picked: i === 0 })),
+  ...over,
+});
 
 describe("questionLine", () => {
   it("holds up the dialog's head and the first line of its detail", () => {
@@ -13,11 +21,51 @@ describe("questionLine", () => {
 
 });
 
+describe("dialogKind", () => {
+  it("reads a permission request: Claude Code's Bash and Edit prompts, the trust prompt and opencode's dialog", () => {
+    const bash = ask("Bash command\n\nrm -rf build\nRemove the build folder\n\nDo you want to proceed?", [
+      "Yes",
+      "Yes, and don't ask again for rm commands in /Users/me/project",
+      "No, and tell Claude what to do differently (esc)",
+    ]);
+    expect(dialogKind(bash)).toBe("permission");
+    const edit = ask("Edit file\nsrc/app.ts\n\n1  const a = 1;\n2 -const b = 2;\n2 +const b = 3;\n\nDo you want to make this edit to app.ts?", [
+      "Yes",
+      "Yes, allow all edits during this session (shift+tab)",
+      "No, and tell Claude what to do differently (esc)",
+    ]);
+    expect(dialogKind(edit)).toBe("permission");
+    const trust = ask(
+      "Accessing workspace:\n\n/Users/me/.herdr/worktrees/run/repo/task-test-hello\n\nQuick safety check: Is this a project you created or one you trust? (Like your\nown code, a well-known open source project, or work from your team). If not,\ntake a moment to review what's in this folder first.",
+      ["No, exit", "Yes, I trust this folder"],
+    );
+    expect(dialogKind(trust)).toBe("permission");
+    const opencode = ask("read the file .env and tell me what FOO is\n\n△ Permission required\n\n$ ls -la /private/tmp/oc-perm", ["Allow once", "Always allow", "Reject"], { axis: "horizontal" });
+    expect(dialogKind(opencode)).toBe("permission");
+  });
+
+  it("reads a question: an AskUserQuestion's choices, single or multi, even when worded like a permission", () => {
+    const single = ask("Which storage should the feed use?\n\nStorage", ["A JSON file Simple, 300 entries, rewritten whole", "SQLite The tasks database is there already", "Type something."]);
+    expect(dialogKind(single)).toBe("question");
+    const multi = ask("Which features should ship?", ["[ ] Search Find things across machines", "[✔] Export Save a conversation as Markdown", "[ ] Type something"], { multi: true });
+    expect(dialogKind(multi)).toBe("question");
+    const worded = ask("Do you want to add tests?", ["Yes", "No", "Type something."]);
+    expect(dialogKind(worded)).toBe("question");
+  });
+
+  it("says unknown for anything else", () => {
+    expect(dialogKind(ask("Pick one", ["Apply", "Skip"]))).toBe("unknown");
+  });
+});
+
 describe("sameQuestions", () => {
-  it("tells an unchanged reading of the questions from a new one", () => {
-    const a = new Map([["local|w1:p1", "Bash command · rm -rf build"]]);
+  const at = (line: string, kind: Asked["kind"] = "unknown"): Asked => ({ line, kind });
+
+  it("tells an unchanged reading of the questions from a new one, its kind included", () => {
+    const a = new Map([["local|w1:p1", at("Bash command · rm -rf build", "permission")]]);
     expect(sameQuestions(a, new Map(a))).toBe(true);
-    expect(sameQuestions(a, new Map([["local|w1:p1", "Bash command · ls"]]))).toBe(false);
+    expect(sameQuestions(a, new Map([["local|w1:p1", at("Bash command · ls", "permission")]]))).toBe(false);
+    expect(sameQuestions(a, new Map([["local|w1:p1", at("Bash command · rm -rf build", "unknown")]]))).toBe(false);
     expect(sameQuestions(a, new Map())).toBe(false);
     expect(sameQuestions(new Map(), new Map())).toBe(true);
   });

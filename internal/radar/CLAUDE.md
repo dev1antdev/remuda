@@ -113,24 +113,36 @@
   `toggledSubagents`) — they never ask, so a folded agent still shows its
   own state. **"Needs you"** over the machines (`NeedsYou`, after Orchi's
   inbox; absent when nobody waits): every agent on a connected machine
-  that asks or carries a watchdog note (`waitingAgents`), the oldest wait
-  first, a row each — its logo, workspace · machine, what it asks as
-  `questionLine` reads it off its screen (`features/roster/useQuestions.ts`
-  over `questions.ts`, tested: `GET /api/question` for the asking ones
-  alone, at most `MAX_ASKING` 8, every 10 s while this very document is on
-  screen — `documentVisible`, not `pageVisible`, which the Mac app's shut
-  window keeps true — a round never begun while the last is out, an
-  unchanged reading drawing nothing, `sameQuestions`; the line cut at
-  `ASK_MAX` 90 by `said.ts`'s `cut`; the asking ones alone and only while
-  the sidebar is on screen — beside the pane at a desk, the drawer open
-  on a phone, never in full screen), else the watchdog's note (`askWords`),
-  and how long it waits. A row marks its agent (`inboxShape`): a "?"
-  square for a question, a "!" square for a watchdog note (a question
+  that asks or carries a watchdog note (`waitingAgents`), each once (a
+  row per `machine|pane`), the oldest wait first, a row each — its logo,
+  workspace · machine, what it asks as `questionLine` reads it off its
+  screen (`features/roster/useQuestions.ts` over `questions.ts`, tested:
+  `GET /api/question` for the asking ones alone, at most `MAX_ASKING` 8,
+  every 10 s while this very document is on screen — `documentVisible`,
+  not `pageVisible`, which the Mac app's shut window keeps true — a round
+  never begun while the last is out, an unchanged reading drawing
+  nothing, `sameQuestions` with the line's kind too; `dialogKind` reads
+  the kind, a question's own markers (multi-select, or "Type something.")
+  ahead of a permission request's (Claude Code's "Do you want to …?", the
+  trust prompt's "Yes, I trust this folder", opencode's "Permission
+  required"), else unknown; the line cut at `ASK_MAX` 90 by `said.ts`'s
+  `cut`; the asking ones alone and only while the sidebar is on screen —
+  beside the pane at a desk, the drawer open on a phone, never in full
+  screen), else the watchdog's note (`askWords`), and how long it waits.
+  Each row leads with its reason in words (`.inbox-reason`, in the ask's
+  ink; `reasonOf` / `reasonWords` in `sidebarAgents.ts`, tested): a
+  blocked agent's Permission or Question by its dialog, Stuck for a
+  watchdog note on one not blocked, else Reason unknown — not read, or
+  not recognised — nothing guessed. A row marks its agent (`inboxShape`):
+  a "?" square for a question, a "!" square for a watchdog note (a question
   carrying a note is a "!" row quoting the question), and the ask wraps
   to at most two lines. The group's head, count and soft fill are amber;
-  the ask is amber, red for a note. A click is `actions.openPane`, nothing
-  is answered there; under the screen-sharing mode the neutral names and
-  no ask. A **folded** folder or machine says
+  the ask is amber, red for a note. A click is `actions.openPane`, opening
+  in the lens the `open.lens` pref names (`opensWords` says so in the
+  tooltip), nothing is answered there; the ask and tooltip go through
+  `share.redact`; under the screen-sharing mode a hidden folder's row
+  wears the neutral names, "waiting for your answer" and Reason unknown
+  (its dialog is not read). A **folded** folder or machine says
   "2 need you · 1 working" (`HeadSummary`: an amber chip, the blue
   spinner and the words — the count alone in a head under 300 px, a
   container query — then the finished; what does not fit wraps out of
@@ -140,7 +152,7 @@
   still ring under reduced motion). **The foot** (`SidebarFoot.tsx`, sticky at
   the bottom of the sidebar): "5 agents · 2 need you" across the
   connected machines (`fleetTally`), the second part a `linkish` to the
-  one that waited longest. **The orders** (pref `radar`, the sidebar's ⋯
+  one that waited longest, or "nobody needs you" when nobody waits. **The orders** (pref `radar`, the sidebar's ⋯
   and Sidebar settings): grouped by activity, flat, the core's own, **by
   priority** — sections Needs you / Done / Working / Idle by each card's
   most urgent agent, with counts — and **by ticket prefix** (`PR-12`,

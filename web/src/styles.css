@@ -3670,6 +3670,10 @@ body.is-resizing iframe {
   font-size: var(--fs-12);
 }
 
+.inbox-reason {
+  font-weight: 600;
+}
+
 .inbox-row.is-note .inbox-ask {
   color: var(--red-ink);
 }
