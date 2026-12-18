@@ -87,7 +87,7 @@ export type AppState = {
   viewer: Viewer | null; // a transcript on its own: a search hit's session, or one subagent of a conversation
   jump: Jump | null;
   codeOpened: boolean; // the Code mode stays mounted once opened, so the editor never reloads
-  footprint: boolean; // the files rail beside the lenses, a per-device pref
+  footprint: boolean; // the files rail beside the lenses, a per-device pref: closed until the person opens it (the tab strip's Files button, the palette)
   codeFile: { machineId: string; folder: string; path: string; line?: number; n: number } | null; // a file the Code mode is asked to open, once; folder "" keeps the one picked
   chatSession: string | null; // an older session of its folder the chat lens shows instead of the pane's live one; the export follows it
   chatLive: string | null; // the pane's own session id while its chat lens is mounted, so the pins list can tell its pins from an older session's
@@ -124,7 +124,7 @@ export const app = createStore<AppState>({
   viewer: null,
   jump: linked,
   codeOpened: mode === "code",
-  footprint: readPref("footprint", !isTouch),
+  footprint: readPref("footprint", false),
   codeFile: null,
   chatSession: null,
   chatLive: null,

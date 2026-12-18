@@ -1,6 +1,7 @@
 // The View menu in the tab strip's tools slot: what the lens on screen can show or hide, in words — its own rows first
 // (the chat's timeline, recap and export; the terminal's size, width, selection, text size and key bar), then the page's:
-// the files rail, the split, full screen and the screen-sharing mode. One labelled button where a row of icons stood.
+// the split, the status bar, full screen and the screen-sharing mode. The files rail opens through the Files button beside
+// it (or the palette's command). One labelled button where a row of icons stood.
 
 import { Icon, Menu, type MenuItem } from "@/ui";
 import { useMedia } from "@/lib/media";
@@ -14,22 +15,18 @@ import { actions, app } from "./store";
 import { t } from "@/lib/i18n";
 
 // usePageRows is the page's rows of the View menu (the compact header's tools menu takes them too): the shell's own
-// rows, full screen and the screen-sharing mode
+// rows, the status bar, full screen and the screen-sharing mode
 export function usePageRows(shell: boolean): MenuItem[] {
-  const footprint = app.use((s) => s.footprint);
   const full = app.use((s) => s.full);
   const split = app.use((s) => s.split);
   const may = canSplit(useMedia(SPLIT_QUERY), isTouch);
   const sharing = useSharing().on;
   const [statusBar] = useStatusBarPrefs();
   const desk = useStatusBarScreen();
-  // a shell has its terminal alone: no transcript for the files rail, no chat to put beside it
+  // a shell has its terminal alone: no chat to put beside it
   const agentRows: MenuItem[] = shell
     ? []
-    : [
-        { label: t("Files the agent touched"), icon: "folder", hint: t("a rail beside the lens, edited files first"), checked: footprint, onSelect: actions.toggleFootprint },
-        { label: t("Chat beside the terminal"), icon: "columns", hint: may ? t("the chat on the left, the terminal on the right, a draggable edge between; the lens switch picks the side the tools serve") : t("needs a screen at least 1180 px wide and a mouse"), checked: split && may, disabled: !may, onSelect: actions.toggleSplit },
-      ];
+    : [{ label: t("Chat beside the terminal"), icon: "columns", hint: may ? t("the chat on the left, the terminal on the right, a draggable edge between; the lens switch picks the side the tools serve") : t("needs a screen at least 1180 px wide and a mouse"), checked: split && may, disabled: !may, onSelect: actions.toggleSplit }];
   return [
     ...agentRows,
     { label: t("Status bar"), icon: "activity", hint: desk ? t("the plan limits, the pane's branch, its machine's load and ports along the foot of the page") : t("on a screen wider than a phone's, with a mouse"), checked: statusBar.on && desk, disabled: !desk, onSelect: toggleStatusBar },
@@ -46,6 +43,7 @@ export default function ViewMenu({ items, shell = false, page = true }: { items:
   return (
     <Menu
       label={t("View")}
+      tip={t("View options")}
       trigger={
         <button type="button" className="btn sm view-btn" aria-label={t("View options")}>
           <Icon name="sliders" size={14} />

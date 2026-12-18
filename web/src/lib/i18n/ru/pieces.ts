@@ -39,7 +39,7 @@ export const pieces: Dictionary = {
   "post a comment": "отправить комментарий",
   "select a task, or the range up to it; a long press on a phone — the bar under the list moves, labels, finishes or deletes them": "выбрать задачу или диапазон до неё; на телефоне — долгое нажатие; панель под списком перемещает, помечает, завершает или удаляет выбранные",
   "the command palette: any agent, any command": "палитра команд: любой агент, любая команда",
-  "the header's lenses once Tab lands on one; ↵ or Space opens it": "линзы в шапке, когда Tab попал на одну из них; ↵ или пробел открывает её",
+  "the lenses once Tab lands on one; ↵ or Space opens it": "линзы, когда Tab попал на одну из них; ↵ или пробел открывает её",
   "the lines of the open file": "строки открытого файла",
   "the next agent that needs you": "следующий агент, который вас ждёт",
   "the next or previous file": "следующий или предыдущий файл",

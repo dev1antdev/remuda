@@ -246,6 +246,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   core's `remuda` document (any agent it runs, with the model, extra
   arguments and first prompt you chose under Options), and that workspace
   closed.
+- **At a desk the header and the tab strip split the work** — the header
+  names where you are: the machine, the project and the branch checked
+  out in it (no branch while sharing the screen hides the folder); the tab
+  strip below names who you are with and what you are looking at: the
+  workspace's agent tabs, then the selected lens's own tools, Run, the
+  lens switch (Chat, Terminal, Changes, Git), **Files** and View. The
+  selected tab names the agent, the selected lens is marked with an accent
+  bar, and nothing on the right moves when you switch lenses, count or
+  tabs. When the tabs row gets tight on a narrow desk window it packs
+  itself: Run goes icon-only, then the tabs take their own line with the
+  tools beneath them, and at the tightest widths Files and View show
+  their icons with tooltips. On a phone the lens switch sits in the compact
+  header's second row beside the usage pill.
 - **The rail** — the places of the page down the left edge, each an
   icon with its name: Agents, Jira (once a site is set), Code, then Shell
   and Settings. On a
@@ -1513,8 +1526,11 @@ shows under the call that started it — working, quiet or done, what it
 is on this second or the first line of its report, how many tool calls —
 and *Open* reads its own conversation.
 
-**The files rail:** a rail beside the chat and the terminal (View ›
-Files the agent touched), in two tabs. **Agent** lists every file the agent edited or read
+**The files rail:** a rail beside the chat and the terminal, in two tabs, closed until you open it: the
+**Files** button in the tab strip at a desk (or *Show the files rail* in the palette) opens it and
+*Hide the files rail* closes it; an opened rail stays open after a reload even with no files yet,
+and its width (drag its edge) is kept on the device, both following the settings sync. It is hidden on a
+phone. **Agent** lists every file the agent edited or read
 in this conversation, from its own tool calls — newest first, with how
 many edits, when it last touched the file and a mark when that last edit
 failed. A click opens the file with its uncommitted diff; the code button
@@ -1537,7 +1553,7 @@ machine is told which machine the file is on. A folder lists its first
 **Full screen** (View › Full screen, or the palette): the header,
 the sidebar and the rail go and the lens takes the whole screen — a
 terminal on the whole monitor, a chat on the whole phone. The tab strip
-stays with its tools; Esc outside the terminal, or the same button,
+stays with its tools (at a desk the lens switch too); Esc outside the terminal, or the same button,
 brings the page back.
 
 **Chat beside the terminal** (View › Chat beside the terminal, or the
@@ -2104,7 +2120,8 @@ a new workspace, tab or worktree, a rename, the files
 rail, the panels. The liveliest agents come first, the current one is
 marked; ↑ ↓ move, ↵ runs, Esc closes. The last row searches every
 conversation for what you typed. **?** opens the keyboard sheet: every
-key the page answers, in groups. On the header's lenses **← →**, **Home**
+key the page answers, in groups. On the lenses (Chat, Terminal, Changes, Git)
+**← →**, **Home**
 and **End** move the focus and **↵** or **Space** opens the lens; a running
 turn, a question and the finish are announced without reading its ticking
 clock. **Alt+N** goes to the next agent that

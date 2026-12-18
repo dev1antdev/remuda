@@ -111,9 +111,22 @@ that stands out.
   the bottom.
 - **The sidebar** defaults to 304 px; a width the person saved is kept. Under its head, the `.sidebar-find` button
   opens the command palette ("Find an agent"), showing its shortcut where there is a mouse.
-- **A pane's header** is `[burger][title — takes the slack][usage pill][lens switch][activity][search]`. The lens
-  buttons keep equal room; a lens that cannot open is disabled, not removed; a shell keeps the switch's room unseen
-  (`.lens-switch.is-vacant`).
+- **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search]`;
+  the selected tab names the agent. The branch sits in `.title-branch` (a `/`, `git-branch` and the name, dim,
+  giving way before the project) and is absent while screen sharing hides the folder or outside a checkout. Under
+  920 px it is `[title — takes the slack][usage pill + lens switch][activity][search]`, the title's `.title-agent`
+  naming the pane's words, and on the compact layout below it is a phone's two-row header. The lens switch has one
+  home: the header's `.lenses` under 920 px and on the compact layout, the tab strip's tools slot at a desk
+  (`NARROW_QUERY` and `COMPACT_QUERY` in `lib/media.ts`; a compact landscape phone keeps it in the header too).
+- **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][Files][View]`. The
+  right group `[lens switch][Files][View]` is anchored right; the lens's own controls, the find bar and Run grow
+  leftwards into the tabs' slack, so nothing after the tabs moves when a lens, count or shell/agent changes. The
+  strip is a container (`tabs`): at a desk only (`min-width: 921px`), when the strip is narrower than 1090 px the
+  lens buttons take `--fs-meta` with `--sp-8` padding, Run goes without its word (an icon with its `aria-label`, as
+  under a finger) and the find field is 96 px; under 820 px the tabs take a line of their own and the tools sit
+  right-aligned beneath them; under 620 px Files and View stand as icons named by `aria-label` and `Tip`. The
+  lens buttons keep equal room in the header; a lens that cannot open is disabled, not removed; a shell keeps the
+  switch's room unseen (`.lens-switch.is-vacant`) and at a desk the Files button too (`.files-toggle.is-vacant`).
 - **The compact layout** (`COMPACT_QUERY`, lib/media.ts; a phone in portrait or on its side) has a header of two rows
   over the content: `[burger][.agent-picker][sharing chip][activity][⋯ .tools-btn]` and `[usage pill][lens switch]`.
   The picker names the workspace and the pane's words (`.title-name` gives way first, `.title-agent` keeps its room)
@@ -125,7 +138,12 @@ that stands out.
 - **Nothing in a bar moves when state changes.** Reserve the room a count or a second button will need (the Changes
   count keeps it while empty, `.lens-badge.empty`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
-- The tab strip has one tools slot: the lens's own control and the **View** menu. Never a row of icons in the header.
+- The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch and the **Files** button
+  (`FilesToggle`: `.btn.sm`, `.on` and `aria-pressed` while the rail is open) or the fold of the find bar, and the
+  **View** menu. Never a row of icons in the header.
+- **The files rail** is closed until the person opens it (no saved `footprint` pref): the Files button at a desk or
+  the palette's rail command opens it; a saved open state and its width (`panel.rail`) stay after reload. Its tab
+  and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
   however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below the
   composer gives the permission mode chip a row of its own (`.composer-mode`, reserved for a Claude Code pane) with
@@ -224,11 +242,11 @@ that stands out.
 - Focus is always visible: `:focus-visible` draws a 2 px `--accent-ink` outline two px off; a field and the
   composer instead turn their border `--accent-ink` with a 3 px `--accent-soft` ring.
 - Selected wears `.on`: a quiet `.btn.on` takes the `--accent-soft` fill, an `--accent-ring` border and `--accent`
-  ink; a segment of a switch `--bg-active` with `--shadow-sm`; a `.tab.on` and a `.ws-item.on` or selected
-  `.ws-agent-line.on` `--bg-input` with `--shadow-sm` (the selected line, or the card when it has no selected
-  line, with the accent along its edge); a `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on
-  it; the palette's picked row, `aria-selected="true"`, `--bg-quiet-hover`.
-
+  ink; a segment of a switch `--bg-active` with `--shadow-sm`, and the selected lens an accent bar along its foot
+  (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.ws-item.on` or selected `.ws-agent-line.on` `--bg-input`
+  with `--shadow-sm` (the selected line, or the card when it has no selected line, with the accent along its edge); a
+  `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on it; the palette's picked row,
+  `aria-selected="true"`, `--bg-quiet-hover`.
 ## Icons and marks
 
 - UI icons are `ui/icons.tsx`: 24×24 stroke paths at 1.75, round caps and joins, `currentColor`. Size 12 in badges and
@@ -255,7 +273,7 @@ that stands out.
   focus indicators read at 3:1.
 - Focus is always visible. Menus walk with the arrows, Escape closes, a dialog takes the focus and gives it back.
   A tab row is one Tab stop, on its selected tab: ← → (round and round) and Home / End move the focus over the
-  enabled tabs, each tab says which panel it controls, and a disabled tab is skipped. The header's `.lens-switch`
+  enabled tabs, each tab says which panel it controls, and a disabled tab is skipped. The `.lens-switch`
   opens a lens only on ↵ or Space (an opened lens attaches a terminal or reads the server); Settings' sections pick
   as the focus moves. In the split both shown lenses read as selected.
 - A live region says only what changed, in words — never a clock or a ticking count. Elapsed time stays on screen,

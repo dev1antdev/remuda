@@ -1638,6 +1638,11 @@ input[type="checkbox"]:hover:not(:checked) {
   box-shadow: var(--shadow-sm);
 }
 
+/* the lens on screen wears an accent bar along its foot as well as the raised segment */
+.lens-switch button.on {
+  box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent-ink);
+}
+
 .tabs-tools .kb-toggle {
   width: 28px;
   padding: 0;
@@ -1647,6 +1652,83 @@ input[type="checkbox"]:hover:not(:checked) {
 .tabs-tools .view-btn {
   gap: 5px;
   padding: 0 7px 0 8px;
+}
+
+/* at a desk the lens switch stands in the tab strip between the lens's own tools and Files; its segments as wide
+   as their words, so the tabs keep their room (the Changes count keeps its room either way) */
+.tabs-tools > .lens-switch {
+  margin-inline: var(--sp-8);
+}
+
+.tabs-tools > .lens-switch > button {
+  min-width: 0;
+}
+
+/* the Files button keeps its room where there is nothing for it to open: a shell's pane, full screen */
+.files-toggle.is-vacant,
+.app.is-full .files-toggle {
+  visibility: hidden;
+}
+
+/* at a desk the strip's tools compact by the strip's own width (never the phone layout's, under 920 px):
+   stage 1: the lens switch goes to the metadata size, Run goes without its word (as under a finger) and the find
+   field is narrower; stage 2: the tabs take a line of their own and the tools sit right-aligned beneath them;
+   stage 3: on the narrowest desks Files and View stand as icons, their aria-labels and tips naming them */
+@media (min-width: 921px) {
+  @container tabs (max-width: 1090px) {
+    .tabs-tools > .lens-switch {
+      margin-inline: var(--sp-4);
+    }
+
+    .tabs-tools > .lens-switch > button {
+      padding: 0 var(--sp-8);
+      font-size: var(--fs-meta);
+    }
+
+    .tabs-tools .run-name {
+      display: none;
+    }
+
+    .tabs-tools .run-main {
+      padding: 0 var(--sp-8);
+    }
+
+    .tabs-tools .find-bar input {
+      width: 96px;
+    }
+  }
+
+  @container tabs (max-width: 820px) {
+    .tabs-row {
+      flex-wrap: wrap;
+      row-gap: var(--sp-4);
+    }
+
+    .tabs-row > .tabs {
+      flex: 1 1 100%;
+    }
+
+    .tabs-row > .tabs-tools {
+      flex: 1 1 100%;
+      justify-content: flex-end;
+      padding: 0 var(--sp-8) var(--sp-4) var(--sp-4);
+    }
+  }
+
+  @container tabs (max-width: 620px) {
+    .tabs-tools .files-toggle > span,
+    .tabs-tools .view-btn > span {
+      display: none;
+    }
+
+    .tabs-tools .view-btn {
+      padding: 0 6px;
+    }
+
+    .tabs-tools > .lens-switch > button {
+      padding: 0 6px;
+    }
+  }
 }
 
 .viewer-bar .view-btn {
@@ -1968,6 +2050,29 @@ input[type="checkbox"]:hover:not(:checked) {
   text-overflow: ellipsis;
   color: var(--fg-dim);
   font-weight: 400;
+}
+
+/* the branch beside the project at a desk: dim, giving way before the project's name */
+.title-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 4 auto;
+  min-width: 3em;
+  margin-left: var(--sp-8);
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-weight: 400;
+}
+
+.title-branch > .icon {
+  flex-shrink: 0;
+}
+
+.title-branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* the lens group is anchored right: the switch keeps its place whatever the pane shows, the pill grows leftwards */
@@ -4205,6 +4310,7 @@ body.is-resizing iframe {
 }
 
 .tabstrip {
+  container: tabs / inline-size;
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--line);
@@ -9164,6 +9270,7 @@ body:has(.status-bar) .toasts {
   align-items: center;
   gap: 5px;
   min-width: 0;
+  flex-shrink: 0; /* the branch stays readable in a narrow bar; the issue after it gives way */
   padding: 0 6px;
   border-radius: var(--r-xs);
   color: var(--fg-dim);
