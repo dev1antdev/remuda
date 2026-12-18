@@ -234,7 +234,14 @@
   the New tab dialog; a shell's tab shows its terminal (`lensOn`), the
   lens asked for kept for the agents' tabs; the tab on screen is brought
   into view in a strip too narrow for every tab (a pane opened from the
-  sidebar or a notification on a phone). (`HealthButton.tsx`, `MachineMenu.tsx`; its head is a + menu — a
+  sidebar or a notification on a phone), and stays in the strip's
+  visible area whatever is scrolled or resized (`.tab.on` sticky to
+  either edge under its neighbours, every tab capped to the strip's
+  content width less `--ctl-tap` so it stays whole and a neighbour keeps
+  a slice); the header names the pane on screen with `paneWords`
+  (tested: a one-pane tab's face, else the pane's agent or "terminal"),
+  and under a finger the strip's controls reach `--ctl-tap` tall through
+  their hit areas (REM-44). (`HealthButton.tsx`, `MachineMenu.tsx`; its head is a + menu — a
   workspace on a connected machine, an agent from a recipe, each scene and "Scenes…", a PC — and a ⋯ menu — message
   several agents, the order, Sidebar settings, which opens Settings on its Sidebar section; `RadarSettings.tsx` is
   `RadarFields`, the order, the row label, the idle tiers and the

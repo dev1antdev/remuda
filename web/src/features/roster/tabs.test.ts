@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pane, Tab } from "./api";
-import { closeTabAsk, tabAgent, tabFaces, tabPane } from "./tabs";
+import { closeTabAsk, paneWords, tabAgent, tabFaces, tabPane } from "./tabs";
 
 const pane = (over: Partial<Pane> = {}): Pane => ({ id: "p", title: "", agent: "claude", cwd: "/x", focused: false, status: "idle", cols: 80, rows: 24, ...over }) as Pane;
 const tab = (id: string, number: number, panes: Pane[], over: Partial<Tab> = {}): Tab => ({ id, number, label: "", named: false, status: "idle", panes, ...over }) as unknown as Tab;
@@ -44,6 +44,32 @@ describe("tabFaces", () => {
   it("leaves out the names the person gave while masked, telling the twins apart again", () => {
     const masked = tabFaces([tab("t1", 1, [pane()], { named: true, label: "acme-billing" }), tab("t3", 3, [pane({ agent: "" })], { named: true, label: "kubectl prod" }), tab("t4", 4, [pane()])], true);
     expect([...masked.values()].map((f) => f.label)).toEqual(["Claude Code 1", "terminal", "Claude Code 4"]);
+  });
+});
+
+describe("paneWords", () => {
+  it("names a tab of one pane by the strip's words for it: its agent, a twin's number, the person's own name", () => {
+    const claude = tab("t1", 1, [pane()]);
+    expect(paneWords([claude], claude, claude.panes[0]!)).toBe("Claude Code");
+    const twin = tab("t2", 2, [pane()]);
+    expect(paneWords([claude, twin], twin, twin.panes[0]!)).toBe("Claude Code 2");
+    const named = tab("t3", 3, [pane()], { named: true, label: "billing" });
+    expect(paneWords([named], named, named.panes[0]!)).toBe("billing");
+    const shell = tab("t4", 4, [pane({ agent: "" })]);
+    expect(paneWords([shell], shell, shell.panes[0]!)).toBe("terminal");
+  });
+
+  it("never says a name of the person's own while the screen is shared", () => {
+    const named = tab("t3", 3, [pane()], { named: true, label: "billing" });
+    expect(paneWords([named], named, named.panes[0]!, true)).toBe("Claude Code");
+  });
+
+  it("names a split tab's pane by its agent, or as a terminal for a shell", () => {
+    const split = tab("t5", 5, [pane({ agent: "codex" }), pane({ agent: "", focused: true })]);
+    const codex = split.panes[0]!;
+    const shell = split.panes[1]!;
+    expect(paneWords([split], split, codex)).toBe("Codex");
+    expect(paneWords([split], split, shell)).toBe("terminal");
   });
 });
 

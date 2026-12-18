@@ -120,6 +120,10 @@
   --ctl: calc(32px * var(--ctl-scale) * var(--ctl-touch) - var(--ctl-tighten));
   --ctl-sm: calc(28px * var(--ctl-scale) * var(--ctl-touch) - var(--ctl-tighten));
   --ctl-xs: calc(24px * var(--ctl-scale) * var(--ctl-touch) - var(--ctl-tighten));
+  /* a finger's targets (docs/design.md): the composer's controls are --ctl-tap square, an inline control's hit area
+     at least --ctl-tap-min; fixed CSS px, never scaled — WCAG and the design target are CSS px */
+  --ctl-tap: 44px;
+  --ctl-tap-min: 24px;
 
   /* density — the rows' height and padding, the tab strip's height, the gap between turns */
   --row-h: 30px;
@@ -1890,6 +1894,8 @@ input[type="checkbox"]:hover:not(:checked) {
 .title {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
   font-size: var(--fs-15);
   font-weight: 600;
   letter-spacing: -0.012em;
@@ -1898,13 +1904,27 @@ input[type="checkbox"]:hover:not(:checked) {
   text-overflow: ellipsis;
 }
 
+/* the workspace's name gives way first: the pane's own words keep their room as long as they can, the name keeps two
+   letters' worth and an ellipsis rather than vanishing */
+.title-name {
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .title-machine {
+  flex-shrink: 0;
   color: var(--fg-dim);
   font-weight: 500;
   margin-right: 6px;
 }
 
 .title-agent {
+  flex: 0 0.15 auto;
+  min-width: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--fg-dim);
   font-weight: 400;
 }
@@ -4139,10 +4159,12 @@ body.is-resizing iframe {
   height: 0;
 }
 
-/* a tab is a pill: plain words at rest, a raised surface for the one on screen */
+/* a tab is a pill: plain words at rest, a raised surface for the one on screen; it leaves room for one more control's
+   width, so the one on screen stays whole and a neighbour always has a slice to scroll to */
 .tab {
   display: flex;
   align-items: center;
+  max-width: calc(100% - var(--ctl-tap));
   height: var(--tab-h);
   border-radius: var(--r-md);
   color: var(--fg-dim);
@@ -4156,7 +4178,12 @@ body.is-resizing iframe {
   background: var(--bg-hover);
 }
 
+/* the tab on screen never leaves the strip's visible area: sticky to either edge, whatever is scrolled or resized */
 .tab.on {
+  position: sticky;
+  left: 0;
+  right: 0;
+  z-index: 1;
   color: var(--fg);
   background: var(--bg-input);
   box-shadow: var(--shadow-sm);
@@ -4166,6 +4193,7 @@ body.is-resizing iframe {
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
   height: 100%;
   padding: 0 4px 0 10px;
   border: 0;
@@ -4239,6 +4267,7 @@ body.is-resizing iframe {
 }
 
 .tab-label {
+  min-width: 0;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4276,6 +4305,7 @@ body.is-resizing iframe {
   display: flex;
   align-items: center;
   gap: 7px;
+  max-width: calc(100% - var(--ctl-tap));
   height: 26px;
   padding: 0 10px 0 6px;
   border: 0;
@@ -4293,11 +4323,22 @@ body.is-resizing iframe {
 }
 
 .split-pane.on {
+  position: sticky;
+  left: 0;
+  right: 0;
+  z-index: 1;
   background: var(--bg-input);
   color: var(--fg);
 }
 
+.split-pane-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .split-pane .ws-agent {
+  flex-shrink: 0;
   font-size: var(--fs-11);
 }
 
@@ -5032,6 +5073,11 @@ div.turn-note,
   font-size: var(--fs-chat);
 }
 
+/* the permission mode's own row on a narrow screen wraps the chip; at a desk it dissolves into the tools row */
+.composer-mode {
+  display: contents;
+}
+
 .composer-tools {
   display: flex;
   align-items: center;
@@ -5080,12 +5126,35 @@ div.turn-note,
     --chat-inset: 12px;
   }
 
+  /* the mode chip takes a row of its own — reserved for every Claude Code pane — so its whole words show, and the
+     tools, Stop and Send share the row beneath */
   .composer-tools {
+    flex-wrap: wrap;
     padding-left: 6px;
   }
 
-  .composer-tools .composer-attach {
-    width: 30px;
+  .composer-mode {
+    display: flex;
+    align-items: center;
+    flex: 1 0 100%;
+    min-height: var(--ctl-sm);
+  }
+
+  .composer-mode .mode-chip {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    margin-right: 0;
+    height: auto;
+    min-height: var(--ctl-sm);
+    white-space: normal;
+    text-align: start;
+  }
+
+  .composer-mode .mode-chip-words {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 }
 
@@ -8301,6 +8370,132 @@ rect.ribbon-s.is-shown {
   }
 }
 
+/* a finger's targets (docs/design.md): the composer's controls are --ctl-tap square, a control in the tab strip
+   reaches --ctl-tap tall through its hit area — never by growing the bar — and an inline control's hit area is at
+   least --ctl-tap-min square. After the block above, whose .icon-btn and .btn.sm sizes the rules below narrow. */
+@media (pointer: coarse) {
+  .composer-tools .composer-attach {
+    width: var(--ctl-tap);
+    height: var(--ctl-tap);
+  }
+
+  .composer-send,
+  .composer-stop {
+    height: var(--ctl-tap);
+  }
+
+  .composer-stop {
+    min-width: var(--ctl-tap);
+    margin-right: var(--sp-8);
+  }
+
+  .composer-tools .mode-chip {
+    height: auto;
+    min-height: var(--ctl-tap);
+  }
+
+  /* the tab strip's controls reach --ctl-tap tall through a centred hit area inside the strip's own height */
+  .tab-main,
+  .tab-close,
+  .tab-add,
+  .tabs-tools button {
+    position: relative;
+  }
+
+  .tab-main::after,
+  .tab-close::after,
+  .tab-add::after,
+  .tabs-tools button::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: var(--ctl-tap);
+    transform: translateY(-50%);
+  }
+
+  .tab-close {
+    width: var(--ctl-sm);
+    height: 100%;
+  }
+
+  /* an inline control's hit area: a centred floor where the line is shorter than --ctl-tap-min; the workspace card's
+     second line clips at its own box, so its clip reaches the few px the note's hit area needs (no row grows) */
+  .ws-sub {
+    overflow: clip;
+    overflow-clip-margin: var(--sp-4);
+  }
+
+  .linkish.ws-note {
+    position: relative;
+  }
+
+  .linkish.ws-note::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    min-width: var(--ctl-tap-min);
+    min-height: var(--ctl-tap-min);
+    transform: translate(-50%, -50%);
+  }
+
+  .subagents-fold.icon-btn.sm {
+    min-width: var(--ctl-tap-min);
+    height: var(--ctl-tap-min);
+  }
+
+  .turn-actions .linkish {
+    min-height: var(--ctl-tap-min);
+  }
+
+  .usage-pill {
+    min-height: var(--ctl-tap-min);
+  }
+}
+
+@media (pointer: coarse) and (max-width: 768px) {
+  .composer-send {
+    min-width: var(--ctl-tap);
+  }
+}
+
+@media (pointer: coarse) and (max-width: 600px) {
+  .composer-tools {
+    gap: 0;
+    padding-inline: 6px;
+  }
+
+  .composer-mode {
+    min-height: var(--ctl-tap);
+  }
+
+  .composer-mode .mode-chip {
+    height: auto;
+    min-height: var(--ctl-tap);
+  }
+}
+
+/* the narrowest phone: the strip's tools leave the tabs little room, so the tools slot and the tab's inner paddings
+   tighten by a few px, leaving the selected tab's label room beside its logo, status and × without losing a control's
+   size or the neighbour's slice */
+@media (max-width: 360px) {
+  .tabs-tools {
+    gap: 1px;
+    padding: 0 4px 0 2px;
+  }
+
+  .tab-main {
+    gap: 2px;
+    padding: 0 0 0 2px;
+  }
+
+  .tab-close {
+    margin-right: 0;
+  }
+}
+
 .tasks-row,
 .usage-row,
 .search-hit {
@@ -8960,6 +9155,26 @@ body:has(.status-bar) .toasts {
 
   .lens-switch > button {
     padding: 0 6px;
+  }
+}
+
+/* the narrowest phone: with a long language at the larger text size the pill and the four lenses still fit the row in
+   --fs-meta and tighter padding, so the page never widens and scales itself out (REM-44; the header's own redesign is
+   REM-50) */
+@media (max-width: 384px) {
+  .lenses {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .lens-switch {
+    min-width: 0;
+    padding: 2px;
+  }
+
+  .lens-switch > button {
+    padding: 0 4px;
+    font-size: var(--fs-meta);
   }
 }
 
@@ -14476,6 +14691,7 @@ button.pr-line:hover {
 
 /* ---- viewing only: a page a viewer link signed in — the word in the header, the chat's foot, the screen as the terminal lens ---- */
 .viewonly-badge {
+  flex-shrink: 0;
   margin-left: 8px;
   vertical-align: middle;
 }

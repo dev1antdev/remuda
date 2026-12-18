@@ -399,7 +399,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
             }}
           />
           <div className="composer-tools">
-            {agent === "claude" && screen && <ModeChip machineId={machineId} paneId={paneId} screen={screen} />}
+            {agent === "claude" && <span className="composer-mode">{screen && <ModeChip machineId={machineId} paneId={paneId} screen={screen} />}</span>}
             <Tip text={t("Attach files (up to {n}): they are uploaded into the pane's folder", { n: MAX_ATTACHMENTS })}>
               <button type="button" className="icon-btn lg composer-attach" aria-label={t("Attach files")} disabled={att.items.length >= MAX_ATTACHMENTS} onClick={() => picker.current?.click()}>
                 <Icon name="paperclip" size={16} />

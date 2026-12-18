@@ -8,6 +8,7 @@ import { basename, plural } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
 import { useRoster } from "@/features/roster/useRoster";
 import { folderOf } from "@/features/roster/workspaces";
+import { paneWords } from "@/features/roster/tabs";
 import { useSharing } from "@/features/roster/useSharing";
 import { budgetTone, budgetWords, budgetsFor, graver, ratio, tightest, toneClass, type BudgetTone } from "@/features/usage/budgets";
 import { fillClass, tokFine, usd } from "@/features/usage/format";
@@ -41,7 +42,7 @@ export default function Header({ current }: { current: Located | null }) {
         {mode !== "herdr" ? null : viewer ? (
           <>
             {viewer.machine !== "local" && <span className="title-machine">{share.redact(machineLabel(machines, viewer.machine))} ›</span>}
-            {share.redact(basename(viewer.dir))}
+            <span className="title-name">{share.redact(basename(viewer.dir))}</span>
             <span className="title-agent"> {t("· transcript")}</span>
           </>
         ) : current ? (
@@ -50,15 +51,15 @@ export default function Header({ current }: { current: Located | null }) {
             {share.sessionHidden(current.machine.id, current.session) ? (
               <>
                 <FolderIcon name={share.folderName(current.machine.id, folderOf(current.session), current.session.name)} />
-                {share.folderName(current.machine.id, folderOf(current.session), current.session.name)}
+                <span className="title-name">{share.folderName(current.machine.id, folderOf(current.session), current.session.name)}</span>
               </>
             ) : (
               <>
                 <FolderIcon icon={current.session.icon} name={basename(folderOf(current.session)) || current.session.name} />
-                {current.session.name}
+                <span className="title-name">{current.session.name}</span>
               </>
             )}
-            <span className="title-agent"> · {current.pane.agent || t("shell")}</span>
+            <span className="title-agent"> · {paneWords(current.session.tabs, current.tab, current.pane, share.sessionHidden(current.machine.id, current.session))}</span>
           </>
         ) : (
           "remuda"

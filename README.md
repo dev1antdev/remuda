@@ -235,7 +235,8 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the blind ↑ ↓ Enter Esc. Beside the composer's tools a small chip says
   Claude Code's permission mode as its footer does — accept edits, plan,
   auto, manual, bypass in amber — and a tap cycles it with shift+tab, the
-  key a phone has no way to send.
+  key a phone has no way to send; on a phone the chip stands on a row of
+  its own above the tools and says the mode in full.
 - **New workspace / close** — a terminal run in a new workspace of the
   core's `remuda` document (any agent it runs, with the model, extra
   arguments and first prompt you chose under Options), and that workspace
@@ -305,8 +306,12 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   comes last.
 - **Under a finger** — on a phone or a tablet every control is an
   eighth taller than with a mouse (a button 36 px, the header's 40, the
-  key bar's keys 40), the lens switch's segments are a thumb's, and the
-  tab on screen is brought into view in its strip.
+  key bar's keys 40), the lens switch's segments are a thumb's, the
+  composer's Send, Stop, tools and permission mode chip are 44 px square
+  with Stop and Send apart, the tab strip's controls take a 44 px tall
+  tap without growing the bar, a small control inside a card or a turn
+  takes at least 24 px, and the tab on screen stays in its strip
+  whatever you scroll.
 - **Not your words** — what Claude Code writes into your side of the
   conversation without you — a background task reporting back, an
   interruption, the summary after a compaction — is a quiet line in the

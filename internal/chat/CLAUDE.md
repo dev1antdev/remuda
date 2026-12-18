@@ -44,7 +44,11 @@
   the composer's tools for a Claude Code pane in the lens — a quiet `btn`
   with the mode's words, amber for bypass, off the chat's one read of the
   screen (`useScreenRead.ts`: 10 s while the lens is on, 15 s with the
-  socket up, 5 s while the agent works) — and a tap sends `shift+tab`
+  socket up, 5 s while the agent works); on 600 px and below the chip
+  takes a row of its own (`.composer-mode`, reserved for every Claude
+  Code pane, the words whole and wrapping, the tools, Stop and Send
+  below) and under a finger the composer's controls are `--ctl-tap`
+  square — and a tap sends `shift+tab`
   through `/api/keys`, the key a phone cannot send; nothing is drawn for
   another agent or while no footer is on screen. **The spinner's
   progress** (`progress.go`, tested): `ParseProgress` reads Claude Code's
