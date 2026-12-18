@@ -48,6 +48,32 @@ func TestOnWindowsALongScriptTravelsOnStdin(t *testing.T) {
 	}
 }
 
+// TestOnWindowsAScriptEndsOnTheMachineAtItsDeadline: over Windows' ssh and its Git Bash, the deadline ends the script
+// and the native process it started.
+func TestOnWindowsAScriptEndsOnTheMachineAtItsDeadline(t *testing.T) {
+	wintest.Live(t)
+	remote := wintest.Remote(t)
+	marker := fmt.Sprintf("remuda-deadline-%d-%d", os.Getpid(), time.Now().UnixNano())
+	first, second := marker[:len(marker)/2], marker[len(marker)/2:]
+	start := `powershell.exe -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 120; '` + marker + `'" & wait`
+	if _, err := remote.Run(start, 2*time.Second); err == nil || !strings.Contains(err.Error(), "timed out after 2s") {
+		t.Fatalf("the local timeout: %v", err)
+	}
+	// the query's own command line never holds the marker whole: it is two halves joined inside PowerShell
+	ps := `$m = '` + first + `' + '` + second + `'; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like ('*' + $m + '*') } | ForEach-Object { $_.ProcessId }`
+	query := `powershell.exe -NoProfile -NonInteractive -Command ` + script.Quote(ps)
+	for until := time.Now().Add(20 * time.Second); time.Now().Before(until); time.Sleep(time.Second) {
+		out, err := remote.Run(query, 30*time.Second)
+		if err != nil {
+			t.Fatalf("the query: %v (%s)", err, out)
+		}
+		if strings.TrimSpace(string(out)) == "" {
+			return
+		}
+	}
+	t.Fatalf("the process %s still runs after the machine's deadline", marker)
+}
+
 // TestOnWindowsRemudaCoreIsReachedOverSSH is a cockpit's whole way to a Windows PC now: `remuda-core.exe connect` over
 // the runner's OpenSSH, Git Bash its ssh shell; a terminal started in it, the snapshot read through the adapter every
 // package takes, and the terminal attached as a viewer.
