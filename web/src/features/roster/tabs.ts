@@ -33,6 +33,13 @@ export function tabFaces(tabs: Tab[], masked = false): Map<string, TabFace> {
   return faces;
 }
 
+// paneWords is what the header calls the pane on screen: its tab's own words for a tab of one pane, else the pane's
+// agent by its vendor's name, "terminal" for a shell
+export function paneWords(tabs: Tab[], tab: Tab, pane: Pane, masked = false): string {
+  const face = tab.panes.length === 1 ? tabFaces(tabs, masked).get(tab.id)?.label : undefined;
+  return face ?? (pane.agent ? (VENDOR_NAME[pane.agent] ?? pane.agent) : t("terminal"));
+}
+
 // closeTabAsk is the confirm before a tab closes: the tab named as the strip names it (no name of the person's own while
 // the screen is shared), or, for the last one, the workspace that closes with it
 export function closeTabAsk(tabs: Tab[], tab: Tab, masked: boolean, workspace: string): string {

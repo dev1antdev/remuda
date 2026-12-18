@@ -120,7 +120,7 @@ export default function TabStrip({ session, tab, pane, onSelect, onNewTab, onNew
             <button key={p.id} type="button" className={`split-pane${p.id === pane.id ? " on" : ""}`} aria-pressed={p.id === pane.id} onClick={() => onSelect(p.id)} title={masked ? undefined : p.cwd}>
               <span className="tree-glyph">{i === tab.panes.length - 1 ? "└" : "├"}</span>
               <StatusDot status={p.status} title={STATUS_LABEL[p.status]} />
-              <span>{masked ? (p.agent ? "" : tr("terminal")) : p.title}</span>
+              <span className="split-pane-title">{masked ? (p.agent ? "" : tr("terminal")) : p.title}</span>
               {p.agent && (
                 <span className="ws-agent" style={{ color: brandColor(p.agent) }}>
                   {VENDOR_NAME[p.agent] ?? p.agent}

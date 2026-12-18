@@ -74,6 +74,10 @@ that stands out.
 
 - Controls: `--ctl-lg` 36, `--ctl` 32 (a button, a field, a Select), `--ctl-sm` 28, `--ctl-xs` 24. They grow with the
   text size and an eighth under a finger (`--ctl-touch`); never set a control's height in px.
+- Targets: `--ctl-tap` 44 and `--ctl-tap-min` 24, fixed CSS px (a finger's target is measured in CSS px). Under a
+  finger the composer's controls are `--ctl-tap` square (Stop to Send at least `--sp-8` apart); a control in the tab
+  strip reaches `--ctl-tap` tall through its hit area, never by growing the bar; an inline control's hit area is at
+  least `--ctl-tap-min` square, never overlapping a neighbour's.
 - Space: `--sp-4`, `--sp-8`, `--sp-12`, `--sp-16`, `--sp-20`, `--sp-24`, `--sp-32`, `--sp-48`. A padding, a gap or a
   margin between blocks takes a step; a control's own gap between an icon and its word and the 1–3 px offsets stay
   literal. The steps do not follow the text size — density has its own knobs — and an off-scale value goes to the
@@ -103,6 +107,12 @@ that stands out.
   count keeps it while empty, `.lens-badge.empty`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
 - The tab strip has one tools slot: the lens's own control and the **View** menu. Never a row of icons in the header.
+- The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
+  however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below the
+  composer gives the permission mode chip a row of its own (`.composer-mode`, reserved for a Claude Code pane) with
+  its whole words, and the tools, Stop and Send share the row below. On 384 px and below the lens switch's buttons
+  take `--fs-meta` and tighter padding, so the usage pill and the four lenses fit the row in a long language at the
+  larger text size without the page widening and scaling itself out.
 - Lenses stay mounted once shown; only the one on screen polls. The chat is one centred column of at most 880 px.
 
 ## Components

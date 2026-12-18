@@ -288,6 +288,24 @@ const CHECKS = `(() => {
     if (r.height > 0 && r.width < 1 && r.right > 0 && r.left < W && r.bottom > 0 && r.top < H) squeezed.push(name(el));
   }
   if (squeezed.length) problems.push("text squeezed to nothing: " + squeezed.slice(0, 4).join(", ") + (squeezed.length > 4 ? " and " + (squeezed.length - 4) + " more" : ""));
+  // the selected control never leaves its scroll container's visible area: the tab on screen in its strip, the chosen
+  // split pane, the selected lens (REM-44)
+  for (const el of document.querySelectorAll('.tabs .tab.on, .split-panes .split-pane.on, .lens-switch > [aria-selected="true"]')) {
+    if (!shown(el)) continue;
+    const r = el.getBoundingClientRect();
+    let l = 0, t = 0, rr = W, bb = H;
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === "auto" || s.overflowX === "scroll" || s.overflowX === "hidden") {
+        const b = a.getBoundingClientRect();
+        l = Math.max(l, b.left + a.clientLeft); t = Math.max(t, b.top + a.clientTop);
+        rr = Math.min(rr, b.left + a.clientLeft + a.clientWidth); bb = Math.min(bb, b.top + a.clientTop + a.clientHeight);
+        break;
+      }
+    }
+    if (r.left < l - 1 || r.top < t - 1 || r.right > rr + 1 || r.bottom > bb + 1)
+      problems.push(name(el) + " is selected but outside its visible region: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + [l, t, rr, bb].map(Math.round).join(","));
+  }
   return problems;
 })()`;
 
@@ -958,6 +976,15 @@ const PROMPTS_CHAT = [
   },
 ];
 let promptsChat = false;
+// REM-44: the phone width screens name the app's tabs with long names and read a permission mode whose words are the
+// longest of the language — ru «принимать правки», en "bypass permissions"
+const LONG_TABS = {
+  en: ["Draw every screen of the page at two widths", "Check the build before the release"],
+  ru: ["Нарисовать каждый экран страницы в двух ширинах", "Проверить сборку перед выпуском"],
+};
+let dressLongTabs = false;
+let fakeMode = "acceptEdits";
+let dressDenied = true;
 
 // ribbonTurns is the dressed Claude Code pane's last half hour for the activity ribbon, made at the moment it is asked
 // for, since a pass runs long: a read, edits, a failed test run, a subagent, five quiet minutes, a command still running
@@ -1049,7 +1076,7 @@ async function fakeQuestion({ requestId, request }) {
   const pane = new URL(request.url).searchParams.get("pane");
   const answer =
     promptsChat && pane === paneA1
-      ? { question: null, mode: "acceptEdits", progress: { verb: "Refactoring", seconds: 134, tokens: 6800 } }
+      ? { question: null, mode: fakeMode, progress: { verb: "Refactoring", seconds: 134, tokens: 6800 } }
       : { question: DRESS[pane]?.status === "input" ? { text: ASKED, options: [{ label: "Yes" }, { label: "No" }] } : null };
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
 }
@@ -1165,6 +1192,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       if (session.id === tree.id) session.branch ??= "feature-x"; // the branch the issues panel finds linked to issue #41
       if (session.id === notes?.id) session.asleep = { at: iso(now - 40 * 60e3), agents: 2 }; // put to sleep: its card dims, its menu offers Wake
       if (session.id === app.id) {
+        if (dressLongTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
         session.jira = [{ key: "APP-12", summary: "Draw every screen", status: "In Review", category: "indeterminate", url: "https://example.atlassian.net/browse/APP-12" }];
         session.sync = { ahead: 2, behind: 1 }; // the selected card says how far it stands from its upstream
         // the ports its checkout serves, as the status bar's reading puts them on the roster: a plug on the card, a section of its hover card
@@ -1379,7 +1407,7 @@ const DENIED = [
 async function dressChat({ requestId, request, responseStatusCode, responseHeaders = [] }) {
   const url = new URL(request.url);
   if (ribbonChat && url.searchParams.get("pane") === paneA1) {
-    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000002", sessions: [], turns: ribbonTurns(), ...(url.searchParams.has("last") ? {} : { denied: DENIED }) };
+    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000002", sessions: [], turns: ribbonTurns(), ...(url.searchParams.has("last") || !dressDenied ? {} : { denied: DENIED }) };
     await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
     return;
   }
@@ -1389,7 +1417,7 @@ async function dressChat({ requestId, request, responseStatusCode, responseHeade
     return;
   }
   const chat = JSON.parse(reply.result.base64Encoded ? Buffer.from(reply.result.body, "base64").toString("utf8") : reply.result.body);
-  chat.denied = DENIED;
+  if (dressDenied) chat.denied = DENIED;
   if (undoChat) chat.turns = [...(chat.turns ?? []), ...UNDO_CHAT];
   if (promptsChat) {
     chat.turns = PROMPTS_CHAT;
@@ -1845,6 +1873,86 @@ const onAgents = async () => {
 // ---- the Changes lens on the repository's real work ----
 
 const check = (ok, problem) => ok || failed(problem);
+// REM-44: the selected tab inside its strip — wholly within .tabs' client rect, and the centre of its main button
+// hitting the tab itself (not covered)
+async function selectedInView() {
+  return evaluate(`(() => {
+    const problems = [];
+    const tabs = document.querySelector(".tabs");
+    const on = tabs?.querySelector(".tab.on");
+    if (!tabs || !on) return problems;
+    const tb = tabs.getBoundingClientRect();
+    const left = tb.left + tabs.clientLeft, top = tb.top + tabs.clientTop;
+    const right = left + tabs.clientWidth, bottom = top + tabs.clientHeight;
+    const r = on.getBoundingClientRect();
+    if (r.left < left - 1 || r.top < top - 1 || r.right > right + 1 || r.bottom > bottom + 1)
+      problems.push("the selected tab is outside its strip: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + [left, top, right, bottom].map(Math.round).join(","));
+    const m = on.querySelector(".tab-main")?.getBoundingClientRect();
+    if (m) {
+      const hit = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
+      if (!hit || (hit !== on && !on.contains(hit))) problems.push("the selected tab is covered at its centre by " + (hit ? hit.tagName.toLowerCase() + (typeof hit.className === "string" ? "." + hit.className.trim().split(/\\s+/).slice(0, 2).join(".") : "") : "nothing"));
+    }
+    return problems;
+  })()`);
+}
+
+// probeTargets checks what a finger hits on each shown, enabled control a selector names: the w×h box centred on the
+// control's centre ("own" is its width less a pixel each side), sampled at its four edge midpoints (1 px in), four
+// diagonal points a quarter of the way from the centre and its centre — corners stay off the sample set since a rounded
+// control's corners take no pointer — must hit the control itself; a control whose centre another element covers, or
+// whose box its own scroller clips, is skipped (the containment checks speak for it); with scroll each control is
+// brought into view first
+async function probeTargets(selector, w, h, scroll = false) {
+  return evaluate(`(() => {
+    const W = innerWidth, H = innerHeight, problems = [];
+    const name = (el) => {
+      const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+      const label = el.getAttribute("aria-label") || (el.innerText || "").trim().split("\\n")[0].slice(0, 40);
+      return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (label ? " «" + label + "»" : "");
+    };
+    const shown = (el) => {
+      if (!el.isConnected || el.disabled || el.closest("[hidden], [inert]")) return false;
+      const s = getComputedStyle(el);
+      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    for (const el of document.querySelectorAll(${JSON.stringify(selector)})) {
+      ${scroll ? 'el.scrollIntoView({ block: "center", inline: "nearest" });' : ""}
+      if (!shown(el)) continue;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (cx < 0 || cx > W || cy < 0 || cy > H) continue;
+      const at = (x, y) => (x < 0 || x > W || y < 0 || y > H ? null : document.elementFromPoint(x, y));
+      const sees = (hit) => !!hit && (hit === el || el.contains(hit));
+      if (!sees(at(cx, cy))) continue;
+      const bw = ${JSON.stringify(w)} === "own" ? Math.max(0, r.width - 2) : ${JSON.stringify(w)};
+      const bh = ${JSON.stringify(h)};
+      // the box has to be in view: cut by its own scroller (a list scrolled past it) it is not judged, cut by the screen it fails
+      let l = -Infinity, t = -Infinity, rr = Infinity, bb = Infinity;
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+        const q = a.getBoundingClientRect();
+        const margin = s.overflowX === "clip" || s.overflowY === "clip" ? Math.max(0, parseFloat(s.overflowClipMargin) || 0) : 0;
+        l = Math.max(l, q.left + a.clientLeft - margin); t = Math.max(t, q.top + a.clientTop - margin);
+        rr = Math.min(rr, q.left + a.clientLeft + a.clientWidth + margin); bb = Math.min(bb, q.top + a.clientTop + a.clientHeight + margin);
+      }
+      const x0 = cx - bw / 2, x1 = cx + bw / 2, y0 = cy - bh / 2, y1 = cy + bh / 2;
+      if (x0 < l - 1 || x1 > rr + 1 || y0 < t - 1 || y1 > bb + 1) continue;
+      const points = [[cx, cy], [x0 + 1, cy], [x1 - 1, cy], [cx, y0 + 1], [cx, y1 - 1], [cx - bw / 4, cy - bh / 4], [cx + bw / 4, cy - bh / 4], [cx - bw / 4, cy + bh / 4], [cx + bw / 4, cy + bh / 4]];
+      let bad = false;
+      for (const [x, y] of points) {
+        if (bad) break;
+        const hit = at(x, y);
+        if (sees(hit)) continue;
+        problems.push(name(el) + " takes no " + Math.round(bw) + "×" + bh + " to a finger: sample at " + Math.round(x) + "," + Math.round(y) + " " + (hit ? "hits " + name(hit) : "is outside the screen"));
+        bad = true;
+      }
+    }
+    return problems;
+  })()`);
+}
 const count = (selector) => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
 const LENS = ".lens-pane:not([hidden]) .review";
 const fileHead = (path) => `[...document.querySelectorAll('${LENS} .review-file')].find((f) => f.querySelector('.review-path')?.textContent === ${JSON.stringify(path)})?.querySelector('.review-file-head')`;
@@ -2633,6 +2741,111 @@ async function gitScreens() {
   await palette("lens:terminal");
 }
 
+// fitCheck holds the page to the screen's own width: the layout viewport is the width asked for (not widened by content
+// and scaled to fit, which is how a phone browser hides a page that runs past the screen) and the page does not scroll
+// sideways
+async function fitCheck(w) {
+  const fit = await evaluate("({ inner: innerWidth, scale: visualViewport.scale, doc: document.documentElement.scrollWidth })");
+  check(Math.abs(fit.inner - w) <= 1 && Math.abs(fit.scale - 1) < 0.01, `the page is ${fit.inner} px of layout at scale ${Math.round(fit.scale * 1000) / 1000} in a ${w} px screen: something runs past the screen`);
+  check(fit.doc <= fit.inner + 1, `the page scrolls sideways: ${fit.doc} px of ${w}`);
+}
+
+// ---- REM-44: the phone widths — the selected tab stays in its strip, the header names it, and every checked control
+// takes a finger's tap at 320, 375, 390 and 430 px, in the pass's language, with long tab names and the longest
+// permission mode wording. The denied calls notice stays out of the dress: its tall card at 320×568 with the larger
+// text pushes the composer past the screen, which REM-48's summarised notice owns.
+async function phoneWidthScreens() {
+  promptsChat = true;
+  dressLongTabs = true;
+  dressDenied = false;
+  fakeMode = pass.lang === "ru" ? "acceptEdits" : "bypass";
+  const label = LONG_TABS[pass.lang][0];
+  const wantWords = pass.lang === "ru" ? "принимать правки" : "bypass permissions";
+  await palette("lens:chat");
+  const ready = await until(
+    () =>
+      evaluate(
+        `document.querySelector(".tab.on .tab-label")?.textContent === ${JSON.stringify(label)} && document.querySelector(".composer-mode .mode-chip-words")?.textContent === ${JSON.stringify(wantWords)} && !document.querySelector(".chat-denied")`,
+      ),
+    30,
+  );
+  if (!ready) failed("the long tab names, the permission mode's words or the chat without its denied notice never came up");
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-${w}`, {
+      open: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        await fitCheck(w);
+        // the strip at both ends: the selected tab stays inside its visible region and on top
+        await evaluate(`(() => { const t = document.querySelector(".tabs"); if (t) t.scrollLeft = 0; })()`);
+        for (const p of await selectedInView()) failed(p);
+        await evaluate(`(() => { const t = document.querySelector(".tabs"); if (t) t.scrollLeft = t.scrollWidth; })()`);
+        for (const p of await selectedInView()) failed(p);
+        // the header names the pane in its tab's words and keeps them readable
+        const title = await evaluate(`(() => {
+          const a = document.querySelector(".title-agent");
+          if (!a) return null;
+          const r = a.getBoundingClientRect(), s = getComputedStyle(a);
+          return { shown: r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden", text: a.textContent, width: r.width, scroll: a.scrollWidth };
+        })()`);
+        check(!!title?.shown, "the header does not show the pane's words");
+        check(!!title && title.text.includes(label.slice(0, 12)), `the header does not name the selected tab: ${title?.text}`);
+        check(!!title && title.width >= Math.min(64, title.scroll), `the header's agent words only got ${Math.round(title?.width ?? 0)} px of ${Math.round(Math.min(64, title?.scroll ?? 0))}`);
+        // the composer: 44×44 controls, Stop and Send apart on one line, the mode's whole words on a row of their own
+        for (const p of await probeTargets(".composer-send, .composer-stop, .composer-tools .composer-attach, .composer-tools .mode-chip", 44, 44)) failed(p);
+        const geo = await evaluate(`(() => {
+          const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+          const send = box(".composer-send"), stop = box(".composer-stop"), attach = box(".composer-tools .composer-attach");
+          if (!send || !stop || !attach) return null;
+          return { gap: send.left - stop.right, send: send.top + send.height / 2, stop: stop.top + stop.height / 2, attach: attach.top + attach.height / 2 };
+        })()`);
+        check(!!geo, "Stop and Send are not both in the composer");
+        check(!!geo && geo.gap >= 8, `Stop and Send are ${geo ? Math.round(geo.gap * 10) / 10 : "?"} px apart, not 8`);
+        check(!!geo && Math.abs(geo.stop - geo.send) <= 1 && Math.abs(geo.attach - geo.send) <= 1, "Stop, Send and the composer's tools are not on one line");
+        const chip = await evaluate(`(() => {
+          const words = document.querySelector(".composer-mode .mode-chip-words");
+          const row = document.querySelector(".composer-mode")?.getBoundingClientRect();
+          const tool = document.querySelector(".composer-tools .composer-attach")?.getBoundingClientRect();
+          if (!words || !row || !tool) return null;
+          return { text: words.textContent, scroll: words.scrollWidth, client: words.clientWidth, above: row.bottom <= tool.top + 1 };
+        })()`);
+        check(!!chip && chip.text === wantWords, `the mode chip reads «${chip?.text}», not «${wantWords}»`);
+        check(!!chip && chip.scroll <= chip.client + 1, `the mode chip cuts its words: ${chip?.scroll} px in ${chip?.client}`);
+        check(!!chip && chip.above, "the mode chip does not stand on a row of its own");
+        // the strip's controls reach 44 px tall; the header and composer's other controls take a 24 px minimum
+        for (const p of await probeTargets(".tab.on .tab-main, .tab.on .tab-close, .tab-add, .tabs-tools button", "own", 44)) failed(p);
+        const focus = ".topbar button, .topbar a[href], .topbar [role=tab], .topbar input, .topbar textarea, .composer button, .composer a[href], .composer [role=tab], .composer input, .composer textarea";
+        for (const p of await probeTargets(focus, 24, 24)) failed(p);
+        await evaluate(`(() => { const log = document.querySelector(".lens-pane:not([hidden]) .chat-log"); if (log) log.scrollTop = log.scrollHeight; })()`);
+        await sleep(200);
+        for (const p of await probeTargets(".lens-pane:not([hidden]) .turn-actions button, .lens-pane:not([hidden]) .turn-actions a[href]", 24, 24)) failed(p);
+      },
+      expect: [".tab.on .tab-label", ".composer-mode .mode-chip", ".composer-stop", ".composer-send"],
+      close: async () => {},
+    });
+  }
+  // the phone turned on its side and back: the selected tab stays in the strip
+  await screen("phone-rotate", {
+    open: async () => {
+      for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        await fitCheck(w);
+        for (const p of await selectedInView()) failed(p);
+      }
+    },
+    expect: [".tab.on .tab-label", ".composer-mode .mode-chip"],
+    close: async () => {},
+  });
+  promptsChat = false;
+  dressLongTabs = false;
+  dressDenied = true;
+  fakeMode = "acceptEdits";
+  await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+  if (!(await until(() => evaluate(`document.querySelector(".tab.on .tab-label")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
+  await palette("lens:terminal");
+}
+
 async function runPass() {
   await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: pass.phone });
   await send("Emulation.setTouchEmulationEnabled", { enabled: pass.phone, maxTouchPoints: pass.phone ? 5 : 0 });
@@ -2705,6 +2918,8 @@ async function runPass() {
       check(await evaluate(`!!${firstCardOf("app")}?.querySelector(".primary-tag")`), "the main checkout beside its worktree wears no primary tag");
       check(await evaluate(`${firstCardOf("app")}?.querySelector(".ws-sync")?.textContent === "↑2 ↓1"`), "the selected card does not say how far it stands from its upstream");
       check(await evaluate(`!!document.querySelector(".sidebar-foot .sidebar-foot-needs")`), "the foot does not link to the agent waiting");
+      // REM-44: under a finger the card's and the line's small controls take a 24 px target without growing the rows
+      if (pass.phone) for (const selector of [".sidebar .ws-note", ".sidebar .subagents-fold", ".sidebar .agent-pin", ".sidebar .ws-menu-btn", ".sidebar .ws-folder-menu"]) for (const p of await probeTargets(selector, 24, 24, true)) failed(p);
     },
     expect: [".needs-you .inbox-row", ".sub-tree .sub-line", ".ws-agent-line.shape-working", ".ws-agent-line.shape-done"],
     close: async () => {},
@@ -2927,6 +3142,7 @@ async function runPass() {
       await palette("lens:terminal");
     },
   });
+  if (pass.phone) await phoneWidthScreens();
   if (!pass.phone)
     await screen("split-view", {
       open: async () => palette("split"),

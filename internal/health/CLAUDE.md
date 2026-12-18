@@ -170,9 +170,21 @@
   reattached, in those rows too (`terminalWrapFind`, the core's paint
   keeping the wrap, Core 15); every screen checked for a sideways scroll, a
   menu, popover, dialog, toast or drawer past the screen's edge, text
-  squeezed to nothing, content under the rail or the header, its
+  squeezed to nothing, content under the rail or the header, a selected
+  control (`.tab.on`, `.split-pane.on`, the selected lens) outside its
+  scroll container's visible area, its
   landmarks and no console error, screenshotted, a line each with its
-  time; every failure named by pass, screen and element, any one fails
+  time; a phone's passes also open REM-44's width group after the chat
+  screens — 320×568, 375×812, 390×844, 430×932 and one rotation, the
+  app's tabs dressed with long names (`dressLongTabs`), the longest
+  permission mode wording of the language (`fakeMode`), the selected tab
+  checked at both strip ends and probed on top, the header naming it,
+  the composer's 44×44 controls (Stop and Send apart on one line, the
+  mode's whole words on their row), the strip's controls 44 px tall, the
+  header, composer and turn actions 24×24 (`probeTargets`, sampling
+  `elementFromPoint` over each target's box), and the sidebar's note,
+  subagents fold, pin and menus 24×24 on the phone `sidebar-agents`
+  screen; every failure named by pass, screen and element, any one fails
   the run. The e2e remuda gets `-code-port` 7439, so the Code mode
   never reaches the person's own code-server; `E2E_SMOKE_ONLY` runs the
   smoke alone. The temp folder stays on a failure, with the screenshots

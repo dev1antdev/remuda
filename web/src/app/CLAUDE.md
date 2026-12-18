@@ -27,6 +27,15 @@
   four lens buttons (Chat, Terminal, Changes, Git) keep the room of the
   Changes count while there is none (`.lens-badge.empty`), so a count
   widens nothing — equal at a desk, as wide as their words on a phone — and
+  the title is a flex line whose workspace name (`.title-name`, at least
+  two letters' worth with an ellipsis) gives way before the pane's own
+  words (`.title-agent`): those are `paneWords` (`features/roster/tabs.ts`,
+  tested) — a one-pane tab's face from `tabFaces` (a twin's number, the
+  person's own name unless masked by screen sharing), else the pane's
+  vendor name or "terminal" — so the header names what the selected tab
+  names; on 384 px and below the lens switch's buttons use `--fs-meta` and
+  tighter padding so the usage pill and the four lenses fit the second row
+  at the larger text size without the page widening (REM-44);
   the Changes button is disabled (not removed) when there is no folder, the
   Git button when the folder is not a checkout (`features/git/checkout.ts`:
   the roster's `session.branch` or the core's `worktree`; a workspace made a
