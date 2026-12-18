@@ -101,6 +101,11 @@
   itself). On a **Windows** machine the shipped ConPTY (v1.24.11911.0) consumes
   OSC 52, so no app's copy reaches the page there.
 
+- **Alt+Left/Right** (`engine/keys.ts`, `altArrowAsWord`, tested): the engine's `input` sends them as the
+  word motion — ESC b / ESC f on a Mac (iPhone and iPad too), Ctrl+Left/Right elsewhere — for the keyboard
+  and the key bar's Alt alike, as xterm 5 did; xterm 6 sends `ESC [1;3D` / `ESC [1;3C`, which zsh and
+  Claude Code read as a stray letter. Nothing else is remapped.
+
 - **The selection is painted on text only**: xterm draws a selection as
   full-width rectangles (`.xterm-selection`) as well as a tint per cell, and
   the stylesheet hides the rectangles, so only cells with content — and cells

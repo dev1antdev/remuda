@@ -188,6 +188,8 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   its text selectable. An app that takes the mouse (OpenCode, Claude Code's
   full screen) gets the drag and copies its own selection into this browser's
   clipboard; Shift+drag selects in remuda, and only text is highlighted.
+  Option+← / → (Alt off a Mac) moves the cursor a word, in a shell and in
+  Claude Code alike.
   A URL or path the terminal wraps stays one link, and a link an app draws
   itself opens without a prompt. Codex copies a selection on release only with
   `[tui] copy_on_select = "always"` in `~/.codex/config.toml`; with remuda-core
