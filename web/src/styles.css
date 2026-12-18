@@ -1643,6 +1643,12 @@ input[type="checkbox"]:hover:not(:checked) {
   box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent-ink);
 }
 
+/* a tab that cannot open (the inspector's Prompts while the chat is off screen) reads as shut, never hovered */
+.fv-tabs button:disabled {
+  color: var(--fg-faint);
+  cursor: default;
+}
+
 .tabs-tools .kb-toggle {
   width: 28px;
   padding: 0;
@@ -4711,11 +4717,6 @@ body.is-resizing iframe {
   display: flex;
   flex-direction: column;
   gap: var(--gap-row);
-}
-
-/* beside the prompts list the log keeps its left edge under the bars and gives its right inset to the list */
-.chat-main:has(> .prompts) > .chat-log {
-  padding-right: 18px;
 }
 
 .chat-empty {
@@ -11609,6 +11610,9 @@ body:has(.status-bar) .toasts {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.footprint-head .footprint-close {
+  flex-shrink: 0;
+}
 .fp-path .fp-icon {
   align-self: center;
 }
@@ -11754,10 +11758,36 @@ body:has(.status-bar) .toasts {
     opacity: 1;
   }
 }
-@media (max-width: 920px) {
-  .footprint {
-    display: none;
-  }
+/* the inspector's Prompts tab: the body the chat portals the prompts list into */
+.inspector-prompts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* the inspector's sheet at 920 px and below: a Dialog from the bottom edge, holding the inspector's own scroll */
+.modal.inspector-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 72dvh;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  gap: 0;
+  overflow: hidden;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+.modal.inspector-sheet > * {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.footprint.is-sheet {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  border-left: 0;
 }
 
 /* ---- the review's two columns, the changed words, the keys ---- */
@@ -16827,15 +16857,12 @@ button.pr-line:hover {
   min-width: 0;
 }
 
-/* the prompts list: a column beside the log at a desk, a sheet from the bottom on a phone */
+/* the prompts list fills the inspector's Prompts tab: a desk column or the bottom sheet; the chat draws it there */
 .prompts {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  width: 340px;
-  flex-shrink: 0;
-  min-height: 0;
-  border-left: 1px solid var(--line);
-  background: var(--bg);
 }
 
 .prompts-head {
@@ -16844,13 +16871,8 @@ button.pr-line:hover {
   gap: 8px;
   height: 40px;
   flex-shrink: 0;
-  padding: 0 8px 0 14px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
-}
-
-.prompts-title {
-  font-weight: 600;
-  font-size: var(--fs-13);
 }
 
 .prompts-meta {
@@ -17069,33 +17091,6 @@ button.pr-line:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
-}
-
-.prompts-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-drawer);
-  background: var(--scrim);
-}
-
-.prompts.is-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--z-drawer);
-  width: auto;
-  max-height: 72%;
-  border-left: 0;
-  border-top: 1px solid var(--line-strong);
-  border-radius: var(--r-xl) var(--r-xl) 0 0;
-  box-shadow: var(--shadow-lg);
-}
-
-@media (max-width: 1180px) and (min-width: 920px) {
-  .prompts {
-    width: 290px;
-  }
 }
 
 .prompt-full .md p,

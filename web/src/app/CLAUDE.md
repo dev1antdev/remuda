@@ -113,7 +113,8 @@
   selection mode, smaller / larger text that keep the menu open, the key
   bar, then for an agent's pane Timelapse… — `timelapseRows` in
   `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the split, the status bar, full screen
-  and the screen-sharing mode (no files rail row: its button stands beside the menu); the viewer
+  and the screen-sharing mode (no files rail row at a desk: its button stands beside the menu; under 920 px a Files…
+  row, first, opens the inspector's sheet on an agent pane); the viewer
   bar has its chat rows and the page's no split for a transcript on its own. At a desk the right group
   `[lens switch][Files][View]` is anchored right and the lens's controls, the opened find bar and Run grow
   leftwards into the tabs' slack, so a change of lens, count or shell/agent moves nothing after the tabs. The strip
@@ -173,11 +174,24 @@
   `needsMe`, `needingMe`, `titleFor`, `needOf`, `pressing`, `badgeOf`, `sameBadge`, `SHELL_TONE` — the Mac app's
   bridge keeps its wire names, red a question, amber a note, green a finish), `Rail.tsx` (the places),
   `Header.tsx`, `PaneArea.tsx`
-  (the lenses, mounted once seen, and the files rail beside them in
-  `.pane-body` — store field `footprint` from the pref of that name,
-  default closed (`readPref("footprint", false)`): opened by the desk's Files button or the palette's
-  "Show the files rail" and kept open after a reload even with nothing to list; closed by the same or "Hide the files rail";
-  absent for a shell pane, hidden with the rail under 920 px and not polling there; **full screen** is the View menu's row, `app/full.tsx` — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too, and the Files button keeps its hidden room), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`app/escape.ts`, tested) — so does the browser's exit, and a mode change clears it; the palette has it); **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — a question open, a watchdog note, a finish not looked at (`needsMe`) — in the roster's order, round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
+  (the lenses, mounted once seen, and **the inspector** beside them in `.pane-body` — one contextual area, `FilesRail.tsx`
+  with the pure rules of `app/inspector.ts` (tested): the tabs Agent, Project and Prompts, the Prompts tab enabled while
+  the chat is on screen (`inspectorTabs`, `shownTab`; a tab asked for but not enabled falls back to Agent — Prompts asked
+  for on the terminal shows Agent and keeps `footprint.tab` as `"prompts"`). Store fields `footprint` (pref of that name,
+  default closed `readPref("footprint", false)`), `inspectorTab` (pref `footprint.tab` per device, `tabOf`) and the
+  transient `sheet` (never saved). At a desk the Files button opens the inspector on the files (`filesTab`: Project
+  stays, a saved Prompts becomes Agent) and closes it on any tab; every Prompts switch (View › Prompts, the timeline's
+  button, the palette `prompts` / `prompts-viewer`) opens it on Prompts and closes it when Prompts is shown; the
+  palette's `rail` closes it on the files or opens it on them. A screen 920 px and below mounts no desk inspector at
+  all: the same area is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press by
+  the Files… row of the View menu or the compact ⋯ (`usePageRows`), on an agent pane only, and `PaneArea`'s effect
+  closes it (`sheetHolds`) when a resize past 920 px, a shell or empty pane or the sharing veil means it can no longer
+  show — nothing reopens it. The prompts list itself is drawn by the `Chat` that owns the conversation through a portal
+  into the inspector's `.inspector-prompts` slot (`Chat` prop `promptsIn`), so the inspector polls nothing of its own;
+  a transcript on its own (`viewer`) has the inspector inside its own `.pane-body` with the Prompts tab alone, and the
+  × returns the focus to the pane's `.files-toggle` or the viewer bar's `.view-btn` before the aside unmounts; absent
+  for a shell pane; under the sharing veil the desk aside is covered and inert and the transcript's inspector is not
+  rendered; **full screen** is the View menu's row, `app/full.tsx` — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too, and the Files button keeps its hidden room), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`app/escape.ts`, tested) — so does the browser's exit, and a mode change clears it; the palette has it); **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — a question open, a watchdog note, a finish not looked at (`needsMe`) — in the roster's order, round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
   confirm, the file viewer; the keyboard sheet behind **?** — Shift and the slash key by position, never over a field or another dialog, the same key closes it — is `features/help/KeysDialog.tsx` over `help/keys.ts`, the one list of every key the page answers, tested; the palette has it as "Keyboard shortcuts"), `commands.tsx` (the **command
   palette** on ⌘K / Ctrl+K, by key code so any layout works: every pane
   as a row to jump to — each machine's liveliest first, shells at its

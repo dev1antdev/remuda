@@ -1526,11 +1526,14 @@ shows under the call that started it — working, quiet or done, what it
 is on this second or the first line of its report, how many tool calls —
 and *Open* reads its own conversation.
 
-**The files rail:** a rail beside the chat and the terminal, in two tabs, closed until you open it: the
-**Files** button in the tab strip at a desk (or *Show the files rail* in the palette) opens it and
-*Hide the files rail* closes it; an opened rail stays open after a reload even with no files yet,
-and its width (drag its edge) is kept on the device, both following the settings sync. It is hidden on a
-phone. **Agent** lists every file the agent edited or read
+**The files rail — the inspector:** one contextual area beside the chat and the terminal, in three tabs —
+**Agent**, **Project** and **Prompts** — closed until you open it: the **Files** button in the tab strip at a desk
+(or *Show the files rail* in the palette) opens it on the files and *Hide the files rail* closes it; an opened rail
+stays open after a reload even with no files yet, and its width (drag its edge) is kept on the device, both
+following the settings sync. A screen 920 px wide or narrower draws no rail: *Files…* in the View menu (or in ⋯ on
+a phone) opens the same area as a sheet from the bottom at a press, never by a reload, and its ×, Escape or a tap
+outside closes it without keeping it. **Prompts** is the conversation prompt by prompt (below), enabled while the
+chat is on screen; the prompts switches open the inspector on that tab. **Agent** lists every file the agent edited or read
 in this conversation, from its own tool calls — newest first, with how
 many edits, when it last touched the file and a mark when that last edit
 failed. A click opens the file with its uncommitted diff; the code button
@@ -1866,8 +1869,10 @@ it: the first failed call, the longest call, a loop of identical calls,
 the questions the agent asked, a compaction. A click on any of them
 jumps to that turn. It works on a transcript opened from the search too.
 **The prompts list** (the switch at the timeline's end, View › Prompts,
-or the palette) reads the conversation prompt by prompt, newest first —
-a column beside the chat at a desk, a sheet on a phone: when each prompt
+or the palette) opens the inspector on its Prompts tab — a column beside the
+chat at a desk, a sheet on a phone, and on a transcript opened from the
+search its one tab — reading the conversation prompt by prompt, newest
+first: when each prompt
 went, the messages you sent while the agent worked on it, what it came
 to ("done 16:02 · 4 min · ↓ 9.1k tokens · 3 files · 6 commands run",
 the turn under way saying "working" and ticking), and the start of the

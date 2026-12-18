@@ -36,6 +36,7 @@ import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
+import { inspectorTabs, sheetHolds, shownTab } from "./inspector";
 import { keepsTerminal, lensOn, lensPanelId, lensTabId } from "./paneLens";
 import LensSwitch from "./LensSwitch";
 import { useLensMenuItems } from "./lensItems";
@@ -54,7 +55,8 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const asked = app.use((s) => s.lens);
   const lens = pinned ? "terminal" : lensOn(asked, agent); // a shell has its terminal alone
   const viewer = app.use((s) => s.viewer);
-  const footprint = app.use((s) => s.footprint);
+  const sheet = app.use((s) => s.sheet);
+  const inspectorTab = app.use((s) => s.inspectorTab);
   const compact = useMedia(COMPACT_QUERY); // the compact layout: no tab strip, the header's picker and tools menu instead
   const find = app.use((s) => s.find);
   const narrow = useMedia(NARROW_QUERY); // the stylesheet hides the rail there: it must not poll unseen, and the header keeps the lens switch
@@ -65,6 +67,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   useSyncExternalStore(subscribeWakes, wakesVersion, wakesVersion);
   const share = useSharing();
   const [revealed, setRevealed] = useState(""); // the pane shown anyway while sharing, until another is on screen
+  const [promptsSlot, setPromptsSlot] = useState<HTMLElement | null>(null); // where the chat draws the inspector's prompts list
   const body = useRef<HTMLDivElement>(null);
   const viewerKey = viewer ? `viewer|${viewer.machine}|${viewer.session}` : "";
   const viewerHidden = !!viewer && (share.machineHidden(viewer.machine) || share.folderHidden(viewer.machine, viewer.dir));
@@ -111,6 +114,13 @@ export default function PaneArea({ current }: { current: Located | null }) {
     if (split && app.get().lens !== l) actions.setLens(l);
   };
   const lensRows = useLensMenuItems(current);
+  // the sheet closes when it can no longer show (a resize past 920 px, a shell or empty pane, the sharing veil), so
+  // it never lies pending and comes back by itself; PaneArea is mounted in every one of those states
+  const place = viewer ? "transcript" : current?.pane.agent ? "pane" : null;
+  const sheetTab = place ? shownTab(inspectorTab, inspectorTabs(place, viewer ? true : shown("chat"))) : null;
+  useEffect(() => {
+    if (sheet && !sheetHolds(narrow, place, covered, sheetTab)) actions.closeInspector(true);
+  }, [sheet, narrow, place, covered, sheetTab]);
 
   if (viewer) {
     const sub = viewer.subagent;
@@ -138,22 +148,26 @@ export default function PaneArea({ current }: { current: Located | null }) {
             </>
           )}
         </Notice>
-        {covered ? (
-          <SharingVeil onShow={() => setRevealed(viewerKey)} />
-        ) : (
-          <WindowsPaths.Provider value={onWindows(machines.find((m) => m.id === viewer.machine))}>
-            <Chat
-              key={`viewer|${viewer.machine}|${viewer.session}|${sub?.id ?? ""}`}
-              machineId={viewer.machine}
-              paneId=""
-              status=""
-              origin={sub ? `${sub.description} (a subagent of ${basename(viewer.dir)})` : `${basename(viewer.dir)} (an old transcript)`}
-              dir={viewer.dir}
-              session={viewer.session}
-              subagent={sub?.id}
-            />
-          </WindowsPaths.Provider>
-        )}
+        <div className={`pane-body${covered ? " is-covered" : ""}`}>
+          {covered ? (
+            <SharingVeil onShow={() => setRevealed(viewerKey)} />
+          ) : (
+            <WindowsPaths.Provider value={onWindows(machines.find((m) => m.id === viewer.machine))}>
+              <Chat
+                key={`viewer|${viewer.machine}|${viewer.session}|${sub?.id ?? ""}`}
+                machineId={viewer.machine}
+                paneId=""
+                status=""
+                origin={sub ? `${sub.description} (a subagent of ${basename(viewer.dir)})` : `${basename(viewer.dir)} (an old transcript)`}
+                dir={viewer.dir}
+                session={viewer.session}
+                subagent={sub?.id}
+                promptsIn={promptsSlot}
+              />
+            </WindowsPaths.Provider>
+          )}
+          {!covered && <FilesRail key={viewerKey} place="transcript" chatShown narrow={narrow} covered={covered} onPromptsSlot={setPromptsSlot} />}
+        </div>
       </main>
     );
   }
@@ -256,6 +270,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
               active={shown("chat")}
               focused={lens === "chat"}
               viewOnly={viewOnly}
+              promptsIn={promptsSlot}
               notice={<LimitNotice machineId={machine.id} paneId={pane.id} agent={pane.agent} limit={pane.limit} windows={machineWindows(machine, Date.now())} viewOnly={viewOnly} />}
             />
           </div>
@@ -267,19 +282,24 @@ export default function PaneArea({ current }: { current: Located | null }) {
           </div>
         )}
         {asleep && !waking && <AsleepNotice machineId={machine.id} paneId={pane.id} asleep={asleep} />}
-        {footprint && pane.agent && <Resizer spec={PANELS.rail} edge="left" label={tr("Files rail width")} />}
-        {footprint && pane.agent && (
+        {pane.agent && (
           <FilesRail
             key={`${machine.id}|${pane.id}`}
-            machineId={machine.id}
-            paneId={pane.id}
-            status={pane.status}
-            dir={folder}
-            active={!narrow}
-            viewOnly={viewOnly}
-            editor={!viewOnly && !onWindows(machine)}
-            onOpenFile={(target) => actions.openFile(machine.id, pane.id, target, folder)}
-            onOpenInCode={onWindows(machine) ? undefined : (path) => (viewOnly ? actions.openFile(machine.id, pane.id, { path }, folder) : actions.openInCode(machine.id, folder, path))} // a viewer has no Code mode: the file viewer reads it; a Windows PC has no editor
+            place="pane"
+            chatShown={shown("chat")}
+            narrow={narrow}
+            covered={covered}
+            onPromptsSlot={setPromptsSlot}
+            files={{
+              machineId: machine.id,
+              paneId: pane.id,
+              status: pane.status,
+              dir: folder,
+              viewOnly,
+              editor: !viewOnly && !onWindows(machine),
+              onOpenFile: (target) => actions.openFile(machine.id, pane.id, target, folder),
+              onOpenInCode: onWindows(machine) ? undefined : (path) => (viewOnly ? actions.openFile(machine.id, pane.id, { path }, folder) : actions.openInCode(machine.id, folder, path)), // a viewer has no Code mode: the file viewer reads it; a Windows PC has no editor
+            }}
           />
         )}
       </div>
