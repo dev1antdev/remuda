@@ -311,7 +311,21 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   with Stop and Send apart, the tab strip's controls take a 44 px tall
   tap without growing the bar, a small control inside a card or a turn
   takes at least 24 px, and the tab on screen stays in its strip
-  whatever you scroll.
+  whatever you scroll. The header's burger, activity bell, tools menu and
+  agent picker are 44 px, and the lens buttons take a 44 px tall tap.
+- **A phone's header** — on a phone (a narrow screen, or a touch screen
+  on its side) the header is two rows: the burger, the agent picker
+  (the workspace's name and the pane's words; its menu lists the
+  workspace's tabs and split panes, starts a terminal or an agent, renames
+  or closes the tab, and carries a dot while another pane needs you), the
+  sharing chip, activity and the ⋯ tools menu on the first; the usage pill
+  and the Chat / Terminal / Changes / Git switch on the second. The tab
+  strip is not shown there. The ⋯ menu holds search, find in this
+  conversation or the scrollback (opened as a row under the header while
+  it is on), the project's run actions, the lens's View rows and the
+  page's — the bottom rail keeps Agents, Jira and More. While a field is
+  typed in on an iPhone the page fits the visual viewport above the
+  keyboard, and on a short screen the lens row yields its room.
 - **Not your words** — what Claude Code writes into your side of the
   conversation without you — a background task reporting back, an
   interruption, the summary after a compaction — is a quiet line in the

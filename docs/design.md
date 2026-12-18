@@ -84,7 +84,8 @@ that stands out.
 - Targets: `--ctl-tap` 44 and `--ctl-tap-min` 24, fixed CSS px (a finger's target is measured in CSS px). Under a
   finger the composer's controls are `--ctl-tap` square (Stop to Send at least `--sp-8` apart); a control in the tab
   strip reaches `--ctl-tap` tall through its hit area, never by growing the bar; an inline control's hit area is at
-  least `--ctl-tap-min` square, never overlapping a neighbour's.
+  least `--ctl-tap-min` square, never overlapping a neighbour's. The compact header's `.burger`, bell, tools menu
+  (`.tools-btn`) and `.agent-picker` are `--ctl-tap`; a lens button reaches `--ctl-tap` tall through its hit area.
 - Space: `--sp-4`, `--sp-8`, `--sp-12`, `--sp-16`, `--sp-20`, `--sp-24`, `--sp-32`, `--sp-48`. A padding, a gap or a
   margin between blocks takes a step; a control's own gap between an icon and its word and the 1–3 px offsets stay
   literal. The steps do not follow the text size — density has its own knobs — and an off-scale value goes to the
@@ -110,6 +111,14 @@ that stands out.
 - **A pane's header** is `[burger][title — takes the slack][usage pill][lens switch][activity][search]`. The lens
   buttons keep equal room; a lens that cannot open is disabled, not removed; a shell keeps the switch's room unseen
   (`.lens-switch.is-vacant`).
+- **The compact layout** (`COMPACT_QUERY`, lib/media.ts; a phone in portrait or on its side) has a header of two rows
+  over the content: `[burger][.agent-picker][sharing chip][activity][⋯ .tools-btn]` and `[usage pill][lens switch]`.
+  The picker names the workspace and the pane's words (`.title-name` gives way first, `.title-agent` keeps its room)
+  and opens a menu of the workspace's tabs and split panes with the tab actions — the tab strip and the split-pane
+  row are not rendered there, other workspaces are behind the burger. The tools menu holds search, the lens's find
+  (opened as `.find-row` under the header while on), the run actions, the lens's View rows and the page's; a viewer
+  keeps only the page's rows and the sharing mode. A dot on the picker says another pane of the workspace needs the
+  person. On a short touch screen the keyboard in the composer hides the lens row, as it hides the rail.
 - **Nothing in a bar moves when state changes.** Reserve the room a count or a second button will need (the Changes
   count keeps it while empty, `.lens-badge.empty`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
@@ -132,8 +141,8 @@ that stands out.
   (`.keybar .key`).
 - **An icon-only button says what it does through `Tip` and an `aria-label`**, never a `title` alone.
 - **A set of actions is a `Menu` with words** (`.menu`, `.menu-item`: an icon, the words, a hint, a shortcut), not a
-  row of icons; a row carrying a mark is a checkbox item, its state read aloud. A panel behind a button is a `Popover`
-  (`.popover`), a tooltip a `Tip` (`.tip`).
+  row of icons; a row carrying a mark is a checkbox item, its state read aloud; a row may wear an agent's logo
+  (`logo`) instead of an icon. A panel behind a button is a `Popover` (`.popover`), a tooltip a `Tip` (`.tip`).
 - **Fields** share one rule — every input, textarea and `.sel`, with `.sm` and `.bare`: the `--bg-field` well, a
   `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent-ink` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.

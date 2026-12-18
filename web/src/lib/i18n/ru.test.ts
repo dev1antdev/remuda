@@ -32,6 +32,10 @@ describe("the Russian dictionary", () => {
       "Rename tab {tab}…",
       "{workspace} on {machine}",
       "{n} agents",
+      "Tabs in this workspace",
+      "Tools and view",
+      "Search, find, run actions and what this pane shows",
+      "another tab needs you",
     ])
       expect(ru[key], key).toBeTruthy();
   });

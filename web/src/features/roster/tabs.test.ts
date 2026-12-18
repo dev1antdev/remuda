@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pane, Tab } from "./api";
-import { closeTabAsk, paneWords, tabAgent, tabFaces, tabPane } from "./tabs";
+import { closeTabAsk, othersNeedYou, paneWords, pickerRows, STATUS_WORDS, tabAgent, tabFaces, tabPane } from "./tabs";
 
 const pane = (over: Partial<Pane> = {}): Pane => ({ id: "p", title: "", agent: "claude", cwd: "/x", focused: false, status: "idle", cols: 80, rows: 24, ...over }) as Pane;
 const tab = (id: string, number: number, panes: Pane[], over: Partial<Tab> = {}): Tab => ({ id, number, label: "", named: false, status: "idle", panes, ...over }) as unknown as Tab;
@@ -70,6 +70,57 @@ describe("paneWords", () => {
     const shell = split.panes[1]!;
     expect(paneWords([split], split, codex)).toBe("Codex");
     expect(paneWords([split], split, shell)).toBe("terminal");
+  });
+});
+
+describe("pickerRows", () => {
+  it("gives a row per pane of every tab, in the strip's order, the pane on screen marked", () => {
+    const a = pane({ id: "a", agent: "claude" });
+    const b = pane({ id: "b", agent: "codex", title: "api" });
+    const s = pane({ id: "s", agent: "", title: "my shell" });
+    const tabs = [tab("t1", 1, [a]), tab("t2", 2, [b, s]), tab("t3", 3, [], { named: true, label: "kubectl" })];
+    expect(pickerRows(tabs, a)).toEqual([
+      { paneId: "a", label: "Claude Code", agent: "claude", status: "idle", on: true },
+      { paneId: "b", label: "Codex · api", agent: "codex", status: "idle", on: false },
+      { paneId: "s", label: "Codex · my shell", agent: "", status: "idle", on: false },
+    ]);
+    expect(pickerRows([tab("t4", 4, [pane({ id: "x", title: "api server" })])], a)[0]).toEqual({ paneId: "x", label: "Claude Code", agent: "claude", status: "idle", on: false });
+  });
+
+  it("tells twin tabs apart by number and leaves the person's names out while the screen is shared", () => {
+    const a = pane({ id: "a" });
+    const b = pane({ id: "b" });
+    const tabs = [tab("t1", 1, [a]), tab("t2", 2, [b]), tab("t3", 3, [pane({ id: "c", agent: "", title: "my shell" })], { named: true, label: "acme-billing" })];
+    expect(pickerRows(tabs, a).map((r) => r.label)).toEqual(["Claude Code 1", "Claude Code 2", "acme-billing"]);
+    const masked = pickerRows(tabs, a, true);
+    expect(masked.map((r) => r.label)).toEqual(["Claude Code 1", "Claude Code 2", "terminal"]);
+    expect(masked[0]?.on).toBe(true);
+  });
+
+  it("marks the focused status of a split tab's pane by that pane", () => {
+    const a = pane({ id: "a", agent: "codex" });
+    const b = pane({ id: "b", agent: "" });
+    const tabs = [tab("t1", 1, [a, b], { status: "input" })];
+    const rows = pickerRows(tabs, b);
+    expect(rows.map((r) => r.status)).toEqual(["idle", "idle"]);
+    expect(rows[1]?.on).toBe(true);
+  });
+});
+
+describe("othersNeedYou", () => {
+  it("is true while another pane of the workspace waits for the person, not for the pane on screen or a working one", () => {
+    const a = pane({ id: "a", status: "input" });
+    const b = pane({ id: "b", status: "run" });
+    const c = pane({ id: "c", status: "input" });
+    expect(othersNeedYou([tab("t1", 1, [a]), tab("t2", 2, [b])], a)).toBe(false);
+    expect(othersNeedYou([tab("t1", 1, [a]), tab("t2", 2, [b, c])], a)).toBe(true);
+    expect(othersNeedYou([tab("t1", 1, [a])], a)).toBe(false);
+  });
+});
+
+describe("STATUS_WORDS", () => {
+  it("says every status in words", () => {
+    expect(STATUS_WORDS).toEqual({ run: "working", input: "needs you", idle: "ready", done: "done", shell: "shell" });
   });
 });
 

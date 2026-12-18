@@ -5,17 +5,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, Logo, Menu, StatusDot, Tip } from "@/ui";
 import { VENDOR_NAME, brandColor } from "@/ui/brand";
-import type { Pane, Session, Status, Tab } from "./api";
-import { tabFaces, tabPane } from "./tabs";
+import type { Pane, Session, Tab } from "./api";
+import { STATUS_WORDS, tabFaces, tabPane } from "./tabs";
 import { t as tr } from "@/lib/i18n";
-
-const STATUS_LABEL: Record<Status, string> = {
-  run: tr("working"),
-  input: tr("needs you"),
-  idle: tr("ready"),
-  done: tr("done"),
-  shell: tr("shell"),
-};
 
 export default function TabStrip({ session, tab, pane, onSelect, onNewTab, onNewTerminal, onCloseTab, onRename, tools, readOnly = false, masked = false }: {
   masked?: boolean; // screen-sharing mode over this workspace: no names of the person's own, no pane titles
@@ -78,13 +70,13 @@ export default function TabStrip({ session, tab, pane, onSelect, onNewTab, onNew
                   aria-selected={t.id === tab.id}
                   className="tab-main"
                   disabled={!first}
-                  title={readOnly ? `${tr("Tab {n}", { n: t.number })} · ${STATUS_LABEL[t.status]}` : `${tr("Tab {n}", { n: t.number })} · ${STATUS_LABEL[t.status]} — ${t.named ? tr("double-click to rename") : tr("double-click to name it")}`}
+                  title={readOnly ? `${tr("Tab {n}", { n: t.number })} · ${STATUS_WORDS[t.status]}` : `${tr("Tab {n}", { n: t.number })} · ${STATUS_WORDS[t.status]} — ${t.named ? tr("double-click to rename") : tr("double-click to name it")}`}
                   onClick={() => first && onSelect(first.id)}
                   onDoubleClick={readOnly ? undefined : () => setEditing({ id: t.id, value: t.named ? t.label : "" })}
                 >
                   {face.agent ? <Logo agent={face.agent} /> : <Icon name="terminal" size={12} />}
                   <span className="tab-label">{face.label}</span>
-                  {face.agent && <StatusDot status={t.status} title={STATUS_LABEL[t.status]} />}
+                  {face.agent && <StatusDot status={t.status} title={STATUS_WORDS[t.status]} />}
                   {t.panes.length > 1 && <span className="tab-count">{t.panes.length}</span>}
                 </button>
                 {!readOnly && <Tip text={tr("Close this tab")}>
@@ -119,7 +111,7 @@ export default function TabStrip({ session, tab, pane, onSelect, onNewTab, onNew
           {tab.panes.map((p, i) => (
             <button key={p.id} type="button" className={`split-pane${p.id === pane.id ? " on" : ""}`} aria-pressed={p.id === pane.id} onClick={() => onSelect(p.id)} title={masked ? undefined : p.cwd}>
               <span className="tree-glyph">{i === tab.panes.length - 1 ? "└" : "├"}</span>
-              <StatusDot status={p.status} title={STATUS_LABEL[p.status]} />
+              <StatusDot status={p.status} title={STATUS_WORDS[p.status]} />
               <span className="split-pane-title">{masked ? (p.agent ? "" : tr("terminal")) : p.title}</span>
               {p.agent && (
                 <span className="ws-agent" style={{ color: brandColor(p.agent) }}>
