@@ -178,7 +178,11 @@ that stands out.
   so do a selected sidebar row, tab and split pane — never `.sel`, which is the Select's own class.
 - A button is styled by its family, not by where it sits. The only context rules are components whose children are
   the component: the segmented controls (`.lens-switch`, `.fv-tabs`), a row's menu (`.row-menu`), the key bar
-  (`.keybar .key`).
+  (`.keybar .key`) — its keys in the quiet fill (`--bg-quiet`, hover `--bg-quiet-hover`), `--r-xs`, `--ctl-sm` and
+  its second row `--ctl-xs` with a mouse or `--ctl-lg` under a finger, a held modifier in the `.on` look
+  (`--accent-soft`, `--accent-ink`). Its keys stand in `.keybar-group` groups divided by a `--line` hairline, a row
+  that scrolls fading the end that still holds keys (`data-more`, a `mask-image` `--sp-24` wide), and on a short
+  touch screen the bar lies in one line.
 - **An icon-only button says what it does through `Tip` and an `aria-label`**, never a `title` alone.
 - **A set of actions is a `Menu` with words** (`.menu`, `.menu-item`: an icon, the words, a hint, a shortcut), not a
   row of icons; a row carrying a mark is a checkbox item, its state read aloud; a row may wear an agent's logo

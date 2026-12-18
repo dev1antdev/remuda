@@ -4629,15 +4629,15 @@ body.is-resizing iframe {
 .keybar {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+  gap: var(--sp-4);
+  padding: var(--sp-8) var(--sp-8) calc(var(--sp-8) + env(safe-area-inset-bottom));
   background: var(--bg-raised);
   border-top: 1px solid var(--line);
 }
 
 .keybar-row {
   display: flex;
-  gap: 5px;
+  gap: var(--sp-4);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -4646,28 +4646,50 @@ body.is-resizing iframe {
   height: 0;
 }
 
+/* the fade at an end that still holds keys off screen: a mask reads only alpha */
+.keybar-row[data-more~="start"] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--sp-24));
+}
+
+.keybar-row[data-more~="end"] {
+  mask-image: linear-gradient(to left, transparent, currentColor var(--sp-24));
+}
+
+.keybar-row[data-more~="start"][data-more~="end"] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--sp-24), currentColor calc(100% - var(--sp-24)), transparent);
+}
+
+.keybar-group {
+  display: flex;
+  gap: var(--sp-4);
+  flex-shrink: 0;
+}
+
+.keybar-group + .keybar-group {
+  border-left: 1px solid var(--line);
+  padding-left: var(--sp-4);
+}
+
 .keybar .key {
-  height: 30px;
-  min-width: 38px;
-  padding: 0 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-input);
+  height: var(--ctl-sm);
+  min-width: var(--ctl-sm);
+  padding: 0 var(--sp-8);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: var(--bg-quiet);
   color: var(--fg);
   font-family: var(--mono);
   font-size: var(--fs-13);
   flex-shrink: 0;
-  box-shadow: var(--inset-top), 0 1px 0 var(--shadow-ink);
   transition: background var(--fast) var(--ease), transform var(--fast) var(--ease);
 }
 
 .keybar .key:hover {
-  background: var(--bg-hover);
+  background: var(--bg-quiet-hover);
 }
 
 .keybar .key:active {
   transform: translateY(1px);
-  box-shadow: none;
 }
 
 .keybar .key:disabled {
@@ -4676,18 +4698,17 @@ body.is-resizing iframe {
 }
 
 .keybar .key.kb-wide {
-  min-width: 64px;
+  min-width: calc(var(--ctl-sm) * 2);
 }
 
 .keybar .key.kb-on {
   background: var(--accent-soft);
-  border-color: var(--accent-ring);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
   color: var(--accent-ink);
 }
 
-.keybar-row2 button {
-  height: 26px;
-  padding: 0 9px;
+.keybar-row2 .key {
+  height: var(--ctl-xs);
   color: var(--fg-dim);
   font-size: var(--fs-12);
 }
@@ -8771,6 +8792,26 @@ rect.ribbon-s.is-shown {
   body:has(.composer textarea:focus) .rail {
     display: none;
   }
+
+  /* a short touch screen: the key bar lies in one line, row 1 whole and row 2 scrolling beside it */
+  .keybar {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-8);
+  }
+
+  .keybar-row {
+    min-width: 0;
+  }
+
+  .keybar-row:not(.keybar-row2) {
+    flex: 0 1 auto;
+  }
+
+  .keybar-row2 {
+    flex: 1 1 0;
+    min-width: calc(var(--ctl-lg) * 3);
+  }
 }
 
 /* ---- mobile ---- */
@@ -8896,10 +8937,13 @@ rect.ribbon-s.is-shown {
     padding-right: 8px;
   }
 
+  .keybar .key,
+  .keybar-row2 .key {
+    height: var(--ctl);
+  }
+
   .keybar .key {
-    height: 34px;
-    padding: 0 12px;
-    font-size: var(--fs-13);
+    padding: 0 var(--sp-12);
   }
 }
 
@@ -8948,9 +8992,10 @@ rect.ribbon-s.is-shown {
     height: 32px;
   }
 
-  .keybar .key {
-    height: 40px;
-    min-width: 42px;
+  .keybar .key,
+  .keybar-row2 .key {
+    height: var(--ctl-lg);
+    min-width: var(--ctl-lg);
   }
 
   .ws-main,

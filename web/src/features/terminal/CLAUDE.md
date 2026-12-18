@@ -3,9 +3,16 @@
 - Terminal size modes (`web/src/features/terminal/engine/geometry.ts`): **fit** resizes the shared
   pane to this screen (the terminal takes the size of the viewer last active, so a phone
   claiming it would squeeze the desktop's view), **keep** attaches at the pane's own
-  grid (`cols`/`rows` from the snapshot layouts, in the roster) and shrinks
-  the font to fit the width, scrolling when it can't. Touch defaults to
-  keep. The terminal takes the size of the viewer last active on the
+  grid (`cols`/`rows` from the snapshot layouts, in the roster) and draws at the
+  person's text size (`termFont`), a grid wider than the screen scrolling sideways; the
+  per-device pref `fitLines` ("Fit whole lines", off under a finger and on with a mouse)
+  restores the shrink to fit the width — `keepSize` over `keepFont`, between `MIN_FONT` 8
+  and `termFont`. Touch defaults to keep. Smaller / Larger text in keep mode step from the
+  size the terminal is drawn at (`stepFont`, 8–20) and turn `fitLines` off; the engine
+  reports the drawn size through `onFont` into `terminal.font` for the menu's hint. The
+  terminal's View rows come under "For everyone watching" (fit, keep, minimum width) and
+  "This view only" (whole lines, text size, selection, key bar); fit still resizes only
+  when the person picks it. The terminal takes the size of the viewer last active on the
   machine (attached, typed, resized or focused), so **fit** there
   claims it back whenever the xterm gets the focus (a resize sent again);
   the connect request says keep (`&keep=1`), a `keep_size` attach that
@@ -20,12 +27,20 @@
   terminal's one grid, its last active viewer's; a viewer link is
   keep and `wsOnly` (no HTTP fallback, a line saying the network drops
   WebSockets). The core reads none of it. Agent status lines (ccstatusline etc.) only fit in keep mode on a
-  phone. A grid wider than the screen (keep, or fit with a minimum width),
+  phone with Fit whole lines on. A grid wider than the screen (keep, or fit with a minimum width),
   or a keep-mode one taller than it, scrolls under the wheel and under a
   finger alike (`gridScrolls` / `panOf` in `engine/pointer.ts`, tested): a
   finger's first move picks the way for the gesture and the mount is
   panned by hand, since the grid's `touch-action` is none while the app
   tracks the mouse; any other drag is the app's scroll.
+
+- The key bar (`features/terminal/keyRows.ts` tested: `KEY_ROWS`, `edgeCue`; `KeyBar.tsx`): nine
+  groups in two rows — row 1 the essentials (Esc, Tab, Ctrl and ^C, the arrows, Enter), row 2
+  the rest (Alt, Shift+Tab, new line, Home/End/PgUp/PgDn, deleting, ^D … ^E, Find) — each a
+  `role="group"` named for a reader and divided by a `--line` hairline. A row scrolls sideways
+  and carries `data-more` ("start", "end", both) from `edgeCue` on scroll and resize, which
+  fades that end so keys off screen are seen; on a short touch screen (`pointer: coarse` and
+  `max-height: 500px`) the bar is one line, row 1 whole and row 2 scrolling beside it.
 
 - Terminal cell widths (`features/terminal/engine/widths.ts`, tested): the page counts a cell as the core does —
   xterm's Unicode 11 tables (`@xterm/addon-unicode11`), and one rule over them: a variation selector

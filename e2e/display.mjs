@@ -3535,6 +3535,280 @@ async function phoneWidthScreens() {
   await sleep(400);
   if (!(await until(() => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
   await palette("lens:terminal");
+  await terminalReading();
+}
+
+// ---- REM-52: terminal readability — keep at the person's text size on a wide grid, the whole-lines fit, the View rows'
+// shared / this-view split and the grouped key bar reaching every key in narrow portrait and landscape
+
+// terminalReading drives one workspace of its own: a desk's viewer sizes its pane's grid and types the mark whose
+// line runs past the screen; the phone then reads it in keep mode without resizing the shared pane, steps the text
+// size and toggles Fit whole lines, finds the mark, asks for fit (which resizes) and returns to keep (which does
+// not), and reaches every key of the key bar at each phone size and orientation. The workspace and the prefs it
+// touched are put back afterwards.
+async function terminalReading() {
+  const gridDir = `${tmp}/display/grid`;
+  mkdirSync(gridDir, { recursive: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  const ws = await api("POST", "/api/sessions", { machine: "local", dir: gridDir, name: "grid", agent: "shell" });
+  const pane = ws.pane;
+  if (!pane) throw new Error(`the grid workspace has no pane: ${JSON.stringify(ws)}`);
+  const grid = async () => {
+    const session = (await sessions()).find((s) => s.id === ws.id);
+    const found = session?.tabs?.flatMap((tab) => tab.panes ?? []).find((p) => p.id === pane);
+    return found ? { cols: found.cols, rows: found.rows } : null;
+  };
+  const sameGrid = (g, cols, rows) => !!g && g.cols === cols && g.rows === rows;
+  const waitGrid = (cols, rows) =>
+    until(async () => {
+      const g = await grid();
+      return sameGrid(g, cols, rows);
+    }, 10);
+  const screenText = async () => (await api("GET", `/api/screen?machine=local&pane=${encodeURIComponent(pane)}`).catch(() => ({ text: "" }))).text ?? "";
+  // the desk's own viewer stays attached all the way through: a sizing viewer is what keeps the pane's grid at the
+  // desk's size (a terminal left with no sizing viewer goes back to its own), and the phone's keep mode must never
+  // change it. Typing goes through it as a raw body, since api() JSON-encodes a body.
+  const opened = await api("POST", `/api/term/open?machine=local&id=${encodeURIComponent(pane)}&cols=200&rows=50`);
+  const desk = opened?.sid;
+  if (!desk) throw new Error(`a desk viewer did not open on the grid: ${JSON.stringify(opened)}`);
+  const closeDesk = () => api("DELETE", `/api/term/close?sid=${encodeURIComponent(desk)}`).catch(() => {});
+  const sizeAsDesk = async (cols, rows) => {
+    await api("POST", `/api/term/resize?sid=${encodeURIComponent(desk)}&cols=${cols}&rows=${rows}`);
+    if (!(await waitGrid(cols, rows))) throw new Error(`the pane's grid did not become ${cols}×${rows}: ${JSON.stringify(await grid())}`);
+    await sleep(350);
+  };
+  // typeMark types a line wider than any phone through the desk's viewer, once the shell has a prompt
+  const typeMark = async () => {
+    await api("POST", `/api/term/resize?sid=${encodeURIComponent(desk)}&cols=200&rows=50`);
+    if (!(await until(async () => (await screenText()).trim() !== "", 10))) throw new Error("the fixture's shell showed no screen");
+    await sleep(400);
+    const typed = "\x15" + `printf 'READABLE-MARK 漢字 ✍️ %s\\n' "$(printf 'x%.0s' $(seq 1 180))"\r`;
+    const answer = await fetch(`${base}/api/term/input?sid=${encodeURIComponent(desk)}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: typed });
+    if (!answer.ok) throw new Error(`typing into the fixture failed: ${answer.status} ${(await answer.text()).trim()}`);
+    if (!(await until(async () => (await screenText()).includes("READABLE-MARK"), 15))) throw new Error("the fixture's mark never reached its screen");
+    if (!(await waitGrid(200, 50))) throw new Error(`the fixture's grid is not 200×50 after typing: ${JSON.stringify(await grid())}`);
+  };
+  const mountState = () =>
+    evaluate(`(() => {
+      const mount = document.querySelector(".lens-pane:not([hidden]) .term-mount");
+      if (!mount) return null;
+      return { keep: mount.classList.contains("keep"), scrollWidth: mount.scrollWidth, clientWidth: mount.clientWidth };
+    })()`);
+  const rowOf = (id) => `.menu .menu-item[data-item="${id}"]`;
+  const tools = async () => {
+    if (await present(".menu .menu-item")) return;
+    await tap(".tools-btn");
+    if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the tools menu did not open");
+    await sleep(150);
+  };
+  const closeMenu = async () => {
+    if (!(await present(".menu .menu-item"))) return;
+    await key("Escape", "Escape");
+    await until(async () => !(await present(".menu .menu-item")), 3);
+  };
+  const menuState = () =>
+    evaluate(`(() => {
+      const items = {};
+      for (const el of document.querySelectorAll(".menu .menu-item[data-item]")) items[el.dataset.item] = { hint: el.querySelector("small")?.textContent ?? "", checked: el.getAttribute("aria-checked") };
+      const order = [...document.querySelectorAll(".menu .menu-heading, .menu .menu-item[data-item]")].map((el) => (el.classList.contains("menu-heading") ? "H:" + el.textContent : "I:" + el.dataset.item));
+      return { items, headings: [...document.querySelectorAll(".menu .menu-heading")].map((h) => h.textContent), order };
+    })()`);
+  const readMenu = async () => {
+    await tools();
+    const rows = await menuState();
+    await closeMenu();
+    return rows;
+  };
+  const choose = async (id) => {
+    await tools();
+    const item = rowOf(id);
+    if (!(await until(() => present(item), 3))) throw new Error(`the tools menu has no ${id}: ${JSON.stringify(await evaluate('[...document.querySelectorAll(".menu .menu-item")].map((i) => i.dataset.item)'))}`);
+    await tap(item);
+    if (!(await until(async () => !(await present(".menu .menu-item")), 4))) throw new Error(`the ${id} row did not close the menu`);
+    await sleep(500);
+  };
+  // stepText picks a text-size row, which keeps the menu open for the next step; the menu is read in place and closed
+  const stepText = async (id) => {
+    await tools();
+    const item = rowOf(id);
+    if (!(await until(() => present(item), 3))) throw new Error(`the tools menu has no ${id}: ${JSON.stringify(await evaluate('[...document.querySelectorAll(".menu .menu-item")].map((i) => i.dataset.item)'))}`);
+    await tap(item);
+    await sleep(450);
+    const rows = await menuState();
+    await closeMenu();
+    return rows;
+  };
+  const viewport = async (w, h) => {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await sleep(450);
+    await fitCheck(w);
+  };
+
+  try {
+    await typeMark();
+    await screen("terminal-keep-readable", {
+      open: async () => {
+        await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(pane)}&lens=terminal` });
+        if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15))) throw new Error("the fixture's terminal did not come up");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .term-mount.keep"), 8))) throw new Error("keep mode did not mark the mount");
+        await sleep(900);
+        const mount = await mountState();
+        check(!!mount?.keep && mount.scrollWidth > mount.clientWidth + 1, `keep mode at the person's size does not scroll a 200-column grid sideways: ${JSON.stringify(mount)}`);
+        const menu = await readMenu();
+        check(menu.items["term-size-keep"]?.checked === "true", `keep is not the checked size row: ${JSON.stringify(menu.items["term-size-keep"])}`);
+        check(menu.items["term-larger"]?.hint === "12 px", `at 12 px on a 200-column grid the Larger text row hints ${JSON.stringify(menu.items["term-larger"]?.hint)}, not "12 px"`);
+        const shared = pass.lang === "ru" ? "Для всех, кто смотрит" : "For everyone watching";
+        const own = pass.lang === "ru" ? "Только этот экран" : "This view only";
+        const at = (label) => menu.order.indexOf(label);
+        check(at("H:" + shared) >= 0 && at("H:" + own) >= 0, `the View rows do not split shared from this-view choices in ${pass.lang}: ${JSON.stringify(menu.headings)}`);
+        check(
+          at("H:" + shared) < at("I:term-size-fit") && at("I:term-size-fit") < at("I:term-size-keep") && at("I:term-size-keep") < at("H:" + own) && at("H:" + own) < at("I:term-fit-lines") && at("I:term-fit-lines") < at("I:term-smaller") && at("I:term-smaller") < at("I:term-larger"),
+          `the View rows are out of order: ${JSON.stringify(menu.order)}`,
+        );
+        check(menu.items["term-size-fit"] && menu.items["term-size-keep"] && menu.items["term-fit-lines"] && menu.items["term-smaller"] && menu.items["term-larger"], "the terminal's View rows are missing");
+        check(sameGrid(await grid(), 200, 50), `opening the terminal in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        const bigger = await stepText("term-larger");
+        check(bigger.items["term-larger"]?.hint === "13 px", `Larger from 12 px hints ${JSON.stringify(bigger.items["term-larger"]?.hint)}, not "13 px"`);
+        check(bigger.items["term-fit-lines"]?.checked === "false", "Larger text turned Fit whole lines on");
+        check(sameGrid(await grid(), 200, 50), `Larger text in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        await choose("term-fit-lines");
+        const fitted = await readMenu();
+        check(fitted.items["term-fit-lines"]?.checked === "true", `Fit whole lines is not checked after picking it: ${JSON.stringify(fitted.items["term-fit-lines"])}`);
+        check(fitted.items["term-larger"]?.hint === "8 px", `with Fit whole lines on a 200-column grid the hint reads ${JSON.stringify(fitted.items["term-larger"]?.hint)}, not "8 px"`);
+        check(sameGrid(await grid(), 200, 50), `Fit whole lines in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        const stepped = await stepText("term-larger");
+        check(stepped.items["term-fit-lines"]?.checked === "false", "Larger text did not turn Fit whole lines off in keep");
+        check(stepped.items["term-larger"]?.hint === "9 px", `Larger from 8 px with Fit whole lines on hints ${JSON.stringify(stepped.items["term-larger"]?.hint)}, not "9 px"`);
+        check(sameGrid(await grid(), 200, 50), `stepping text from Fit whole lines changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        // a narrow fixture the desk resized: keep at the person's size leaves no sideways scroll
+        await sizeAsDesk(40, 20);
+        await sleep(900);
+        const narrow = await mountState();
+        check(!!narrow?.keep && narrow.scrollWidth <= narrow.clientWidth + 1, `a 40-column grid at keep does not fit the phone's width: ${JSON.stringify(narrow)}`);
+        const font = await evaluate(`JSON.parse(localStorage.getItem("remuda.termFont") ?? "null") ?? 12`);
+        const narrowMenu = await readMenu();
+        check(narrowMenu.items["term-larger"]?.hint === `${font} px`, `on the narrow fixture the hint reads ${JSON.stringify(narrowMenu.items["term-larger"]?.hint)}, not "${font} px"`);
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
+      close: async () => {
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-keep-find", {
+      open: async () => {
+        await tools();
+        const findRow = pass.lang === "ru" ? "в истории терминала" : "in the scrollback";
+        if (!(await pressMenuItem(findRow))) throw new Error("the tools menu offers no find in the scrollback");
+        if (!(await until(() => present(".find-row"), 4))) throw new Error("Find opened no row under the header");
+        await send("Input.insertText", { text: "READABLE" });
+        if (!(await until(() => evaluate(`/[1-9]/.test(document.querySelector(".find-count")?.textContent ?? "")`), 8)))
+          throw new Error(`the find counted no match in keep mode: ${JSON.stringify(await evaluate('document.querySelector(".find-count")?.textContent ?? ""'))}`);
+      },
+      expect: [".find-row .find-count"],
+      close: async () => {
+        await key("Escape", "Escape");
+        await until(async () => !(await present(".find-row")), 3);
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-fit-requested", {
+      open: async () => {
+        await sizeAsDesk(200, 50);
+        await choose("term-size-fit");
+        if (!(await until(async () => { const g = await grid(); return !!g && g.cols > 0 && g.cols < 200; }, 12)))
+          throw new Error(`picking fit did not resize the pane to the phone's grid: ${JSON.stringify(await grid())}`);
+        await sleep(400);
+        const menu = await readMenu();
+        check(menu.items["term-size-fit"]?.checked === "true" && menu.items["term-fit-lines"]?.checked === "false", "the View rows do not show fit chosen");
+        await choose("term-size-keep");
+        // the phone's fit viewer leaves and the desk's stays: the shared pane goes back to the desk's 200×50, and the
+        // phone's keep attach leaves it there
+        if (!(await waitGrid(200, 50))) throw new Error(`returning to keep did not leave the pane at the desk's grid: ${JSON.stringify(await grid())}`);
+        await sleep(2000);
+        check(sameGrid(await grid(), 200, 50), `after returning to keep the phone kept changing the pane's grid: ${JSON.stringify(await grid())}`);
+        check(await present(".lens-pane:not([hidden]) .xterm-screen"), "the terminal did not come back after returning to keep");
+        check(await present(".lens-pane:not([hidden]) .term-mount.keep"), "returning to keep did not put the mount back in keep");
+        check((await mountState())?.keep === true, "returning to keep left the mount unmarked");
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
+      close: async () => {
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-keybar", {
+      open: async () => {
+        for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932], [568, 320], [844, 390], [932, 430]]) {
+          await viewport(w, h);
+          const seen = await evaluate(`(() => {
+            const rows = [...document.querySelectorAll(".keybar .keybar-row")];
+            const keys = [...document.querySelectorAll(".keybar .key")];
+            const before = rows.map((row) => ({ scrolls: row.scrollWidth > row.clientWidth + 1, more: row.dataset.more ?? "" }));
+            const misses = [];
+            for (const key of keys) {
+              key.scrollIntoView({ block: "nearest", inline: "nearest" });
+              const r = key.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (!hit || !(hit === key || key.contains(hit))) misses.push(key.textContent.trim() || key.getAttribute("aria-label") || "?");
+            }
+            const bar = document.querySelector(".keybar")?.getBoundingClientRect();
+            return {
+              keys: keys.length,
+              groups: document.querySelectorAll('.keybar .keybar-group[role="group"][aria-label]').length,
+              before,
+              misses,
+              tops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
+              tall: bar ? Math.round(bar.height) : 0,
+              ctrlFirst: (rows[0]?.textContent ?? "").includes("^C"),
+            };
+          })()`);
+          check(seen.keys === 26, `at ${w}×${h} the key bar holds ${seen.keys} keys, not 26`);
+          check(seen.groups === 9, `at ${w}×${h} the key bar has ${seen.groups} named groups, not 9`);
+          check(seen.ctrlFirst, `at ${w}×${h} ^C is not in the first row`);
+          check(seen.misses.length === 0, `at ${w}×${h} keys are out of reach: ${JSON.stringify(seen.misses)}`);
+          check(seen.before.every((row) => !row.scrolls || row.more !== ""), `at ${w}×${h} a scrolling key row carries no edge cue: ${JSON.stringify(seen.before)}`);
+          check(seen.before.every((row) => row.scrolls || row.more === ""), `at ${w}×${h} a key row that fits carries an edge cue: ${JSON.stringify(seen.before)}`);
+          if (h <= 500) {
+            check(Math.abs(seen.tops[0] - seen.tops[1]) <= 2, `at ${w}×${h} the key bar's rows are not on one line: ${JSON.stringify(seen.tops)}`);
+            check(seen.tall <= 64, `at ${w}×${h} the key bar is ${seen.tall} px tall, not at most 64`);
+          }
+        }
+      },
+      expect: [".keybar"],
+      close: async () => {},
+    });
+
+    await screen("terminal-rotate", {
+      open: async () => {
+        const before = await grid();
+        for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
+          await viewport(w, h);
+          check(await present(".lens-pane:not([hidden]) .term-mount.keep"), `at ${w}×${h} the terminal left keep mode`);
+          const seen = await grid();
+          check(!!seen && !!before && seen.cols === before.cols && seen.rows === before.rows, `at ${w}×${h} rotating changed the pane's grid: ${JSON.stringify(before)} → ${JSON.stringify(seen)}`);
+        }
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep"],
+      close: async () => {},
+    });
+  } finally {
+    await closeMenu().catch(() => {});
+    await closeDesk();
+    await api("DELETE", `/api/sessions/${encodeURIComponent(ws.id)}?machine=local`).catch(() => {});
+    await evaluate(`(() => { for (const key of ["termFont", "fitLines", "sizeMode", "keybar", "minCols"]) { if (localStorage.getItem("remuda." + key) !== null) { localStorage.removeItem("remuda." + key); dispatchEvent(new StorageEvent("storage", { key: "remuda." + key })); } } })()`).catch(() => {});
+    await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true }).catch(() => {});
+    await sleep(250);
+    await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` }).catch(() => {});
+    await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15);
+    await sleep(400);
+  }
 }
 
 // ---- REM-46: separate the workspace navigation from the agent actions and reclaim the empty files rail ----
