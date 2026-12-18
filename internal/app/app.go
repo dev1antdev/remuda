@@ -522,7 +522,11 @@ func Run(ctx context.Context, o Options) error {
 		},
 		Denied: func(machine, pane string) transcript.Denials { return chats.Denied(machine, pane, "") },
 		Spent:  chats.RunSpent,
-		Hold:   func(s schedule.Schedule) string { return planLimits.HeldWhy(s.Machine, s.Agent) },
+		Windows: func(machine string) bool {
+			mc, err := fleet.Get(machine)
+			return err == nil && mc.Windows()
+		},
+		Hold: func(s schedule.Schedule) string { return planLimits.HeldWhy(s.Machine, s.Agent) },
 		Offer: func(s schedule.Schedule, why string) {
 			planLimits.OfferInstead(limits.Offer{Kind: limits.OfferSchedule, Schedule: s.ID, Title: s.Label, Machine: s.Machine}, s.Agent, s.Machine, s.Dir, why)
 		},
