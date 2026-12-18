@@ -7,7 +7,7 @@ import { act } from "@/app/act";
 import { useCurrent } from "@/app/current";
 import { actions, app } from "@/app/store";
 import { useMedia } from "@/lib/media";
-import { usePref } from "@/lib/prefs";
+import { isMac, isTouch, usePref } from "@/lib/prefs";
 import { Icon, Menu, Notice, Tip, type MenuItem } from "@/ui";
 import { removeMachine, type Machine } from "./api";
 import { HealthButton } from "./HealthButton";
@@ -23,7 +23,7 @@ import { useRoster } from "./useRoster";
 import { useMachineOrder } from "./useMachineOrder";
 import { useScenes } from "@/features/scenes/api";
 import { creatingNow } from "./creating";
-import { agentKey, fleetTally, livePins, pinnedRows, PINS_KEY, tallyOf, togglePin, waitingAgents } from "./sidebarAgents";
+import { agentKey, fleetTally, livePins, pinnedRows, PINS_KEY, tallyOf, togglePin, toggledSubagents, waitingAgents } from "./sidebarAgents";
 import { HeadSummary } from "./marks";
 import { NeedsYou, PinnedAgents } from "./SidebarGroups";
 import { SidebarFoot } from "./SidebarFoot";
@@ -54,7 +54,7 @@ export default function Sidebar() {
   const [subFolded, setSubFolded] = usePref<Record<string, boolean>>("sidebar.subagents.folded", {});
   const onToggle = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   const onFold = (key: string) => setWsFolded((f) => ({ ...f, [key]: !f[key] }));
-  const onFoldSubs = (key: string) => setSubFolded((f) => ({ ...f, [key]: !f[key] }));
+  const onFoldSubs = (key: string) => setSubFolded((f) => toggledSubagents(f, key));
   const onPin = viewOnly ? undefined : (key: string) => setPins((list) => togglePin(list, key));
   const onIcon = (m: Machine, f: Folder) => actions.openDialog({ kind: "folder-icon", machineId: m.id, folder: f.path, name: f.name, icon: f.icon });
   const share = useSharing();
@@ -141,6 +141,11 @@ export default function Sidebar() {
           />
         </span>}
       </div>
+      <button type="button" className="btn sidebar-find" aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"} onClick={() => actions.openPanel("palette")}>
+        <Icon name="search" size={14} />
+        <span className="sidebar-find-words">{t("Find an agent")}</span>
+        {!isTouch && <span className="sidebar-find-key" aria-hidden="true">{isMac ? "⌘K" : "Ctrl+K"}</span>}
+      </button>
       <NeedsYou waiting={waiting} questions={questions} share={share} now={now} selected={selected} />
       <PinnedAgents pinned={pinnedRows(machines, kept)} share={share} prefs={prefs} step={step} now={now} selected={selected} onSelect={actions.selectPane} pins={kept} onPin={onPin} subFolded={subFolded} onFoldSubs={onFoldSubs} />
       {server && machines.length === 0 && <p className="ws-empty">{t(NO_MACHINES)}</p>}
@@ -157,6 +162,7 @@ export default function Sidebar() {
                 <span className="machine-label" title={share.machineHidden(m.id) ? undefined : m.host}>
                   {share.machineLabel(m)}
                 </span>
+                {m.state === "error" && <span className="machine-offline">{t("unreachable")}</span>}
                 {folded && (
                   <span className="machine-summary">
                     <HeadSummary tally={tally} step={step} />

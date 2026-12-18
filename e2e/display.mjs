@@ -544,6 +544,8 @@ const iso = (ms) => new Date(ms).toISOString();
 const sessions = async () => (await api("GET", "/api/roster")).machines.find((m) => m.id === "local")?.sessions ?? [];
 let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, eveningScene;
 let DRESS = {};
+// dressFleet adds the away and the two-workspace Pi machines to the browser's roster while the blocked screen runs
+let dressFleet = false;
 // dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
 let dressAsleep = false;
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
@@ -1333,6 +1335,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
   if (dressCreating) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.creating = CREATING; // worktrees being made in the background, one failed
+  if (dressFleet) roster.machines = [...(roster.machines ?? []), ...FLEET];
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
   roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
   roster.offers = [PLAN_OFFER.id]; // a schedule Claude's plan limit holds, offered on Codex (fakeOffers answers it)
@@ -1347,6 +1350,34 @@ let dressCreating = false;
 const CREATING = [
   { id: "c-run", root: appDir, branch: "feature-z", step: "checkout", started: iso(now - 20e3) },
   { id: "c-fail", root: appDir, branch: "broken", step: "checkout", failed: true, error: "git worktree add: fatal: invalid reference: nope", started: iso(now - 90e3) },
+];
+
+// FLEET is what the blocked screen draws beside this machine: an unreachable machine, and a connected Pi with an agent
+// asking and another carrying a 120-character title
+const FLEET_PANE = (id, title, radar) => ({ id, title, agent: "claude", cwd: `/srv/${id}`, focused: true, status: radar.state === "blocked" ? "input" : "run", cols: 80, rows: 24, radar });
+const FLEET_SESSION = (id, name, radar, title) => ({
+  id,
+  name,
+  status: radar.state === "blocked" ? "input" : "run",
+  active_tab_id: `${id}-t`,
+  dir: `/srv/${id}`,
+  folder: `/srv/${id}`,
+  branch: "main",
+  tabs: [{ id: `${id}-t`, label: "1", number: 1, named: false, status: radar.state === "blocked" ? "input" : "run", panes: [FLEET_PANE(`${id}-p`, title, radar)] }],
+});
+const FLEET = [
+  { id: "e2e-away", label: "Away box", host: "away", source: "", state: "error", error: "ssh: connect to host away port 22: Operation timed out", sessions: [] },
+  {
+    id: "e2e-pi",
+    label: "Pi box",
+    host: "pi",
+    source: "",
+    state: "connected",
+    sessions: [
+      FLEET_SESSION("e2e-ask", "api", { state: "blocked", since: now - 2 * 60e3, last_active: now - 2 * 60e3 }, "Check the deploy"),
+      FLEET_SESSION("e2e-long", "release-notes-and-the-long-road-home", { state: "working", since: now - 5 * 60e3, last_active: now }, "Prepare the release notes, the migration guide and the long list of every screen to check carefully before the final tag"),
+    ],
+  },
 ];
 
 // STOPPED is what a reboot stopped on this machine while dressStopped is on: two chats in panes herdr does not have,
@@ -3020,21 +3051,39 @@ async function runPass() {
     },
   });
   await screen("sidebar", {
-    open: async () => sidebarOpen(),
+    open: async () => {
+      await sidebarOpen();
+      if (pass.name === "desk-en") check((await evaluate(`document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0`)) === 304, "the sidebar is not 304 px wide at its default");
+    },
     expect: [".ws-folder-head", ".ws-item", ".machine-head", ".ws-item .collide-mark.is-lines", ".needs-you .inbox-row", ".ws-item .ws-agent-line", ".sidebar-foot"],
     close: async () => {},
   });
-  // the sidebar's agents after Orca: "Needs you" with what the Codex asks on its screen, a line per agent under every
-  // card (two under the repository's), the subagents at work on their tree under the Claude Code, the main checkout's
-  // primary tag and the selected card's distance from its upstream, the foot's link to the one waiting
+  // the sidebar's agents after Orca: "Needs you" with what the Codex asks on its screen and a mark per kind, a line per
+  // agent under every card (two under the repository's), the selected line with the accent and its title whole, the
+  // subagents folded by default and opened on demand, the main checkout's primary tag and the selected card's distance
+  // from its upstream, the foot's link to the one waiting
   await screen("sidebar-agents", {
     open: async () => {
       await sidebarOpen();
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
+      check(await present(".sidebar-find"), "the sidebar has no Find an agent entry");
       const lines = await evaluate(`${firstCardOf("app")}?.querySelectorAll(".ws-agent-line").length ?? 0`);
       check(lines === 2, `the repository's card has ${lines} agent lines, not its two agents'`);
-      check(await evaluate(`!!${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-asking .needs-pill")`), "the asking agent's line wears no Needs you pill");
-      check(await evaluate(`${firstCardOf("app")}?.querySelectorAll(".sub-tree .sub-line").length === 3`), "the Claude Code's subagents are not on their tree, two named and one more");
+      check(await evaluate(`(() => { const words = document.querySelector(".ws-agent-line .radar-cache-words"); return !!words && getComputedStyle(words).display === "none"; })()`), "the cache countdown words show on an agent line narrower than 300 px");
+      check(
+        await evaluate(`(() => { const pill = ${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-asking .needs-pill"); return !!pill && pill.textContent === ${JSON.stringify(pass.lang === "ru" ? "Ждёт" : "Waiting")}; })()`),
+        "the asking agent's line wears no Waiting pill",
+      );
+      check(await evaluate(`!!document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square") && document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square").textContent.trim() === "?"`), "a waiting Needs you row does not wear the ? square");
+      if (!pass.phone) check(await evaluate(`(() => { const ask = [...document.querySelectorAll(".needs-you .inbox-ask")].find((el) => el.textContent.includes("go build ./...")); return !!ask && ask.scrollHeight <= ask.clientHeight + 1; })()`), "the waiting ask is cut instead of wrapping to two lines");
+      const fold = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold")`, "subagents-fold");
+      check(await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(fold)}); return !!b && b.getAttribute("aria-expanded") === "false" && b.textContent.includes("3"); })()`), "the subagents are not folded in a row saying 3 subagents");
+      check(await evaluate(`!${firstCardOf("app")}?.querySelector(".sub-tree .sub-line")`), "the folded subagents still draw their tree");
+      await tap(fold);
+      if (!(await until(() => evaluate(`${firstCardOf("app")}?.querySelectorAll(".sub-tree .sub-line").length === 3`), 3))) failed("opening the subagents row does not show the three sub-lines");
+      check(await evaluate(`!!document.querySelector(".ws-item.on .ws-agent-line.on")`), "the selected agent's line is not marked on");
+      check(await evaluate(`(() => { const line = document.querySelector(".ws-item.on .ws-agent-line.on"); const card = line?.closest(".ws-item"); return !!card && getComputedStyle(card, "::before").content === "none"; })()`), "the selected card still draws its own accent edge beside its selected line");
+      if (!pass.phone) check(await evaluate(`(() => { const words = document.querySelector(".ws-agent-line.on .ws-agent-words"); return !!words && words.scrollHeight <= words.clientHeight + 1; })()`), "the selected agent's title is clipped instead of whole in two lines");
       check(await evaluate(`!!${firstCardOf("app")}?.querySelector(".primary-tag")`), "the main checkout beside its worktree wears no primary tag");
       check(await evaluate(`${firstCardOf("app")}?.querySelector(".ws-sync")?.textContent === "↑2 ↓1"`), "the selected card does not say how far it stands from its upstream");
       check(await evaluate(`!!document.querySelector(".sidebar-foot .sidebar-foot-needs")`), "the foot does not link to the agent waiting");
@@ -3042,7 +3091,9 @@ async function runPass() {
       if (pass.phone) for (const selector of [".sidebar .ws-note", ".sidebar .subagents-fold", ".sidebar .agent-pin", ".sidebar .ws-menu-btn", ".sidebar .ws-folder-menu"]) for (const p of await probeTargets(selector, 24, 24, true)) failed(p);
     },
     expect: [".needs-you .inbox-row", ".sub-tree .sub-line", ".ws-agent-line.shape-working", ".ws-agent-line.shape-done"],
-    close: async () => {},
+    close: async () => {
+      await setPref("sidebar.subagents.folded", {});
+    },
   });
   // an agent pinned from its line's pin (under the pointer at a desk, always there on a phone) stands in the pinned
   // group; unpinned again, the group goes
@@ -3070,12 +3121,52 @@ async function runPass() {
       await setPref("radar", { order: "priority", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false });
       if (!(await until(() => present(".ws-section.is-needs .ws-section-head .badge"), 4))) failed("the order by priority draws no Needs you section");
       check(await evaluate(`!!document.querySelector(".ws-section.is-done")`), "the order by priority has no Done section for the finished worktree");
-      check(await evaluate(`!!document.querySelector(".ws-section.is-needs .ws-agent-line .agent-shape.is-asking-square")`), "under the Needs you heading a question is not the ! square");
+      check(await evaluate(`document.querySelector(".ws-section.is-needs .ws-agent-line .agent-shape.is-asking-square")?.textContent.trim() === "?"`), "under the Needs you heading a question is not the ? square");
     },
     expect: [".ws-section-head", ".ws-section .ws-item"],
     close: async () => {
       await setPref("radar", { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false });
       await until(() => present(".ws-folder-head"), 3);
+    },
+  });
+  await screen("sidebar-find", {
+    open: async () => {
+      await sidebarOpen();
+      check(
+        await evaluate(`(() => { const button = document.querySelector(".sidebar-find"); if (!button) return false; const words = button.querySelector(".sidebar-find-words")?.textContent ?? ""; const key = button.querySelector(".sidebar-find-key"); return words === ${JSON.stringify(pass.lang === "ru" ? "Найти агента" : "Find an agent")} && (${pass.phone} ? !key : !!key && /⌘K|Ctrl\\+K/.test(key.textContent ?? "")); })()`),
+        "the Find an agent entry does not say its words or show its key to a mouse alone",
+      );
+      await tap(".sidebar-find");
+      if (!(await until(() => present(".palette"), 4))) failed("the sidebar's Find an agent did not open the palette");
+    },
+    expect: [".palette"],
+    close: closeAll,
+  });
+  let savedPaneB = DRESS[paneB];
+  await screen("sidebar-blocked", {
+    open: async () => {
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 30 * 60e3, last_active: now - 25 * 60e3, alert: "quiet for 25 min — working, but nothing written" } };
+      dressFleet = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed fleet");
+      await sidebarOpen();
+      if (!(await until(() => present(".machine-offline"), 10))) return failed("the unreachable machine is not on the screen");
+      check(
+        await evaluate(`(() => { const note = document.querySelector(".inbox-row.is-note .agent-shape.is-note"); const ask = document.querySelector(".inbox-row:not(.is-note) .agent-shape.is-asking-square"); return note?.textContent.trim() === "!" && ask?.textContent.trim() === "?"; })()`),
+        "the Needs you rows do not pair a blocked ! with a waiting ?",
+      );
+      check(await evaluate(`!!document.querySelector(".ws-agent-line.shape-note")`), "a watchdog note does not mark its agent line blocked");
+      check(await evaluate(`document.querySelector(".machine-offline")?.textContent === ${JSON.stringify(pass.lang === "ru" ? "недоступна" : "unreachable")}`), "the unreachable machine does not say it in words");
+      check(await evaluate(`[...document.querySelectorAll(".ws-agent-line .ws-agent-words")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title workspace is not drawn");
+      check((await evaluate(`document.querySelectorAll(".machine").length`)) >= 3, "the dressed fleet draws fewer than this machine, the away one and Pi");
+    },
+    expect: [".inbox-row.is-note", ".ws-agent-line.shape-note", ".machine-offline"],
+    close: async () => {
+      DRESS[paneB] = savedPaneB;
+      dressFleet = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
     },
   });
   await screen("folder-folded", {

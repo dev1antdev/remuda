@@ -24,7 +24,8 @@
   that launch, said in Settings and the log; the page is loaded as `/?token=…` once per launch, the app's
   own calls carry the bearer), `Bridge` (the message types), `StatusItem`
   (the menu bar item: the mark with a tone dot and the count, the menu
-  of agents that need the person, Open with the hotkey set, Tasks,
+  of agents that need the person with a question drawn orange "?" and a
+  note red "!", Open with the hotkey set, Tasks,
   Settings…, Quit), `Badge` (the Dock count), `AlertSocket` (the app as
   a push device: `POST /api/push/socket` then `/ws/alerts?withdraw=1`, reconnect
   1 s → 30 s, the endpoint kept per server address so going back to a

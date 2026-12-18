@@ -6,15 +6,18 @@ import {
   askWords,
   elbowOf,
   fleetTally,
+  inboxShape,
   livePins,
   pinnedRows,
   shapeOf,
   stepAgent,
   subagentCount,
+  subagentsFolded,
   subagentsOf,
   syncTip,
   syncWords,
   tallyOf,
+  toggledSubagents,
   togglePin,
   waitingAgents,
   walkOrder,
@@ -30,15 +33,45 @@ const session = (name: string, panes: Pane[], over: Partial<Session> = {}): Sess
 const machine = (id: string, sessions: Session[], state: Machine["state"] = "connected"): Machine => ({ id, label: id.toUpperCase(), state, sessions }) as unknown as Machine;
 
 describe("shapeOf", () => {
-  it("gives the four shapes that read without colour, and the watchdog's note its own", () => {
+  it("gives the shapes that read without colour: a question asks, a note or limit stops, and each state has its mark", () => {
     expect(shapeOf(pane({ radar: { state: "working" } }), "working")).toBe("working");
     expect(shapeOf(pane({ radar: { state: "blocked" } }), "blocked")).toBe("asking");
-    expect(shapeOf(pane({ radar: { state: "blocked", alert: "waiting 20 min" } }), "blocked")).toBe("asking");
+    expect(shapeOf(pane({ radar: { state: "blocked", alert: "waiting 20 min" } }), "blocked")).toBe("note");
     expect(shapeOf(pane({ radar: { state: "working", alert: "stuck 25 min" } }), "working")).toBe("note");
+    expect(shapeOf(pane({ radar: { state: "idle" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }), "idle")).toBe("note");
+    expect(shapeOf(pane({ radar: { state: "done" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }), "done")).toBe("note");
     expect(shapeOf(pane({ radar: { state: "done" } }), "done")).toBe("done");
     for (const d of ["idle", "idle_fresh", "idle_stale", "unknown"] as const) expect(shapeOf(pane({ radar: { state: "idle" } }), d)).toBe("idle");
     expect(shapeOf(pane({ agent: "", asleep: { agent: "claude", at: "2026-12-16T09:00:00Z", unseen: true } }), "idle")).toBe("asleep");
     expect(shapeOf(pane({ asleep: { agent: "claude", at: "2026-12-16T09:00:00Z" } }), "done")).toBe("done"); // an agent running is never asleep
+  });
+
+  it("still marks working while a plan limit's hit is waiting for its state to settle", () => {
+    expect(shapeOf(pane({ radar: { state: "working" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }), "working")).toBe("working");
+  });
+});
+
+describe("subagentsFold", () => {
+  it("folds an agent's subagents unless a saved choice says otherwise", () => {
+    expect(subagentsFolded({}, "gog|p1")).toBe(true);
+    expect(subagentsFolded({ "gog|p1": false }, "gog|p1")).toBe(false);
+    expect(subagentsFolded({ "gog|p1": true }, "gog|p1")).toBe(true);
+  });
+
+  it("toggles one agent's fold from absent to explicit, and back, leaving others untouched", () => {
+    const original = { "gog|other": true };
+    const opened = toggledSubagents(original, "gog|p1");
+    expect(opened).toEqual({ "gog|other": true, "gog|p1": false });
+    expect(toggledSubagents(opened, "gog|p1")).toEqual({ "gog|other": true, "gog|p1": true });
+    expect(toggledSubagents({ "gog|p1": false }, "gog|p1")).toEqual({ "gog|p1": true });
+  });
+});
+
+describe("inboxShape", () => {
+  it("marks a watchdog note blocked and everything else waiting", () => {
+    expect(inboxShape(pane({ radar: { state: "blocked" } }))).toBe("asking");
+    expect(inboxShape(pane({ radar: { state: "working", alert: "stuck 25 min" } }))).toBe("note");
+    expect(inboxShape(pane({ radar: { state: "blocked", alert: "waiting 15 min" } }))).toBe("note");
   });
 });
 

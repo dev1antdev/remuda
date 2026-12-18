@@ -5,7 +5,7 @@ export type Edge = "left" | "right" | "top"; // the panel's edge that moves: a s
 export type PanelSpec = { key: string; cssVar: string; width: number; min: number; max: number };
 
 export const PANELS = {
-  sidebar: { key: "panel.sidebar", cssVar: "--sidebar-w", width: 268, min: 200, max: 520 },
+  sidebar: { key: "panel.sidebar", cssVar: "--sidebar-w", width: 304, min: 200, max: 520 },
   tasksSidebar: { key: "panel.tasks.sidebar", cssVar: "--tasks-sidebar-w", width: 268, min: 180, max: 480 },
   rail: { key: "panel.rail", cssVar: "--rail-w", width: 300, min: 220, max: 600 },
   queue: { key: "panel.queue", cssVar: "--queue-w", width: 300, min: 220, max: 560 },

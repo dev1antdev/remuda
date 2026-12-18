@@ -45,9 +45,10 @@ that stands out.
     the base; never a solid grey border.
 - **The accent** `--accent` marks the primary button, focus and the selected. Text on it is `--on-accent`, the ink
   that holds 4.5:1 for that colour in that theme; never a literal white.
-- **Status colours keep one meaning each:** `--red` blocked, failed, dangerous, removed lines; `--green` done, added
-  lines; `--amber` a note, an agent waiting on the person (`--on-amber` on it); `--blue` information, links,
-  thinking; `--violet` another agent's words. Each has a soft fill (`--accent-soft`, `--green-soft`, `--amber-soft`,
+- **Status colours keep one meaning each:** `--red` blocked (a watchdog note, a plan-limit stop), failed,
+  dangerous, removed lines; `--green` done, added lines; `--amber` an agent waiting on the person (a question
+  open), a warning (`--on-amber` on it); `--blue` an agent at work, information, links, thinking; `--violet`
+  another agent's words. Each has a soft fill (`--accent-soft`, `--green-soft`, `--amber-soft`,
   `--blue-soft`, `--red-soft`) for a badge or a tone, and some a ring (`--accent-ring`, `--green-ring`, `--amber-ring`,
   `--red-ring`). A status always carries a word or an icon too, never colour alone.
 - **A status or the accent as words wears its ink, never the colour itself:** `--red-ink`, `--amber-ink`,
@@ -107,6 +108,8 @@ that stands out.
   Settings under a hairline; each an icon on a pill with its name under it, whole. Usage, the Automations, the Repositories, the Server
   and the cockpit's other settings live inside Settings, not as places of their own. At 920 px and below it lies along
   the bottom.
+- **The sidebar** defaults to 304 px; a width the person saved is kept. Under its head, the `.sidebar-find` button
+  opens the command palette ("Find an agent"), showing its shortcut where there is a mouse.
 - **A pane's header** is `[burger][title — takes the slack][usage pill][lens switch][activity][search]`. The lens
   buttons keep equal room; a lens that cannot open is disabled, not removed; a shell keeps the switch's room unseen
   (`.lens-switch.is-vacant`).
@@ -175,19 +178,22 @@ that stands out.
 
 - One surface per group: a group of rows or controls sits on one surface — the page's `--bg`, `--bg-raised`, or
   `--bg-input` for a well — never a card inside a card or a bordered box inside a bordered box.
-- `--bg-active` carries `--fg` only: a selected agent line (`.ws-agent-line.on`) wears `--bg-input`, like
-  `.ws-item.on` and `.tab.on`, and a chip or badge keeps its own opaque fill on any surface.
+- `--bg-active` carries `--fg` only: a selected agent line (`.ws-agent-line.on`) wears `--bg-input`, `--shadow-sm` and
+  the accent edge, like `.tab.on`; a chip or badge keeps its own opaque fill on any surface. The selected card
+  (`.ws-item.on`) wears `--bg-input`, `--shadow-sm` and the accent edge only when none of its agent lines is
+  selected.
 - Borders are hairlines: `--line` between rows and inside a surface, `--line-strong` around a field, a dialog or
   anything floating, `--line-hover` under the pointer. A quiet button has no border — its fill is `--bg-quiet`.
-- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card, `--shadow-md`
-  on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top` is the sheen
-  on a filled button, `--inset-well` a recessed well.
+- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card or agent line,
+  `--shadow-md` on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top`
+  is the sheen on a filled button, `--inset-well` a recessed well.
 - Focus is always visible: `:focus-visible` draws a 2 px `--accent-ink` outline two px off; a field and the
   composer instead turn their border `--accent-ink` with a 3 px `--accent-soft` ring.
 - Selected wears `.on`: a quiet `.btn.on` takes the `--accent-soft` fill, an `--accent-ring` border and `--accent`
-  ink; a segment of a switch `--bg-active` with `--shadow-sm`; a `.tab.on` and the chosen `.ws-item.on`
-  `--bg-input` with `--shadow-sm` (the card with the accent along its edge); a `.rail-btn.on` the `--accent-soft`
-  pill under its icon and `--accent` on it; the palette's picked row, `aria-selected="true"`, `--bg-quiet-hover`.
+  ink; a segment of a switch `--bg-active` with `--shadow-sm`; a `.tab.on` and a `.ws-item.on` or selected
+  `.ws-agent-line.on` `--bg-input` with `--shadow-sm` (the selected line, or the card when it has no selected
+  line, with the accent along its edge); a `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on
+  it; the palette's picked row, `aria-selected="true"`, `--bg-quiet-hover`.
 
 ## Icons and marks
 
@@ -197,6 +203,11 @@ that stands out.
   them, a light variant in a light theme.
 - An agent's mark is `Logo` in its vendor's hue (`ui/marks.ts`, `ui/brand.ts`); the marks are third parties'
   (`web/marks/NOTICE.md`) and imply no affiliation.
+- An agent's state mark is `AgentShape`, read without colour: working a spinner in `--blue-ink` (the vendor's hue
+  stays on its logo); an open question amber, a "Waiting" pill (`.needs-pill`) or a compact "?" square
+  (`.agent-shape.is-asking-square`, `aria-label` "Waiting"); a watchdog note or a plan-limit stop a red "!" square
+  (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. The
+  Needs-you rows repeat the compact "?" or "!" mark.
 - An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
   (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
   beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that

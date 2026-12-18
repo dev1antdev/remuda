@@ -197,13 +197,15 @@
   Messages out: `{type: "ready", version, machine}` once the first roster
   is in (the server's version, the local machine's label); `{type:
   "badge", count, tone}` from `useBadge` whenever its reading changes
-  (red | amber | green | null); `{type: "menu", rows, working, idle}`
+  (red | amber | green | null; the wire names on purpose, the same
+  meanings as before); `{type: "menu", rows, working, idle}`
   from `app/useShellFeed.ts` whenever it changes — `app/shellFeed.ts`
   (`shellRows`, `sameFeed`, `modeOf`, tested) lists every agent that
   `needsMe` on a connected machine in the sidebar's order, at most
   `MAX_ROWS` 12, as `{machine, machineLabel, pane, workspace, title,
-  said, tone, state}` (`said` is "waiting for an answer" for a question,
-  the watchdog's note for an amber one, else the first line of the last
+  said, tone, state}` (`tone` maps `question` → red, `note` → amber,
+  `done` → green; `said` is "waiting for an answer" for a question,
+  the watchdog's note for a note, else the first line of the last
   answer) and counts the rest as working or idle; `{type: "alerts",
   prefs}` (`tellAppPrefs` in `features/alerts/prefs.ts`, tested) on every
   load and every change in the alerts panel — the app's socket device on

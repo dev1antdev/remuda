@@ -1,8 +1,8 @@
-// The sidebar's marks after Orca: an agent's shape — the spinner, the "Needs you" pill (a "!" square where a heading
-// already says it), the watchdog's "!", a filled dot, a hollow ring — an open folder's counts, a folded head's "2 need
-// you · 1 working", a muted workspace's bell. Every shape reads without its colour; the words are in the tooltips.
+// The sidebar's marks after Orca: an agent's shape — the spinner, the "Waiting" pill (a "?" square where a heading
+// already says it), the watchdog's or a plan-limit stop's "!" square, a filled dot, a hollow ring — an open folder's
+// counts, a folded head's "2 need you · 1 working", a muted workspace's bell. Every shape reads without its colour;
+// the words are in the tooltips.
 
-import type { CSSProperties } from "react";
 import { Icon } from "@/ui";
 import type { Pane, Session } from "./api";
 import { muteWords, mutedUntil } from "./mute";
@@ -11,31 +11,31 @@ import { markOf } from "./radar";
 import { needWords, workingWords, type Shape, type Tally } from "./sidebarAgents";
 import { t } from "@/lib/i18n";
 
-// AgentShape is one agent's state mark; compact, a question is the "!" square
-export function AgentShape({ shape, step, compact, style, unseen }: { shape: Shape; step: number; compact?: boolean; style?: CSSProperties; unseen?: boolean }) {
+// AgentShape is one agent's state mark; compact, a question is the "?" square
+export function AgentShape({ shape, step, compact, unseen }: { shape: Shape; step: number; compact?: boolean; unseen?: boolean }) {
   if (shape === "asleep")
     return (
-      <span className={`agent-shape is-asleep${unseen ? " has-unseen" : ""}`} style={style} aria-label={unseen ? t("asleep, not read yet") : t("asleep")}>
+      <span className={`agent-shape is-asleep${unseen ? " has-unseen" : ""}`} aria-label={unseen ? t("asleep, not read yet") : t("asleep")}>
         <Icon name="moon" size={12} />
       </span>
     );
   if (shape === "working")
     return (
-      <span className="agent-shape is-working" style={style} aria-label={t("working")}>
+      <span className="agent-shape is-working" aria-label={t("working")}>
         {markOf("working", step)}
       </span>
     );
   if (shape === "asking")
     return compact ? (
-      <span className="agent-shape is-asking-square" aria-label={t("Needs you")}>
-        !
+      <span className="agent-shape is-asking-square" aria-label={t("Waiting")}>
+        ?
       </span>
     ) : (
-      <span className="needs-pill">{t("Needs you")}</span>
+      <span className="needs-pill">{t("Waiting")}</span>
     );
   if (shape === "note")
     return (
-      <span className="agent-shape is-note" aria-label={t("a watchdog note")}>
+      <span className="agent-shape is-note" aria-label={t("Blocked")}>
         !
       </span>
     );
@@ -102,7 +102,7 @@ export function CacheMark({ pane, now }: { pane: Pane; now: number }) {
   return (
     <span className={`radar-cache${cacheTone(left)}`} title={cacheTip(pane.usage, left)}>
       <Icon name="clock" size={12} />
-      {cacheWords(left)}
+      <span className="radar-cache-words">{cacheWords(left)}</span>
     </span>
   );
 }
