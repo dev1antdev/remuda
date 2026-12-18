@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fmtDate } from "@/lib/time";
 import type { UsageTotals } from "@/features/usage/api";
 import type { ScheduleSpend, ScheduleSpendReport } from "./api";
-import { agentSpendWords, costWords, spendWords } from "./spend";
+import { agentSpendWords, costWords, promptSpendWords, spendWords } from "./spend";
 
 const totals = (input: number, output: number, cost: number, turns: number, unknown = 0): UsageTotals => ({
   input,
@@ -87,14 +87,16 @@ describe("spendWords", () => {
   });
 });
 
+const full: ScheduleSpendReport = {
+  since: "2026-12-10T00:00:00Z",
+  days: 7,
+  counted_since: "2026-12-01T00:00:00Z",
+  prompt_counted_since: "2026-12-01T00:00:00Z",
+  counted: ["claude"],
+  schedules: { a: spend() },
+};
+
 describe("agentSpendWords", () => {
-  const full: ScheduleSpendReport = {
-    since: "2026-12-10T00:00:00Z",
-    days: 7,
-    counted_since: "2026-12-01T00:00:00Z",
-    counted: ["claude"],
-    schedules: { a: spend() },
-  };
   it("shows an automation's runs when it has any in the period", () => {
     expect(agentSpendWords({ id: "a", agent: "claude" }, full, "Claude Code")).toBe("1 run · 110 tokens · ~$0.42");
   });
@@ -107,5 +109,21 @@ describe("agentSpendWords", () => {
   });
   it("says a counted automation had no runs in the period", () => {
     expect(agentSpendWords({ id: "b", agent: "claude" }, full, "Claude Code")).toBe("No runs in this period");
+  });
+});
+
+describe("promptSpendWords", () => {
+  it("shows a prompt automation's runs when it has any in the period", () => {
+    expect(promptSpendWords({ id: "a" }, full)).toBe("1 run · 110 tokens · ~$0.42");
+  });
+  it("shows nothing for a prompt automation with no runs in the period", () => {
+    expect(promptSpendWords({ id: "b" }, full)).toBeUndefined();
+  });
+  it("dates counting from when prompt runs began", () => {
+    const late = { ...full, since: "2026-12-11T00:00:00Z", prompt_counted_since: "2026-12-12T00:00:00Z" };
+    expect(promptSpendWords({ id: "a" }, late)).toBe(`1 run since ${fmtDate("2026-12-12T00:00:00Z")} · 110 tokens · ~$0.42`);
+  });
+  it("shows a prompt automation's runs whatever agents are counted", () => {
+    expect(promptSpendWords({ id: "a" }, { ...full, counted: [] })).toBe("1 run · 110 tokens · ~$0.42");
   });
 });

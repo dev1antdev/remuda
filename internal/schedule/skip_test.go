@@ -13,7 +13,9 @@ import (
 func TestAPromptRunSkipsAnAgentAtWorkOrAsking(t *testing.T) {
 	var pushed []push.Payload
 	var answer error
-	st := New(t.TempDir(), func(string, string, string) (string, error) { return "api · w3:p1", answer }, func(p push.Payload) { pushed = append(pushed, p) })
+	st := New(t.TempDir(), func(string, string, string) (sessions.FolderPane, error) {
+		return sessions.FolderPane{Title: "api · w3:p1"}, answer
+	}, func(p push.Payload) { pushed = append(pushed, p) })
 	s, _ := st.Put(Schedule{Machine: "local", Dir: "/tmp/x", Cron: "*/10 9-16 * * 1-5", Prompt: "status", Enabled: true})
 
 	answer = sessions.ErrAgentWorking
@@ -40,11 +42,11 @@ func TestARunWhileTheLastIsStillOnItsWayIsSkipped(t *testing.T) {
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	calls := 0
-	st := New(t.TempDir(), func(string, string, string) (string, error) {
+	st := New(t.TempDir(), func(string, string, string) (sessions.FolderPane, error) {
 		calls++
 		started <- struct{}{}
 		<-release
-		return "pane", nil
+		return sessions.FolderPane{Title: "pane"}, nil
 	}, nil)
 	now := at("2026-10-07 09:00")
 	st.now = func() time.Time { return now }

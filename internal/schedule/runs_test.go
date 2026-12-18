@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/events"
+	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/transcript"
 	"github.com/dev1antdev/remuda/internal/usage"
@@ -38,7 +39,10 @@ func (d *scoutDoor) startCount() int {
 	return len(d.starts)
 }
 
-type spentCall struct{ machine, pane, prompt string }
+type spentCall struct {
+	machine, pane, prompt string
+	sent                  transcript.Sent
+}
 
 // spentScript is the fake's accounting answer, recording each call; answer may block.
 type spentScript struct {
@@ -47,9 +51,9 @@ type spentScript struct {
 	answer func(spentCall) (usage.Totals, error)
 }
 
-func (s *spentScript) fn() func(machine, pane, prompt string) (usage.Totals, error) {
-	return func(machine, pane, prompt string) (usage.Totals, error) {
-		c := spentCall{machine, pane, prompt}
+func (s *spentScript) fn() func(machine, pane, prompt string, sent transcript.Sent) (usage.Totals, error) {
+	return func(machine, pane, prompt string, sent transcript.Sent) (usage.Totals, error) {
+		c := spentCall{machine, pane, prompt, sent}
 		s.mu.Lock()
 		s.calls = append(s.calls, c)
 		ans := s.answer
@@ -699,7 +703,9 @@ func TestWhichSchedulesRecordRuns(t *testing.T) {
 		t.Fatalf("a skipped run should record nothing: %+v", got)
 	}
 	promptSched := Schedule{Kind: KindPrompt, Machine: "local", Dir: "/home/me/remuda", Prompt: "hello", Cron: "0 */3 * * *", Enabled: true}
-	st4 := New(t.TempDir(), func(machine, dir, text string) (string, error) { return "w1:p1", nil }, nil)
+	st4 := New(t.TempDir(), func(machine, dir, text string) (sessions.FolderPane, error) {
+		return sessions.FolderPane{Title: "w1:p1"}, nil
+	}, nil)
 	st4.now = func() time.Time { return now }
 	p, err := st4.Put(promptSched)
 	if err != nil {

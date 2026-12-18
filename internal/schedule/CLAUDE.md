@@ -125,27 +125,37 @@
   project's agents and the second opinion's dialog); a row names a
   switch that is on (" · denies instead of asking") and the last run's
   denied calls (`deniedWords` in `agent.ts`)).
-  **What the runs spent** (`runs.go`, tested in `runs_test.go`): only **Claude Code** agent schedules
-  (`CountedAgent`) are counted — another agent's run is not recorded and the panel's row says `Usage is not
-  counted for {agent}`. `<state>/schedule-runs.json` keeps the book (`Run`: id, schedule, machine, pane, at,
-  prompt until measured, `delivered`, `spent` (`usage.Totals`), `missing` why), runs kept `RunsKept` 90 days,
-  `since` when counting began; `Store.Delivered` is the launcher's report of the first prompt's delivery
-  (`StartInFolder`'s callback); a failed start removes the run; `Put` moving a schedule to another machine and
-  `Delete` mark `missing` / drop its runs. The run is recorded **before** `Agents.Start`; a run still unmeasured
-  when the next run of its schedule is recorded (or started on another machine, or whose tab went `Gone`, or whose
-  machine left, or whose prompt was never taken) is `missing` — never a figure from another conversation (the next
-  run may resume it). A run is measured only through `Agents.Spent` (`chat.Service.RunSpent`): in `settle` heard
-  from `OnStatus` (`measureRun(…, closing)`) or in the sweep — **never on the launch path** (Close-on from
-  `previousRun` only marks the run `missing`, unread). `measuring` lets one measurement of a run be in flight; a
-  non-closing caller waits for it, a closing one never waits, and nothing retries; a `Delivered`-less run is
-  `missing` past `startingFor`; `transcript.ErrBackgroundRunning` leaves the run running with a `retryAt`
+  **What the runs spent** (`runs.go`, tested in `runs_test.go`): only **Claude Code** runs are counted
+  (`CountedAgent`) — an agent schedule's run that started Claude Code, and a prompt schedule's run that reached
+  one; another agent's run is not recorded and an agent row says `Usage is not counted for {agent}`.
+  `<state>/schedule-runs.json` keeps the book (`Run`: id, schedule, machine, pane, at,
+  prompt until measured, `delivered`, `sent_from` / `sent_by` (a prompt run's delivery window, on remuda's
+  clock), `spent` (`usage.Totals`), `missing` why), runs kept `RunsKept` 90 days,
+  `since` when counting began and `prompt_since` when prompt runs began to be counted; `Store.Delivered` is the
+  launcher's report of the first prompt's delivery (`StartInFolder`'s callback); a failed start removes the run;
+  `Put` moving a schedule to another machine and `Delete` mark `missing` / drop its runs. The agent run is
+  recorded **before** `Agents.Start`; a run still unmeasured when the next run of its schedule is recorded (or
+  started on another machine, or whose tab went `Gone`, or whose machine left, or whose prompt was never taken)
+  is `missing` — never a figure from another conversation (the next run may resume it). A **prompt** run is
+  recorded **after** `SubmitToFolder` delivered to a `claude` pane (`firePrompt`), with `delivered` true, `at` =
+  `sent_from`, and the machine, pane and prompt the delivery used; nothing is written or measured before or
+  during the delivery, and a skip, a failure, another agent or a schedule deleted meanwhile records nothing.
+  The next prompt run does **not** mark earlier unmeasured runs of its schedule missing: its prompt is where
+  they end. A run is measured only through `Agents.Spent` (`chat.Service.RunSpent`), the agent run in `settle`
+  heard from `OnStatus` (`measureRun(…, closing)`) or in the sweep — **never on the launch path** (Close-on from
+  `previousRun` only marks the run `missing`, unread) — and the prompt run in the sweep alone (never watched,
+  no `LastPane`), passing its `Sent{From, By}` window so the measurement anchors on the first text of the
+  person's written in that span (`transcript.RunTurnsWritten`). `measuring` lets one measurement of a run be in
+  flight; a non-closing caller waits for it, a closing one never waits, and nothing retries; a `Delivered`-less
+  run is `missing` past `startingFor`; `transcript.ErrBackgroundRunning` leaves the run running with a `retryAt`
   (`backgroundRetry` 2 min) for the sweep, else `settleRunLocked` stores the figure or the error (`missing`).
   The sweep runs in `Tick`'s own goroutine after the dispatch, never two at once (`sweeping`), never before a
   run is `sweepAfter` old or past `UnmeasuredAfter` (24 h), never closes, pushes or touches `LastPane`; it shares
   `through(status, worked, answer)` with `previousRun`. `Store.Spend(since)` totals each schedule's runs in the
   period (`runs`, `measured`, `running`, `missing`, `total`, `last`; a running run past `UnmeasuredAfter` reads
-  `missing`) and carries `CountedSince`, `Counted`; `GET /api/schedules/spend?days=&tz=` (days default 7, clamped
-  90, `periodOf` shared with `/api/usage`). The panel (`features/schedules/spend.ts`, tested) draws a period
-  picker from `PERIODS` (`features/usage/format.ts`) and one `.schedule-sub` line per agent row (`spendWords`,
-  `agentSpendWords`): never `$0` for missing data, `no price for its model` / `+ unpriced tokens` for unpriced
-  tokens.
+  `missing`) and carries `CountedSince`, `PromptCountedSince`, `Counted`; `GET /api/schedules/spend?days=&tz=`
+  (days default 7, clamped 90, `periodOf` shared with `/api/usage`). The panel (`features/schedules/spend.ts`,
+  tested) draws a period picker from `PERIODS` (`features/usage/format.ts`), one `.schedule-sub` line per agent
+  row (`spendWords`, `agentSpendWords`) and one per prompt row that has counted runs in the period
+  (`promptSpendWords`, dating counting from `prompt_counted_since`): never `$0` for missing data, `no price for
+  its model` / `+ unpriced tokens` for unpriced tokens.

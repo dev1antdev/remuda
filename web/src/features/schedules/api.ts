@@ -43,7 +43,14 @@ export const deleteSchedule = (id: string): Promise<void> => sendJSON("DELETE", 
 export type RunState = "running" | "measured" | "missing";
 export type RunSpend = { at: string; state: RunState; spent?: UsageTotals };
 export type ScheduleSpend = { runs: number; measured: number; running: number; missing: number; total: UsageTotals; last: RunSpend };
-export type ScheduleSpendReport = { since: string; days: number; counted_since: string; counted: string[]; schedules: Record<string, ScheduleSpend> };
+export type ScheduleSpendReport = {
+  since: string;
+  days: number;
+  counted_since: string;
+  prompt_counted_since: string;
+  counted: string[];
+  schedules: Record<string, ScheduleSpend>;
+};
 // fetchScheduleSpend is each automation's runs over the period, for the Automations panel
 export const fetchScheduleSpend = (days: number, tz: string): Promise<ScheduleSpendReport> =>
   getJSON(`/api/schedules/spend?days=${days}&tz=${encodeURIComponent(tz)}`);

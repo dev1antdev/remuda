@@ -22,17 +22,18 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.Schedules.List())
 }
 
-// handleScheduleSpend is GET /api/schedules/spend?days=&tz=: each agent automation's runs and what they spent over
-// the period.
+// handleScheduleSpend is GET /api/schedules/spend?days=&tz=: each automation's runs and what they spent over the
+// period.
 func (s *Server) handleScheduleSpend(w http.ResponseWriter, r *http.Request) {
 	since, days := periodOf(r, 90)
 	spend := s.Schedules.Spend(since)
 	writeJSON(w, map[string]any{
-		"since":         since.UTC().Format(time.RFC3339),
-		"days":          days,
-		"counted_since": spend.CountedSince.UTC().Format(time.RFC3339),
-		"counted":       spend.Counted,
-		"schedules":     spend.Schedules,
+		"since":                since.UTC().Format(time.RFC3339),
+		"days":                 days,
+		"counted_since":        spend.CountedSince.UTC().Format(time.RFC3339),
+		"prompt_counted_since": spend.PromptCountedSince.UTC().Format(time.RFC3339),
+		"counted":              spend.Counted,
+		"schedules":            spend.Schedules,
 	})
 }
 

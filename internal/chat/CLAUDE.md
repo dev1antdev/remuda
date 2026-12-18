@@ -73,15 +73,18 @@
   for a transcript opened by folder and id alone). `GET /api/chat` carries it as `own` on pane reads so a composer
   send knows its transcript baseline is the pane's own conversation.
 
-  **What a scheduled run spent** (`runspend.go`, tested): `Service.RunSpent(machine, pane, prompt)` opens the
+  **What a scheduled run spent** (`runspend.go`, tested): `Service.RunSpent(machine, pane, prompt, sent)` opens the
   pane's own conversation (`OpenOwn`, never `Open`; a pane whose session is not named yet gets one `restart.Reread`
-  + `Watcher.Refresh` and `OpenOwn` again), and `Conversation.RunSpent` reads the conversation through
-  `Reader.FreshLineage` (fresh forward hops, errors on either hop), `Reader.Version`/`Turns` per file and
-  `transcript.RunTurns(files, prompt)` (the anchor's file may be a tail; every file after it must be `Reader.Whole`);
+  + `Watcher.Refresh` and `OpenOwn` again). A timed `sent` places the delivery window on the agent machine's
+  clock (`Reader.ClockOffset`, 0 for this machine) and `Conversation.RunSpent` reads the conversation through
+  `Reader.FreshLineage` (fresh forward hops, errors on either hop), `Reader.Version`/`Turns` per file (a file whose
+  `mtime + 1 s` is before the window is skipped, not parsed) and `transcript.RunTurnsWritten(files, prompt, span)`
+  (the zero span keeps `transcript.RunTurns(files, prompt)`; the anchor's file may be a tail; every read file after
+  it must be `Reader.Whole`); a windowed run holding a `queued` part → `ErrMessageMidRun`, an anchor the window
+  rules refuse → `ErrPromptNotSent`, the zero span's missing prompt → `ErrPromptNotFound`;
   `transcript.BackgroundPending(run)` not empty → `transcript.ErrBackgroundRunning`; subagents spawned in the run
   are discovered beside every lineage file with `Reader.SubagentsFor` (errors returned), each must be `finished` (the
   meta's finish, foreground evidence: result, no open call, an answer or failed call, last record not after the
   call's result + 2 s; or a background launch ended in the run) and `Reader.Whole`; an unmatched required spawn is
   an error, an unfinished subagent is `transcript.ErrSubagentNotDone`; responses are deduped by `MessageID`
-  (parents once in `RunTurns`, fork copies here), none → `ErrNoUsage`; priced by `usage.Accumulator`; no prompt →
-  `ErrPromptNotFound`.
+  (parents once in `RunTurns`, fork copies here), none → `ErrNoUsage`; priced by `usage.Accumulator`.

@@ -76,7 +76,8 @@
   `SubmitToAgent` (`AgentPrompt` alone: a pane whose agent left is
   `ErrNoAgent`, never typed into its shell — the schedules, a booked
   continue, a tidy's `/compact`: on remuda-core never into a turn), `SubmitToFolder` (the
-  scheduler's door, through it); `WorkspaceIn(snap, dir)` the first
+  scheduler's door, through it; answers a `FolderPane{Pane, Title, Agent}` of the pane it went to or would
+  have); `WorkspaceIn(snap, dir)` the first
   workspace on a folder; `StartIn(client, snap, dir, workspace,
   tab, kind, start)` (place.go, tested) starts an agent in a folder —
   a new tab of the folder's workspace when the snapshot has one, else a

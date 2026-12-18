@@ -346,12 +346,20 @@
   `Turns` reads the file whole (a remote file over `remoteTailCap` is only a tail); `Reader.PredecessorOf(path)`
   returns a remote look's error instead of "none".
   **What a scheduled run spent** (`run.go`, tested in `run_test.go`): `Part.Record` (not serialized) is the uuid of
-  the record a part came from; `Turn.Notifications` (not serialized) are the harness's mid-turn task notifications
-  that `queuedOf` leaves out (`taskNotificationOf`); `RunTurns(files, prompt)` takes the turns of each file oldest
-  first, drops copied parts (their `Record` an earlier file held) and copied responses (their `MessageID` held
-  earlier in the walk) **before** slicing, anchors at the last text equal to the prompt and ends before the
-  person's next text read part by part (a `<task-notification>` or a compaction summary goes on with the run); it
-  returns the run and the anchor's file index. `BackgroundLaunch` reads a Bash result `Command running in
+  the record a part came from; `Part.Written` (not serialized) is the record's timestamp on a part of the person's
+  turn (set from the user record; not served); `Turn.Notifications` (not serialized) are the harness's mid-turn
+  task notifications that `queuedOf` leaves out (`taskNotificationOf`); `RunTurns(files, prompt)` takes the turns
+  of each file oldest first, drops copied parts (their `Record` an earlier file held) and copied responses (their
+  `MessageID` held earlier in the walk) **before** slicing, anchors at the last text equal to the prompt and ends
+  before the person's next text read part by part (a `<task-notification>` or a compaction summary goes on with the
+  run); it returns the run and the anchor's file index. `RunTurnsWritten(files, prompt, span)` shares that walk
+  and anchors on the delivery window instead: the first text of the person's written at or after `span.After` must
+  be the prompt, written no later than `span.Before`, and the only text in the span matching it; a part without a
+  readable `Written` fails the anchor. `Sent{From, By}` is when a prompt went out on remuda's clock (`Timed`),
+  `Span{After, Before}` a stretch of the agent machine's clock, and `Sent.OnMachine(lo, hi)` the window with the
+  machine standing `lo`..`hi` ahead (`From+lo−1s` .. `By+hi+30s`). `Reader.ClockOffset()` bounds that offset:
+  zero for this machine with no script, a remote's from one `date +%s` refused past `maxClockSpan` (the reading
+  `machineClock` shares). `BackgroundLaunch` reads a Bash result `Command running in
   background with ID: …` or an input `run_in_background: true` (object or cut string); `BackgroundPending` lists
   calls whose ending notification (`<tool-use-id>` / `<task-id>`, as a user text part or in `Turn.Notifications`)
   or successful `TaskStop`/`KillShell`/`KillBash` is not in the run (`ErrBackgroundRunning`); `Subagent.Finished`

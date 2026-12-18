@@ -338,6 +338,157 @@ func TestFreshLineageReportsARemoteThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
+func writtenTurn(rec, text, at string) Turn {
+	return Turn{Role: "user", Parts: []Part{{Type: "text", Text: text, Record: rec, Written: at}}}
+}
+
+func TestRunTurnsWrittenAnchorsOnTheSentPrompt(t *testing.T) {
+	const prompt = "check CI"
+	from := time.Date(2026, 12, 17, 11, 0, 0, 200_000_000, time.UTC)
+	by := time.Date(2026, 12, 17, 11, 0, 1, 0, time.UTC)
+	span := Sent{From: from, By: by}.OnMachine(0, 0)
+	if !span.After.Equal(time.Date(2026, 12, 17, 10, 59, 59, 200_000_000, time.UTC)) ||
+		!span.Before.Equal(time.Date(2026, 12, 17, 11, 0, 31, 0, time.UTC)) {
+		t.Fatalf("span = %v .. %v", span.After, span.Before)
+	}
+	files := [][]Turn{{
+		writtenTurn("p1", prompt, "2026-12-17T10:00:00.9Z"),
+		assistantTurn("a1", "m1"),
+		writtenTurn("p2", prompt, "2026-12-17T11:00:00.8Z"),
+		assistantTurn("a2", "m2"),
+		writtenTurn("p3", prompt, "2026-12-17T11:05:12Z"),
+		assistantTurn("a3", "m3"),
+	}}
+	run, file, ok := RunTurnsWritten(files, prompt, span)
+	if !ok || file != 0 || len(run) != 2 || run[0].Parts[0].Record != "p2" {
+		t.Fatalf("the delivered prompt should be the anchor: ok=%v file=%d run=%v", ok, file, turnTexts(run))
+	}
+}
+
+func TestRunTurnsWrittenRefusesWhenUnsure(t *testing.T) {
+	const prompt = "check CI"
+	span := Span{
+		After:  time.Date(2026, 12, 17, 10, 59, 59, 200_000_000, time.UTC),
+		Before: time.Date(2026, 12, 17, 11, 0, 31, 0, time.UTC),
+	}
+	in := "2026-12-17T11:00:00.8Z"
+	cases := []struct {
+		name  string
+		files [][]Turn
+		want  bool
+	}{
+		{"the first text in the span differs", [][]Turn{{writtenTurn("p1", "something else", in), assistantTurn("a1", "m1")}}, false},
+		{"the first text is written after the span", [][]Turn{{writtenTurn("p1", prompt, "2026-12-17T11:00:31.1Z"), assistantTurn("a1", "m1")}}, false},
+		{"a text has an unreadable time", [][]Turn{{writtenTurn("p1", prompt, "noon"), assistantTurn("a1", "m1")}}, false},
+		{"no text at or after the span's start", [][]Turn{{writtenTurn("p1", prompt, "2026-12-17T10:59:59.1Z"), assistantTurn("a1", "m1")}}, false},
+		{"an empty prompt", [][]Turn{{writtenTurn("p1", "  ", in)}}, false},
+		{"another matching text in the span", [][]Turn{{writtenTurn("p1", prompt, in), writtenTurn("p2", prompt, "2026-12-17T11:00:05Z"), assistantTurn("a1", "m1")}}, false},
+		{"a matching text after the span is the next prompt", [][]Turn{{writtenTurn("p1", prompt, in), assistantTurn("a1", "m1"), writtenTurn("p2", prompt, "2026-12-17T11:00:31.1Z")}}, true},
+		{"a task report is not the person's text", [][]Turn{{writtenTurn("p1", "<task-notification>\n<task-id>b1</task-id>\n</task-notification>", "2026-12-17T10:59:00Z"), writtenTurn("p2", prompt, in), assistantTurn("a1", "m1")}}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, ok := RunTurnsWritten(c.files, prompt, span)
+			if ok != c.want {
+				t.Fatalf("ok=%v, want %v", ok, c.want)
+			}
+		})
+	}
+}
+
+func TestRunTurnsWrittenDropsCopiedRecords(t *testing.T) {
+	const prompt = "check CI"
+	span := Span{
+		After:  time.Date(2026, 12, 17, 10, 59, 59, 200_000_000, time.UTC),
+		Before: time.Date(2026, 12, 17, 11, 0, 31, 0, time.UTC),
+	}
+	old := []Turn{writtenTurn("p1", prompt, "2026-12-17T11:00:00.8Z"), assistantTurn("a1", "m1")}
+	newer := []Turn{
+		writtenTurn("p1", prompt, "2026-12-17T11:00:00.8Z"),
+		assistantTurn("a1", "m1"),
+		{Role: "assistant", Parts: []Part{{Type: "text", Text: "more", Record: "a2"}}, Responses: []UsageRecord{{MessageID: "m2", Model: "claude-fable-5-1", Input: 20}}},
+		writtenTurn("p2", "next", "2026-12-17T11:05:00Z"),
+	}
+	run, file, ok := RunTurnsWritten([][]Turn{old, newer}, prompt, span)
+	if !ok || file != 0 || len(run) != 3 || run[0].Parts[0].Record != "p1" {
+		t.Fatalf("the older file's anchor should be taken: ok=%v file=%d run=%v", ok, file, turnTexts(run))
+	}
+	if len(run[1].Responses) != 1 || run[1].Responses[0].MessageID != "m1" || len(run[2].Responses) != 1 || run[2].Responses[0].MessageID != "m2" {
+		t.Fatalf("the copy must be dropped and the new response kept: %+v", run)
+	}
+}
+
+func TestParserSetsWrittenOnThePersonsParts(t *testing.T) {
+	line := `{"type":"user","uuid":"u-x","timestamp":"2026-10-06T20:00:00Z","message":{"role":"user","content":"hello"}}` + "\n" +
+		`{"type":"user","uuid":"u-y","timestamp":"2026-10-06T20:00:02Z","message":{"role":"user","content":[{"type":"text","text":"again"}]}}`
+	parsed, err := ParseBytes([]byte(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed) != 1 || len(parsed[0].Parts) != 2 {
+		t.Fatalf("turns: %+v", parsed)
+	}
+	if got := parsed[0].Parts[0].Written; got != "2026-10-06T20:00:00Z" {
+		t.Fatalf("the string content part's written = %q", got)
+	}
+	if got := parsed[0].Parts[1].Written; got != "2026-10-06T20:00:02Z" {
+		t.Fatalf("the text block part's written = %q", got)
+	}
+	b, err := json.Marshal(parsed[0].Parts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "written") || strings.Contains(string(b), `"at"`) {
+		t.Fatalf("the person's part must carry neither written nor at in JSON: %s", b)
+	}
+}
+
+func TestReaderClockOffset(t *testing.T) {
+	if lo, hi, err := NewReader(shell.Local{}).ClockOffset(); err != nil || lo != 0 || hi != 0 {
+		t.Fatalf("this machine: lo=%v hi=%v err=%v", lo, hi, err)
+	}
+	var scripts []string
+	remote := &shell.Fake{Name: "gog", Remote: true, Answer: func(script string) (string, error) {
+		scripts = append(scripts, script)
+		return "1797500000\n", nil
+	}}
+	before := time.Now()
+	lo, hi, err := NewReader(remote).ClockOffset()
+	after := time.Now()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scripts) != 1 || scripts[0] != "date +%s" {
+		t.Fatalf("scripts = %v", scripts)
+	}
+	secs := time.Unix(1797500000, 0)
+	now := before.Add(after.Sub(before) / 2)
+	if lo > secs.Sub(now) || hi < secs.Sub(now) {
+		t.Fatalf("bounds lo=%v hi=%v do not hold the offset at now", lo, hi)
+	}
+	if hi-lo > time.Second+after.Sub(before) {
+		t.Fatalf("bounds lo=%v hi=%v are wider than the read", lo, hi)
+	}
+	bad := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) { return "noon\n", nil }}
+	if _, _, err := NewReader(bad).ClockOffset(); err == nil {
+		t.Fatal("a non-integer answer should be refused")
+	}
+	failing := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) { return "", errors.New("ssh: down") }}
+	if _, _, err := NewReader(failing).ClockOffset(); err == nil {
+		t.Fatal("a failed read should be an error")
+	}
+	oldSpan := maxClockSpan
+	maxClockSpan = 10 * time.Millisecond
+	t.Cleanup(func() { maxClockSpan = oldSpan })
+	slow := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		time.Sleep(30 * time.Millisecond)
+		return "1797500000\n", nil
+	}}
+	if _, _, err := NewReader(slow).ClockOffset(); err == nil {
+		t.Fatal("a reading slower than maxClockSpan should be refused")
+	}
+}
+
 func bgPart(toolID, output string, input json.RawMessage) Part {
 	return Part{Type: "tool", ToolName: "Bash", ToolID: toolID, At: "2026-10-06T20:00:01Z", Output: output, Input: input}
 }

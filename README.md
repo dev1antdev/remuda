@@ -528,11 +528,14 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Automations list, and under every Claude Code agent automation a quiet
   line of its runs, tokens and API-equivalent cost over the period, the
   last run's cost (an estimate — at API prices), and how many runs had no
-  usage data or are still running. A run counts from its prompt to your
-  next prompt in that tab, with the subagents it started; missing data is
-  never shown as $0, a model with no price here shows its tokens only,
-  other agents say their usage is not counted, and a prompt sent to an
-  agent already running (and a scene) is not counted.
+  usage data or are still running. A prompt automation shows the same line
+  once it has counted runs in the period: a prompt sent to Claude Code
+  already running in its folder counts from the delivered prompt to your
+  next prompt in that tab. A message you send it while it works leaves
+  that run without usage data. A run counts with the subagents it started;
+  missing data is never shown as $0, a model with no price here shows its
+  tokens only, other agents say their usage is not counted, and scenes
+  are not counted.
 - **Jira** — the **Jira** place in the rail (and the top bar's switch) reads your
   issues from the site you set in Settings › Jira (Cloud: the site, your
   account's e-mail and an API token from id.atlassian.com; a server: its

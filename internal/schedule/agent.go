@@ -49,7 +49,7 @@ type Agents struct {
 	// Offer hands a run the plan window held to the person, to run on the other vendor's agent.
 	Offer func(s Schedule, why string)
 	// Spent is what the run's turns spent in the pane's own conversation, read while the pane is still there.
-	Spent func(machine, pane, prompt string) (usage.Totals, error)
+	Spent func(machine, pane, prompt string, sent transcript.Sent) (usage.Totals, error)
 }
 
 // Swap is the agent a run starts instead of the schedule's own — an offer the person took — the saved schedule unchanged.
