@@ -21,7 +21,9 @@
   names, a plain tile for the icon, no branch, "hidden while sharing" for
   the agent's words, tooltips without paths; the header the same; the tab
   strip leaves out the person's tab names and pane titles (`tabFaces(tabs,
-  masked)`); `PaneArea` covers a hidden folder's lenses and files rail with
+  masked)`), and so does the compact header's agent picker
+  (`pickerRows(tabs, pane, masked)` in `tabs.ts`, the pure part beside
+  `othersNeedYou`; `STATUS_WORDS` there names a status in words for both); `PaneArea` covers a hidden folder's lenses and files rail with
   `SharingVeil` (the lenses `inert` underneath, the focus taken out) until
   "Show this pane", which holds until another pane is on screen — a
   transcript on its own the same; the sidebar card shows no Jira chip, the machine's ⓘ, ⋯ and + say its

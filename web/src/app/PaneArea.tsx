@@ -1,23 +1,22 @@
-// The pane area: the tab strip (at a desk its tools slot holds the lens's controls, Run, the lens switch, Files and the
-// View menu), the four lenses of the pane on screen with the files rail beside them, or a transcript on its own.
+// The pane area: the tab strip (at a desk its tools slot holds the lens's controls, Run, the lens switch, Files and
+// the View menu; under 920 px only the lens's controls, Run and View), the four lenses of the pane on screen with the
+// files rail beside them, or a transcript on its own. On the compact layout the tab strip is not drawn:
+// the header's picker and tools menu stand for it and the find bar opens as a row of its own while it is on.
 // A lens stays mounted once seen, scoped to the pane: it never mounts hidden, since a terminal opened
 // unseen would attach at 80×24 and resize the shared pane. The split view (app/split.ts) shows the chat and the
 // terminal side by side, the store's lens naming the focused side; the terminal is the same mounted lens either way.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { NARROW_QUERY, useMedia } from "@/lib/media";
+import { COMPACT_QUERY, NARROW_QUERY, useMedia } from "@/lib/media";
 import { isMac, isTouch } from "@/lib/prefs";
 import { basename } from "@/lib/text";
-import { closeTab, createTab, renameTab } from "@/features/roster/api";
-import { offerReopen } from "@/features/reopen/offer";
+import { renameTab } from "@/features/roster/api";
 import { NO_MACHINES, startOn } from "@/features/roster/server";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
-import { ChatTools, useChatViewItems } from "@/features/chat/ChatTools";
+import { ChatTools } from "@/features/chat/ChatTools";
 import { FindTool } from "@/features/chat/FindBar";
 import TabStrip from "@/features/roster/TabStrip";
-import { closeTabAsk } from "@/features/roster/tabs";
-import { madeWorktree } from "@/features/roster/tidy";
 import RunButton from "@/features/roster/project/RunButton";
 import Chat from "@/features/chat/Chat";
 import { useChatWarmup } from "@/features/chat/useChatWarmup";
@@ -25,8 +24,7 @@ import FilesRail, { FilesToggle } from "./FilesRail";
 import Review from "@/features/review/Review";
 import { GitLens } from "@/features/git/GitLens";
 import { onWindows } from "@/features/roster/system";
-import { TerminalLens, TerminalTools, useTerminalViewItems } from "@/features/terminal/TerminalLens";
-import { timelapseRows } from "@/features/terminal/timelapse/row";
+import { TerminalLens, TerminalTools } from "@/features/terminal/TerminalLens";
 import { LimitNotice } from "@/features/usage/LimitNotice";
 import { agentWakeKey } from "@/features/sleep/sleep";
 import { shellOpened, subscribeWakes, wakesVersion } from "@/features/sleep/wakeAgent";
@@ -38,9 +36,11 @@ import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
-import LensSwitch from "./LensSwitch";
 import { keepsTerminal, lensOn, lensPanelId, lensTabId } from "./paneLens";
+import LensSwitch from "./LensSwitch";
+import { useLensMenuItems } from "./lensItems";
 import { SPLIT_QUERY, shownLenses, splitOn } from "./split";
+import { askRenameTab, closeTabFlow, newAgentTab, newTerminal } from "./tabActions";
 import ViewMenu from "./ViewMenu";
 import { t as tr } from "@/lib/i18n";
 
@@ -55,7 +55,8 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const lens = pinned ? "terminal" : lensOn(asked, agent); // a shell has its terminal alone
   const viewer = app.use((s) => s.viewer);
   const footprint = app.use((s) => s.footprint);
-  const chatSession = app.use((s) => s.chatSession);
+  const compact = useMedia(COMPACT_QUERY); // the compact layout: no tab strip, the header's picker and tools menu instead
+  const find = app.use((s) => s.find);
   const narrow = useMedia(NARROW_QUERY); // the stylesheet hides the rail there: it must not poll unseen, and the header keeps the lens switch
   const splitAsked = app.use((s) => s.split);
   const wide = useMedia(SPLIT_QUERY);
@@ -109,13 +110,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const focusSide = (l: Lens) => {
     if (split && app.get().lens !== l) actions.setLens(l);
   };
-  const place = viewer
-    ? { machineId: viewer.machine, paneId: "", session: viewer.session, dir: viewer.dir, agent: viewer.subagent ? "" : "claude", workspace: basename(viewer.dir), machine: "" }
-    : current
-      ? { machineId: current.machine.id, paneId: current.pane.id, session: chatSession, dir: folderOf(current), agent: current.pane.agent, workspace: current.session.name, machine: current.machine.label, model: current.pane.usage?.name }
-      : { machineId: "", paneId: "", session: null, dir: "", agent: "", workspace: "", machine: "" };
-  const chatItems = useChatViewItems(place);
-  const terminalItems = [...useTerminalViewItems(current?.pane ?? { cols: 0, rows: 0 } as Located["pane"]), ...timelapseRows(place)];
+  const lensRows = useLensMenuItems(current);
 
   if (viewer) {
     const sub = viewer.subagent;
@@ -128,7 +123,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
           action={
             <>
               <ChatTools />
-              <ViewMenu items={viewer.subagent ? chatItems.slice(0, 1) : chatItems} page={false} />
+              <ViewMenu items={viewer.subagent ? lensRows.chat.slice(0, 1) : lensRows.chat} page={false} />
             </>
           }
           onDismiss={actions.closeViewer}
@@ -196,35 +191,41 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const agentPanel: "tabpanel" | undefined = pane.agent ? "tabpanel" : undefined;
   return (
     <main className="pane-area">
-      <TabStrip
-        session={session}
-        tab={tab}
-        pane={pane}
-        readOnly={viewOnly}
-        masked={share.sessionHidden(machine.id, session)}
-        tools={
-          <>
-            {lens === "terminal" && !viewOnly && <FindTool what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />}
-            {lens === "terminal" && !viewOnly && <TerminalTools />}
-            {lens === "chat" && <ChatTools />}
-            {!viewOnly && (session.worktree || session.branch) && session.folder && <RunButton key={machine.id + "|" + session.folder} machineId={machine.id} workspace={session.id} pane={pane.id} root={session.folder} masked={share.sessionHidden(machine.id, session)} />}
-            {!narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
-            {!narrow && <FilesToggle vacant={!pane.agent} />}
-            <ViewMenu items={lens === "terminal" && !viewOnly ? terminalItems : lens === "chat" ? chatItems : []} shell={!pane.agent} />
-          </>
-        }
-        onSelect={(paneId) => actions.selectPane(machine.id, paneId)}
-        onNewTab={() => actions.openDialog({ kind: "tab", machineId: machine.id, session })}
-        onNewTerminal={() => void act(createTab({ machine: machine.id, workspace: session.id, name: "", agent: "" }).then((made) => actions.selectPane(machine.id, made.pane)))}
-        onRename={(t, label) => void act(renameTab(machine.id, t.id, label))}
-        onCloseTab={(t) => {
-          // a made worktree's last tab takes its workspace with it: the remove dialog says what of the worktree goes too
-          if (session.tabs.length === 1 && madeWorktree(session.worktree) && machine.state === "connected") return actions.openDialog({ kind: "remove-worktree", machineId: machine.id, session });
-          const msg = closeTabAsk(session.tabs, t, share.sessionHidden(machine.id, session), share.redact(session.name));
-          const agents = t.panes.filter((p) => p.agent).map((p) => p.id);
-          actions.ask(msg, tr("Close tab"), () => void act(closeTab(machine.id, t.id)).then(() => offerReopen(machine.id, agents)));
-        }}
-      />
+      {!compact && (
+        <TabStrip
+          session={session}
+          tab={tab}
+          pane={pane}
+          readOnly={viewOnly}
+          masked={share.sessionHidden(machine.id, session)}
+          tools={
+            <>
+              {lens === "terminal" && !viewOnly && <FindTool what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />}
+              {lens === "terminal" && !viewOnly && <TerminalTools />}
+              {lens === "chat" && <ChatTools />}
+              {!viewOnly && (session.worktree || session.branch) && session.folder && <RunButton key={machine.id + "|" + session.folder} machineId={machine.id} workspace={session.id} pane={pane.id} root={session.folder} masked={share.sessionHidden(machine.id, session)} />}
+              {/* above 920 px (and never on the compact layout, where the tab strip is not drawn) the switch and Files stand in the strip */}
+              {!narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
+              {!narrow && <FilesToggle vacant={!pane.agent} />}
+              <ViewMenu items={lens === "terminal" && !viewOnly ? lensRows.terminal : lens === "chat" ? lensRows.chat : []} shell={!pane.agent} />
+            </>
+          }
+          onSelect={(paneId) => actions.selectPane(machine.id, paneId)}
+          onNewTab={() => newAgentTab(machine.id, session)}
+          onNewTerminal={() => newTerminal(machine.id, session)}
+          onRename={(t, label) => void act(renameTab(machine.id, t.id, label))}
+          onCloseTab={(t) => closeTabFlow(machine, session, t, share.sessionHidden(machine.id, session), share.redact(session.name))}
+        />
+      )}
+      {compact && find && (lens === "chat" || (lens === "terminal" && !viewOnly)) && (
+        <div className="find-row">
+          {lens === "chat" ? (
+            <FindTool toggle={false} />
+          ) : (
+            <FindTool toggle={false} what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />
+          )}
+        </div>
+      )}
       <WindowsPaths.Provider value={onWindows(machine)}>
       <FollowPRLinks machineId={machine.id} dir={folder} paneId={pane.id} off={viewOnly}>
       <div className={`pane-body${split ? " is-split" : ""}${covered ? " is-covered" : ""}`} ref={body}>

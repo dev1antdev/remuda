@@ -1,7 +1,7 @@
 // The View menu in the tab strip's tools slot: what the lens on screen can show or hide, in words — its own rows first
 // (the chat's timeline, recap and export; the terminal's size, width, selection, text size and key bar), then the page's:
-// the split, the status bar, full screen and the screen-sharing mode. The files rail has its own Files button beside it.
-// One labelled button where a row of icons stood.
+// the split, the status bar, full screen and the screen-sharing mode. The files rail opens through the Files button beside
+// it (or the palette's command). One labelled button where a row of icons stood.
 
 import { Icon, Menu, type MenuItem } from "@/ui";
 import { useMedia } from "@/lib/media";
@@ -14,7 +14,9 @@ import { toggleStatusBar, useStatusBarPrefs, useStatusBarScreen } from "@/featur
 import { actions, app } from "./store";
 import { t } from "@/lib/i18n";
 
-export default function ViewMenu({ items, shell = false, page = true }: { items: MenuItem[]; shell?: boolean; page?: boolean }) {
+// usePageRows is the page's rows of the View menu (the compact header's tools menu takes them too): the shell's own
+// rows, the status bar, full screen and the screen-sharing mode
+export function usePageRows(shell: boolean): MenuItem[] {
   const full = app.use((s) => s.full);
   const split = app.use((s) => s.split);
   const may = canSplit(useMedia(SPLIT_QUERY), isTouch);
@@ -25,12 +27,19 @@ export default function ViewMenu({ items, shell = false, page = true }: { items:
   const agentRows: MenuItem[] = shell
     ? []
     : [{ label: t("Chat beside the terminal"), icon: "columns", hint: may ? t("the chat on the left, the terminal on the right, a draggable edge between; the lens switch picks the side the tools serve") : t("needs a screen at least 1180 px wide and a mouse"), checked: split && may, disabled: !may, onSelect: actions.toggleSplit }];
-  const pageRows: MenuItem[] = [
+  return [
     ...agentRows,
     { label: t("Status bar"), icon: "activity", hint: desk ? t("the plan limits, the pane's branch, its machine's load and ports along the foot of the page") : t("on a screen wider than a phone's, with a mouse"), checked: statusBar.on && desk, disabled: !desk, onSelect: toggleStatusBar },
     { label: t("Full screen"), icon: "maximize", hint: t("the lens takes the whole screen; Esc brings the page back"), shortcut: full ? t("Esc") : undefined, checked: full, onSelect: full ? leaveFull : enterFull },
     { label: t("Screen-sharing mode"), icon: "eye-off", hint: t("the folders and machines you marked, or everything, read as neutral names, their panes covered"), shortcut: SHARING_KEY_NAME, checked: sharing, onSelect: toggleSharing },
   ];
+}
+
+// sharingRow is the screen-sharing mode's own row, the one page row a viewer keeps
+export const sharingRow = (rows: MenuItem[]): MenuItem | undefined => rows.find((r) => "shortcut" in r && r.shortcut === SHARING_KEY_NAME);
+
+export default function ViewMenu({ items, shell = false, page = true }: { items: MenuItem[]; shell?: boolean; page?: boolean }) {
+  const pageRows = usePageRows(shell);
   return (
     <Menu
       label={t("View")}

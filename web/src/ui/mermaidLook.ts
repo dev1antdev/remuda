@@ -45,7 +45,7 @@ export function unsafeHref(value: string): boolean {
   return href !== "" && !href.startsWith("#") && !href.startsWith("data:image/");
 }
 
-// flavorOf reads the root's data-flavor, Frappé when it names none of the twenty
+// flavorOf reads the root's data-flavor, Frappé when it names none of the twenty-one
 export function flavorOf(value: string | undefined): Flavor {
   return isFlavor(value) ? value : DEFAULT_DARK;
 }

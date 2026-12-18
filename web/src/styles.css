@@ -1,7 +1,7 @@
-/* remuda — one design system in twenty themes' colours, each laid out in Catppuccin's named slots: a light theme by day and
+/* remuda — one design system in twenty-one themes' colours, each laid out in Catppuccin's named slots: a light theme by day and
    a dark one by night (Catppuccin Latte and Frappé unless picked), one of the fourteen named colours as the accent. Class
    names are the UI's vocabulary; the tokens below are the design, each colour read from the theme's own --ctp-* palette —
-   the twenty palettes and the accents follow this block, app/theme.ts puts data-theme, data-flavor and data-accent on the
+   the twenty-one palettes and the accents follow this block, app/theme.ts puts data-theme, data-flavor and data-accent on the
    root, lib/theme.ts types the same values out for the terminal and the screens. */
 
 :root {
@@ -600,6 +600,51 @@
   --ctp-crust: #16161d;
   --ctp-ink-dark: #16161d;
   --ctp-ink-light: #dcd7ba;
+  --ctp-on-rosewater: var(--ctp-ink-dark);
+  --ctp-on-flamingo: var(--ctp-ink-dark);
+  --ctp-on-pink: var(--ctp-ink-dark);
+  --ctp-on-mauve: var(--ctp-ink-dark);
+  --ctp-on-red: var(--ctp-ink-dark);
+  --ctp-on-maroon: var(--ctp-ink-dark);
+  --ctp-on-peach: var(--ctp-ink-dark);
+  --ctp-on-yellow: var(--ctp-ink-dark);
+  --ctp-on-green: var(--ctp-ink-dark);
+  --ctp-on-teal: var(--ctp-ink-dark);
+  --ctp-on-sky: var(--ctp-ink-dark);
+  --ctp-on-sapphire: var(--ctp-ink-dark);
+  --ctp-on-blue: var(--ctp-ink-dark);
+  --ctp-on-lavender: var(--ctp-ink-dark);
+}
+
+:root[data-flavor="graphite"] {
+  --ctp-rosewater: #f5d0c5;
+  --ctp-flamingo: #f2b8b5;
+  --ctp-pink: #f5a9d0;
+  --ctp-mauve: #c3a6f5;
+  --ctp-red: #ff9a94;
+  --ctp-maroon: #f0a3a8;
+  --ctp-peach: #ffac7c;
+  --ctp-yellow: #f6c486;
+  --ctp-green: #80d2ab;
+  --ctp-teal: #7fd1c7;
+  --ctp-sky: #8fd3ea;
+  --ctp-sapphire: #7cc3e8;
+  --ctp-blue: #93bafa;
+  --ctp-lavender: #b4b8f8;
+  --ctp-text: #eef0f5;
+  --ctp-subtext1: #c9cfda;
+  --ctp-subtext0: #a6afbf;
+  --ctp-overlay2: #8c94a3;
+  --ctp-overlay1: #737b8a;
+  --ctp-overlay0: #5a6170;
+  --ctp-surface2: #3a3f4b;
+  --ctp-surface1: #2b303a;
+  --ctp-surface0: #20232a;
+  --ctp-base: #181a1f;
+  --ctp-mantle: #13151a;
+  --ctp-crust: #101115;
+  --ctp-ink-dark: #101115;
+  --ctp-ink-light: #eef0f5;
   --ctp-on-rosewater: var(--ctp-ink-dark);
   --ctp-on-flamingo: var(--ctp-ink-dark);
   --ctp-on-pink: var(--ctp-ink-dark);
@@ -1227,7 +1272,7 @@ button {
 .app {
   display: flex;
   flex-direction: row;
-  height: 100dvh;
+  height: var(--vv-h, 100dvh);
 }
 
 .app-main {
@@ -4806,11 +4851,11 @@ div.turn-note,
 }
 
 .md p {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
 }
 
 .md .md-h {
-  margin: 16px 0 6px;
+  margin: var(--sp-20) 0 var(--sp-8);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -4833,12 +4878,12 @@ div.turn-note,
 
 .md ul,
 .md ol {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
   padding-left: 22px;
 }
 
 .md li {
-  margin: 3px 0;
+  margin: var(--sp-4) 0;
 }
 
 .md li > p {
@@ -4873,7 +4918,7 @@ div.turn-note,
 }
 
 .md blockquote {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
   padding: 2px 12px;
   border-left: 3px solid var(--line-strong);
   color: var(--fg-dim);
@@ -4882,7 +4927,7 @@ div.turn-note,
 .md hr {
   border: 0;
   border-top: 1px solid var(--line);
-  margin: 12px 0;
+  margin: var(--sp-16) 0;
 }
 
 .md a,
@@ -4904,7 +4949,7 @@ div.turn-note,
 
 .md-pre,
 .tasks-html pre {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg-raised);
@@ -4999,7 +5044,7 @@ div.turn-note,
 
 .md-table-wrap {
   overflow-x: auto;
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
 }
 
 .md table {
@@ -5276,7 +5321,7 @@ div.turn-note,
 }
 
 .composer-stop {
-  margin-right: 6px;
+  margin-right: var(--sp-12);
 }
 
 /* ---- attachments ---- */
@@ -6926,9 +6971,37 @@ ul.pick-list {
   gap: 4px;
 }
 
+.chat-denied-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-shrink: 0;
+}
+
+.chat-denied-toggle .icon {
+  transition: transform var(--fast) var(--ease);
+}
+
+.chat-denied-toggle[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+
+.chat-denied-more {
+  display: block;
+  margin-top: var(--sp-4);
+}
+
+.chat-denied-more[hidden] {
+  display: none;
+}
+
+.chat-denied-reason {
+  display: block;
+}
+
 .chat-denied-list {
   display: block;
-  margin: 4px 0;
+  margin: var(--sp-4) 0;
   padding-left: 16px;
   font: var(--fs-12) var(--mono);
   overflow-wrap: anywhere;
@@ -8032,6 +8105,10 @@ rect.ribbon-s.is-shown {
   color: var(--red-ink);
 }
 
+.turn-recovered {
+  color: var(--fg-dim);
+}
+
 .turn-forward {
   align-self: flex-start;
   display: inline-flex;
@@ -8220,6 +8297,144 @@ rect.ribbon-s.is-shown {
   border-radius: var(--r-sm);
 }
 
+/* the compact layout (COMPACT_QUERY in lib/media.ts): a phone in portrait or on its side — the header in two rows
+   [burger][agent picker][sharing][activity][⋯ tools] / [usage pill][lens switch], the sidebar as a drawer */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .burger {
+    display: inline-grid;
+  }
+
+  /* the header wraps: the picker and the round buttons on the first row, the usage pill and the lens switch below */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    height: auto;
+    min-height: calc(46px + env(safe-area-inset-top));
+    padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
+  }
+
+  .topbar .title {
+    flex: 1 1 0;
+  }
+
+  /* the agent picker stands where the title was: the workspace's name and the pane's words, a menu of the workspace's
+     tabs behind it; the name gives way first, the pane's words keep their room (REM-44) */
+  .agent-picker {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    min-height: var(--ctl);
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 0 var(--sp-4);
+    font: inherit;
+    font-weight: 600;
+    color: var(--fg);
+    position: relative;
+  }
+
+  .agent-picker .title-machine {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .agent-picker > svg:last-child,
+  .agent-picker .radar-logo {
+    flex-shrink: 0;
+  }
+
+  .title-sep {
+    flex-shrink: 0;
+    color: var(--fg-faint);
+  }
+
+  /* another pane of the workspace waits on the person: the dot the bell carries at rest */
+  .agent-picker.has-news::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg-raised);
+  }
+
+  .lenses {
+    order: 10;
+    flex: 1 0 100%;
+  }
+
+  .lens-switch {
+    flex: 1;
+    margin: 0;
+  }
+
+  .lens-switch button {
+    flex: 1;
+  }
+
+  .lens-switch > button {
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 0 8px;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(82vw, 320px);
+    transform: translateX(-100%);
+    transition: transform 0.22s var(--ease);
+    padding-top: env(safe-area-inset-top);
+    box-shadow: var(--shadow-lg);
+    border-right: 0;
+  }
+
+  .sidebar.open {
+    transform: none;
+  }
+
+  .scrim {
+    z-index: 29;
+  }
+
+  /* the find bar of the compact layout opens as a row of its own under the header while it is on, never a bar's home */
+  .find-row {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: var(--sp-4) var(--sp-8);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-raised);
+  }
+
+  .find-row .find-bar {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .find-row .find-bar input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+}
+
+/* a short touch screen with the keyboard up: the lens row yields its room, as the rail does */
+@media (pointer: coarse) and (max-height: 500px) {
+  body:has(.composer textarea:focus) .topbar .lenses,
+  body:has(.composer textarea:focus) .rail {
+    display: none;
+  }
+}
+
 /* ---- mobile ---- */
 @media (max-width: 768px) {
   /* a dialog head wraps: the title and the X stay on the first line, the controls take the next */
@@ -8266,55 +8481,6 @@ rect.ribbon-s.is-shown {
     min-width: 0;
   }
 
-  .burger {
-    display: inline-grid;
-  }
-
-  /* the header wraps: modes, title and the round buttons on the first row, the lens switch full width below */
-  .topbar {
-    flex-wrap: wrap;
-    gap: 8px;
-    height: auto;
-    min-height: calc(46px + env(safe-area-inset-top));
-    padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
-  }
-
-  .topbar .title {
-    flex: 1 1 0;
-  }
-
-  .lenses {
-    order: 10;
-    flex: 1 0 100%;
-  }
-
-  .lens-switch {
-    flex: 1;
-    margin: 0;
-  }
-
-  .lens-switch button {
-    flex: 1;
-  }
-
-  .sidebar {
-    position: fixed;
-    z-index: 30;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(82vw, 320px);
-    transform: translateX(-100%);
-    transition: transform 0.22s var(--ease);
-    padding-top: env(safe-area-inset-top);
-    box-shadow: var(--shadow-lg);
-    border-right: 0;
-  }
-
-  .sidebar.open {
-    transform: none;
-  }
-
   .tasks-detail {
     position: fixed;
     inset: 0;
@@ -8355,10 +8521,6 @@ rect.ribbon-s.is-shown {
   .board-col {
     flex: 0 0 calc(100% - 28px);
     scroll-snap-align: start;
-  }
-
-  .scrim {
-    z-index: 29;
   }
 
   .tab-close {
@@ -8492,7 +8654,7 @@ rect.ribbon-s.is-shown {
 
   .composer-stop {
     min-width: var(--ctl-tap);
-    margin-right: var(--sp-8);
+    margin-right: var(--sp-12);
   }
 
   .composer-tools .mode-chip {
@@ -8556,8 +8718,39 @@ rect.ribbon-s.is-shown {
     min-height: var(--ctl-tap-min);
   }
 
+  .chat-denied-toggle {
+    min-height: var(--ctl-tap-min);
+  }
+
   .usage-pill {
     min-height: var(--ctl-tap-min);
+  }
+
+  /* the header's controls reach --ctl-tap: the burger, the bell, the tools menu and the picker are a square of it; a
+     lens button reaches --ctl-tap tall through a centred hit area, never by growing the row */
+  .topbar .burger,
+  .topbar .bell,
+  .tools-btn {
+    width: var(--ctl-tap);
+    height: var(--ctl-tap);
+  }
+
+  .agent-picker {
+    min-height: var(--ctl-tap);
+  }
+
+  .lens-switch > button {
+    position: relative;
+  }
+
+  .lens-switch > button::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: var(--ctl-tap);
+    transform: translateY(-50%);
   }
 }
 
@@ -9244,11 +9437,6 @@ body:has(.status-bar) .toasts {
     max-width: none;
   }
 
-  .lens-switch > button {
-    min-width: 0;
-    flex: 1 1 auto;
-    padding: 0 8px;
-  }
 }
 
 /* ---- the Git lens: a checkout's history as a graph, after git-graph (features/git) ---- */
@@ -16080,14 +16268,12 @@ button.pr-line:hover {
   align-self: flex-end;
   max-width: min(620px, 78%);
   padding: 7px 12px 8px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-input));
 }
 
 .part-sent.is-peer {
-  border-color: color-mix(in srgb, var(--violet) 45%, transparent);
-  background: color-mix(in srgb, var(--violet) 10%, transparent);
+  background: color-mix(in srgb, var(--violet) 12%, var(--bg-input));
 }
 
 .turn-user .part-sent {
@@ -16267,6 +16453,36 @@ button.pr-line:hover {
 
 .tool-call > .part-image {
   margin-bottom: 4px;
+}
+
+/* a run's settled calls behind one summary line (ToolCard.tsx): chevron, the count, the tools, the failures a retry
+   fixed and the time; a narrow screen wraps the line rather than cutting the words, the tools giving way first */
+.tool-fold > summary {
+  height: auto;
+  min-height: 30px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: normal;
+}
+
+.tool-fold > summary .tool-target {
+  white-space: nowrap;
+  flex: 1 1 0;
+}
+
+.tool-fold-count {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.tool-recovered {
+  flex-shrink: 0;
+  color: var(--green-ink);
+}
+
+.tool-fold .tool-fold-chevron {
+  color: var(--fg-dim);
 }
 
 /* the turn under way, over the composer: what Claude Code's spinner says */

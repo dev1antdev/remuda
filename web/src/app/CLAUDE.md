@@ -29,7 +29,8 @@
   giving way before the project; no branch while screen sharing hides the
   folder or the workspace is not a checkout (REM-46). Under 920 px
   (`NARROW_QUERY` in `lib/media.ts`) it is
-  `[burger][title — takes the slack][usage pill + lens switch][activity][search]`:
+  `[title — takes the slack][usage pill + lens switch][activity][search]` (the
+  compact layout below adds the burger and its own two-row header):
   the title's `.title-agent` is the pane's words — `paneWords`
   (`features/roster/tabs.ts`, tested): a one-pane tab's face from
   `tabFaces` (a twin's number, the person's own name unless masked by
@@ -41,14 +42,37 @@
   tighter padding so the usage pill and the four lenses fit the second row
   at the larger text size without the page widening (REM-44).
   **The lens switch** (`app/LensSwitch.tsx`: Chat, Terminal, Changes, Git)
-  has one home at a time, chosen by `NARROW_QUERY`: under 920 px in the
-  header's `.lenses` beside the pill, at a desk in the tab strip's tools
+  has one home at a time, chosen by `NARROW_QUERY` and `COMPACT_QUERY`:
+  under 920 px and on the compact layout it stands in the header's
+  `.lenses` beside the pill, at a desk it stands in the tab strip's tools
   slot (`PaneArea`), its segments as wide as their words (`min-width: 0`,
   the header's equal 92 px stands under 920 px only). At a desk the title
   names no agent: the selected tab does. The four lens buttons keep the
   room of the Changes count while there is none (`.lens-badge.empty`), so
   a count widens nothing; the selected lens also wears an accent bar along
-  its foot (`.lens-switch button.on`, `inset 0 -2px 0 var(--accent-ink)`);
+  its foot (`.lens-switch button.on`, `inset 0 -2px 0 var(--accent-ink)`).
+  **The compact layout** (REM-50, `COMPACT_QUERY` from `lib/media.ts`, the same
+  query in `styles.css`) gives the header two rows —
+  `[burger][.agent-picker][sharing][bell][⋯ .tools-btn]` and `[usage
+  pill][lens switch]` — and does not render the tab strip or its split
+  panes: `AgentPicker.tsx` replaces the title over the workspace's tabs
+  and split panes through `pickerRows`/`othersNeedYou` (`tabs.ts`), with
+  `tabActions.ts` for new terminal, new agent, rename (the `rename`
+  dialog) and close (the confirm, the made worktree's remove dialog and
+  `offerReopen`), never acting for a viewer; a dot on the picker says
+  another pane waits (`input`). `ToolsMenu.tsx` holds what the tools slot
+  did, decided by `toolKeys` (`paneTools.ts`, tested): search, find (the
+  chat's or the scrollback's, shown as `.find-row` under the header while
+  `find` is on and `FindTool` takes `toggle={false}`), `useRunActions`
+  (`project/useRunActions.tsx`) for the run rows, `useLensMenuItems`
+  (`lensItems.ts`) for the lens's rows and `usePageRows` (`ViewMenu.tsx`)
+  for the page's; a viewer keeps the page rows alone, outside the Agents
+  mode or a transcript viewer only search and the sharing row.
+  `keyboardFit.ts` (`useKeyboardFit` in Shell, touch only) sets `--vv-h`
+  on the root while a field is typed in so `.app` takes the visual
+  viewport's height above the keyboard and resets the document's scroll;
+  on `(pointer: coarse) and (max-height: 500px)` the lens row yields while
+  the composer has the focus, as the rail does.
   the Changes button is disabled (not removed) when there is no folder, the
   Git button when the folder is not a checkout (`features/git/checkout.ts`:
   the roster's `session.branch` or the core's `worktree`; a workspace made a

@@ -252,7 +252,7 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   tabs. When the tabs row gets tight on a narrow desk window it packs
   itself: Run goes icon-only, then the tabs take their own line with the
   tools beneath them, and at the tightest widths Files and View show
-  their icons with tooltips. Under 920 px the lens switch sits in the
+  their icons with tooltips. On a phone the lens switch sits in the compact
   header's second row beside the usage pill.
 - **The rail** — the places of the page down the left edge, each an
   icon with its name: Agents, Jira (once a site is set), Code, then Shell
@@ -282,9 +282,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   and Stop — a SIGTERM to that process after you confirm) and its name.
   View › Status bar or Settings › Look hides it; Settings can make the
   limits say what remains. Not on a phone, where the rail lies there.
-- **Twenty themes, ten dark and ten light** — Catppuccin Frappé,
+- **Twenty-one themes, eleven dark and ten light** — Catppuccin Frappé,
   Macchiato and Mocha, Dracula, Nord, Gruvbox Dark, Tokyo Night, Rosé
-  Pine, One Dark and Kanagawa; Catppuccin Latte, Solarized Light, Gruvbox
+  Pine, One Dark, Kanagawa and remuda's own Remuda Graphite; Catppuccin Latte, Solarized Light, Gruvbox
   Light, Rosé Pine Dawn, Tokyo Night Day, GitHub Light, One Light,
   Everforest Light, Ayu Light and Flexoki Light. Settings › Look shows
   each as a little card: pick a dark one and a light one, and the page
@@ -324,7 +324,21 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   with Stop and Send apart, the tab strip's controls take a 44 px tall
   tap without growing the bar, a small control inside a card or a turn
   takes at least 24 px, and the tab on screen stays in its strip
-  whatever you scroll.
+  whatever you scroll. The header's burger, activity bell, tools menu and
+  agent picker are 44 px, and the lens buttons take a 44 px tall tap.
+- **A phone's header** — on a phone (a narrow screen, or a touch screen
+  on its side) the header is two rows: the burger, the agent picker
+  (the workspace's name and the pane's words; its menu lists the
+  workspace's tabs and split panes, starts a terminal or an agent, renames
+  or closes the tab, and carries a dot while another pane needs you), the
+  sharing chip, activity and the ⋯ tools menu on the first; the usage pill
+  and the Chat / Terminal / Changes / Git switch on the second. The tab
+  strip is not shown there. The ⋯ menu holds search, find in this
+  conversation or the scrollback (opened as a row under the header while
+  it is on), the project's run actions, the lens's View rows and the
+  page's — the bottom rail keeps Agents, Jira and More. While a field is
+  typed in on an iPhone the page fits the visual viewport above the
+  keyboard, and on a short screen the lens row yields its room.
 - **Not your words** — what Claude Code writes into your side of the
   conversation without you — a background task reporting back, an
   interruption, the summary after a compaction — is a quiet line in the
@@ -336,6 +350,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the background" with its time ticking, then how it ended, and a line
   over the composer lists the ones still running; a click opens the
   file its output goes to.
+- **Quiet tool history** — finished tool calls fold into one summary
+  line per run ("4 calls · Read, Edit, Bash · 1 failure fixed on retry ·
+  6.4 s"); what still runs, failed without an identical retry passing,
+  or never answered stays in view under it, and opening the line shows
+  the run as it was, original output included. Calls Claude Code was
+  denied without asking are one line over the composer that opens to
+  the calls and the terminal.
 - **Subagents of a long session** — the chat lists the subagents of the
   calls on screen and the ones still at work, not every one the session
   ever spawned: a conversation with two hundred of them opens at once,

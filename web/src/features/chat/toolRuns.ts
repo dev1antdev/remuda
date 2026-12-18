@@ -1,7 +1,10 @@
 // A turn's tool calls drawn as cards: every run of consecutive calls is one bordered card, a line a call with how it went —
-// done, failed, still running — what it was about, how long it took. After Orchi's chat. Pure; ToolCard.tsx draws it.
+// done, failed, still running — what it was about, how long it took; once two or more calls of a run are settled, they
+// fold behind one summary line (foldRun). After Orchi's chat. Pure; ToolCard.tsx draws it.
 
 import type { Part } from "./api";
+import { toolLabel } from "./footprint";
+import type { Shell } from "./shells";
 
 export type Indexed = { part: Part; index: number };
 
@@ -41,4 +44,39 @@ export function callState(part: Part, live: boolean): CallState {
   if (part.is_error) return "failed";
   if (part.output !== undefined) return "done";
   return live ? "running" : "unanswered";
+}
+
+// callStateOf is callState for a call that may have started a background shell: its result came at once, so its mark
+// goes by the shell, still running until the agent says how it ended
+export function callStateOf(part: Part, live: boolean, shell?: Shell): CallState {
+  if (!shell) return callState(part, live);
+  if (shell.status === "running") return "running";
+  if (shell.status === "failed" || shell.status === "killed") return "failed";
+  return "done";
+}
+
+// RunFold is what a run of tool calls folds behind one summary line: the items a closed fold still shows under it
+// (calls running or unanswered, failures no later identical call fixed), the calls it hides, their distinct tools,
+// how many of those failures a later identical call fixed, and the seconds they took together
+export type RunFold = { pinned: Indexed[]; calls: number; names: string[]; fixed: number; took: number };
+
+// foldRun decides what of a run settles behind the summary line — a settled call is one done, or a failure recovered
+// by a later identical call, and thinking folds with them; null when fewer than two calls would settle
+export function foldRun(items: Indexed[], stateOf: (part: Part) => CallState, recovered: ReadonlySet<number>): RunFold | null {
+  const fold: RunFold = { pinned: [], calls: 0, names: [], fixed: 0, took: 0 };
+  for (const item of items) {
+    if (item.part.type !== "tool") continue;
+    const state = stateOf(item.part);
+    const fixed = state === "failed" && recovered.has(item.index);
+    if (state !== "done" && !fixed) {
+      fold.pinned.push(item);
+      continue;
+    }
+    fold.calls++;
+    if (fixed) fold.fixed++;
+    const name = toolLabel(item.part).name;
+    if (!fold.names.includes(name)) fold.names.push(name);
+    fold.took += item.part.took ?? 0;
+  }
+  return fold.calls < 2 ? null : fold;
 }

@@ -1,9 +1,10 @@
-// The header: at a desk [title — project / branch, takes the slack][sharing][usage pill][activity][search], the lens
-// switch standing in the agent tabs row; under 920 px [burger][title · pane words][usage pill + lens switch][activity][search].
-// The places live on the rail. Nothing in it moves when state changes: the usage group is anchored right and the pill
-// grows into the title's slack.
+// The header at a desk: [title — project / branch, takes the slack][sharing][usage pill][activity][search], the lens
+// switch standing in the agent tabs row; under 920 px (NARROW_QUERY) [title · pane words][usage pill + lens switch]
+// [activity][search]; on the compact layout (COMPACT_QUERY) two rows — [burger][agent picker][sharing][activity]
+// [⋯ tools] and [usage pill][lens switch], the tab strip's controls in the picker and the tools menu there.
+// Nothing in it moves when state changes: the usage group is anchored right and the pill grows into the title's slack.
 
-import { useMedia, NARROW_QUERY } from "@/lib/media";
+import { COMPACT_QUERY, NARROW_QUERY, useMedia } from "@/lib/media";
 import { basename, plural } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
 import { useRoster } from "@/features/roster/useRoster";
@@ -15,8 +16,10 @@ import { fillClass, tokFine, usd } from "@/features/usage/format";
 import { gravest, limitLine, machineWindows } from "@/features/usage/limits";
 import type { LimitWindow } from "@/features/roster/api";
 import { FolderIcon, Icon, Tip } from "@/ui";
-import type { Located } from "./current";
+import AgentPicker from "./AgentPicker";
 import LensSwitch from "./LensSwitch";
+import ToolsMenu from "./ToolsMenu";
+import type { Located } from "./current";
 import { lensOn } from "./paneLens";
 import { SharingChip } from "./SharingChip";
 import { actions, app } from "./store";
@@ -30,7 +33,9 @@ export default function Header({ current }: { current: Located | null }) {
   const drawer = app.use((s) => s.drawer);
   const share = useSharing();
   const viewer = app.use((s) => s.viewer);
+  const compact = useMedia(COMPACT_QUERY);
   const narrow = useMedia(NARROW_QUERY);
+  const inHeader = narrow || compact;
   const branch = current && !share.sessionHidden(current.machine.id, current.session) ? current.session.branch : undefined;
   return (
     <header className="topbar">
@@ -46,6 +51,8 @@ export default function Header({ current }: { current: Located | null }) {
             <span className="title-name">{share.redact(basename(viewer.dir))}</span>
             <span className="title-agent"> {t("· transcript")}</span>
           </>
+        ) : compact && current ? (
+          <AgentPicker current={current} viewOnly={viewOnly} />
         ) : current ? (
           <>
             {current.machine.id !== "local" && <span className="title-machine">{share.machineLabel(current.machine)} ›</span>}
@@ -82,7 +89,7 @@ export default function Header({ current }: { current: Located | null }) {
       {mode === "herdr" && current && !viewer && (
         <div className="lenses">
           {current.pane.usage && current.pane.usage.window > 0 && <UsagePill usage={current.pane.usage} budget={tightest(budgetsFor(budgets, current.machine.id, current.session.dir || current.pane.cwd))} limits={machineWindows(current.machine, Date.now())} />}
-          {narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
+          {inHeader && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
         </div>
       )}
       <Tip text={t("What happened across the agents while you were away")}>
@@ -90,11 +97,12 @@ export default function Header({ current }: { current: Located | null }) {
           <Icon name="bell" size={18} />
         </button>
       </Tip>
-      {!viewOnly && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
+      {!viewOnly && !compact && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
         <button type="button" className="icon-btn bell" aria-label={t("Search")} onClick={() => actions.openSearch()}>
           <Icon name="search" size={18} />
         </button>
       </Tip>}
+      {compact && <ToolsMenu current={current} />}
     </header>
   );
 }

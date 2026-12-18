@@ -3,9 +3,18 @@
 
 import { t, tn } from "@/lib/i18n";
 import { VENDOR_NAME } from "@/ui/brand";
-import type { Pane, Tab } from "./api";
+import type { Pane, Status, Tab } from "./api";
 
 export type TabFace = { label: string; agent: string };
+
+// STATUS_WORDS is what a status says in words, on the strip and in the agent picker
+export const STATUS_WORDS: Record<Status, string> = {
+  run: t("working"),
+  input: t("needs you"),
+  idle: t("ready"),
+  done: t("done"),
+  shell: t("shell"),
+};
 
 // tabPane is the pane a click on a tab opens: its focused one, else its first
 export const tabPane = (tab: Tab): Pane | undefined => tab.panes.find((p) => p.focused) ?? tab.panes[0];
@@ -38,6 +47,34 @@ export function tabFaces(tabs: Tab[], masked = false): Map<string, TabFace> {
 export function paneWords(tabs: Tab[], tab: Tab, pane: Pane, masked = false): string {
   const face = tab.panes.length === 1 ? tabFaces(tabs, masked).get(tab.id)?.label : undefined;
   return face ?? (pane.agent ? (VENDOR_NAME[pane.agent] ?? pane.agent) : t("terminal"));
+}
+
+// pickerRows is the agent picker's list: a row per pane of every tab, in the strip's order — a tab of one pane by its
+// face, a split tab's panes as "face · pane" — the pane on screen marked; a tab with no pane is left out
+export type PickerRow = { paneId: string; label: string; agent: string; status: Status; on: boolean };
+
+export function pickerRows(tabs: Tab[], pane: Pane, masked = false): PickerRow[] {
+  const faces = tabFaces(tabs, masked);
+  const rows: PickerRow[] = [];
+  for (const tab of tabs) {
+    if (!tab.panes.length) continue;
+    const face = faces.get(tab.id)!;
+    if (tab.panes.length === 1) {
+      const p = tab.panes[0]!;
+      rows.push({ paneId: p.id, label: face.label, agent: p.agent, status: tab.status, on: p.id === pane.id });
+      continue;
+    }
+    for (const p of tab.panes) {
+      const own = masked ? (p.agent ? (VENDOR_NAME[p.agent] ?? p.agent) : t("terminal")) : p.title || (p.agent ? (VENDOR_NAME[p.agent] ?? p.agent) : t("terminal"));
+      rows.push({ paneId: p.id, label: `${face.label} · ${own}`, agent: p.agent, status: p.status, on: p.id === pane.id });
+    }
+  }
+  return rows;
+}
+
+// othersNeedYou: another pane of the workspace waits on the person — the picker's dot, as the strip's dots said
+export function othersNeedYou(tabs: Tab[], pane: Pane): boolean {
+  return tabs.some((tab) => tab.panes.some((p) => p.id !== pane.id && p.status === "input"));
 }
 
 // closeTabAsk is the confirm before a tab closes: the tab named as the strip names it (no name of the person's own while
