@@ -23,9 +23,29 @@ const RunsKept = 90 * 24 * time.Hour
 // UnmeasuredAfter is how long a run may go unmeasured before it reads as without data.
 const UnmeasuredAfter = 24 * time.Hour
 
-// CountedAgent is the one agent whose runs are counted: Claude Code — its session is found on every machine and its
-// subagents are its session's files.
-const CountedAgent = "claude"
+// CountedAgents are the agents whose runs are counted: Claude Code, its subagents its session's files, and Codex,
+// its child threads rollouts tied to the run's turns.
+var CountedAgents = []string{"claude", "codex"}
+
+// NotOnWindows are the counted agents whose runs on a Windows PC are not: Codex's session is not found by its
+// process there.
+var NotOnWindows = []string{"codex"}
+
+// Counted says whether a run of the agent on a machine, a Windows PC or not, is counted.
+func Counted(agent string, windows bool) bool {
+	counted, excluded := false, false
+	for _, a := range CountedAgents {
+		if a == agent {
+			counted = true
+		}
+	}
+	for _, a := range NotOnWindows {
+		if a == agent {
+			excluded = true
+		}
+	}
+	return counted && !(windows && excluded)
+}
 
 // A run's states as the panel reads them.
 const (
@@ -40,8 +60,8 @@ var backgroundRetry = 2 * time.Minute
 // sweepAfter is how long a run is left to its own status change before the sweep looks at it.
 var sweepAfter = time.Minute
 
-// Run is one run of an agent schedule that started Claude Code, or of a prompt schedule that reached one, and what it
-// spent once it was through.
+// Run is one run of an agent schedule that started a counted agent, or of a prompt schedule that reached Claude Code,
+// and what it spent once it was through.
 type Run struct {
 	ID        string        `json:"id"`
 	Schedule  string        `json:"schedule"`
@@ -57,7 +77,8 @@ type Run struct {
 }
 
 type runBook struct {
-	Since       time.Time `json:"since"`                 // when counting began
+	Since       time.Time `json:"since"`                 // when Claude Code counting began
+	CodexSince  time.Time `json:"codex_since,omitempty"` // when Codex counting began
 	PromptSince time.Time `json:"prompt_since,omitzero"` // when prompt runs began to be counted
 	Runs        []Run     `json:"runs"`
 }
@@ -360,12 +381,13 @@ type ScheduleSpend struct {
 	Last     RunSpend     `json:"last"`  // the latest run of the period
 }
 
-// Spend is what the Automations panel shows over a period: each schedule's runs, and when counting began.
+// Spend is what the Automations panel shows over a period: each schedule's runs, when each counted agent's counting
+// began, when prompt runs began to be counted, and which counted agents are not counted on a Windows PC.
 type Spend struct {
-	CountedSince       time.Time                `json:"counted_since"`
-	PromptCountedSince time.Time                `json:"prompt_counted_since"`
-	Counted            []string                 `json:"counted"`   // the agents counted
-	Schedules          map[string]ScheduleSpend `json:"schedules"` // by id, those with a run in the period; never nil
+	Counted            map[string]time.Time     `json:"counted"`              // each counted agent: when its counting began
+	PromptCountedSince time.Time                `json:"prompt_counted_since"` // when prompt runs began to be counted
+	NotOnWindows       []string                 `json:"not_on_windows"`       // counted agents not counted on a Windows PC
+	Schedules          map[string]ScheduleSpend `json:"schedules"`            // by id, those with a run in the period; never nil
 }
 
 // Spend answers every schedule's runs since a moment; a running run older than UnmeasuredAfter reads as missing.
@@ -373,7 +395,12 @@ func (st *Store) Spend(since time.Time) Spend {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	now := st.now()
-	out := Spend{CountedSince: st.runs.Since, PromptCountedSince: st.runs.PromptSince, Counted: []string{CountedAgent}, Schedules: map[string]ScheduleSpend{}}
+	out := Spend{
+		Counted:            map[string]time.Time{"claude": st.runs.Since, "codex": st.runs.CodexSince},
+		PromptCountedSince: st.runs.PromptSince,
+		NotOnWindows:       append([]string(nil), NotOnWindows...),
+		Schedules:          map[string]ScheduleSpend{},
+	}
 	for _, r := range st.runs.Runs {
 		if r.At.Before(since) {
 			continue

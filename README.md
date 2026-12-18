@@ -525,17 +525,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   agent it would reach — or the one the schedule's last run started — is
   still working or waits for your answer. **What each automation's runs
   spent**: a period picker (Today / Last 7 / 30 / 90 days) over the
-  Automations list, and under every Claude Code agent automation a quiet
-  line of its runs, tokens and API-equivalent cost over the period, the
-  last run's cost (an estimate — at API prices), and how many runs had no
-  usage data or are still running. A prompt automation shows the same line
-  once it has counted runs in the period: a prompt sent to Claude Code
+  Automations list, and under every Claude Code or Codex agent automation a
+  quiet line of its runs, tokens and API-equivalent cost over the period,
+  the last run's cost (an estimate — at API prices), and how many runs had
+  no usage data or are still running. A prompt automation shows the same
+  line once it has counted runs in the period: a prompt sent to Claude Code
   already running in its folder counts from the delivered prompt to your
-  next prompt in that tab. A message you send it while it works leaves
-  that run without usage data. A run counts with the subagents it started;
-  missing data is never shown as $0, a model with no price here shows its
-  tokens only, other agents say their usage is not counted, and scenes
-  are not counted.
+  next prompt in that tab, and a message you send it while it works leaves
+  that run without usage data. A run counts from its prompt to your next
+  prompt in that tab, with the subagents or child threads it started; Codex
+  is counted in tokens only (no price here) with its child threads, and its
+  usage is not counted on a Windows PC; missing data is never shown as $0, a
+  model with no price here shows its tokens only, other agents say their
+  usage is not counted, and scenes are not counted.
 - **Jira** — the **Jira** place in the rail (and the top bar's switch) reads your
   issues from the site you set in Settings › Jira (Cloud: the site, your
   account's e-mail and an API token from id.atlassian.com; a server: its

@@ -460,6 +460,9 @@ func (r *Reader) readSession(path string) ([]byte, error) {
 	return r.ReadFrom(path, 0)
 }
 
+// SessionBytes is a session file's whole content, read only from under the machine's session roots.
+func (r *Reader) SessionBytes(path string) ([]byte, error) { return r.readSession(path) }
+
 // Turns parses the session file at the given version, remotely from a cached tail grown by delta.
 func (r *Reader) Turns(path string, v Version) ([]Turn, error) {
 	if IsOpencode(path) {

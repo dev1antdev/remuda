@@ -27,12 +27,16 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleScheduleSpend(w http.ResponseWriter, r *http.Request) {
 	since, days := periodOf(r, 90)
 	spend := s.Schedules.Spend(since)
+	counted := map[string]string{}
+	for agent, at := range spend.Counted {
+		counted[agent] = at.UTC().Format(time.RFC3339)
+	}
 	writeJSON(w, map[string]any{
 		"since":                since.UTC().Format(time.RFC3339),
 		"days":                 days,
-		"counted_since":        spend.CountedSince.UTC().Format(time.RFC3339),
 		"prompt_counted_since": spend.PromptCountedSince.UTC().Format(time.RFC3339),
-		"counted":              spend.Counted,
+		"counted":              counted,
+		"not_on_windows":       spend.NotOnWindows,
 		"schedules":            spend.Schedules,
 	})
 }

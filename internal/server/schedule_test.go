@@ -82,13 +82,20 @@ func TestScheduleSpendRoute(t *testing.T) {
 	if runs(out) != 2 || out["days"].(float64) != 7 {
 		t.Fatalf("no days should default to 7: %v", out)
 	}
-	if out["since"] == "" || out["counted_since"] == "" {
-		t.Fatalf("the answer should name both instants: %v", out)
+	if out["since"] == "" {
+		t.Fatalf("the answer should name the period's start: %v", out)
 	}
 	if got := out["prompt_counted_since"]; got != promptSince.UTC().Format(time.RFC3339) {
 		t.Fatalf("prompt_counted_since = %v, want %v", got, promptSince.UTC().Format(time.RFC3339))
 	}
-	if c, _ := out["counted"].([]any); len(c) != 1 || c[0] != "claude" {
+	if _, ok := out["counted_since"]; ok {
+		t.Fatalf("counted_since is replaced by counted: %v", out)
+	}
+	c, _ := out["counted"].(map[string]any)
+	if c["claude"] == nil || c["claude"] == "" || c["codex"] == nil || c["codex"] == "" || len(c) != 2 {
 		t.Fatalf("counted agents: %v", out["counted"])
+	}
+	if n, _ := out["not_on_windows"].([]any); len(n) != 1 || n[0] != "codex" {
+		t.Fatalf("not counted on Windows: %v", out["not_on_windows"])
 	}
 }

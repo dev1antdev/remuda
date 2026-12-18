@@ -16,7 +16,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/usage"
 )
 
-var countedScout = Schedule{Kind: KindAgent, Machine: "local", Dir: "/home/me/remuda", Agent: CountedAgent, Model: "claude-fable-5-1", Cron: "0 */3 * * *", Prompt: "Look for what could be better", Close: true, Enabled: true}
+var countedScout = Schedule{Kind: KindAgent, Machine: "local", Dir: "/home/me/remuda", Agent: "claude", Model: "claude-fable-5-1", Cron: "0 */3 * * *", Prompt: "Look for what could be better", Close: true, Enabled: true}
 
 func (d *scoutDoor) setStatus(pane, s string) {
 	d.mu.Lock()
@@ -652,31 +652,44 @@ func TestMissReasons(t *testing.T) {
 
 func TestWhichSchedulesRecordRuns(t *testing.T) {
 	now := time.Date(2026, 12, 17, 10, 7, 0, 0, time.UTC)
-	// codex and gemini schedule record nothing
-	for _, agent := range []string{"codex", "gemini"} {
+	// claude and codex schedules record runs; codex on a Windows PC and gemini record nothing
+	for _, tc := range []struct {
+		agent      string
+		windows    bool
+		setWindows bool
+		want       int
+	}{
+		{"codex", false, false, 1},
+		{"codex", false, true, 1},
+		{"codex", true, true, 0},
+		{"gemini", false, false, 0},
+	} {
 		st, _ := scoutStore(t, t.TempDir())
 		st.now = func() time.Time { return now }
-		s := putClaudeScout(t, st, func(s *Schedule) { s.Agent = agent })
+		if tc.setWindows {
+			st.Agents.Windows = func(string) bool { return tc.windows }
+		}
+		s := putClaudeScout(t, st, func(s *Schedule) { s.Agent = tc.agent })
 		runOnce(t, st, s.ID)
-		if got := st.Spend(time.Time{}); len(got.Schedules) != 0 {
-			t.Fatalf("%s recorded a run: %+v", agent, got)
+		if got := st.Spend(time.Time{}); len(got.Schedules) != tc.want {
+			t.Fatalf("%s (windows=%v set=%v) recorded %d runs, want %d: %+v", tc.agent, tc.windows, tc.setWindows, len(got.Schedules), tc.want, got)
 		}
 	}
-	// RunAs from codex to Claude Code is recorded; from Claude Code to codex is not
+	// RunAs from codex to Claude Code and from Claude Code to codex are both recorded
 	st, door := scoutStore(t, t.TempDir())
 	st.now = func() time.Time { return now }
 	st.Agents.Spent = (&spentScript{}).fn()
 	codex := putClaudeScout(t, st, func(s *Schedule) { s.Agent = "codex" })
 	runOnce(t, st, codex.ID)
-	if got := st.Spend(time.Time{}); len(got.Schedules) != 0 {
-		t.Fatalf("codex recorded a run: %+v", got)
+	if got := st.Spend(time.Time{}); got.Schedules[codex.ID].Runs != 1 {
+		t.Fatalf("a codex run should be recorded: %+v", got)
 	}
 	door.setStatus("w5:p2", "done")
-	if _, err := st.RunAs(codex.ID, Swap{Agent: CountedAgent, Model: "claude-fable-5-1"}); err != nil {
+	if _, err := st.RunAs(codex.ID, Swap{Agent: "claude", Model: "claude-fable-5-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := st.Spend(time.Time{}); got.Schedules[codex.ID].Runs != 1 {
-		t.Fatalf("a swapped Claude Code run should be recorded: %+v", got)
+	if got := st.Spend(time.Time{}); got.Schedules[codex.ID].Runs != 2 {
+		t.Fatalf("a swapped Claude Code run should be recorded too: %+v", got)
 	}
 	st2, door2 := scoutStore(t, t.TempDir())
 	st2.now = func() time.Time { return now }
@@ -687,8 +700,8 @@ func TestWhichSchedulesRecordRuns(t *testing.T) {
 	if _, err := st2.RunAs(claude.ID, Swap{Agent: "codex", Model: "gpt-5"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := st2.Spend(time.Time{}); got.Schedules[claude.ID].Runs != 1 {
-		t.Fatalf("a swapped codex run should record no run of its own: %+v", got)
+	if got := st2.Spend(time.Time{}); got.Schedules[claude.ID].Runs != 2 {
+		t.Fatalf("a swapped codex run should be recorded too: %+v", got)
 	}
 
 	// a skipped run and a prompt schedule record nothing
@@ -915,8 +928,11 @@ func TestSpendCountsAndExcludes(t *testing.T) {
 	young := mk(now.Add(-5*time.Minute), RunRunning)
 
 	got := st.Spend(now.Add(-48 * time.Hour))
-	if got.CountedSince.IsZero() || len(got.Counted) != 1 || got.Counted[0] != CountedAgent {
+	if !got.Counted["claude"].Equal(st.runs.Since) || got.Counted["codex"].IsZero() {
 		t.Fatalf("spend header = %+v", got)
+	}
+	if len(got.NotOnWindows) != 1 || got.NotOnWindows[0] != "codex" {
+		t.Fatalf("not on windows = %+v", got.NotOnWindows)
 	}
 	ss := got.Schedules["sc"]
 	if ss.Runs != 5 || ss.Measured != 2 || ss.Missing != 2 || ss.Running != 1 {
@@ -942,6 +958,29 @@ func TestSpendCountsAndExcludes(t *testing.T) {
 	youngr := runOf(t, st, young)
 	if youngr.Missing != "" {
 		t.Fatalf("a young unmeasured run must not be rewritten: %+v", youngr)
+	}
+}
+
+func TestCodexCountingStartsOntoABookFromBeforeAndIsKept(t *testing.T) {
+	dir := t.TempDir()
+	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	legacy := `{"since":"` + since.Format(time.RFC3339) + `","runs":[]}`
+	if err := os.WriteFile(filepath.Join(dir, runsFile), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := New(dir, nil, nil)
+	got := st.Spend(time.Time{})
+	if !got.Counted["claude"].Equal(since) || got.Counted["codex"].IsZero() {
+		t.Fatalf("a book from before Codex: %+v", got.Counted)
+	}
+	known := time.Date(2026, 12, 18, 9, 30, 0, 0, time.UTC)
+	st.mu.Lock()
+	st.runs.CodexSince = known
+	st.saveRunsLocked()
+	st.mu.Unlock()
+	st2 := New(dir, nil, nil)
+	if got := st2.Spend(time.Time{}); !got.Counted["codex"].Equal(known) || !got.Counted["claude"].Equal(since) {
+		t.Fatalf("the counting dates should survive a reload: %+v", got.Counted)
 	}
 }
 

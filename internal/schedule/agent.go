@@ -50,6 +50,8 @@ type Agents struct {
 	Offer func(s Schedule, why string)
 	// Spent is what the run's turns spent in the pane's own conversation, read while the pane is still there.
 	Spent func(machine, pane, prompt string, sent transcript.Sent) (usage.Totals, error)
+	// Windows says the machine is a Windows PC (false while not known).
+	Windows func(machine string) bool
 }
 
 // Swap is the agent a run starts instead of the schedule's own — an offer the person took — the saved schedule unchanged.
@@ -111,7 +113,7 @@ func (st *Store) fireAgent(s *Schedule, swap *Swap) {
 	now := st.now()
 	ranOn := cp.Machine // where the agent really starts: an edit made during the start must not file it elsewhere
 	runID := ""
-	if cp.Agent == CountedAgent {
+	if Counted(cp.Agent, st.Agents.Windows != nil && st.Agents.Windows(cp.Machine)) {
 		st.mu.Lock()
 		runID = st.recordRunLocked(cp.ID, cp.Machine, cp.Prompt, now)
 		// every earlier run of the schedule still unmeasured is without data: this run may go on in its conversation

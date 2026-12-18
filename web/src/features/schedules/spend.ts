@@ -15,23 +15,32 @@ export function costWords(total: UsageTotals): string {
   return total.unknown > 0 ? t("~{cost} + unpriced tokens", { cost }) : `~${cost}`;
 }
 
+// tokensOf is the tokens a total counts, as the meter sums them.
+function tokensOf(total: UsageTotals): number {
+  return (total.input ?? 0) + (total.output ?? 0) + (total.cache_read ?? 0) + (total.cache_write ?? 0) + (total.cache_write_1h ?? 0);
+}
+
+// lastRunWords is a measured last run's figure: its tokens when its model has no price, else its estimate.
+function lastRunWords(total: UsageTotals): string {
+  return total.unknown >= total.turns ? t("{n} tokens", { n: tok(tokensOf(total)) }) : costWords(total);
+}
+
 // spendWords is a schedule's runs over the period as its row says them; undefined when it had none in the period
-export function spendWords(spend: ScheduleSpend | undefined, report: Pick<ScheduleSpendReport, "since" | "counted_since">): string {
-  const late = Date.parse(report.counted_since) > Date.parse(report.since);
-  const day = fmtDate(report.counted_since);
+export function spendWords(spend: ScheduleSpend | undefined, period: { since: string; counted_since: string }): string {
+  const late = Date.parse(period.counted_since) > Date.parse(period.since);
+  const day = fmtDate(period.counted_since);
   if (!spend) return late ? t("No runs since {day}", { day }) : t("No runs in this period");
   const parts: string[] = [];
   parts.push(late ? t("{runs} since {day}", { runs: plural(spend.runs, "run"), day }) : plural(spend.runs, "run"));
   if (spend.measured > 0) {
     const total = spend.total;
-    const tokens = (total.input ?? 0) + (total.output ?? 0) + (total.cache_read ?? 0) + (total.cache_write ?? 0) + (total.cache_write_1h ?? 0);
-    parts.push(t("{n} tokens", { n: tok(tokens) }));
+    parts.push(t("{n} tokens", { n: tok(tokensOf(total)) }));
     parts.push(costWords(total));
   }
   if (spend.runs > 1) {
     switch (spend.last.state) {
       case "measured":
-        if (spend.last.spent) parts.push(t("last run {cost}", { cost: costWords(spend.last.spent) }));
+        if (spend.last.spent) parts.push(t("last run {cost}", { cost: lastRunWords(spend.last.spent) }));
         break;
       case "running":
         parts.push(t("last run still running"));
@@ -46,12 +55,17 @@ export function spendWords(spend: ScheduleSpend | undefined, report: Pick<Schedu
   return parts.join(" · ");
 }
 
-// agentSpendWords is an agent automation's line: its runs in the period, its agent's usage being not counted, else no runs
-export function agentSpendWords(schedule: Pick<Schedule, "id" | "agent">, report: ScheduleSpendReport, agentName: string): string {
+// agentSpendWords is an agent automation's line: its runs in the period, its agent's usage being not counted (on a
+// Windows PC too), else no runs
+export function agentSpendWords(schedule: Pick<Schedule, "id" | "agent">, report: ScheduleSpendReport, agentName: string, windows: boolean): string {
+  const agent = schedule.agent ?? "";
+  const countedSince = report.counted[agent] ?? Object.values(report.counted).sort()[0] ?? report.since;
+  const period = { since: report.since, counted_since: countedSince };
   const spend = report.schedules[schedule.id ?? ""];
-  if (spend) return spendWords(spend, report);
-  if (!report.counted.includes(schedule.agent ?? "")) return t("Usage is not counted for {agent}", { agent: agentName });
-  return spendWords(undefined, report);
+  if (spend) return spendWords(spend, period);
+  if (!(agent in report.counted)) return t("Usage is not counted for {agent}", { agent: agentName });
+  if (windows && report.not_on_windows.includes(agent)) return t("Usage is not counted for {agent} on Windows", { agent: agentName });
+  return spendWords(undefined, period);
 }
 
 // promptSpendWords is a prompt automation's line: its counted runs in the period, undefined when it had none

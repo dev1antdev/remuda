@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Machine } from "@/features/roster/api";
 import { machineLabel } from "@/features/roster/options";
+import { onWindows } from "@/features/roster/system";
 import { useRoster } from "@/features/roster/useRoster";
 import { useQuery } from "@/lib/query";
 import { basename, errMsg } from "@/lib/text";
@@ -106,7 +107,7 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
                   )}
                 </div>
                 {kindOf(s) === "agent" && spend && (
-                  <div className="schedule-sub">{agentSpendWords(s, spend, agentLabel(s.agent))}</div>
+                  <div className="schedule-sub">{agentSpendWords(s, spend, agentLabel(s.agent), onWindows(machines.find((m) => m.id === s.machine)))}</div>
                 )}
                 {promptSpend && <div className="schedule-sub">{promptSpend}</div>}
                 {deniedWords(s) && (

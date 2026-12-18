@@ -33,7 +33,7 @@ func tickingNow(base time.Time) func() time.Time {
 func TestAPromptRunDeliveredToClaudeCodeIsRecordedAfterDelivery(t *testing.T) {
 	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
 	st := New(t.TempDir(), func(machine, dir, text string) (sessions.FolderPane, error) {
-		return sessions.FolderPane{Pane: "w1:p2", Title: "api · w1:p2", Agent: CountedAgent}, nil
+		return sessions.FolderPane{Pane: "w1:p2", Title: "api · w1:p2", Agent: "claude"}, nil
 	}, nil)
 	st.now = tickingNow(now)
 	s, err := st.Put(promptSchedule())
@@ -73,10 +73,10 @@ func TestNoPromptRunIsRecordedUnlessItReachedClaudeCode(t *testing.T) {
 			return sessions.FolderPane{Pane: "w1:p2", Title: "api"}, nil
 		}},
 		{"a working agent", func(*Store, string) (sessions.FolderPane, error) {
-			return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: CountedAgent}, sessions.ErrAgentWorking
+			return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: "claude"}, sessions.ErrAgentWorking
 		}},
 		{"an asking agent", func(*Store, string) (sessions.FolderPane, error) {
-			return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: CountedAgent}, sessions.ErrAgentBusy
+			return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: "claude"}, sessions.ErrAgentBusy
 		}},
 		{"a failed submit", func(*Store, string) (sessions.FolderPane, error) {
 			return sessions.FolderPane{}, errors.New("no agent is running")
@@ -85,7 +85,7 @@ func TestNoPromptRunIsRecordedUnlessItReachedClaudeCode(t *testing.T) {
 			if err := st.Delete(id); err != nil {
 				t.Fatal(err)
 			}
-			return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: CountedAgent}, nil
+			return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: "claude"}, nil
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestNothingIsWrittenOrMeasuredDuringTheDelivery(t *testing.T) {
 			sawRuns = len(st.runs.Runs)
 			st.mu.Unlock()
 		}
-		return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: CountedAgent}, nil
+		return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: "claude"}, nil
 	}
 	s, err := st.Put(promptSchedule())
 	if err != nil {
@@ -142,7 +142,7 @@ func TestNothingIsWrittenOrMeasuredDuringTheDelivery(t *testing.T) {
 func promptStore(t *testing.T, now time.Time) (*Store, *spentScript) {
 	t.Helper()
 	st := New(t.TempDir(), func(machine, dir, text string) (sessions.FolderPane, error) {
-		return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: CountedAgent}, nil
+		return sessions.FolderPane{Pane: "w1:p2", Title: "api", Agent: "claude"}, nil
 	}, nil)
 	st.now = tickingNow(now)
 	spent := &spentScript{}

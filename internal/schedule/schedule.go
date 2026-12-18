@@ -107,6 +107,9 @@ func New(dir string, submit Submit, notify func(push.Payload)) *Store {
 	if st.runs.Since.IsZero() {
 		st.runs.Since = st.now()
 	}
+	if st.runs.CodexSince.IsZero() {
+		st.runs.CodexSince = st.now()
+	}
 	if st.runs.PromptSince.IsZero() {
 		st.runs.PromptSince = st.now()
 	}
@@ -355,7 +358,7 @@ func (st *Store) firePrompt(s *Schedule) {
 		cur.LastOK, cur.LastResult = false, err.Error()
 	} else {
 		cur.LastOK, cur.LastResult = true, "sent to "+sent.Title
-		if sent.Agent == CountedAgent && sent.Pane != "" {
+		if sent.Agent == "claude" && sent.Pane != "" { // prompt runs are counted for Claude Code alone
 			st.recordPromptRunLocked(cur.ID, s.Machine, sent.Pane, s.Prompt, transcript.Sent{From: from, By: by})
 		}
 	}

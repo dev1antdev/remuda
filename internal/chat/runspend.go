@@ -70,6 +70,13 @@ func (conv Conversation) RunSpent(prompt string, span transcript.Span) (usage.To
 	if conv.reader == nil || conv.Path == "" {
 		return usage.Totals{}, errors.New("its conversation was not found")
 	}
+	switch transcript.FormatOf(conv.Path) {
+	case transcript.Codex:
+		return conv.codexRunSpent(prompt)
+	case transcript.Claude:
+	default:
+		return usage.Totals{}, errors.New("its agent's usage is not counted")
+	}
 	paths, err := conv.reader.FreshLineage(conv.Path)
 	if err != nil {
 		return usage.Totals{}, err

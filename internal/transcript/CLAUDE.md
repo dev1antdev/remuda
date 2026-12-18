@@ -365,3 +365,14 @@
   or successful `TaskStop`/`KillShell`/`KillBash` is not in the run (`ErrBackgroundRunning`); `Subagent.Finished`
   is the meta's word; `Reader.Whole(v)`, `Reader.FreshLineage(path)` (no minute cache, errors on a failed ask
   either way), `ErrSubagentNotDone`.
+  **A Codex run's own rollout** (`codexrun.go`, tested in `codexrun_test.go` on real Codex 0.177.4 capture rollouts
+  under `testdata/codex-delegation/`): `ParseCodexThread` reads the first `session_meta` (`id`, `session_id`,
+  `history_base`, `subagent_history_start_ordinal`) and only the records at or past that ordinal — a spawned thread's
+  file opens with a copy of its parent's history below it, never the parent's token records. Its own turns come from
+  `task_started` / `task_complete` / `turn_aborted` and `token_usage_record` (`thread_id` must be the file's own; a
+  record with no `root_turn_id` marks its turn `Unread`); the person's texts leave harness envelopes out; `spawn_agent`
+  calls and `SubAgentActivity` `started` / `completed` / `interrupted` items fill `Spawns` and `Reported` — a spawn
+  call with no `started` item, a v1 `CollabAgentToolCall` spawn, a legacy `sub_agent_activity` event or a guardian
+  `raw_response_completed` marks the turn `Unread`. `CodexThread.Run(prompt)` takes the last own turn holding the
+  prompt through the following turns without a person's text; `Reader.SessionBytes` reads a session file whole under
+  the machine's roots.
