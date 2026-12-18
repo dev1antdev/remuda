@@ -155,4 +155,8 @@ export const shell: Dictionary = {
   "Manage…": "Управлять…",
   "Run": "Запустить",
   "Thinking": "Думает",
+  "Tabs in this workspace": "Вкладки этого пространства",
+  "Tools and view": "Инструменты и вид",
+  "Search, find, run actions and what this pane shows": "Поиск, найти, команды запуска и вид этой панели",
+  "another tab needs you": "другая вкладка ждёт вас",
 };

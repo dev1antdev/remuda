@@ -12,8 +12,9 @@ import { t } from "@/lib/i18n";
 
 const SHORTCUT = isMac ? "⌘F" : "Ctrl+F";
 
-// note: a line the toggle's tooltip adds under its name, what the find cannot reach
-export function FindTool({ what = t("in this conversation"), shortcut = SHORTCUT, note = "" }: { what?: string; shortcut?: string; note?: string }) {
+// note: a line the toggle's tooltip adds under its name, what the find cannot reach; toggle: false leaves the
+// button out (the compact header's find row has its own open and close in the tools menu)
+export function FindTool({ what = t("in this conversation"), shortcut = SHORTCUT, note = "", toggle = true }: { what?: string; shortcut?: string; note?: string; toggle?: boolean }) {
   const find = app.use((s) => s.find);
   const field = useRef<HTMLInputElement>(null);
   // every ⌘F puts the focus back in the field, with the query selected for a new one
@@ -71,11 +72,13 @@ export function FindTool({ what = t("in this conversation"), shortcut = SHORTCUT
           </Tip>
         </span>
       )}
-      <Tip text={tipLines(t("Find {what} ({shortcut})", { what, shortcut }) + (note ? `\n${note}` : ""))}>
-        <button type="button" className={`icon-btn sm find-toggle${find ? " on" : ""}`} aria-label={t("Find {what}", { what })} aria-pressed={!!find} onClick={() => (find ? actions.closeFind() : actions.openFind())}>
-          <Icon name="search" size={14} />
-        </button>
-      </Tip>
+      {toggle && (
+        <Tip text={tipLines(t("Find {what} ({shortcut})", { what, shortcut }) + (note ? `\n${note}` : ""))}>
+          <button type="button" className={`icon-btn sm find-toggle${find ? " on" : ""}`} aria-label={t("Find {what}", { what })} aria-pressed={!!find} onClick={() => (find ? actions.closeFind() : actions.openFind())}>
+            <Icon name="search" size={14} />
+          </button>
+        </Tip>
+      )}
     </>
   );
 }

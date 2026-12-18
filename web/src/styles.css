@@ -1272,7 +1272,7 @@ button {
 .app {
   display: flex;
   flex-direction: row;
-  height: 100dvh;
+  height: var(--vv-h, 100dvh);
 }
 
 .app-main {
@@ -8191,6 +8191,144 @@ rect.ribbon-s.is-shown {
   border-radius: var(--r-sm);
 }
 
+/* the compact layout (COMPACT_QUERY in lib/media.ts): a phone in portrait or on its side — the header in two rows
+   [burger][agent picker][sharing][activity][⋯ tools] / [usage pill][lens switch], the sidebar as a drawer */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .burger {
+    display: inline-grid;
+  }
+
+  /* the header wraps: the picker and the round buttons on the first row, the usage pill and the lens switch below */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    height: auto;
+    min-height: calc(46px + env(safe-area-inset-top));
+    padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
+  }
+
+  .topbar .title {
+    flex: 1 1 0;
+  }
+
+  /* the agent picker stands where the title was: the workspace's name and the pane's words, a menu of the workspace's
+     tabs behind it; the name gives way first, the pane's words keep their room (REM-44) */
+  .agent-picker {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    min-height: var(--ctl);
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 0 var(--sp-4);
+    font: inherit;
+    font-weight: 600;
+    color: var(--fg);
+    position: relative;
+  }
+
+  .agent-picker .title-machine {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .agent-picker > svg:last-child,
+  .agent-picker .radar-logo {
+    flex-shrink: 0;
+  }
+
+  .title-sep {
+    flex-shrink: 0;
+    color: var(--fg-faint);
+  }
+
+  /* another pane of the workspace waits on the person: the dot the bell carries at rest */
+  .agent-picker.has-news::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg-raised);
+  }
+
+  .lenses {
+    order: 10;
+    flex: 1 0 100%;
+  }
+
+  .lens-switch {
+    flex: 1;
+    margin: 0;
+  }
+
+  .lens-switch button {
+    flex: 1;
+  }
+
+  .lens-switch > button {
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 0 8px;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(82vw, 320px);
+    transform: translateX(-100%);
+    transition: transform 0.22s var(--ease);
+    padding-top: env(safe-area-inset-top);
+    box-shadow: var(--shadow-lg);
+    border-right: 0;
+  }
+
+  .sidebar.open {
+    transform: none;
+  }
+
+  .scrim {
+    z-index: 29;
+  }
+
+  /* the find bar of the compact layout opens as a row of its own under the header while it is on, never a bar's home */
+  .find-row {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: var(--sp-4) var(--sp-8);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-raised);
+  }
+
+  .find-row .find-bar {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .find-row .find-bar input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+}
+
+/* a short touch screen with the keyboard up: the lens row yields its room, as the rail does */
+@media (pointer: coarse) and (max-height: 500px) {
+  body:has(.composer textarea:focus) .topbar .lenses,
+  body:has(.composer textarea:focus) .rail {
+    display: none;
+  }
+}
+
 /* ---- mobile ---- */
 @media (max-width: 768px) {
   /* a dialog head wraps: the title and the X stay on the first line, the controls take the next */
@@ -8237,55 +8375,6 @@ rect.ribbon-s.is-shown {
     min-width: 0;
   }
 
-  .burger {
-    display: inline-grid;
-  }
-
-  /* the header wraps: modes, title and the round buttons on the first row, the lens switch full width below */
-  .topbar {
-    flex-wrap: wrap;
-    gap: 8px;
-    height: auto;
-    min-height: calc(46px + env(safe-area-inset-top));
-    padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
-  }
-
-  .topbar .title {
-    flex: 1 1 0;
-  }
-
-  .lenses {
-    order: 10;
-    flex: 1 0 100%;
-  }
-
-  .lens-switch {
-    flex: 1;
-    margin: 0;
-  }
-
-  .lens-switch button {
-    flex: 1;
-  }
-
-  .sidebar {
-    position: fixed;
-    z-index: 30;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(82vw, 320px);
-    transform: translateX(-100%);
-    transition: transform 0.22s var(--ease);
-    padding-top: env(safe-area-inset-top);
-    box-shadow: var(--shadow-lg);
-    border-right: 0;
-  }
-
-  .sidebar.open {
-    transform: none;
-  }
-
   .tasks-detail {
     position: fixed;
     inset: 0;
@@ -8326,10 +8415,6 @@ rect.ribbon-s.is-shown {
   .board-col {
     flex: 0 0 calc(100% - 28px);
     scroll-snap-align: start;
-  }
-
-  .scrim {
-    z-index: 29;
   }
 
   .tab-close {
@@ -8533,6 +8618,33 @@ rect.ribbon-s.is-shown {
 
   .usage-pill {
     min-height: var(--ctl-tap-min);
+  }
+
+  /* the header's controls reach --ctl-tap: the burger, the bell, the tools menu and the picker are a square of it; a
+     lens button reaches --ctl-tap tall through a centred hit area, never by growing the row */
+  .topbar .burger,
+  .topbar .bell,
+  .tools-btn {
+    width: var(--ctl-tap);
+    height: var(--ctl-tap);
+  }
+
+  .agent-picker {
+    min-height: var(--ctl-tap);
+  }
+
+  .lens-switch > button {
+    position: relative;
+  }
+
+  .lens-switch > button::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: var(--ctl-tap);
+    transform: translateY(-50%);
   }
 }
 
@@ -9218,11 +9330,6 @@ body:has(.status-bar) .toasts {
     max-width: none;
   }
 
-  .lens-switch > button {
-    min-width: 0;
-    flex: 1 1 auto;
-    padding: 0 8px;
-  }
 }
 
 /* ---- the Git lens: a checkout's history as a graph, after git-graph (features/git) ---- */
