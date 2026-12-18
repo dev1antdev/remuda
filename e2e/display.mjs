@@ -23,11 +23,12 @@ for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TO
 
 // the desks first: once Chrome has emulated a touch screen, (pointer: coarse) keeps matching after it stops
 // each pass wears a theme other than Catppuccin's, so the display checks run on them: the desks a dark one, the phones a light one
+// the Russian passes wear the largest text size — the desk the compact density too — so the longest words meet the biggest type
 const ALL_PASSES = [
   { name: "desk-en", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "nord" } },
-  { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night" } },
+  { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night", "text.size": "larger", density: "compact" } },
   { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "solarized-light" } },
-  { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn" } },
+  { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
 // E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those
 const PASSES = process.env.E2E_DISPLAY_PASSES ? ALL_PASSES.filter((p) => process.env.E2E_DISPLAY_PASSES.split(",").includes(p.name)) : ALL_PASSES;
@@ -202,6 +203,13 @@ async function closeAll() {
     await sleep(350); // the drawer slides out over the burger a moment longer
   }
   if (!pass.phone) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pass.width - 5, y: pass.height - 5 });
+}
+
+// dismissNotice puts away the notice toast: an error one stays until dismissed, and on a phone it lies across the
+// screen's lowest controls (its button is the icon one — the aria-label is translated)
+async function dismissNotice() {
+  const dismiss = '.toast[data-toast="notice"] .icon-btn';
+  if (await present(dismiss)) await tap(dismiss);
 }
 
 // ---- what is checked on every screen ----
@@ -1617,6 +1625,9 @@ async function repoScreens() {
       if (!(await until(() => present('[data-toast="notice"]'), 10))) failed("Fetch all said nothing once it ended");
       check(repoFetches === 6, `Fetch all fetched ${repoFetches} repositories, not the 6 with a remote (the five faked and the app, whose origin is a bare repository)`);
       check(await evaluate(`[...document.querySelectorAll('[data-toast="notice"]')].some((t) => t.textContent.includes("docs"))`), "the failed fetch is not named in the toast");
+      // a failed fetch's toast is an error one and stays until put away; on a phone it lies across the rows the next
+      // screens press, so it is dismissed as a person would
+      await dismissNotice();
       await closeAll();
     },
   });
@@ -2635,6 +2646,31 @@ async function runPass() {
   const worn = await evaluate(`document.documentElement.dataset.flavor + " " + document.documentElement.dataset.theme`);
   const asked = `${pass.look["theme.dark"] ?? pass.look["theme.light"]} ${pass.look.theme}`;
   if (worn !== asked) failed(`the page wears ${worn}, not ${asked}`);
+  const dressed = await evaluate(`(document.documentElement.dataset.text ?? "normal") + " " + (document.documentElement.dataset.density ?? "comfortable")`);
+  const dressAsked = `${pass.look["text.size"] ?? "normal"} ${pass.look.density ?? "comfortable"}`;
+  if (dressed !== dressAsked) failed(`the page is dressed ${dressed}, not ${dressAsked}`);
+  const sizes = await evaluate(`(() => {
+    const probe = document.createElement("div");
+    const turn = document.createElement("div");
+    turn.className = "turn";
+    const md = document.createElement("div");
+    md.className = "md";
+    md.textContent = "x";
+    turn.append(md);
+    const btn = document.createElement("button");
+    btn.className = "btn";
+    btn.textContent = "x";
+    probe.append(turn, btn);
+    document.body.append(probe);
+    const read = parseFloat(getComputedStyle(btn).fontSize) + " " + parseFloat(getComputedStyle(md).fontSize);
+    probe.remove();
+    return read;
+  })()`);
+  const scale = { small: 0.92, normal: 1, large: 1.1, larger: 1.2 }[pass.look["text.size"] ?? "normal"];
+  const [buttonSize, chatSize] = sizes.split(" ").map(Number);
+  const chatWant = (pass.phone ? 16 : 15) * scale;
+  if (Math.abs(buttonSize - 14 * scale) > 0.1) failed(`a button's text is ${buttonSize} px, not ${14 * scale}`);
+  if (Math.abs(chatSize - chatWant) > 0.1) failed(`the chat's text is ${chatSize} px, not ${chatWant}`);
   if ((await evaluate(`matchMedia("(pointer: coarse)").matches`)) !== pass.phone) failed(`the browser does not take itself for a ${pass.phone ? "phone" : "desk"}: (pointer: coarse) says otherwise`);
   where = pass.name;
 
@@ -3015,7 +3051,7 @@ async function runPass() {
       await tap(".sel-pop .sel-opt");
       // the checkout's fetch may leave an error toast over the actions (the seeded remote wants a login): it is put
       // away first, as a person would, so the press reaches the button under it
-      if (await present(".toast [aria-label=Dismiss]")) await tap(".toast [aria-label=Dismiss]");
+      await dismissNotice();
       await tap(".jira-detail .jira-actions .btn.primary");
       if (!(await until(() => present(".modal"), 6))) failed("Start agent opens no worktree dialog");
       const branch = await evaluate(`document.querySelector(".modal input.mono")?.value ?? ""`);

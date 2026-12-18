@@ -57,10 +57,20 @@
 
   /* shape */
   --r-xs: 5px;
-  --r-sm: 7px;
-  --r-md: 10px;
-  --r-lg: 13px;
-  --r-xl: 18px;
+  --r-sm: 8px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  /* space — the steps every padding, gap and margin between blocks takes (docs/design.md) */
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-48: 48px;
 
   /* depth */
   --shadow-ink: var(--ctp-shadow-ink);
@@ -81,9 +91,18 @@
   --fs-12: calc(12px * var(--text-scale));
   --fs-13: calc(13px * var(--text-scale));
   --fs-13-5: calc(13.5px * var(--text-scale));
+  --fs-14: calc(14px * var(--text-scale));
   --fs-15: calc(15px * var(--text-scale));
+  --fs-16: calc(16px * var(--text-scale));
   --fs-18: calc(18px * var(--text-scale));
   --fs-20: calc(20px * var(--text-scale));
+  /* the roles — what a size is for; write the role where one fits, a step otherwise (docs/design.md) */
+  --fs-title: var(--fs-20);
+  --fs-section: var(--fs-16);
+  --fs-chat: var(--fs-15);
+  --fs-control: var(--fs-14);
+  --fs-meta: var(--fs-12);
+  --fs-code: var(--fs-13);
 
   /* controls — scaled a little with the text, an eighth taller under a finger (--ctl-touch, below), tightened by the
      density (data-density on the root) */
@@ -121,11 +140,13 @@
   color-scheme: dark;
 }
 
-/* a touch screen: a button is 36 px tall, a header's 40, a tab 36 — nothing a thumb aims at is a mouse's size */
+/* a touch screen: a button is 36 px tall, a header's 40, a tab 36 — nothing a thumb aims at is a mouse's size; the
+   chat's text is 16 px */
 @media (pointer: coarse) {
   :root {
     --ctl-touch: 1.125;
     --tab-h: 36px;
+    --fs-chat: var(--fs-16);
   }
 }
 
@@ -1271,12 +1292,13 @@ a.btn {
   justify-content: center;
   gap: 6px;
   height: var(--ctl);
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--bg-quiet);
   color: var(--fg);
   font: inherit;
+  font-size: var(--fs-control);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -1298,13 +1320,12 @@ a.btn {
 
 .btn.sm {
   height: var(--ctl-sm);
-  padding: 0 10px;
+  padding: 0 var(--sp-8);
   font-size: var(--fs-13);
 }
 
 .btn.lg {
   height: var(--ctl-lg);
-  border-radius: var(--r-lg);
 }
 
 .btn.ghost {
@@ -1328,7 +1349,7 @@ a.btn {
   justify-content: center;
   gap: 7px;
   height: var(--ctl);
-  padding: 0 14px;
+  padding: 0 var(--sp-12);
   border: 0;
   border-radius: var(--r-md);
   background: var(--accent);
@@ -1400,10 +1421,10 @@ textarea,
   color: var(--fg);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: 0 11px;
+  padding: 0 var(--sp-12);
   height: var(--ctl);
   font: inherit;
-  font-size: var(--fs-13);
+  font-size: var(--fs-control);
   transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
 
@@ -1425,7 +1446,7 @@ textarea:focus-visible,
 textarea {
   height: auto;
   min-height: var(--ctl);
-  padding: 8px 11px;
+  padding: var(--sp-8) var(--sp-12);
   line-height: 1.45;
   resize: vertical;
 }
@@ -1434,7 +1455,7 @@ textarea {
 input.sm,
 .sel.sm {
   height: var(--ctl-sm);
-  padding: 0 9px;
+  padding: 0 var(--sp-8);
   font-size: var(--fs-12);
 }
 
@@ -1458,7 +1479,7 @@ textarea.bare:focus-visible {
 .radar-settings label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--sp-4);
   font-size: var(--fs-13);
   font-weight: 500;
   color: var(--fg-dim);
@@ -1524,11 +1545,12 @@ input[type="checkbox"]:hover:not(:checked) {
   justify-content: center;
   gap: 6px;
   height: 26px;
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--fg-dim);
+  font-size: var(--fs-control);
   font-weight: 500;
   white-space: nowrap;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
@@ -1586,7 +1608,7 @@ input[type="checkbox"]:hover:not(:checked) {
   position: fixed;
   z-index: var(--z-menu);
   min-width: 190px;
-  padding: 5px;
+  padding: var(--sp-4);
   border-radius: var(--r-lg);
   background: var(--bg-glass);
   backdrop-filter: var(--glass);
@@ -1614,14 +1636,15 @@ input[type="checkbox"]:hover:not(:checked) {
 .sel-opt {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--sp-8);
   width: 100%;
   height: 30px;
-  padding: 0 9px;
+  padding: 0 var(--sp-8);
   border: 0;
   border-radius: var(--r-sm);
   background: none;
   color: var(--fg);
+  font-size: var(--fs-control);
   text-align: left;
   white-space: nowrap;
   transition: background var(--fast) var(--ease);
@@ -1652,8 +1675,8 @@ input[type="checkbox"]:hover:not(:checked) {
 .notice {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
   border: 1px solid transparent;
   border-radius: var(--r-md);
   font-size: var(--fs-13);
@@ -1738,8 +1761,8 @@ input[type="checkbox"]:hover:not(:checked) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 28px 24px;
+  gap: var(--sp-4);
+  padding: var(--sp-32) var(--sp-24);
   text-align: center;
 }
 
@@ -1748,7 +1771,7 @@ input[type="checkbox"]:hover:not(:checked) {
   place-items: center;
   width: 44px;
   height: 44px;
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
   border-radius: var(--r-lg);
   background: var(--bg-quiet);
   color: var(--fg-dim);
@@ -1766,23 +1789,23 @@ input[type="checkbox"]:hover:not(:checked) {
   margin: 0;
   max-width: 340px;
   color: var(--fg-dim);
-  font-size: var(--fs-12);
+  font-size: var(--fs-meta);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .empty-state > .btn {
-  margin-top: 10px;
+  margin-top: var(--sp-12);
 }
 
 .empty-state.small {
-  padding: 18px 14px;
+  padding: var(--sp-20) var(--sp-16);
 }
 
 .empty-state.small .empty-icon {
   width: 34px;
   height: 34px;
-  margin-bottom: 6px;
+  margin-bottom: var(--sp-8);
   border-radius: var(--r-md);
 }
 
@@ -4208,7 +4231,7 @@ body.is-resizing iframe {
   min-width: 17px;
   height: 17px;
   padding: 0 5px;
-  border-radius: 99px;
+  border-radius: var(--r-xs);
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
@@ -4584,6 +4607,11 @@ div.turn-note,
   align-self: stretch;
 }
 
+/* the conversation's text: 15 px at a desk, 16 under a finger (--fs-chat switches in the coarse block) */
+.turn .md {
+  font-size: var(--fs-chat);
+}
+
 .part-text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -4619,14 +4647,14 @@ div.turn-note,
 }
 
 .md .md-h2 {
-  font-size: var(--fs-15);
+  font-size: var(--fs-16);
 }
 
 .md .md-h3,
 .md .md-h4,
 .md .md-h5,
 .md .md-h6 {
-  font-size: var(--fs-13-5);
+  font-size: inherit;
 }
 
 .md ul,
@@ -4693,7 +4721,7 @@ div.turn-note,
 
 .md-code,
 .tasks-html code {
-  font: calc(12.5px * var(--text-scale))/1.4 var(--mono);
+  font: var(--fs-code)/1.4 var(--mono);
   background: var(--bg-input);
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
@@ -4747,7 +4775,7 @@ div.turn-note,
   margin: 0;
   padding: 10px 12px;
   overflow-x: auto;
-  font: calc(12.5px * var(--text-scale))/1.45 var(--mono);
+  font: var(--fs-code)/1.45 var(--mono);
 }
 
 /* a mermaid fence drawn: the Source/Diagram switch beside the copy, the diagram at the size it was drawn, scrolling
@@ -4972,11 +5000,9 @@ div.turn-note,
   resize: none;
 }
 
-/* with a mouse the field is the page's reading size; a touch screen keeps the 16 px that stops iOS zooming into it */
-@media (pointer: fine) {
-  .composer-box textarea {
-    font-size: var(--fs-13-5);
-  }
+/* the field is the chat's reading size; under a finger the coarse block below keeps the 16 px that stops iOS zooming */
+.composer-box textarea {
+  font-size: var(--fs-chat);
 }
 
 .composer-tools {
@@ -5576,7 +5602,7 @@ ul.pick-list {
 }
 
 .fv-code {
-  font: calc(12.5px * var(--text-scale))/1.55 var(--mono);
+  font: var(--fs-code)/1.55 var(--mono);
   padding: 8px 0 24px;
   min-width: max-content;
 }
@@ -5727,10 +5753,10 @@ ul.pick-list {
   max-height: 84dvh;
   overflow-y: auto;
   border-radius: var(--r-xl);
-  padding: 20px;
+  padding: var(--sp-20);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-16);
   z-index: calc(var(--z-dialog) + 1);
   animation: rise var(--base) var(--ease);
   outline: none;
@@ -5751,13 +5777,13 @@ ul.pick-list {
 .modal-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-8);
 }
 
 .modal-head h2 {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   flex: 1;
   min-width: 0;
 }
@@ -5765,7 +5791,7 @@ ul.pick-list {
 .modal-head-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 
 .modal-head .sel {
@@ -5788,7 +5814,7 @@ ul.pick-list {
 
 .modal h2 {
   margin: 0;
-  font-size: var(--fs-15);
+  font-size: var(--fs-section);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -5806,9 +5832,10 @@ ul.pick-list {
 
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--sp-8);
+  margin-top: var(--sp-4);
 }
 
 .confirm-text {
@@ -5862,7 +5889,7 @@ ul.pick-list {
 }
 
 .tasks-head h1 {
-  font-size: var(--fs-18);
+  font-size: var(--fs-title);
   font-weight: 600;
   letter-spacing: -0.015em;
   margin: 0;
@@ -6099,7 +6126,7 @@ ul.pick-list {
   height: 17px;
   padding: 0 5px;
   margin-left: 6px;
-  border-radius: 99px;
+  border-radius: var(--r-xs);
   background: var(--accent-soft);
   color: var(--accent);
   font-size: var(--fs-11);
@@ -6234,7 +6261,7 @@ ul.pick-list {
 }
 
 .review-commit code {
-  font: calc(11.5px * var(--text-scale)) var(--mono);
+  font: var(--fs-meta) var(--mono);
   color: var(--fg-faint);
 }
 
@@ -6425,7 +6452,7 @@ ul.pick-list {
 .review-orphans {
   padding: 8px 10px 4px;
   white-space: normal;
-  font: calc(12.5px * var(--text-scale))/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font: var(--fs-13)/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   color: var(--fg-dim);
 }
 
@@ -7788,7 +7815,7 @@ rect.ribbon-s.is-shown {
 /* ---- what an answer spent, forward, quick prompts, dictation ---- */
 .turn-spent {
   align-self: flex-start;
-  font-size: var(--fs-11);
+  font-size: var(--fs-meta);
   color: var(--fg-faint);
   cursor: default;
 }
@@ -7963,7 +7990,7 @@ rect.ribbon-s.is-shown {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: var(--fs-15);
+  font-size: var(--fs-section);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -7974,12 +8001,12 @@ rect.ribbon-s.is-shown {
   border-radius: var(--r-md);
   background: var(--bg-input);
   border: 1px solid var(--line-strong);
-  font: calc(12.5px * var(--text-scale))/1.45 var(--mono);
+  font: var(--fs-code)/1.45 var(--mono);
   user-select: all;
 }
 
 .code-install code {
-  font: calc(12.5px * var(--text-scale)) var(--mono);
+  font: var(--fs-code) var(--mono);
   background: var(--bg-input);
   padding: 1px 5px;
   border-radius: var(--r-sm);
@@ -8234,6 +8261,10 @@ rect.ribbon-s.is-shown {
   input:not([type="checkbox"]):not([type="file"]):not([type="range"]),
   textarea {
     font-size: max(16px, 1em); /* iOS zooms into anything smaller */
+  }
+
+  .composer-box textarea {
+    font-size: max(16px, var(--fs-chat));
   }
 }
 
@@ -8816,8 +8847,8 @@ body:has(.status-bar) .toasts {
 .toast {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px 10px 14px;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-12) var(--sp-12) var(--sp-16);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--bg-glass);
@@ -9528,14 +9559,18 @@ body:has(.status-bar) .toasts {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .health-head b {
+  min-width: 0;
   color: var(--fg);
+  overflow-wrap: anywhere;
 }
 
 .health-head .dim {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--fg-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -11117,7 +11152,7 @@ body:has(.status-bar) .toasts {
 
 .dialog-title {
   margin: 0 0 8px;
-  font-size: var(--fs-15);
+  font-size: var(--fs-section);
   font-weight: 600;
 }
 
@@ -11419,7 +11454,7 @@ body:has(.status-bar) .toasts {
   max-width: 320px;
   max-height: var(--radix-dropdown-menu-content-available-height, 80vh);
   overflow-y: auto;
-  padding: 6px;
+  padding: var(--sp-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--bg-glass);
@@ -11466,12 +11501,12 @@ body:has(.status-bar) .toasts {
 .menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-8);
   min-height: var(--ctl);
-  padding: 6px 10px 6px 8px;
+  padding: var(--sp-4) var(--sp-8);
   border-radius: var(--r-sm);
   color: var(--fg);
-  font-size: var(--fs-13);
+  font-size: var(--fs-control);
   cursor: pointer;
   outline: none;
   user-select: none;
@@ -11515,7 +11550,7 @@ body:has(.status-bar) .toasts {
 }
 
 .menu-text small {
-  font-size: var(--fs-11);
+  font-size: var(--fs-meta);
   color: var(--fg-faint);
   white-space: normal;
 }
@@ -11530,12 +11565,12 @@ body:has(.status-bar) .toasts {
 
 .menu-sep {
   height: 1px;
-  margin: 6px 4px;
+  margin: var(--sp-4);
   background: var(--line);
 }
 
 .menu-heading {
-  padding: 6px 10px 2px;
+  padding: var(--sp-8) var(--sp-8) 2px;
   font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -11546,7 +11581,7 @@ body:has(.status-bar) .toasts {
 /* ---- tooltips (ui/Tip.tsx) ---- */
 .tip {
   max-width: 280px;
-  padding: 6px 10px;
+  padding: var(--sp-8) var(--sp-12);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   background: var(--bg-glass);
@@ -11554,7 +11589,7 @@ body:has(.status-bar) .toasts {
   -webkit-backdrop-filter: var(--glass);
   box-shadow: var(--shadow-md);
   color: var(--fg);
-  font-size: var(--fs-12);
+  font-size: var(--fs-meta);
   line-height: 1.35;
   z-index: var(--z-select);
   transform-origin: var(--radix-tooltip-content-transform-origin, center);
@@ -11667,7 +11702,7 @@ body:has(.status-bar) .toasts {
 /* the section's name heads its pane; a long one's groups each get a quiet label */
 .settings-section h3 {
   margin: 0 0 6px;
-  font-size: var(--fs-18);
+  font-size: var(--fs-title);
   font-weight: 600;
   letter-spacing: -0.015em;
 }
@@ -12834,6 +12869,7 @@ body:has(.status-bar) .toasts {
 .scene-step {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 6px 8px;
   border: 1px solid var(--line);
@@ -12852,7 +12888,7 @@ body:has(.status-bar) .toasts {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  flex: 1;
+  flex: 1 1 100px;
   min-width: 0;
   gap: 2px;
   text-align: left;
@@ -12960,6 +12996,16 @@ body:has(.status-bar) .toasts {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* a long action wraps its words in a narrow dialog rather than pushing the dialog sideways */
+.scene-add .btn,
+.scene-layout .btn {
+  height: auto;
+  min-height: var(--ctl-sm);
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 
 .modal label.scene-check {
@@ -13655,7 +13701,7 @@ body:has(.status-bar) .toasts {
 .pr-title {
   flex: 1;
   min-width: 0;
-  font-size: var(--fs-15);
+  font-size: var(--fs-section);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -14914,7 +14960,7 @@ button.pr-line:hover {
 
 .jira-title {
   margin: 0;
-  font-size: var(--fs-15);
+  font-size: var(--fs-section);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -17420,7 +17466,7 @@ button.pr-line:hover {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: var(--fs-20);
+  font-size: var(--fs-title);
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -17617,7 +17663,7 @@ button.pr-line:hover {
 
 .issue-composer-title {
   margin: 0;
-  font-size: var(--fs-15);
+  font-size: var(--fs-section);
   font-weight: 600;
 }
 
