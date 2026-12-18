@@ -98,6 +98,7 @@ socket.onmessage = (message) => {
     else if (url.includes("/api/question")) void fakeQuestion(msg.params);
     else if (url.includes("/api/worktrees/github")) void fakeLists(msg.params);
     else if (url.includes("/api/worktrees/source")) void dressSource(msg.params);
+    else if (/\/api\/schedules(?:$|\?)/.test(url)) void fakeSchedules(msg.params);
     else if (/\/api\/(resources|ports)/.test(url)) void fakeMachineSide(msg.params);
     else if (url.includes("/api/issues")) void fakeIssues(msg.params);
     else if (url.includes("/api/repos/settings")) void send("Fetch.continueRequest", { requestId: msg.params.requestId }); // a project's settings are the server's own
@@ -546,6 +547,16 @@ let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, even
 let DRESS = {};
 // dressFleet adds the away and the two-workspace Pi machines to the browser's roster while the blocked screen runs
 let dressFleet = false;
+// dressNoReview deletes every workspace's review while the Review place's empty state runs
+let dressNoReview = false;
+// dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
+let dressBareMachine = false;
+// listsEmpty answers the worktree dialog's GitHub lists with none, for its empty PR tab
+let listsEmpty = false;
+// dressSetupAsk dresses the repository read as a project whose setup is asked on every create
+let dressSetupAsk = false;
+// dressSchedules answers GET /api/schedules with two schedules while the Automations overview runs
+let dressSchedules = false;
 // dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
 let dressAsleep = false;
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
@@ -1341,6 +1352,8 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
   if (dressCreating) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.creating = CREATING; // worktrees being made in the background, one failed
+  if (dressNoReview) for (const machine of roster.machines ?? []) for (const session of machine.sessions ?? []) delete session.review;
+  if (dressBareMachine) roster.machines = [...(roster.machines ?? []), { id: "e2e-bare", label: "Bare box", host: "bare", source: "", state: "connected", sessions: [] }];
   if (dressFleet) roster.machines = [...(roster.machines ?? []), ...FLEET];
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
   roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
@@ -2946,10 +2959,56 @@ async function previewFlow() {
 // fakeLists answers the New worktree dialog's open issues and pull requests, which gh would read on the machine: two
 // issues, one a pull request works on, and that pull request
 async function fakeLists({ requestId }) {
-  const body = {
-    issues: [{ number: 198, title: "Saved carts for signed-in shoppers" }, { number: 203, title: "Checkout redesign" }],
-    prs: [{ number: 212, title: "Add saved carts", head: "cart-saver", closes: [198] }],
-  };
+  const body = listsEmpty
+    ? { issues: [], prs: [] }
+    : {
+        issues: [{ number: 198, title: "Saved carts for signed-in shoppers" }, { number: 203, title: "Checkout redesign" }],
+        prs: [{ number: 212, title: "Add saved carts", head: "cart-saver", closes: [198] }],
+      };
+  await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+}
+
+// fakeSchedules answers GET /api/schedules with two fixtures while dressSchedules is on; every other schedules call
+// and any request with the flag off goes on to the server
+async function fakeSchedules({ requestId, request }) {
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {}
+  if (!dressSchedules || request.method !== "GET" || path !== "/api/schedules") {
+    await send("Fetch.continueRequest", { requestId });
+    return;
+  }
+  const body = [
+    {
+      id: "e2e-sched-1",
+      kind: "prompt",
+      machine: "local",
+      dir: appDir,
+      label: "Morning check",
+      cron: "0 9 * * *",
+      prompt: "look around",
+      enabled: true,
+      next: iso(now + 2 * 3600e3),
+      last_run: iso(now - 3 * 3600e3),
+      last_ok: true,
+      last_result: "sent to app",
+    },
+    {
+      id: "e2e-sched-2",
+      kind: "agent",
+      machine: "local",
+      dir: appDir,
+      label: "Nightly tidy",
+      cron: "0 3 * * *",
+      prompt: "tidy",
+      agent: "claude",
+      enabled: false,
+      last_run: iso(now - 3600e3),
+      last_ok: false,
+      last_result: "exit 1",
+    },
+  ];
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
@@ -2962,6 +3021,10 @@ async function dressSource({ requestId, responseStatusCode }) {
   }
   const answer = JSON.parse(reply.result.base64Encoded ? Buffer.from(reply.result.body, "base64").toString("utf8") : reply.result.body);
   answer.source.github = "example/app";
+  if (dressSetupAsk) {
+    answer.setup = true;
+    answer.settings = { ...(answer.settings ?? {}), setup: "echo e2e-setup", setup_when: "ask" };
+  }
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
 }
 
@@ -2973,14 +3036,20 @@ async function worktreeScreens() {
     await palette("worktree");
     if (!(await until(() => present(".new-worktree .nw-details"), 6))) throw new Error("the New worktree dialog did not open");
   };
+  const createInView = () => evaluate(`(() => { const r = document.querySelector(".new-worktree .nw-create")?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()`);
   await screen("worktree-new", {
     open: async () => {
       await openDialog();
       await tab("new");
       if (!(await until(() => evaluate(`(() => { const note = document.querySelector('.new-worktree .nw-note'); return !!note && !note.classList.contains('is-error') && /\\/app\\/worktree-/.test(note.textContent); })()`), 8))) failed("the New tab's note does not say where the new branch's worktree goes");
       check(await present(".new-worktree .nw-base:not(.is-vacant) .sel"), "a new branch offers no base to start from");
+      check(await present(".new-worktree .nw-confirm .start-summary"), "the confirmation bar has no summary");
+      await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 0 })`);
+      if (!(await until(createInView, 2))) failed("Create is out of view at the top of the dialog");
+      await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 1e6 })`);
+      if (!(await until(createInView, 2))) failed("Create is out of view at the bottom of the dialog");
     },
-    expect: [".new-worktree .nw-details .nw-note"],
+    expect: [".new-worktree .nw-details .nw-note", ".new-worktree .nw-confirm .start-summary"],
   });
   await screen("worktree-branch", {
     open: async () => {
@@ -2990,8 +3059,10 @@ async function worktreeScreens() {
       await tap('.new-worktree .nw-row[data-tag="Open"]');
       if (!(await until(() => evaluate(`/feature-x/.test(document.querySelector('.new-worktree .nw-note')?.textContent ?? "")`), 4))) failed("the note does not say the branch is checked out at feature-x already");
       check(await evaluate(`!!document.querySelector(".new-worktree .nw-base.is-vacant")`), "the base shows for a branch that is opened, not made"); // kept in its room unseen, so present() would not see it
+      if (!(await until(() => evaluate(`/feature-x/.test(document.querySelector('.new-worktree .start-summary-row[data-key="folder"] dd')?.textContent ?? "")`), 4))) failed("the summary's Folder row does not name feature-x");
+      check(await evaluate(`!document.querySelector(".new-worktree .nw-setup") && !document.querySelector(".new-worktree .start-summary-effects li")`), "an open checkout's summary shows a setup row or effect");
     },
-    expect: [".new-worktree .nw-row"],
+    expect: [".new-worktree .nw-row", ".new-worktree .start-summary-row[data-key=\"folder\"]"],
   });
   await screen("worktree-issue", {
     open: async () => {
@@ -3010,6 +3081,86 @@ async function worktreeScreens() {
       if (!(await until(() => present('.new-worktree .nw-row[data-tag="PR"]'), 8))) throw new Error("the PR tab lists no pull request");
     },
     expect: [".new-worktree .nw-row"],
+  });
+  await screen("worktree-options", {
+    open: async () => {
+      await openDialog();
+      await tab("new");
+      const toggle = ".new-worktree .start-options-toggle";
+      if (!(await until(() => present(toggle), 4))) throw new Error("the Options toggle is not in the dialog");
+      if (!(await present(".new-worktree .start-options-fold input"))) {
+        await tap(toggle);
+        if (!(await until(() => present(".new-worktree .start-options-fold input"), 4))) failed("the Options fold did not open");
+      }
+      await evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.focus()`);
+      await send("Input.insertText", { text: "e2e-name" });
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.value === "e2e-name"`), 4))) failed("the workspace name field did not take e2e-name");
+      await tap(toggle);
+      if (!(await until(() => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(toggle)}); return !!el && el.getAttribute("aria-expanded") === "false" && el.textContent.includes("·"); })()`), 4))) failed("the folded Options line does not name what is set");
+      await tap(toggle);
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.value === "e2e-name"`), 4))) failed("the workspace name was lost across folding");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".new-worktree .start-summary-effects li")].some((li) => li.textContent.includes("e2e-name"))`), 4))) failed("the summary's effects do not mention e2e-name");
+    },
+    expect: [".new-worktree .start-summary", ".new-worktree .start-options-fold"],
+  });
+  await screen("worktree-invalid", {
+    open: async () => {
+      await openDialog();
+      await tab("new");
+      await evaluate(`(() => { const i = document.querySelector(".new-worktree .nw-details input.mono"); if (!i) return false; i.focus(); i.select(); return true; })()`);
+      await send("Input.insertText", { text: "bad..name" });
+      if (!(await until(() => present(".new-worktree .nw-note.is-error"), 4))) failed("an invalid branch shows no error under the branch");
+      check(await evaluate(`document.querySelector(".new-worktree .nw-create")?.disabled === true`), "Create is enabled with an invalid branch");
+      check(await evaluate(`!document.querySelector(".new-worktree .start-summary")`), "the summary shows with an invalid branch");
+    },
+    expect: [".new-worktree .nw-note.is-error", ".new-worktree .nw-create"],
+  });
+  await screen("worktree-filtered", {
+    open: async () => {
+      await openDialog();
+      await tab("branch");
+      if (!(await until(() => present(".new-worktree .nw-row"), 8))) failed("the Branch tab lists no rows");
+      await evaluate(`document.querySelector(".new-worktree .nw-search input")?.focus()`);
+      await send("Input.insertText", { text: "zzz-no-such" });
+      if (!(await until(() => present(".new-worktree .nw-empty .linkish"), 4))) failed("a search that hides every row offers no Clear the search");
+    },
+    expect: [".new-worktree .nw-empty .linkish"],
+    close: async () => {
+      await tap(".new-worktree .nw-empty .linkish");
+      if (!(await until(() => present(".new-worktree .nw-row"), 4))) failed("Clear the search did not bring the rows back");
+      await closeAll();
+    },
+  });
+  await screen("worktree-empty-prs", {
+    open: async () => {
+      listsEmpty = true;
+      await openDialog();
+      await tab("pr");
+      if (!(await until(() => present(".new-worktree .nw-empty .linkish"), 8))) failed("an empty PR tab offers no Start a new branch instead");
+    },
+    expect: [".new-worktree .nw-empty .linkish"],
+    close: async () => {
+      await tap(".new-worktree .nw-empty .linkish");
+      if (!(await until(() => evaluate(`document.querySelector('.new-worktree .nw-tabs [data-mode="new"]')?.getAttribute("aria-selected") === "true"`), 4))) failed("Start a new branch instead did not switch to New");
+      await closeAll();
+      listsEmpty = false;
+    },
+  });
+  await screen("worktree-setup-ask", {
+    open: async () => {
+      dressSetupAsk = true;
+      await openDialog();
+      await tab("new");
+      if (!(await until(() => present(".new-worktree .nw-setup"), 8))) failed("the setup row did not show for a project that asks");
+      await tap(".new-worktree .nw-create");
+      if (!(await until(() => present(".new-worktree .nw-setup .nw-note.is-error"), 4))) failed("Create with no setup choice shows no error under the setup row");
+      check(await present(".new-worktree"), "the dialog closed after a refused setup choice");
+    },
+    expect: [".new-worktree .nw-setup .nw-note.is-error"],
+    close: async () => {
+      dressSetupAsk = false;
+      await closeAll();
+    },
   });
   await screen("worktree-project-settings", {
     open: async () => {
@@ -3055,6 +3206,22 @@ async function creatingScreens() {
     expect: [".ws-item.is-creating", ".ws-item.is-failed .linkish"],
     close: async () => {
       dressCreating = false;
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
+    },
+  });
+  await screen("sidebar-bare-machine", {
+    open: async () => {
+      dressBareMachine = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
+      await sidebarOpen();
+      if (!(await until(() => present(".machine .empty-state.small .btn"), 8))) failed("a connected machine with no workspaces offers no New workspace… button");
+    },
+    expect: [".machine .empty-state.small .btn"],
+    close: async () => {
+      dressBareMachine = false;
       await closeAll();
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
@@ -4549,9 +4716,59 @@ async function runPass() {
     close: async () => {},
   });
   await screen("review", { open: async () => palette("mode:review"), expect: [".queue-head", ".queue-item .risk-chip.is-high", ".queue-item .collide-mark"] });
+  await screen("review-empty", {
+    open: async () => {
+      dressNoReview = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await palette("mode:review");
+      if (!(await until(() => present(".queue.is-state .empty-state .btn"), 8))) failed("the empty Review place offers no Go to Agents");
+    },
+    expect: [".queue.is-state .empty-state .btn"],
+    close: async () => {
+      await tap(".queue.is-state .empty-state .btn");
+      if (!(await until(() => present(".pane-area"), 4))) failed("Go to Agents did not open the Agents mode");
+      dressNoReview = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await closeAll();
+    },
+  });
+  await screen("review-unreachable", {
+    open: async () => {
+      dressFleet = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await palette("mode:review");
+      if (!(await until(() => present(".queue-list .notice"), 8))) failed("the Review queue does not warn about a machine it cannot list");
+      check(await evaluate(`document.querySelector(".queue-list .notice")?.textContent.includes("Away box")`), "the Review queue's warning does not name Away box");
+    },
+    expect: [".queue-list .notice", ".queue-item"],
+    close: async () => {
+      dressFleet = false;
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+    },
+  });
   await screen("code", { open: async () => palette("mode:code"), expect: [".code-mode"] });
 
-  for (const panel of ["usage", "schedules", "activity", "alerts", "arenas"]) await screen(`panel-${panel}`, { open: async () => palette(panel), expect: [".modal"], settle: 600 });
+  for (const panel of ["usage", "schedules", "activity", "alerts", "arenas"])
+    await screen(`panel-${panel}`, { open: async () => palette(panel), expect: panel === "schedules" ? [".modal", ".schedules-settings .empty-state .btn"] : [".modal"], settle: 600 });
+  await screen("schedules-overview", {
+    open: async () => {
+      dressSchedules = true;
+      await palette("schedules");
+      if (!(await until(() => present(".schedules-overview"), 8))) failed("the Automations section draws no next/latest overview");
+      if (!(await until(() => present(".schedules-overview .bad"), 4))) failed("the overview does not tone the latest failed run");
+      check(await evaluate(`document.querySelector(".schedules-overview")?.textContent.includes("Morning check")`), "the overview does not name the next automation");
+    },
+    expect: [".schedules-overview", ".schedules-overview .bad"],
+    close: async () => {
+      await closeAll();
+      dressSchedules = false;
+    },
+  });
   // the plan limits seen coming: the 5 hours' run-out in amber, the week lasting, the held card's offer — and its run
   await screen("usage-plan-limits", {
     open: async () => {
@@ -4879,6 +5096,7 @@ try {
       { urlPattern: "*/api/usage/days*", requestStage: "Request" },
       { urlPattern: "*/api/panes/wake*", requestStage: "Request" },
       { urlPattern: "*/api/jobs/e2e-wake-1*", requestStage: "Request" },
+      { urlPattern: "*/api/schedules", requestStage: "Request" },
     ],
   });
   await send("Page.navigate", { url: `${base}/?token=${encodeURIComponent(token)}&machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { badBranch, createWords, fill, folderFor, fromPR, pickOf, planOf, slug, titleSlug, type Pick, type Where } from "./plan";
-import { baseChoices, emptyWords, items, jumpFor, parseRef, prFor, repositoriesOf, tilde, type Lists, type Source } from "./sources";
+import { baseChoices, emptyOf, items, jumpFor, parseRef, prFor, repositoriesOf, tilde, type Lists, type Source } from "./sources";
 import type { Machine, Session } from "../api";
 
 const src: Source = {
@@ -51,15 +51,17 @@ describe("the rows", () => {
     expect(jumpFor("issue", "#212", lists)).toBeNull();
     expect(jumpFor("branch", "https://github.com/acme/storefront/pull/5", null)).toBe("pr");
   });
-  it("says why a list is empty", () => {
-    expect(emptyWords("branch", null, true, "", null)).toBe("Reading branches…");
-    expect(emptyWords("issue", { ...src, github: "" }, false, "", null)).toBe("This repository's origin isn't on GitHub.");
-    expect(emptyWords("pr", src, false, "", null)).toBe("Loading from GitHub…");
-    expect(emptyWords("pr", src, false, "", { issues: [], prs: [], trouble: "gh is not installed on GOG" })).toBe("gh is not installed on GOG");
-    expect(emptyWords("branch", src, false, "", lists)).toBe("Nothing matches.");
+  it("says why a list is empty and what to do about it", () => {
+    expect(emptyOf("branch", "", 0, null, true, "", null)).toEqual({ words: "Reading branches…" });
+    expect(emptyOf("issue", "", 2, { ...src, github: "" }, false, "", null)).toEqual({ words: "This repository's origin isn't on GitHub.", action: "new" });
+    expect(emptyOf("pr", "x", 1, src, false, "", null)).toEqual({ words: "Loading from GitHub…" });
     const noIssues: Lists = { issues: [], prs: [], issues_trouble: "gh on GOG answered: the 'acme/storefront' repository has disabled issues" };
-    expect(emptyWords("issue", src, false, "", noIssues)).toBe("gh on GOG answered: the 'acme/storefront' repository has disabled issues");
-    expect(emptyWords("pr", src, false, "", noIssues)).toBe("Nothing matches.");
+    expect(emptyOf("issue", "", 0, src, false, "", noIssues)).toEqual({ words: "gh on GOG answered: the 'acme/storefront' repository has disabled issues", action: "new" });
+    expect(emptyOf("pr", "zzz", 2, src, false, "", lists)).toEqual({ words: "Nothing matches “zzz”.", action: "clear" });
+    expect(emptyOf("branch", "", 0, src, false, "", lists)).toEqual({ words: "No other branch to open here.", action: "new" });
+    expect(emptyOf("issue", "", 0, src, false, "", { issues: [], prs: [] })).toEqual({ words: "No open issues in acme/storefront.", action: "new" });
+    expect(emptyOf("pr", "", 0, src, false, "", { issues: [], prs: [] })).toEqual({ words: "No open pull requests in acme/storefront.", action: "new" });
+    expect(emptyOf("branch", "", 0, src, false, "git failed", lists)).toEqual({ words: "git failed" });
   });
   it("offers the default base first", () => {
     expect(baseChoices(src)).toEqual(["origin/main", "origin/only-on-origin", "main", "fix", "local-one"]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceFor, CUSTOM, EMPTY_DRAFT, hasModelFlag, hasOptions, lastModelKey, modelChoices, modelOf, modelPlaceholder, optionsFor } from "./startOptions";
+import { choiceFor, CUSTOM, EMPTY_DRAFT, hasModelFlag, lastModelKey, modelChoices, modelOf, modelPlaceholder, optionNames, optionsFor } from "./startOptions";
 
 describe("modelChoices", () => {
   it("offers the default, the known names and a typed id for claude, nothing for the others", () => {
@@ -38,8 +38,18 @@ describe("optionsFor", () => {
     expect(optionsFor("shell", { ...EMPTY_DRAFT, prompt: "ls" })).toEqual({});
     expect(optionsFor("", { ...EMPTY_DRAFT, args: "-x" })).toEqual({});
     expect(optionsFor("pi", { ...EMPTY_DRAFT, custom: "m", args: "--yolo" })).toEqual({ args: "--yolo" });
-    expect(hasOptions("pi", { ...EMPTY_DRAFT, custom: "m" })).toBe(false);
-    expect(hasOptions("claude", { ...EMPTY_DRAFT, prompt: "go" })).toBe(true);
+  });
+});
+
+describe("optionNames", () => {
+  it("names only what the fold holds that says something", () => {
+    expect(optionNames("shell", { ...EMPTY_DRAFT, prompt: "ls" }, true)).toEqual([]);
+    expect(optionNames("", { ...EMPTY_DRAFT, args: "-x" }, true)).toEqual([]);
+    expect(optionNames("claude", EMPTY_DRAFT, true)).toEqual([]);
+    expect(optionNames("claude", { ...EMPTY_DRAFT, choice: "opus" }, true)).toEqual(["model"]);
+    expect(optionNames("claude", { ...EMPTY_DRAFT, choice: CUSTOM, custom: "m", args: " --yolo ", prompt: " go " }, true)).toEqual(["model", "arguments", "first prompt"]);
+    expect(optionNames("claude", { ...EMPTY_DRAFT, prompt: "go" }, false)).toEqual([]);
+    expect(optionNames("pi", { ...EMPTY_DRAFT, custom: "m", args: "--yolo" }, true)).toEqual(["arguments"]);
   });
 });
 

@@ -42,4 +42,8 @@
   (`CreatingRow.tsx`: a hidden folder's row says "new worktree" with no branch, its error through `redact`) —
   (`sharingDialogs.test.ts`; a rename's field keeps
   the name it changes). Nothing sent to or kept by the server changes; pushes,
-  webhooks and usage reports are not masked.
+  webhooks and usage reports are not masked. The creation summaries in both
+  dialogs (the New worktree confirmation bar and its error, the New workspace
+  summary), the worktree source list's empty words and errors, and the
+  Review's unreachable-machine notice go through the same redaction;
+  the Options fold's collapsed line names the fields, not their values.

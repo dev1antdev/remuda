@@ -10,7 +10,7 @@ import { StartOptionsFields } from "../dialogs";
 import type { Draft } from "../startOptions";
 import type { Plan } from "./plan";
 
-export function Details({ branch, onBranch, note, error, name, onName, namePlaceholder, agents, agent, onAgent, draft, onDraft, onRecipe, machine, setup, run, onRun }: {
+export function Details({ branch, onBranch, note, error, name, onName, namePlaceholder, agents, agent, onAgent, draft, onDraft, onRecipe, machine, setup, run, onRun, setupError }: {
   branch: string;
   onBranch: (b: string) => void;
   note: string;
@@ -25,9 +25,10 @@ export function Details({ branch, onBranch, note, error, name, onName, namePlace
   onDraft: (d: Draft) => void;
   onRecipe: (r: Recipe) => void;
   machine: string;
-  setup: string; // the setup script on one line, "" when the project has none
+  setup: string; // the setup script on one line, "" when the project has none or the plan opens a checkout
   run: boolean | null; // null: the project asks every time and nothing is chosen yet
   onRun: (run: boolean) => void;
+  setupError?: string; // why the setup choice was refused, under the Run / Skip row
 }) {
   const shell = agent === "shell" || agent === "";
   return (
@@ -39,10 +40,6 @@ export function Details({ branch, onBranch, note, error, name, onName, namePlace
         <span className={`nw-note${error ? " is-error" : ""}`} aria-live="polite">
           {note || " "}
         </span>
-      </label>
-      <label>
-        {t("Workspace name")}
-        <input value={name} placeholder={namePlaceholder} onChange={(e) => onName(e.target.value)} />
       </label>
       <label>
         <span>
@@ -60,7 +57,22 @@ export function Details({ branch, onBranch, note, error, name, onName, namePlace
           <textarea value={draft.prompt} rows={3} placeholder={t("What the agent should start on")} onChange={(e) => onDraft({ ...draft, prompt: e.target.value })} />
         </label>
       )}
-      <StartOptionsFields kind={shell ? "shell" : agent} draft={draft} agents={agents} machine={machine} onChange={onDraft} onRecipe={onRecipe} prompt={false} />
+      <StartOptionsFields
+        kind={shell ? "shell" : agent}
+        draft={draft}
+        agents={agents}
+        machine={machine}
+        onChange={onDraft}
+        onRecipe={onRecipe}
+        prompt={false}
+        extra={
+          <label>
+            {t("Workspace name")}
+            <input value={name} placeholder={namePlaceholder} onChange={(e) => onName(e.target.value)} />
+          </label>
+        }
+        extraSet={name.trim() ? [t("name")] : []}
+      />
       {setup && (
         <div className="nw-setup">
           <span className="nw-setup-label">
@@ -78,6 +90,11 @@ export function Details({ branch, onBranch, note, error, name, onName, namePlace
               {setup}
             </code>
           </div>
+          {setupError && (
+            <span className="nw-note is-error" aria-live="polite">
+              {setupError}
+            </span>
+          )}
         </div>
       )}
     </div>
