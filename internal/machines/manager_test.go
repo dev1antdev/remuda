@@ -262,7 +262,7 @@ func TestARemovalOfOneAlreadyRemovedLocksNothing(t *testing.T) {
 }
 
 func TestTwoAddsAtOnceMakeOneMachine(t *testing.T) {
-	m := NewManager(t.TempDir(), nil, false)
+	m := newTestManager(t.TempDir())
 	t.Cleanup(m.Close)
 	var wg sync.WaitGroup
 	made := make(chan int, 8)
