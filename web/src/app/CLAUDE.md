@@ -83,9 +83,12 @@
   only writes. `holdShown` (New worktree's Create, before the request) writes the pane on screen into `requested` when
   none was asked for, so a background worktree never takes its place — an action at the press, not an effect.
   `current.ts` derives the shown pane from the requested
-  one, falling back to the first agent pane, never the floating
-  terminal's shell (`shownPane.ts`, tested) — nothing fixes selection up
-  in effects. `url.ts`: the address bar follows the store once the roster has answered (before that a link's pane stays in the address rather than being dropped for a moment)
+  one; while the requested pane is gone, the pane last on screen stays while the roster has it, else the nearest to
+  it — another pane of its split tab, else another tab of its workspace (to the right, else the left, as a click on
+  a tab opens it), else the workspace beside it in the same folder (the card below, else above, in the sidebar's
+  order as it was drawn), else the card beside it on the same machine — else the first agent pane, never the floating
+  terminal's shell (`shownPane.ts`, tested; `lastShown` in `current.ts` is that one memory, and `requested` is never
+  rewritten) — nothing fixes selection up in effects. `url.ts`: the address bar follows the store once the roster has answered (before that a link's pane stays in the address rather than being dropped for a moment)
   (`?machine=&pane=&mode=&lens=`, `history.replaceState`; `addressFor`, tested, reads the query as text, since Safari 16's URLSearchParams has no `size` and every address there once came out as `/`) and is read
   once at load, so a link or a reload lands on the same pane in the same
   lens; `?panel=` (one of `panelOf`'s, a push's tap) opens that panel
