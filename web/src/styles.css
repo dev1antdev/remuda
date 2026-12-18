@@ -4615,15 +4615,15 @@ body.is-resizing iframe {
 .keybar {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+  gap: var(--sp-4);
+  padding: var(--sp-8) var(--sp-8) calc(var(--sp-8) + env(safe-area-inset-bottom));
   background: var(--bg-raised);
   border-top: 1px solid var(--line);
 }
 
 .keybar-row {
   display: flex;
-  gap: 5px;
+  gap: var(--sp-4);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -4632,28 +4632,50 @@ body.is-resizing iframe {
   height: 0;
 }
 
+/* the fade at an end that still holds keys off screen: a mask reads only alpha */
+.keybar-row[data-more~="start"] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--sp-24));
+}
+
+.keybar-row[data-more~="end"] {
+  mask-image: linear-gradient(to left, transparent, currentColor var(--sp-24));
+}
+
+.keybar-row[data-more~="start"][data-more~="end"] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--sp-24), currentColor calc(100% - var(--sp-24)), transparent);
+}
+
+.keybar-group {
+  display: flex;
+  gap: var(--sp-4);
+  flex-shrink: 0;
+}
+
+.keybar-group + .keybar-group {
+  border-left: 1px solid var(--line);
+  padding-left: var(--sp-4);
+}
+
 .keybar .key {
-  height: 30px;
-  min-width: 38px;
-  padding: 0 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-input);
+  height: var(--ctl-sm);
+  min-width: var(--ctl-sm);
+  padding: 0 var(--sp-8);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: var(--bg-quiet);
   color: var(--fg);
   font-family: var(--mono);
   font-size: var(--fs-13);
   flex-shrink: 0;
-  box-shadow: var(--inset-top), 0 1px 0 var(--shadow-ink);
   transition: background var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .keybar .key:hover {
-  background: var(--bg-hover);
+  background: var(--bg-quiet-hover);
 }
 
 .keybar .key:active {
   transform: translateY(1px);
-  box-shadow: none;
 }
 
 .keybar .key:disabled {
@@ -4662,18 +4684,17 @@ body.is-resizing iframe {
 }
 
 .keybar .key.kb-wide {
-  min-width: 64px;
+  min-width: calc(var(--ctl-sm) * 2);
 }
 
 .keybar .key.kb-on {
   background: var(--accent-soft);
-  border-color: var(--accent-ring);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
   color: var(--accent-ink);
 }
 
-.keybar-row2 button {
-  height: 26px;
-  padding: 0 9px;
+.keybar-row2 .key {
+  height: var(--ctl-xs);
   color: var(--fg-dim);
   font-size: var(--fs-12);
 }
@@ -6196,13 +6217,6 @@ ul.pick-list {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tasks-search {
-  width: 200px;
-  max-width: 40vw;
-  border-radius: 99px;
-  padding: 0 14px;
 }
 
 .tasks-list {
@@ -8766,6 +8780,26 @@ rect.ribbon-s.is-shown {
   body:has(.composer textarea:focus) .rail {
     display: none;
   }
+
+  /* a short touch screen: the key bar lies in one line, row 1 whole and row 2 scrolling beside it */
+  .keybar {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-8);
+  }
+
+  .keybar-row {
+    min-width: 0;
+  }
+
+  .keybar-row:not(.keybar-row2) {
+    flex: 0 1 auto;
+  }
+
+  .keybar-row2 {
+    flex: 1 1 0;
+    min-width: calc(var(--ctl-lg) * 3);
+  }
 }
 
 /* ---- mobile ---- */
@@ -8833,17 +8867,6 @@ rect.ribbon-s.is-shown {
     flex-basis: 100%;
   }
 
-  /* the search takes a row of its own with the head's icon buttons beside it, never a row each */
-  .tasks-head h1:has(+ .tasks-search) {
-    flex-basis: 100%;
-  }
-
-  .tasks-search {
-    flex: 1 1 calc(100% - 112px);
-    width: auto;
-    min-width: 0;
-    max-width: none;
-  }
 
   .board {
     padding: 0 12px 12px;
@@ -8891,10 +8914,13 @@ rect.ribbon-s.is-shown {
     padding-right: 8px;
   }
 
+  .keybar .key,
+  .keybar-row2 .key {
+    height: var(--ctl);
+  }
+
   .keybar .key {
-    height: 34px;
-    padding: 0 12px;
-    font-size: var(--fs-13);
+    padding: 0 var(--sp-12);
   }
 }
 
@@ -8943,9 +8969,10 @@ rect.ribbon-s.is-shown {
     height: 32px;
   }
 
-  .keybar .key {
-    height: 40px;
-    min-width: 42px;
+  .keybar .key,
+  .keybar-row2 .key {
+    height: var(--ctl-lg);
+    min-width: var(--ctl-lg);
   }
 
   .ws-main,
@@ -12478,8 +12505,10 @@ body:has(.status-bar) .toasts {
   animation: pop var(--fast) var(--ease);
 }
 
-/* ---- Settings (features/settings/SettingsDialog.tsx): the list of sections beside the one picked ---- */
+/* ---- Settings (features/settings/SettingsDialog.tsx): the list of sections beside the one picked at a desk; on a
+   phone one full-screen view at a time — the index (search and the groups) or a section with Back, Find and Close ---- */
 .modal.settings-dialog {
+  width: min(96vw, 1000px);
   height: min(84dvh, 700px);
   padding: 0;
   gap: 0;
@@ -12495,7 +12524,67 @@ body:has(.status-bar) .toasts {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 10px 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.settings-find {
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.settings-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.settings-hit:hover,
+.settings-hit.on {
+  background: var(--bg-active);
+}
+
+.settings-hit .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--fg-dim);
+}
+
+.settings-hit-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.settings-hit-name {
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+
+.settings-hit-where {
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
 }
 
 .settings-nav {
@@ -12503,10 +12592,11 @@ body:has(.status-bar) .toasts {
   flex-direction: column;
   gap: 16px;
   min-height: 0;
-  padding: 14px 10px 16px;
-  overflow-y: auto;
-  border-right: 1px solid var(--line);
-  background: var(--bg-raised);
+  padding: 0;
+}
+
+.settings-nav[hidden] {
+  display: none;
 }
 
 .settings-nav-group {
@@ -12526,7 +12616,18 @@ body:has(.status-bar) .toasts {
 }
 
 .settings-nav-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
   padding: 0 10px 5px;
+}
+
+.settings-nav-scope {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--fg-dim);
 }
 
 .btn.settings-nav-item {
@@ -12553,6 +12654,10 @@ body:has(.status-bar) .toasts {
   color: inherit;
 }
 
+.settings-nav-go {
+  display: none;
+}
+
 .settings-nav-label {
   min-width: 0;
   overflow: hidden;
@@ -12565,6 +12670,29 @@ body:has(.status-bar) .toasts {
   min-height: 0;
   padding: 18px 22px 22px;
   overflow-y: auto;
+}
+
+.settings-pane:focus {
+  outline: none;
+}
+
+.settings-scope {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+/* the row a setting's search found: marked for a moment, with the focus on it */
+.settings-pane .is-found {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  transition: background var(--base) var(--ease), outline-color var(--base) var(--ease);
 }
 
 .settings-section {
@@ -12601,50 +12729,58 @@ body:has(.status-bar) .toasts {
   border-top: 0;
 }
 
-/* on a phone the list is a row of chips over the section, the one on screen brought into view */
-@media (max-width: 700px) {
+/* on a phone Settings fills the screen: the index (search and the groups) or a section, one at a time */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
   .modal.settings-dialog {
-    height: min(88dvh, 760px);
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .settings-dialog > .modal-head {
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  }
+
+  .settings-dialog > .modal-head h2 > .icon {
+    display: none;
   }
 
   .settings-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
-  .settings-nav {
-    flex-direction: row;
-    gap: 6px;
-    padding: 10px 12px;
-    overflow: auto hidden;
+  .settings-body[data-view="section"] .settings-side {
+    display: none;
+  }
+
+  .settings-body[data-view="index"] .settings-pane {
+    display: none;
+  }
+
+  .settings-side {
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
     border-right: 0;
-    border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-  }
-
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .settings-nav-group {
-    display: contents;
-  }
-
-  .settings-nav-head {
-    display: none;
   }
 
   .btn.settings-nav-item {
-    width: auto;
-    gap: 7px;
-    padding: 0 12px;
-    border-radius: var(--r-xl);
-    background: var(--bg-quiet);
-    white-space: nowrap;
+    height: auto;
+    min-height: var(--ctl-lg);
+    gap: 10px;
+  }
+
+  .settings-nav-go {
+    display: inline-flex;
+    margin-left: auto;
+    color: var(--fg-dim);
   }
 
   .settings-pane {
-    padding: 14px 16px 18px;
+    padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
   }
 }
 
@@ -12802,10 +12938,7 @@ body:has(.status-bar) .toasts {
 .accent-swatches {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 2px;
-  max-width: 220px;
-  flex-shrink: 0;
 }
 
 .accent-swatch .swatch {
@@ -12818,20 +12951,153 @@ body:has(.status-bar) .toasts {
   box-shadow: 0 0 0 2px var(--bg-overlay), 0 0 0 3.5px var(--accent);
 }
 
-@media (max-width: 920px) {
-  .accent-swatches {
-    max-width: 160px;
-  }
-}
-
-/* the dark and the light theme as rows of cards (features/settings/ThemePicker.tsx): each a little window in the theme's
-   own colours, set inline from lib/theme.ts, with its name under it */
-.settings-dialog .settings-row.settings-themes {
+/* the mode as a System / Light / Dark switch across the row (features/settings/LookSection.tsx) */
+.settings-dialog .settings-row.look-mode {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
+.look-mode-switch {
+  align-self: stretch;
+}
+
+.look-mode-switch > button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* the dark, light and accent rows that open their gallery on demand: a face, the words, the current choice, a chevron */
+.look-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.btn.look-pick {
+  height: auto;
+  min-height: var(--ctl-lg);
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--sp-12);
+  padding: var(--sp-4) var(--sp-8);
+  white-space: normal;
+  text-align: left;
+}
+
+.look-pick-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 1px solid;
+  border-radius: var(--r-sm);
+}
+
+.look-pick-face > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.swatch.look-pick-swatch {
+  width: 18px;
+  height: 18px;
+  margin-inline: 10px;
+}
+
+.look-pick-name {
+  font-size: var(--fs-13);
+}
+
+.look-pick-value {
+  margin-left: auto;
+  font-size: var(--fs-13);
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+}
+
+.look-pick > .icon:last-child {
+  flex-shrink: 0;
+  color: var(--fg-dim);
+}
+
+.look-gallery {
+  padding: 0 2px 4px;
+}
+
+/* the sample chat in the theme being worn (features/settings/ThemePreview.tsx): every colour is a page token */
+.theme-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.theme-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.theme-preview-agent {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.theme-preview-when {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+.theme-preview-text {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--fg);
+}
+
+.theme-preview-run {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-12);
+  min-height: var(--ctl);
+  border-radius: var(--r-md);
+  background: var(--bg-input);
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+
+.theme-preview-run code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.theme-preview-ok {
+  flex-shrink: 0;
+  color: var(--green-ink);
+}
+
+.theme-preview-took {
+  flex-shrink: 0;
+  color: var(--fg-dim);
+}
+
+.theme-preview-go {
+  flex-shrink: 0;
+  color: var(--accent-ink);
+}
+
+/* the dark and the light theme as rows of cards (features/settings/ThemePicker.tsx): each a little window in the theme's
+   own colours, set inline from lib/theme.ts, with its name under it */
 .theme-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
@@ -15817,11 +16083,73 @@ button.pr-line:hover {
   margin-top: 4px;
 }
 
-/* ---- the Jira mode (features/jira/Jira.tsx): the issues, the one open and the ways to hand it to an agent ---- */
+/* ---- the Jira mode (features/jira/JiraMode.tsx): the search first, the filter behind Filter, the issues, the one
+   open and the ways to hand it to an agent ---- */
+.jira-head h1 {
+  flex: 0 0 auto;
+}
+
+.jira-search {
+  flex: 1 1 320px;
+  max-width: 720px;
+}
+
+/* the clear button keeps its room while the search is empty */
+.jira-search:has(input:placeholder-shown) .icon-btn {
+  visibility: hidden;
+}
+
+.jira-filter-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* the dot beside the Filter button's words says the list is read with a custom JQL */
+.jira-filter-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: var(--accent-ink);
+}
+
+.jira-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: 0 20px 8px;
+}
+
+.jira-filter-row {
+  display: flex;
+  gap: var(--sp-8);
+}
+
 .jira-jql {
   flex: 1;
-  min-width: 120px;
+  min-width: 0;
   font-family: var(--mono);
+  resize: vertical;
+}
+
+.jira-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+}
+
+.jira-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.jira-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .jira-row .jira-chip {
@@ -15829,11 +16157,17 @@ button.pr-line:hover {
   flex-shrink: 0;
 }
 
-.jira-row-type,
-.jira-row-who {
-  font-size: var(--fs-11);
-  color: var(--fg-dim);
+.jira-row-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+.jira-row.is-skeleton {
+  cursor: default;
 }
 
 .jira-more {
@@ -15862,10 +16196,23 @@ button.pr-line:hover {
   gap: 8px;
 }
 
+/* the launch foot stays at the panel's bottom over the scrolling description, edge to edge and flush to the bottom:
+   the panel gives up its own bottom padding so the foot's background reaches the screen's foot */
+.jira-detail {
+  padding-bottom: 0;
+}
+
 .jira-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  margin-inline: -18px;
+  padding-inline: 18px;
+  padding-bottom: var(--sp-16);
+  background: var(--bg-raised);
 }
 
 .jira-place {
@@ -15876,8 +16223,58 @@ button.pr-line:hover {
   color: var(--fg-dim);
 }
 
+.jira-start-why {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
 .jira-actions {
   flex-wrap: wrap;
+}
+
+.jira-start {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.jira-send {
+  flex: 0 0 auto;
+}
+
+/* a phone: the title, the search, then the Filter button and Refresh on one row; the JQL field stacks above Reset;
+   the launch foot's own padding carries the safe area */
+@media (max-width: 768px) {
+  .jira-head h1 {
+    flex-basis: 100%;
+  }
+
+  .jira-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .jira-filter-btn {
+    flex: 1 1 auto;
+  }
+
+  .jira-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .jira-foot {
+    padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom));
+  }
+
+  /* the error's buttons take a line of their own under Jira's words */
+  .tasks-notice {
+    flex-wrap: wrap;
+  }
+
+  .jira-notice-actions {
+    flex: 1 1 100%;
+  }
 }
 
 /* ---- backups (features/settings/BackupSection.tsx): the cockpit's state copied to another machine ---- */
@@ -17772,7 +18169,8 @@ button.pr-line:hover {
 }
 
 /* the search is a field of the design system's own, its icon beside it as the palette's is */
-.issue-search {
+.issue-search,
+.jira-search {
   display: flex;
   flex: 1 1 240px;
   align-items: center;
@@ -17782,6 +18180,7 @@ button.pr-line:hover {
 }
 
 .issue-search input,
+.jira-search input,
 .issue-repos-filter input {
   flex: 1;
   min-width: 0;

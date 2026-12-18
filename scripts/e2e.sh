@@ -151,4 +151,8 @@ if [ -z "${E2E_SMOKE_ONLY:-}" ]; then
   E2E_URL="http://127.0.0.1:$port" E2E_CDP="http://127.0.0.1:$cdp" E2E_TOKEN=$token E2E_OUT=$out E2E_TMP=$tmp E2E_JIRA="http://127.0.0.1:$jiraport" \
     node "$root/e2e/display.mjs"
 fi
+if grep -q '^WRITE ' "$tmp/jira.log"; then
+  fail "remuda wrote to Jira: $(grep '^WRITE ' "$tmp/jira.log" | head -3)"
+fi
+say "Jira read only"
 say "ok"

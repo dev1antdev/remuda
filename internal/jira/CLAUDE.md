@@ -55,13 +55,24 @@
   `features/jira/jira.ts` (tested: `issueTone`, `issueWords`,
   `issueTitle`, `branchNamesIssue`, `keyOf`), `features/jira/JiraSection.tsx`
   in Settings (site, account, token, Save that tests, Test, Remove), and
-  the mode: `JiraMode.tsx` (the JQL field kept as `jira.jql`, the search,
-  the list, the detail, Refresh), `JiraDetail.tsx` (the description
-  through `ui/Markdown`, Start agent, Send to agent, Send for grooming,
-  Open in Jira), `prompt.ts` (tested: `jiraPrompt` ending with
-  `JIRA_GUARD` from `lib/guard.ts`, `jiraBranch` as `key-slug`, the key
-  the branch is named after), `place.ts` (tested: `startPlaces` the very
-  repositories the New worktree dialog accepts, `rememberedPlace` under
-  `jira.start` per site and project — nothing preselected when the saved
-  one is gone), `api.ts`. The mode is mounted as `<Jira key={site}>`, so a
-  site changed in Settings drops every read and the open issue with it.
+  the mode: `JiraMode.tsx` (the JQL kept as `jira.jql` and its draft, the
+  search and its debounce, the list's states over `useQuery(…, { keep:
+  true })`, the detail, Refresh), `JiraHead.tsx` (the search first — key,
+  link or words — then the Filter button naming the scope in words, "My
+  open issues" or "Custom JQL" with `.jira-filter-dot` for a custom one,
+  and the JQL field behind it: Enter or blur applies, Shift+Enter breaks
+  the line, Esc undoes, Reset returns to the default list), `JiraList.tsx`
+  (two-line rows — key chip and summary, then status, assignee or
+  "unassigned", type — and `JiraSkeleton` on the first read),
+  `filter.ts` (tested: `DEFAULT_JQL`, `isCustom`, `scopeName`,
+  `emptyWords`, `startReason`, `listState`), `JiraDetail.tsx` (the
+  description through `ui/Markdown`, Open in Jira and Close in its head,
+  the sticky foot: Start in, the reason Start agent cannot run as visible
+  text, Start agent, and a "Send to an agent…" menu for work or for
+  grooming), `prompt.ts` (tested: `jiraPrompt` ending with `JIRA_GUARD`
+  from `lib/guard.ts`, `jiraBranch` as `key-slug`, the key the branch is
+  named after), `place.ts` (tested: `startPlaces` the very repositories
+  the New worktree dialog accepts, `rememberedPlace` under `jira.start`
+  per site and project — nothing preselected when the saved one is gone),
+  `api.ts`. The mode is mounted as `<Jira key={site}>`, so a site changed
+  in Settings drops every read and the open issue with it.

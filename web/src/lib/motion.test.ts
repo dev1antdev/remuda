@@ -70,7 +70,7 @@ function splitTopLevel(value: string): string[] {
 }
 
 const TOKENS = ["var(--press)", "var(--fast)", "var(--base)", "var(--slow)"];
-const PROPERTIES = ["opacity", "transform", "translate", "scale", "background", "background-color", "color", "border-color", "box-shadow", "filter"];
+const PROPERTIES = ["opacity", "transform", "translate", "scale", "background", "background-color", "color", "border-color", "outline-color", "box-shadow", "filter"];
 const LOOPS = ["spin", "pulse", "shimmer"];
 const ENTRIES = ["pop", "pop-in", "rise", "fade-in", "toast-in"];
 

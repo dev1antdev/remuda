@@ -14,7 +14,7 @@ let openDialogs = 0;
 // once its own opener has left the page with it (the palette's field, for a dialog the palette opened)
 const returnsTo = new WeakMap<Element, HTMLElement | null>();
 
-export function Dialog({ title, icon, size = "sm", as = "div", onClose, onSubmit, controls, children, className, labelledBy }: {
+export function Dialog({ title, icon, size = "sm", as = "div", onClose, onSubmit, controls, lead, children, className, labelledBy }: {
   title?: ReactNode;
   icon?: IconName;
   size?: "sm" | "md" | "lg";
@@ -22,6 +22,7 @@ export function Dialog({ title, icon, size = "sm", as = "div", onClose, onSubmit
   onClose: () => void;
   onSubmit?: (e: FormEvent) => void;
   controls?: ReactNode; // header controls, left of the X
+  lead?: ReactNode; // a control before the title, e.g. Settings' Back on a phone
   children: ReactNode;
   className?: string;
   labelledBy?: string; // when the title is rendered by the caller
@@ -68,8 +69,9 @@ export function Dialog({ title, icon, size = "sm", as = "div", onClose, onSubmit
         tabIndex={-1}
         onSubmit={onSubmit}
       >
-        {(title || controls) && (
+        {(title || controls || lead) && (
           <div className="modal-head">
+            {lead}
             {title && (
               <h2 id={id}>
                 {icon && <Icon name={icon} size={16} />} {title}
