@@ -139,10 +139,12 @@
   --z-menu: 40;
   --z-select: 60;
 
-  /* motion */
+  /* motion — a press, a hover or a floating surface, a disclosure or a dialog, a drawer or a toast (docs/design.md) */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --press: 90ms;
   --fast: 120ms;
   --base: 180ms;
+  --slow: 220ms;
 
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
@@ -1265,6 +1267,7 @@ button {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -1297,7 +1300,7 @@ button {
   background: transparent;
   color: var(--fg-dim);
   flex-shrink: 0;
-  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .icon-btn.sm {
@@ -1372,7 +1375,7 @@ a.btn {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), filter var(--fast) var(--ease), transform var(--fast) var(--ease);
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), filter var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .btn:hover:not(:disabled) {
@@ -1426,7 +1429,7 @@ a.btn {
   color: var(--on-accent);
   font-weight: 600;
   box-shadow: var(--inset-top), var(--shadow-sm);
-  transition: filter var(--fast) var(--ease), transform var(--fast) var(--ease), opacity var(--fast);
+  transition: filter var(--fast) var(--ease), transform var(--press) var(--ease), opacity var(--fast);
 }
 
 .btn.primary:hover:not(:disabled),
@@ -3798,26 +3801,9 @@ body.is-resizing iframe {
   min-width: 2.5em;
 }
 
-/* a folder's icon glows softly while one of its agents works; under reduced motion it holds a still ring */
+/* a folder's icon wears a still accent ring while one of its agents works */
 .ws-folder-head.is-working .folder-icon {
-  animation: icon-glow 2.4s ease-in-out infinite;
-}
-
-@keyframes icon-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 1px var(--accent-soft);
-  }
-  50% {
-    box-shadow: 0 0 6px 2px var(--accent-ring);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ws-folder-head.is-working .folder-icon {
-    animation: none !important;
-    box-shadow: 0 0 0 1px var(--accent-ring);
-  }
+  box-shadow: 0 0 0 1px var(--accent-ring);
 }
 
 /* a plan window in the machine's ⓘ, in the tone its use earns */
@@ -4658,7 +4644,7 @@ body.is-resizing iframe {
   font-size: var(--fs-13);
   flex-shrink: 0;
   box-shadow: var(--inset-top), 0 1px 0 var(--shadow-ink);
-  transition: background var(--fast) var(--ease), transform var(--fast) var(--ease);
+  transition: background var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .keybar .key:hover {
@@ -7311,7 +7297,7 @@ ul.pick-list {
 }
 
 .chat-denied-toggle .icon {
-  transition: transform var(--fast) var(--ease);
+  transition: transform var(--base) var(--ease);
 }
 
 .chat-denied-toggle[aria-expanded="true"] .icon {
@@ -8091,6 +8077,15 @@ button.usage-row:hover {
   animation: turn-hit 2.6s var(--ease);
 }
 
+/* under reduced motion a found turn holds a still ring while it is the hit */
+@media (prefers-reduced-motion: reduce) {
+  .turn.turn-hit {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent-ring);
+    background: var(--accent-soft);
+  }
+}
+
 /* the session's timeline over the chat: prompts and answers in time, the moments worth a look marked */
 .timeline {
   display: flex;
@@ -8729,7 +8724,7 @@ rect.ribbon-s.is-shown {
     left: 0;
     width: min(82vw, 320px);
     transform: translateX(-100%);
-    transition: transform 0.22s var(--ease);
+    transition: transform var(--slow) var(--ease);
     padding-top: env(safe-area-inset-top);
     box-shadow: var(--shadow-lg);
     border-right: 0;
@@ -9723,7 +9718,7 @@ body:has(.status-bar) .toasts {
   font-size: var(--fs-13);
   box-shadow: var(--shadow-md);
   pointer-events: auto;
-  animation: toast-in var(--base) var(--ease);
+  animation: toast-in var(--slow) var(--ease);
 }
 
 /* a toast comes in from the corner it lives in */
@@ -16735,7 +16730,7 @@ button.pr-line:hover {
 .tool-chevron {
   flex-shrink: 0;
   color: var(--fg-faint);
-  transition: transform var(--fast) var(--ease);
+  transition: transform var(--base) var(--ease);
 }
 
 .tool-row[open] > summary .tool-chevron {

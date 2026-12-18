@@ -100,8 +100,16 @@ that stands out.
 - Depth: `--shadow-sm` (a filled button), `--shadow-md` (anything floating), `--shadow-lg` (dialogs, drawers);
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
   `--z-dialog` < `--z-menu` < `--z-select`.
-- Motion: `--ease` with `--fast` (120 ms, hover and press) or `--base` (180 ms, appearing). A floating surface grows
-  out of the button it hangs from; a toast slides in from its corner. `prefers-reduced-motion` stills it all.
+- Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
+  a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
+  or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,
+  borders and shadows change in place, and nothing changes a width, a height or a position, so nothing moves under the
+  pointer and the terminal never refits mid-animation. A floating surface grows out of the button it hangs from; a
+  toast slides in from its corner. A loop runs only for something under way — a spinner, the braille working mark, an
+  alert's pulse, a working dot, the microphone, a loading shimmer — never as decoration: a working folder's icon wears
+  a still `--accent-ring`. `prefers-reduced-motion` stills it all: transitions and entries settle at once, every loop
+  rests (a spinner's glyph, the braille mark's first frame, a steady "?"), the shimmer is a quiet fill, a found turn a
+  still ring, and the words beside carry the progress.
 
 ## Layout
 

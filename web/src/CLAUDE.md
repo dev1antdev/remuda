@@ -84,8 +84,9 @@
   `lib/look.ts` holds the keys, the scales and the stacks, its test
   reads the stylesheet so the numbers cannot drift), a layer
   ladder (`--z-drawer` < `--z-dialog` < `--z-menu` < `--z-select`), three
-  shadows, `--ease`/`--fast`/`--base` for motion (and
-  `prefers-reduced-motion`). How to use all of it — the button families,
+  shadows, `--ease` with `--press`/`--fast`/`--base`/`--slow` for motion
+  (and `prefers-reduced-motion`: every loop rests, guarded by
+  `lib/motion.test.ts`). How to use all of it — the button families,
   `.on`, fields, rows, cards, badges, dots, the few context rules — is
   `docs/design.md`, the design book (`lib/designDoc.test.ts` checks every
   token and class it names against this stylesheet). Why two of its rules

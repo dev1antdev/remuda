@@ -135,9 +135,9 @@
   spinner and the words — the count alone in a head under 300 px, a
   container query — then the finished; what does not fit wraps out of
   sight whole, the chip first to stay), so folding never hides a question;
-  an open folder keeps its counts (`StateMarks`). A folder's icon glows
-  softly while one of its agents works (`.ws-folder-head.is-working`, a
-  still ring under reduced motion). **The foot** (`SidebarFoot.tsx`, sticky at
+  an open folder keeps its counts (`StateMarks`). A folder's icon wears
+  a still accent ring while one of its agents works
+  (`.ws-folder-head.is-working`). **The foot** (`SidebarFoot.tsx`, sticky at
   the bottom of the sidebar): "5 agents · 2 need you" across the
   connected machines (`fleetTally`), the second part a `linkish` to the
   one that waited longest. **The orders** (pref `radar`, the sidebar's ⋯
@@ -277,7 +277,8 @@
   Timelapse, and Devices (the signed-in devices and, under them, the agents' keys — they read the roster and a recap
   and post their agents' progress lines — and the viewer links, a soft-red Revoke each);
   one spinner clock for
-  the braille frames and the pulsing question). A finished or
+  the braille frames and the pulsing question, which holds its first frame
+  and a steady "?" under reduced motion). A finished or
   idle workspace's second line says what the agent answered
   (`pane.said` from the roster), in the quiet colour and in its
   tooltip; the card's height and its other parts stay where they are.
