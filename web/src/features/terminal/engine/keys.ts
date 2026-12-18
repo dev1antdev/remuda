@@ -22,6 +22,14 @@ export function applyModifier(mod: Modifier, seq: string): string {
   return String.fromCharCode(upper.charCodeAt(0) & 0x1f);
 }
 
+// altArrowAsWord sends Alt+Left/Right as the word motion shells and agents bind — ESC b / ESC f on a Mac,
+// Ctrl+Left/Right elsewhere — xterm 5's rule, which xterm 6 dropped; any other sequence passes through.
+export function altArrowAsWord(seq: string, mac: boolean): string {
+  if (seq === "\x1b[1;3D") return mac ? "\x1bb" : "\x1b[1;5D";
+  if (seq === "\x1b[1;3C") return mac ? "\x1bf" : "\x1b[1;5C";
+  return seq;
+}
+
 // isFindKey is the find bar's key in the terminal lens — ⌘F on a Mac, Ctrl+Shift+F elsewhere, where Ctrl+F is the
 // shell's own — which xterm must leave to the page.
 export function isFindKey(e: { code: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }, mac: boolean): boolean {

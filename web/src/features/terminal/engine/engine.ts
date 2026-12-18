@@ -14,7 +14,7 @@ import type { OpenFile } from "@/features/files/target";
 import { installCopy } from "./copy";
 import { applyGeometry, keepFollower, type Geometry } from "./geometry";
 import { atGrid } from "./grid";
-import { applyModifier } from "./keys";
+import { altArrowAsWord, applyModifier, MAC } from "./keys";
 import { createLayer } from "./layer";
 import { provideLinks, oscLinkHandler } from "./links";
 import { interceptModes, splitTracking } from "./modes";
@@ -97,7 +97,7 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
   };
   const input = (seq: string) => {
     const m = props().modifier;
-    const out = applyModifier(m, seq);
+    const out = altArrowAsWord(applyModifier(m, seq), MAC);
     sendInput(out);
     if (m) props().onModifierUsed(); // one shot, whatever the key was: Enter and Esc take it too
   };
