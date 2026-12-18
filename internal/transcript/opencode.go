@@ -787,7 +787,7 @@ func parseOpencode(rows []map[string]string) ([]Turn, error) {
 		case "user":
 			finish()
 			promptAt, ended = at, 0
-			var out []Part
+			out := []Part{}
 			if data.Text != "" {
 				out = append(out, Part{Type: "text", Text: data.Text, At: ts})
 			}
@@ -795,7 +795,7 @@ func parseOpencode(rows []map[string]string) ([]Turn, error) {
 			turns = append(turns, Turn{Role: "user", Ts: ts, IDs: []string{id}, Parts: out, ended: ts})
 		case "assistant":
 			if len(turns) == 0 || turns[len(turns)-1].Role != "assistant" {
-				turns = append(turns, Turn{Role: "assistant", Ts: ts, ended: ts})
+				turns = append(turns, Turn{Role: "assistant", Ts: ts, Parts: []Part{}, ended: ts})
 			}
 			turn := &turns[len(turns)-1]
 			turn.IDs = append(turn.IDs, id)

@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 
@@ -30,5 +31,17 @@ func TestPriceTurns(t *testing.T) {
 	}
 	if priced[3].Cost != 0 || priced[3].Model != "" {
 		t.Fatalf("no responses %+v", priced[3])
+	}
+}
+
+func TestPriceTurnsOfNothingIsAnEmptyArray(t *testing.T) {
+	for _, turns := range [][]transcript.Turn{nil, {}} {
+		raw, err := json.Marshal(PriceTurns(turns))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != "[]" {
+			t.Fatalf("priced %s", raw)
+		}
 	}
 }
