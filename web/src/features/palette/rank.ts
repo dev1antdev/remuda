@@ -112,12 +112,15 @@ export function paneEntries(
   return out;
 }
 
+// rank keys on a title, its keywords and, for a shell, the lack of an agent in its pane
+type Ranked = Pick<Entry, "title" | "keywords" | "pane">;
+
 // rank keeps the entries every typed word hits, the best hits first, an agent before a shell at the same
 // score, ties in the given order; nothing typed keeps them all.
-export function rank(entries: Entry[], query: string): Entry[] {
+export function rank<T extends Ranked>(entries: T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return entries;
-  const hits: { entry: Entry; score: number; index: number }[] = [];
+  const hits: { entry: T; score: number; index: number }[] = [];
   entries.forEach((entry, index) => {
     const score = scoreOf(entry, words);
     if (score > 0) hits.push({ entry, score, index });
@@ -167,11 +170,11 @@ export function arrange(all: Entry[], query: string, pins: string[], recent: str
 const sections = (...pairs: [SectionKind, Entry[]][]): Section[] =>
   pairs.filter(([, entries]) => entries.length > 0).map(([kind, entries]) => ({ kind, entries }));
 
-const shell = (entry: Entry) => (entry.pane && !entry.pane.agent ? 1 : 0);
+const shell = (entry: Ranked) => (entry.pane && !entry.pane.agent ? 1 : 0);
 
 // scoreOf adds up each word's best hit, a hit in the title counting double; a word that hits nothing drops the entry.
 // A shell counts half: its title is only its folder's name, which the agent beside it carries as a keyword.
-function scoreOf(entry: Entry, words: string[]): number {
+function scoreOf(entry: Ranked, words: string[]): number {
   const title = entry.title.toLowerCase();
   const keywords = entry.keywords.map((k) => k.toLowerCase());
   const weight = shell(entry) ? 0.5 : 1;
