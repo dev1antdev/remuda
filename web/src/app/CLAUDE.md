@@ -31,6 +31,16 @@
   Git button when the folder is not a checkout (`features/git/checkout.ts`:
   the roster's `session.branch` or the core's `worktree`; a workspace made a
   moment ago gets its button once the review's sweep has read its branch).
+  The switch is a tab list with one Tab stop, on the selected lens
+  (`#lens-tab-<lens>` and `aria-controls` its `#lens-panel-<lens>`; `app/paneLens.ts`:
+  `lensTabId`, `lensPanelId`, `stepLens`): ← → round and round, Home and End
+  walk the enabled lenses' focus alone, and ↵ or Space opens the one in focus
+  — an arrow never opens a lens, since an opened lens attaches a terminal
+  (which takes the focus) or reads the server; a disabled lens is skipped and
+  never holds the stop. In the split both shown lenses read as selected
+  (`aria-multiselectable`), the focused side keeping `.on` and the stop.
+  `PaneArea` gives each agent-pane `.lens-pane` `role="tabpanel"`, that id
+  and its tab's `aria-labelledby`; a shell's panel has none.
   **A shell has its terminal alone** (`app/paneLens.ts`, tested:
   `lensesOf(agent)`, `lensOn(asked, agent)`): a pane with no agent shows
   the terminal lens whatever the store asks — the store keeps the lens

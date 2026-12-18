@@ -26,6 +26,15 @@ describe("keyGroups", () => {
     expect(rows).toContain("Timelapse: ↵ ⇧ ↵");
   });
 
+  it("lists the header's lens keys in both languages", () => {
+    const everywhere = () => keyGroups(true)[0]!;
+    const row = everywhere().rows.find((r) => r.keys.join(" ") === "← → Home End");
+    expect(row?.what).toBe("the header's lenses once Tab lands on one; ↵ or Space opens it");
+    setLang("ru");
+    const translated = keyGroups(true)[0]!.rows.find((r) => r.keys.join(" ") === "← → Home End");
+    expect(translated?.what).toBe("линзы в шапке, когда Tab попал на одну из них; ↵ или пробел открывает её");
+  });
+
   it("says the caps that are words in the page's language", () => {
     setLang("ru");
     const caps = keyGroups(true).flatMap((g) => g.rows.flatMap((r) => r.keys));

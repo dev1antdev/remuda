@@ -177,5 +177,12 @@ that stands out.
 
 - Text is `--fg` or `--fg-dim` on its surface (4.5:1 in every theme); on a coloured fill, `--on-accent` or `--on-amber`.
 - Focus is always visible. Menus walk with the arrows, Escape closes, a dialog takes the focus and gives it back.
+  A tab row is one Tab stop, on its selected tab: ← → (round and round) and Home / End move the focus over the
+  enabled tabs, each tab says which panel it controls, and a disabled tab is skipped. The header's `.lens-switch`
+  opens a lens only on ↵ or Space (an opened lens attaches a terminal or reads the server); Settings' sections pick
+  as the focus moves. In the split both shown lenses read as selected.
+- A live region says only what changed, in words — never a clock or a ticking count. Elapsed time stays on screen,
+  outside every live region; words only a reader needs wear `.sr-only`. The chat's one status region says the
+  spinner's verb, that the agent is waiting and that it finished.
 - Under a finger every control grows and what a mouse reveals on hover stays visible.
 - `prefers-reduced-motion` is honoured; a status never rests on colour alone.

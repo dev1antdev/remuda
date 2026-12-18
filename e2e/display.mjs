@@ -165,10 +165,16 @@ async function tap(selector) {
   }
   await press(at);
 }
+const VIRTUAL_KEYS = { Escape: 27, Enter: 13, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, Backquote: 192 };
 const key = async (name, code, modifiers = 0) => {
-  const virtualKey = name === "Escape" ? 27 : name === "Enter" ? 13 : name === "`" ? 192 : name.length === 1 ? name.toUpperCase().charCodeAt(0) : undefined;
+  const virtualKey = VIRTUAL_KEYS[name] ?? VIRTUAL_KEYS[code] ?? (name.length === 1 ? name.toUpperCase().charCodeAt(0) : undefined);
   await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code, modifiers, windowsVirtualKeyCode: virtualKey });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, modifiers, windowsVirtualKeyCode: virtualKey });
+};
+// activate is the Enter the browser turns into the focused button's own click: a keyDown carrying the carriage return, then up
+const activate = async () => {
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: VIRTUAL_KEYS.Enter });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: VIRTUAL_KEYS.Enter });
 };
 const mac = await evaluate(`/mac/i.test(navigator.platform)`);
 const CMD = mac ? 4 : 2;
@@ -2813,6 +2819,7 @@ async function runPass() {
       check(!(await present(".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .review")), "a shell pane shows a chat or the changes");
       check(await evaluate(`(() => { const nav = document.querySelector(".lens-switch"); return !!nav && nav.classList.contains("is-vacant") && getComputedStyle(nav).visibility === "hidden" && nav.getBoundingClientRect().width > 0; })()`), "a shell pane's lens switch is drawn, or gave up its room");
       if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("lens") === "terminal"`), 3))) failed(`a shell pane's address says lens=${await evaluate(`new URLSearchParams(location.search).get("lens")`)}`);
+      check((await count("[role=tabpanel]")) === 0, `a shell pane exposes ${await count("[role=tabpanel]")} tab panels`);
       await key("k", "KeyK", CMD);
       if (!(await until(() => present(".palette-row"), 4))) throw new Error("the palette did not open");
       check(!(await evaluate(`!!document.querySelector('.palette-row[data-entry="lens:chat"], .palette-row[data-entry="lens:changes"], .palette-row[data-entry="split"]')`)), "the palette offers a shell pane its chat, its changes or the split");
@@ -2910,6 +2917,23 @@ async function runPass() {
     expect: [".lens-pane:not([hidden]) .tool-card .tool-spin", ".lens-pane:not([hidden]) .part-sent .part-sent-mark", ".lens-pane:not([hidden]) .chat-progress"],
     close: async () => {},
   });
+  // the progress line's clock ticks outside every live region; the chat's one hidden status region stays quiet while
+  // the time changes and says what changed: the spinner's verb, the agent asking, the turn finished
+  {
+    const line = await evaluate(`(() => { const p = document.querySelector(".lens-pane:not([hidden]) .chat-progress"); return !!p && !p.hasAttribute("role") && !p.hasAttribute("aria-live") && !p.closest("[role=status], [aria-live]"); })()`);
+    check(line, "the progress line with its ticking clock is or lies inside a live region");
+    check((await count(".lens-pane:not([hidden]) .sr-only[role=status]")) === 1, `the shown chat has ${await count(".lens-pane:not([hidden]) .sr-only[role=status]")} hidden status regions, not one`);
+    check(
+      await evaluate(`(() => { const shells = document.querySelector(".lens-pane:not([hidden]) .chat-shells"); return !shells || (!shells.hasAttribute("role") && !!shells.querySelector(".chat-shells-count[role=status]")); })()`),
+      "the shells line is a live region, or its count is not",
+    );
+    const said = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .sr-only[role=status]")?.textContent ?? ""`);
+    const ticking = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-progress-words")?.textContent ?? ""`);
+    const [before, at] = [await said(), await ticking()];
+    check(before === "Refactoring…", `the chat's status region says ${JSON.stringify(before)}, not the spinner's verb`);
+    if (!(await until(async () => (await ticking()) !== at, 5))) failed("the progress line's time does not tick");
+    check((await said()) === before, `the ticking clock changed the chat's status region to ${JSON.stringify(await said())}`);
+  }
   await screen("chat-prompts", {
     open: async () => {
       promptsChat = true;
@@ -2929,9 +2953,77 @@ async function runPass() {
   });
   if (!pass.phone)
     await screen("split-view", {
-      open: async () => palette("split"),
+      open: async () => {
+        await palette("split");
+        check(await evaluate(`document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") === "true" && document.getElementById("lens-tab-terminal")?.getAttribute("aria-selected") === "true"`), "in the split both shown lenses are not read as selected");
+        check(await evaluate(`document.querySelector(".lens-switch")?.getAttribute("aria-multiselectable") === "true"`), "the split's lens switch does not say it holds more than one selected lens");
+      },
       expect: [".split-chat", ".split-terminal"],
-      close: async () => palette("split"),
+      close: async () => {
+        await palette("split");
+        check(await evaluate(`!document.querySelector(".lens-switch")?.hasAttribute("aria-multiselectable")`), "the lens switch still says multiselectable once the split is closed");
+        check((await count(".lens-switch [role=tab][aria-selected=true]")) === 1, "once the split is closed, not exactly one lens is selected");
+      },
+    });
+  // the header's lens switch with the keyboard: one Tab stop on the selected lens, ← → Home End walk the enabled lenses
+  // without opening one, ↵ opens the one in focus, and the keyboard sheet it opened gives the focus back to its tab
+  if (!pass.phone)
+    await screen("lens-keys", {
+      open: async () => {
+        await onAgents();
+        await palette("lens:chat");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .composer"), 10))) throw new Error("the agent's chat lens did not come up for its keys");
+        const focused = () => evaluate(`document.activeElement?.id ?? ""`);
+        const address = () => evaluate(`new URLSearchParams(location.search).get("lens")`);
+        await evaluate(`document.querySelector(".topbar .bell")?.focus()`);
+        await key("Tab", "Tab", 8);
+        if (!(await until(async () => (await focused()) === "lens-tab-chat", 3))) return failed(`Shift+Tab from the header's bell lands on ${JSON.stringify(await focused())}, not the selected Chat lens`);
+        await key("ArrowRight", "ArrowRight");
+        if (!(await until(async () => (await focused()) === "lens-tab-terminal", 3))) return failed(`→ from Chat focuses ${JSON.stringify(await focused())}, not Terminal`);
+        check(await present(".lens-pane:not([hidden]) .composer"), "→ alone left the chat lens");
+        check(!(await present(".lens-pane:not([hidden]) .xterm-screen")), "→ alone attached the terminal");
+        check((await address()) === "chat", `→ alone moved the address's lens to ${await address()}`);
+        await key("End", "End");
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`End focuses ${JSON.stringify(await focused())}, not Git`);
+        await key("Home", "Home");
+        if (!(await until(async () => (await focused()) === "lens-tab-chat", 3))) return failed(`Home focuses ${JSON.stringify(await focused())}, not Chat`);
+        await key("ArrowLeft", "ArrowLeft");
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`← from Chat wraps to ${JSON.stringify(await focused())}, not Git`);
+        await key("ArrowDown", "ArrowDown");
+        await sleep(150);
+        check((await focused()) === "lens-tab-git", `↓ on a lens tab moved the focus to ${JSON.stringify(await focused())}`);
+        check((await address()) === "chat", `↓ moved the address's lens to ${await address()}`);
+        check(
+          await evaluate(`(() => { const rings = [...document.querySelectorAll(".lens-switch :focus-visible")]; const el = rings[0]; return rings.length === 1 && el?.id === "lens-tab-git" && getComputedStyle(el).outlineStyle !== "none" && getComputedStyle(el).zIndex === "1"; })()`),
+          "the lens tab in focus does not wear the one visible ring, drawn over its neighbours",
+        );
+        await activate();
+        if (!(await until(() => evaluate(`!!document.getElementById("lens-panel-git") && !document.getElementById("lens-panel-git").hidden`), 8))) return failed("↵ on the Git lens tab did not open the Git lens");
+        check((await focused()) === "lens-tab-git", `after ↵ the focus is on ${JSON.stringify(await focused())}, not the Git lens tab`);
+        check(
+          await evaluate(`(() => { const tabs = [...document.querySelectorAll(".lens-switch [role=tab]")]; return tabs.length === 4 && tabs.every((b) => b.getAttribute("aria-selected") === String(b.id === "lens-tab-git") && b.tabIndex === (b.id === "lens-tab-git" ? 0 : -1)); })()`),
+          "after ↵ the lens tabs' selected and tab stop states do not match the Git lens",
+        );
+        const controls = await evaluate(`[...document.querySelectorAll(".lens-switch [role=tab]")].map((b) => b.id + ":" + b.getAttribute("aria-controls")).join(",")`);
+        check(controls === "lens-tab-chat:lens-panel-chat,lens-tab-terminal:lens-panel-terminal,lens-tab-changes:lens-panel-changes,lens-tab-git:lens-panel-git", `the lens tabs do not name their panels: ${controls}`);
+        check(
+          await evaluate(`(() => { const p = document.getElementById("lens-panel-git"); return !!p && p.getAttribute("role") === "tabpanel" && p.getAttribute("aria-labelledby") === "lens-tab-git" && !p.hidden; })()`),
+          "the shown Git panel is not a tabpanel labelled by its tab",
+        );
+        await key("Tab", "Tab");
+        await sleep(150);
+        check(await evaluate(`!document.activeElement?.closest?.(".lens-switch")`), "Tab from a lens tab stays inside the switch");
+        await key("Tab", "Tab", 8);
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`Shift+Tab back lands on ${JSON.stringify(await focused())}, not the selected Git lens`);
+        await key("?", "Slash", 8);
+        if (!(await until(() => present(".modal"), 4))) return failed("? on a lens tab did not open the keyboard sheet");
+        await key("Escape", "Escape");
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 4))) return failed(`closing the keyboard sheet left the focus on ${JSON.stringify(await focused())}, not the Git lens tab`);
+      },
+      expect: [".lens-switch [role=tab]", "#lens-panel-git", ".lens-pane:not([hidden])"],
+      close: async () => {
+        await palette("lens:terminal");
+      },
     });
   await changesScreens();
   await gitScreens();

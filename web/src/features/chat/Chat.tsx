@@ -17,6 +17,7 @@ import { Empty, Icon, Notice, Select, useTimedNotice } from "@/ui";
 import type { Subagent, Turn } from "./api";
 import Composer from "./Composer";
 import { DeniedNotice } from "./DeniedNotice";
+import { ChatStatus } from "./ChatStatus";
 import { ShellsLine } from "./ShellsLine";
 import { shellsOf } from "./shells";
 import { ALL_REVEALED, anchorsItself, hiddenCount, idle, nextReveal } from "./mount";
@@ -350,6 +351,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
         </button>
       )}
       {!readOnly && !older && <ShellsLine shells={shells} onOpen={viewOnly ? undefined : (shell) => onOpenFile({ path: shell.output, prefer: "file" })} />}
+      {!readOnly && <ChatStatus status={status} verb={underWay?.progress?.verb} />}
       {underWay && <ProgressLine live={underWay} />}
       {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} liveAtSend={liveAtSend} shownSession={chat?.session_id} active={active} />}
       {!readOnly && viewOnly && <div className="chat-viewonly">{t("Viewing only")}</div>}
