@@ -24,12 +24,13 @@ for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TO
 }
 
 // the desks first: once Chrome has emulated a touch screen, (pointer: coarse) keeps matching after it stops
-// the desks wear a dark theme other than Catppuccin's; the English phone wears Latte, the default light theme, and the
-// Russian one Rosé Pine Dawn
+// the desks wear a dark theme other than Catppuccin's — the third desk remuda's own Graphite; the English phone wears
+// Latte, the default light theme, and the Russian one Rosé Pine Dawn
 // the Russian passes wear the largest text size — the desk the compact density too — so the longest words meet the biggest type
 const ALL_PASSES = [
   { name: "desk-en", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "nord" } },
   { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night", "text.size": "larger", density: "compact" } },
+  { name: "desk-graphite", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "graphite" } },
   { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "latte" } },
   { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
@@ -1988,37 +1989,14 @@ async function issueScreens() {
 }
 
 const onAgents = async () => {
-  if (await present(".tabstrip")) return;
+  if (await present(".pane-area .pane-body")) return;
   await palette("mode:herdr");
-  if (!(await until(() => present(".tabstrip"), 6))) throw new Error("the Agents mode did not come back");
+  if (!(await until(() => present(".pane-area .pane-body"), 6))) throw new Error("the Agents mode did not come back");
 };
 
 // ---- the Changes lens on the repository's real work ----
 
 const check = (ok, problem) => ok || failed(problem);
-// REM-44: the selected tab inside its strip — wholly within .tabs' client rect, and the centre of its main button
-// hitting the tab itself (not covered)
-async function selectedInView() {
-  return evaluate(`(() => {
-    const problems = [];
-    const tabs = document.querySelector(".tabs");
-    const on = tabs?.querySelector(".tab.on");
-    if (!tabs || !on) return problems;
-    const tb = tabs.getBoundingClientRect();
-    const left = tb.left + tabs.clientLeft, top = tb.top + tabs.clientTop;
-    const right = left + tabs.clientWidth, bottom = top + tabs.clientHeight;
-    const r = on.getBoundingClientRect();
-    if (r.left < left - 1 || r.top < top - 1 || r.right > right + 1 || r.bottom > bottom + 1)
-      problems.push("the selected tab is outside its strip: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + [left, top, right, bottom].map(Math.round).join(","));
-    const m = on.querySelector(".tab-main")?.getBoundingClientRect();
-    if (m) {
-      const hit = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
-      if (!hit || (hit !== on && !on.contains(hit))) problems.push("the selected tab is covered at its centre by " + (hit ? hit.tagName.toLowerCase() + (typeof hit.className === "string" ? "." + hit.className.trim().split(/\\s+/).slice(0, 2).join(".") : "") : "nothing"));
-    }
-    return problems;
-  })()`);
-}
-
 // probeTargets checks what a finger hits on each shown, enabled control a selector names: the w×h box centred on the
 // control's centre ("own" is its width less a pixel each side), sampled at its four edge midpoints (1 px in), four
 // diagonal points a quarter of the way from the centre and its centre — corners stay off the sample set since a rounded
@@ -2109,12 +2087,20 @@ const shownPaths = async () => {
 };
 const diffRows = () => count(`${LENS} .review-detail .review-diff .fv-line:not(.hunk)`);
 // the head's ··· menu: its rows by their data-item, opened, read and closed without picking
+const changesMenuOpen = () => present('.menu .menu-item[data-item="look-again"]');
 const menuOpen = async () => {
-  if (await present(".menu .menu-item")) return;
+  if (await changesMenuOpen()) return;
   if (await present(".review-picker")) await listHidden();
-  await tap(`${LENS} .review-more`);
-  if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the Changes menu did not open");
-  await sleep(200); // the menu's grow settles before a row is pressed
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await tap(`${LENS} .review-more`);
+    if (await until(changesMenuOpen, 2.5)) {
+      await sleep(200); // the menu's grow settles before a row is pressed
+      return;
+    }
+    if (await present(".menu .menu-item")) await menuClose();
+    await sleep(150);
+  }
+  throw new Error(`the Changes menu did not open: ${JSON.stringify(await menuItems())}`);
 };
 const menuClose = async () => {
   if (!(await present(".menu .menu-item"))) return;
@@ -2125,7 +2111,10 @@ const menuItems = () => evaluate(`[...document.querySelectorAll('.menu .menu-ite
 const menuChoice = async (id) => {
   await menuOpen();
   const item = `.menu .menu-item[data-item="${id}"]`;
-  if (!(await until(() => present(item), 3))) throw new Error(`the Changes menu has no ${id}`);
+  if (!(await until(() => present(item), 3))) {
+    const state = await evaluate(`({ items: [...document.querySelectorAll('.menu .menu-item')].map((i) => i.dataset.item ?? ''), menus: [...document.querySelectorAll('.menu')].map((m) => { const r = m.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }), active: document.activeElement ? document.activeElement.tagName + '.' + String(document.activeElement.className) : null })`);
+    throw new Error(`the Changes menu has no ${id}: ${JSON.stringify(state)}`);
+  }
   const info = await evaluate(`(() => {
     const el = document.querySelector(${JSON.stringify(item)});
     if (!el) return null;
@@ -2987,14 +2976,14 @@ async function worktreeScreens() {
   await screen("worktree-run-menu", {
     open: async () => {
       await closeAll();
-      await tap(".run-split .run-more");
+      await tap(pass.phone ? ".tools-btn" : ".run-split .run-more");
     },
     expect: ["[role=menu].menu"],
   });
   await screen("worktree-remove", {
     open: async () => {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneTree)}&lens=terminal` });
-      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the worktree's pane did not come up");
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the worktree's pane did not come up");
       await palette("remove-worktree");
       if (!(await until(() => present(".remove-worktree .rw-table"), 8))) throw new Error("the remove dialog did not open");
       check((await count(".remove-worktree .rw-line")) === 2, "the remove dialog's table has not a folder and a branch");
@@ -3003,7 +2992,7 @@ async function worktreeScreens() {
     close: async () => {
       await closeAll();
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-      await until(() => present(".pane-area .tab"), 15);
+      await until(() => present(".pane-area .pane-body"), 15);
     },
   });
 }
@@ -3015,7 +3004,7 @@ async function creatingScreens() {
     open: async () => {
       dressCreating = true;
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the Agents page did not come back");
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
       if (!(await until(() => present(".ws-item.is-creating"), 6))) failed("the creation row is not drawn");
     },
     expect: [".ws-item.is-creating", ".ws-item.is-failed .linkish"],
@@ -3023,7 +3012,7 @@ async function creatingScreens() {
       dressCreating = false;
       await closeAll();
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the Agents page did not come back");
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
     },
   });
 }
@@ -3242,22 +3231,62 @@ async function fitCheck(w) {
   check(fit.doc <= fit.inner + 1, `the page scrolls sideways: ${fit.doc} px of ${w}`);
 }
 
-// ---- REM-44: the phone widths — the selected tab stays in its strip, the header names it, and every checked control
-// takes a finger's tap at 320, 375, 390 and 430 px, in the pass's language, with long tab names and the longest
-// permission mode wording. The denied calls notice stays out of the dress: its tall card at 320×568 with the larger
-// text pushes the composer past the screen, which REM-48's summarised notice owns.
+// ---- REM-50: the phone layout — two control rows above the content, the header's agent picker where the tab strip
+// rests, the tools menu holding search, find, run and the View rows, 44 px targets, landscape, the keyboard's fit and
+// the transitions at 768/769 and at 960/961 (touch) and 920/921 (desk)
+
+// controlRows counts the persistent control rows above the content: the centres of the shown controls in .app-main
+// above the pane body's top, grouped within 8 px; transient rows (the find row, menus, the sidebar) are not counted
+async function controlRows() {
+  return evaluate(`(() => {
+    const body = document.querySelector(".pane-body");
+    const bottom = body ? body.getBoundingClientRect().top : innerHeight;
+    const rows = [];
+    const who = (el) => (el.getAttribute("aria-label") || el.className || el.tagName).toString().split(" ")[0];
+    for (const el of document.querySelectorAll('.app-main button, .app-main [role="tab"], .app-main a[href], .app-main input, .app-main textarea')) {
+      if (el.closest(".pane-body, .menu, .sidebar, .popover, .modal, .toast, .find-row, [hidden], [inert]")) continue;
+      const s = getComputedStyle(el);
+      if (s.display === "none" || s.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const cy = r.top + r.height / 2;
+      if (cy >= bottom) continue;
+      const row = rows.find((g) => Math.abs(g.y - cy) <= 8);
+      if (row) row.names.push(who(el) + "@" + Math.round(r.top) + "+" + Math.round(r.height));
+      else rows.push({ y: cy, names: [who(el) + "@" + Math.round(r.top) + "+" + Math.round(r.height)] });
+    }
+    return rows.map((g) => Math.round(g.y) + " " + g.names.join(", "));
+  })()`);
+}
+
+// pressMenuItem presses the open menu's first row whose words include the given text; nothing is pressed if none does
+async function pressMenuItem(words) {
+  const at = await evaluate(`(() => {
+    const el = [...document.querySelectorAll(".menu .menu-item")].find((i) => i.textContent.includes(${JSON.stringify(words)}));
+    if (!el) return null;
+    el.scrollIntoView({ block: "nearest" });
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  })()`);
+  if (!at) return false;
+  await press(at);
+  return true;
+}
+
 async function phoneWidthScreens() {
   promptsChat = true;
   dressLongTabs = true;
   dressDenied = false;
   fakeMode = pass.lang === "ru" ? "acceptEdits" : "bypass";
   const label = LONG_TABS[pass.lang][0];
+  const label2 = LONG_TABS[pass.lang][1];
   const wantWords = pass.lang === "ru" ? "принимать правки" : "bypass permissions";
+  const words = pass.lang === "ru" ? { find: "Найти в этом разговоре", rename: "Переименовать вкладку", close: "Закрыть вкладку" } : { find: "Find in this conversation", rename: "Rename tab", close: "Close tab" };
   await palette("lens:chat");
   const ready = await until(
     () =>
       evaluate(
-        `document.querySelector(".tab.on .tab-label")?.textContent === ${JSON.stringify(label)} && document.querySelector(".composer-mode .mode-chip-words")?.textContent === ${JSON.stringify(wantWords)} && !document.querySelector(".chat-denied")`,
+        `document.querySelector(".agent-picker .title-agent")?.textContent === ${JSON.stringify(label)} && document.querySelector(".composer-mode .mode-chip-words")?.textContent === ${JSON.stringify(wantWords)} && !document.querySelector(".chat-denied")`,
       ),
     30,
   );
@@ -3268,14 +3297,13 @@ async function phoneWidthScreens() {
         await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
         await sleep(400);
         await fitCheck(w);
-        // the strip at both ends: the selected tab stays inside its visible region and on top
-        await evaluate(`(() => { const t = document.querySelector(".tabs"); if (t) t.scrollLeft = 0; })()`);
-        for (const p of await selectedInView()) failed(p);
-        await evaluate(`(() => { const t = document.querySelector(".tabs"); if (t) t.scrollLeft = t.scrollWidth; })()`);
-        for (const p of await selectedInView()) failed(p);
-        // the header names the pane in its tab's words and keeps them readable
+        // the compact layout has no tab strip and no split-pane row, and holds two control rows over the content
+        check(!(await present(".tabstrip")) && !(await present(".split-panes")), "the tab strip is drawn on a phone");
+        const rows = await controlRows();
+        check(rows.length <= 2, `the phone header has ${rows.length} control rows above the content, not at most two: ${JSON.stringify(rows)}`);
+        // the header names the pane in its tab's words through the picker and keeps them readable
         const title = await evaluate(`(() => {
-          const a = document.querySelector(".title-agent");
+          const a = document.querySelector(".agent-picker .title-agent");
           if (!a) return null;
           const r = a.getBoundingClientRect(), s = getComputedStyle(a);
           return { shown: r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden", text: a.textContent, width: r.width, scroll: a.scrollWidth };
@@ -3304,29 +3332,154 @@ async function phoneWidthScreens() {
         check(!!chip && chip.text === wantWords, `the mode chip reads «${chip?.text}», not «${wantWords}»`);
         check(!!chip && chip.scroll <= chip.client + 1, `the mode chip cuts its words: ${chip?.scroll} px in ${chip?.client}`);
         check(!!chip && chip.above, "the mode chip does not stand on a row of its own");
-        // the strip's controls reach 44 px tall; the header and composer's other controls take a 24 px minimum
-        for (const p of await probeTargets(".tab.on .tab-main, .tab.on .tab-close, .tab-add, .tabs-tools button", "own", 44)) failed(p);
+        // the header's controls reach 44 px square, the picker and the lens buttons 44 px tall; other header and
+        // composer controls take a 24 px minimum
+        for (const p of await probeTargets(".topbar .burger, .topbar .bell, .tools-btn", 44, 44)) failed(p);
+        for (const p of await probeTargets(".agent-picker", "own", 44)) failed(p);
+        for (const p of await probeTargets(".lens-switch > button", "own", 44)) failed(p);
         const focus = ".topbar button, .topbar a[href], .topbar [role=tab], .topbar input, .topbar textarea, .composer button, .composer a[href], .composer [role=tab], .composer input, .composer textarea";
         for (const p of await probeTargets(focus, 24, 24)) failed(p);
         await evaluate(`(() => { const log = document.querySelector(".lens-pane:not([hidden]) .chat-log"); if (log) log.scrollTop = log.scrollHeight; })()`);
         await sleep(200);
         for (const p of await probeTargets(".lens-pane:not([hidden]) .turn-actions button, .lens-pane:not([hidden]) .turn-actions a[href]", 24, 24)) failed(p);
       },
-      expect: [".tab.on .tab-label", ".composer-mode .mode-chip", ".composer-stop", ".composer-send"],
+      expect: [".agent-picker .title-agent", ".agent-picker .title-name", ".composer-mode .mode-chip", ".composer-stop", ".composer-send"],
       close: async () => {},
     });
   }
-  // the phone turned on its side and back: the selected tab stays in the strip
+  // the phone turned on its side and back: still compact, the picker stays and the lens still mounts nothing unseen
   await screen("phone-rotate", {
     open: async () => {
       for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
         await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
         await sleep(400);
         await fitCheck(w);
-        for (const p of await selectedInView()) failed(p);
+        check(await present(".agent-picker") && !(await present(".tabstrip")), `the layout at ${w}×${h} is not the compact one`);
+        const rows = await controlRows();
+        check(rows.length <= 2, `at ${w}×${h} the header has ${rows.length} control rows, not at most two: ${JSON.stringify(rows)}`);
       }
     },
-    expect: [".tab.on .tab-label", ".composer-mode .mode-chip"],
+    expect: [".agent-picker .title-agent", ".composer-mode .mode-chip"],
+    close: async () => {},
+  });
+  // the phone in landscape: compact at 568×320, 844×390 and 932×430 — two rows, Stop and Send reachable, the lens row
+  // yielding while the composer has the keyboard
+  await screen("phone-landscape", {
+    open: async () => {
+      for (const [w, h] of [[568, 320], [844, 390], [932, 430]]) {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        await fitCheck(w);
+        check(await present(".agent-picker") && !(await present(".tabstrip")), `the landscape layout at ${w}×${h} is not the compact one`);
+        const rows = await controlRows();
+        check(rows.length <= 2, `at ${w}×${h} the header has ${rows.length} control rows, not at most two: ${JSON.stringify(rows)}`);
+        const sendStop = await evaluate(`(() => {
+          const at = (s) => {
+            const el = document.querySelector(s);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { top: r.top, bottom: r.bottom, hit: !!hit && (hit === el || el.contains(hit)) };
+          };
+          return { send: at(".composer-send"), stop: at(".composer-stop"), h: innerHeight };
+        })()`);
+        check(!!sendStop.send && !!sendStop.stop && sendStop.send.hit && sendStop.stop.hit, `at ${w}×${h} Stop or Send is covered`);
+        check(sendStop.send.bottom <= sendStop.h + 1 && sendStop.send.top >= 0 && sendStop.stop.bottom <= sendStop.h + 1 && sendStop.stop.top >= 0, `at ${w}×${h} Stop or Send is outside the screen`);
+        await evaluate(`document.querySelector(".composer textarea")?.focus()`);
+        await sleep(150);
+        const typed = await evaluate(`(() => { const row = document.querySelector(".topbar .lenses"), rail = document.querySelector(".rail"); return { lenses: getComputedStyle(row).display, rail: getComputedStyle(rail).display }; })()`);
+        check(typed.lenses === "none" && typed.rail === "none", `at ${w}×${h} with the composer focused the lens row (${typed.lenses}) or the rail (${typed.rail}) still shows`);
+        await evaluate(`document.activeElement?.blur()`);
+        await sleep(150);
+        check(await evaluate(`getComputedStyle(document.querySelector(".topbar .lenses")).display !== "none"`), `at ${w}×${h} the lens row did not come back after blur`);
+      }
+    },
+    expect: [".agent-picker .title-agent"],
+    close: async () => {},
+  });
+  // the picker's menu: the workspace's tabs, renaming and closing behind the same dialogs the strip asks, the dot for
+  // another pane waiting, and the keyboard's Enter and Esc
+  await screen("phone-picker", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      check(await evaluate(`!!document.querySelector(".agent-picker.has-news")`), "the picker shows no dot while another pane of the workspace waits");
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the agent picker opened no menu");
+      const rows = await evaluate(`(() => {
+        const items = [...document.querySelectorAll(".menu [role=menuitemcheckbox]")];
+        const on = items.find((i) => i.getAttribute("aria-checked") === "true");
+        return { count: items.length, on: on?.textContent ?? "", all: items.map((i) => i.textContent) };
+      })()`);
+      check(rows.count === 2, `the picker lists ${rows.count} panes of the workspace, not its two tabs`);
+      check(rows.on.includes(label.slice(0, 12)), `the picker marks «${rows.on}» as on screen, not the selected tab`);
+      if (!(await pressMenuItem(words.rename))) throw new Error("the picker offers no rename");
+      if (!(await until(() => present(".modal"), 4))) throw new Error("Rename opened no dialog");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal")), 3))) failed("Esc did not close the rename dialog");
+      await tap(".agent-picker");
+      await until(() => present(".menu"), 4);
+      if (!(await pressMenuItem(words.close))) throw new Error("the picker offers no Close tab");
+      if (!(await until(() => present(".confirm-text"), 4))) throw new Error("Close tab asked no confirm");
+      await tap(await mark(`[...document.querySelectorAll('.modal')].pop()?.querySelector('.modal-actions .btn:not(.danger)')`, "confirm-cancel"));
+      if (!(await until(async () => !(await present(".confirm-text")), 3))) failed("Cancel did not close the tab's confirm");
+      // another row opens its pane and the dot follows the pane on screen
+      await tap(".agent-picker");
+      await until(() => present(".menu"), 4);
+      if (!(await pressMenuItem(label2.slice(0, 16)))) throw new Error("the picker has no row for the workspace's second tab");
+      if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA2)}`), 6))) failed("picking the second row did not open its pane");
+      if (!(await until(() => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent === ${JSON.stringify(label2)}`), 6))) failed("the header does not name the second tab once picked");
+      check(!(await present(".agent-picker.has-news")), "the picker still shows a dot on the pane doing the waiting");
+      await tap(".agent-picker");
+      await until(() => present(".menu"), 4);
+      if (!(await pressMenuItem(label.slice(0, 16)))) throw new Error("the picker has no row back to the first tab");
+      if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA1)}`), 6))) failed("picking the first row did not open its pane");
+      if (!(await until(() => present(".agent-picker.has-news"), 6))) failed("the dot did not come back while the other pane waits");
+      // the keyboard: Enter opens the picker's menu and Esc closes it, the focus back on the picker
+      await evaluate(`document.querySelector(".agent-picker")?.focus()`);
+      await activate();
+      if (!(await until(() => present(".menu"), 4))) failed("Enter on the picker opened no menu");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 4))) failed("Esc did not close the picker's menu");
+      check(await evaluate(`document.activeElement?.classList.contains("agent-picker") === true`), "after Esc the focus is not back on the picker");
+    },
+    expect: [".agent-picker .title-agent"],
+    close: async () => {
+      await closeAll();
+    },
+  });
+  // the tools menu: Find opens the row under the header with its field focused, and Esc closes it
+  await screen("phone-tools-find", {
+    open: async () => {
+      await tap(".tools-btn");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the tools menu did not open");
+      if (!(await pressMenuItem(words.find))) throw new Error("the tools menu offers no Find");
+      if (!(await until(() => present(".find-row"), 4))) throw new Error("Find opened no row under the header");
+      check(await evaluate(`!!document.activeElement?.closest(".find-row")`), "the find row's field did not take the focus");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".find-row")), 4))) failed("Esc did not close the find row");
+    },
+    expect: [".agent-picker .title-agent"],
+    close: async () => {
+      await closeAll();
+    },
+  });
+  // the transitions: 768 px compact, 769 px not; the touch landscape up to 960 px, not at 961 px
+  await screen("phone-transitions", {
+    open: async () => {
+      const at = async (w, h, compact) => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        await fitCheck(w);
+        const seen = await evaluate(`({ picker: !!document.querySelector(".agent-picker"), strip: !!document.querySelector(".tabstrip"), tools: !!document.querySelector(".tools-btn") })`);
+        check(seen.picker === compact && seen.strip === !compact && seen.tools === compact, `at ${w}×${h} the layout is ${JSON.stringify(seen)}`);
+      };
+      await at(768, 1024, true);
+      await at(769, 1024, false);
+      await at(960, 430, true);
+      await at(961, 430, false);
+    },
+    expect: [".pane-area .pane-body"],
     close: async () => {},
   });
   promptsChat = false;
@@ -3334,8 +3487,45 @@ async function phoneWidthScreens() {
   dressDenied = true;
   fakeMode = "acceptEdits";
   await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
-  if (!(await until(() => evaluate(`document.querySelector(".tab.on .tab-label")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
+  await sleep(400);
+  if (!(await until(() => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
   await palette("lens:terminal");
+}
+
+// layoutTransitions checks the desk's side of the compact layout: 768 px compact, 769 px not, and by 920/921 the rail
+// moves from the foot to the left edge with the tab strip shown throughout
+async function layoutTransitions() {
+  await screen("layout-transitions", {
+    open: async () => {
+      const at = async (w, h, compact) => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+        await sleep(400);
+        await fitCheck(w);
+        const seen = await evaluate(`({ picker: !!document.querySelector(".agent-picker"), strip: !!document.querySelector(".tabstrip"), tools: !!document.querySelector(".tools-btn") })`);
+        check(seen.picker === compact && seen.strip === !compact && seen.tools === compact, `at ${w}×${h} the layout is ${JSON.stringify(seen)}`);
+      };
+      await at(768, 900, true);
+      await at(769, 900, false);
+      const railAt = async (w) => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+        await sleep(400);
+        return evaluate(`(() => { const r = document.querySelector(".rail").getBoundingClientRect(); return { bottom: r.top > innerHeight / 2, left: r.right < innerWidth / 2 }; })()`);
+      };
+      const at920 = await railAt(920);
+      check(at920.bottom && !at920.left, `at 920 px the rail is ${JSON.stringify(at920)}, not along the bottom`);
+      await fitCheck(920);
+      const at921 = await railAt(921);
+      check(at921.left && !at921.bottom, `at 921 px the rail is ${JSON.stringify(at921)}, not down the left`);
+      await fitCheck(921);
+      // back to the pass's own screen before the shared checks: the status bar at 921 px is the desk's existing layout
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(400);
+    },
+    expect: [".tabstrip"],
+    close: async () => {},
+  });
+  await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
 }
 
 async function runPass() {
@@ -3345,7 +3535,7 @@ async function runPass() {
   const prefs = { lang: pass.lang, ...pass.look };
   await evaluate(`(() => { localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem("remuda." + k, JSON.stringify(v)); })()`);
   await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-  if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come up");
+  if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come up");
   const spoken = await evaluate("document.documentElement.lang");
   if (spoken !== pass.lang) failed(`the page speaks ${spoken}, not ${pass.lang}`);
   const worn = await evaluate(`document.documentElement.dataset.flavor + " " + document.documentElement.dataset.theme`);
@@ -3512,7 +3702,7 @@ async function runPass() {
     expect: [".health-pop", ".health-pop .health-list li.bad"],
   });
   await sleepScreens();
-  await screen("tab-strip", { open: () => onAgents(), expect: [".tabstrip .tab", ".lens-pane:not([hidden]) .xterm-screen"] });
+  await screen("tab-strip", { open: () => onAgents(), expect: [pass.phone ? ".agent-picker" : ".tabstrip .tab", ".lens-pane:not([hidden]) .xterm-screen"] });
   await screen("shell-tab", {
     open: async () => {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=chat` });
@@ -3526,10 +3716,10 @@ async function runPass() {
       check(!(await evaluate(`!!document.querySelector('.palette-row[data-entry="lens:chat"], .palette-row[data-entry="lens:changes"], .palette-row[data-entry="split"]')`)), "the palette offers a shell pane its chat, its changes or the split");
       await key("Escape", "Escape");
     },
-    expect: [".tabstrip .tab"],
+    expect: [pass.phone ? ".agent-picker" : ".tabstrip .tab"],
     close: async () => {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-      if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come back");
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back");
     },
   });
   // an agent appearing in a pane: started at a shell's prompt, the terminal stays; an agent's pane a restart passed
@@ -3561,17 +3751,28 @@ async function runPass() {
       close: async () => {
         delete DRESS[paneN];
         await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-        if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come back");
+        if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back");
       },
     });
   await statusBarScreens();
-  await screen("new-tab-menu", { open: async () => tap(".tab-add"), expect: [".menu"] });
-  await screen("view-menu", { open: async () => tap(".view-btn"), expect: [".menu"] });
+  await screen("new-tab-menu", { open: async () => tap(pass.phone ? ".agent-picker" : ".tab-add"), expect: [".menu"] });
+  await screen("view-menu", { open: async () => tap(pass.phone ? ".tools-btn" : ".view-btn"), expect: [".menu"] });
   await screen("chat-lens", { open: async () => palette("lens:chat"), expect: [".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .composer"], close: async () => palette("lens:terminal") });
-  // the calls the agent was denied without asking, over the composer, with the way to its terminal
+  // the calls the agent was denied without asking, over the composer: one warn line with the count, Show calls and
+  // dismiss; opened, the reason, the calls and the way to its terminal
   await screen("chat-denied", {
-    open: async () => palette("lens:chat"),
-    expect: [".lens-pane:not([hidden]) .chat-denied .chat-denied-call", ".lens-pane:not([hidden]) .chat-denied .linkish"],
+    open: async () => {
+      await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle"), 10))) throw new Error("the denied notice is not a line with Show calls");
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied")?.classList.contains("warn") === true`), "the denied notice is not in the warn tone");
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-more")?.hidden === true`), "the denied calls are shown before Show calls is pressed");
+      const head = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-head")?.textContent ?? ""`);
+      const denied = pass.lang === "ru" ? "вызова отклонены" : "calls denied";
+      check(/\b2\b/.test(head) && head.includes(denied), `the denied line reads ${JSON.stringify(head)}, not 2 calls denied`);
+      await tap(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle");
+      if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle")?.getAttribute("aria-expanded") === "true"`), 4))) failed("Show calls does not say it opened the denied calls");
+    },
+    expect: [".lens-pane:not([hidden]) .chat-denied-reason", ".lens-pane:not([hidden]) .chat-denied .chat-denied-call", ".lens-pane:not([hidden]) .chat-denied-more .linkish"],
     close: async () => palette("lens:terminal"),
   });
   // the activity ribbon under the timeline: a press names the stretch, with the way to its turn
@@ -3635,6 +3836,35 @@ async function runPass() {
     if (!(await until(async () => (await ticking()) !== at, 5))) failed("the progress line's time does not tick");
     check((await said()) === before, `the ticking clock changed the chat's status region to ${JSON.stringify(await said())}`);
   }
+  // REM-48: the finished calls of a run fold behind one summary line — a failure a later identical call fixed among
+  // them, the live turn's call still showing its spinner; opening the line brings the run back and the failed call to
+  // its own output, and the open find bar shows every fold while the person's own choice wins once it closes
+  await screen("chat-tools", {
+    open: async () => {
+      promptsChat = true;
+      if (!(await present(".lens-pane:not([hidden]) .chat-log"))) await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .tool-fold > summary"), 20))) throw new Error("the answer's finished calls are not folded behind one line");
+      const line = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .tool-fold > summary")?.textContent ?? ""`);
+      const fixed = pass.lang === "ru" ? "исправлена повтором" : "fixed on retry";
+      check(/\b4\b/.test(line) && line.includes("Read") && line.includes("Bash") && line.includes(fixed), `the fold line reads ${JSON.stringify(line)}, not 4 calls with the failure fixed on retry`);
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .tool-mark.is-failed") === null`), "the failed call is shown before its run is opened");
+      check(await present(".lens-pane:not([hidden]) .tool-card .tool-spin"), "the running call is not shown beside the folded run");
+      await tap(".lens-pane:not([hidden]) .tool-fold > summary");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed"), 5))) throw new Error("opening the fold does not show the failed call");
+      const names = await evaluate(`[...document.querySelectorAll(".lens-pane:not([hidden]) .tool-fold .tool-call .tool-name")].map((e) => e.textContent)`);
+      check(JSON.stringify(names) === JSON.stringify(["Read", "Edit", "Bash", "Bash"]), `opening the fold lists ${JSON.stringify(names)}, not the run's four calls in order`);
+      await tap(".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed > .tool-row > summary");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io")].some((e) => e.textContent.includes("--- FAIL: TestPrompts"))`), 5))) failed("the failed call's own output is not reachable inside the opened fold");
+      await palette("find");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".lens-pane:not([hidden]) .tool-fold")].every((d) => d.open)`), 5))) failed("the open find bar did not show every fold");
+      if (!(await until(() => evaluate(`document.activeElement?.matches?.(".find-bar input") === true`), 4))) failed("the find bar did not take the focus");
+      await key("Escape", "Escape");
+      if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .find-bar") === null`), 4))) failed("Escape did not close the find bar");
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .tool-fold")?.open === true`), "closing the find bar closed the fold the person had opened");
+    },
+    expect: [".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed", ".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io", ".lens-pane:not([hidden]) .tool-card .tool-spin"],
+    close: async () => {},
+  });
   await screen("chat-prompts", {
     open: async () => {
       promptsChat = true;
@@ -3645,7 +3875,7 @@ async function runPass() {
       await tap(".prompts .prompt:nth-child(2) .prompt-head");
       if (!(await until(() => present(".prompts .prompt.is-open .prompt-reply"), 5))) failed("a card of the prompts list did not open in place");
     },
-    expect: [".lens-pane:not([hidden]) .tool-card .tool-mark.is-failed", ".prompts .prompt.is-live .prompt-working", ".prompts .prompt.is-open .prompt-reply"],
+    expect: [".lens-pane:not([hidden]) .tool-fold", ".prompts .prompt.is-live .prompt-working", ".prompts .prompt.is-open .prompt-reply"],
     close: async () => {
       if (await present(".prompts")) await palette("prompts");
       promptsChat = false;
@@ -3653,6 +3883,7 @@ async function runPass() {
     },
   });
   if (pass.phone) await phoneWidthScreens();
+  else await layoutTransitions();
   if (!pass.phone)
     await screen("split-view", {
       open: async () => {
@@ -3969,7 +4200,7 @@ async function runPass() {
     open: async () => {
       await settingsSection("look");
       await evaluate(`document.querySelector('.settings-dialog .settings-themes')?.scrollIntoView({ block: "start" })`);
-      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 20, "Settings › Look does not offer ten dark and ten light themes");
+      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 21, "Settings › Look does not offer eleven dark and ten light themes");
       const outside = await evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
       check(outside.length === 0, `theme cards that do not fit the dialog: ${outside.join(", ")}`);
       const picked = pass.look["theme.dark"] ?? pass.look["theme.light"];

@@ -1,4 +1,4 @@
-// The themes the page wears — ten dark and ten light, Catppuccin's four among them, each a set of colours in Catppuccin's
+// The themes the page wears — eleven dark and ten light, Catppuccin's four among them, each a set of colours in Catppuccin's
 // 26 named slots (lib/themes/) — the mode that picks between the dark one and the light one, one of the fourteen named
 // colours as the accent, and the palettes the terminal lens and the wall's screens draw with. A flavour is one theme's
 // id. The stylesheet carries the same colours as --ctp-* custom properties, one block per flavour (lib/theme.test.ts
@@ -37,7 +37,7 @@ export const FLAVOR_NAMES = Object.fromEntries(Object.entries(PALETTES).map(([id
 const isDark = (value: unknown): value is DarkFlavor => typeof value === "string" && Object.hasOwn(DARK_PALETTES, value);
 const isLight = (value: unknown): value is LightFlavor => typeof value === "string" && Object.hasOwn(LIGHT_PALETTES, value);
 
-// isFlavor says whether a word names one of the twenty themes
+// isFlavor says whether a word names one of the twenty-one themes
 export const isFlavor = (value: unknown): value is Flavor => isDark(value) || isLight(value);
 
 // resolveTheme is the theme a pref comes to against the system's own choice
@@ -58,7 +58,7 @@ export function themePrefOf(value: unknown): ThemePref {
   return value === "dark" || value === "light" ? value : "system";
 }
 
-// darkFlavorOf keeps a stored dark theme only when it is one of the ten, Frappé otherwise
+// darkFlavorOf keeps a stored dark theme only when it is one of the eleven, Frappé otherwise
 export const darkFlavorOf = (value: unknown): DarkFlavor => (isDark(value) ? value : DEFAULT_DARK);
 
 // lightFlavorOf keeps a stored light theme only when it is one of the ten, Latte otherwise

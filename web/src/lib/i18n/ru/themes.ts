@@ -1,4 +1,4 @@
-// The twenty themes: the mode's words, the dark and light theme rows of Settings › Look and the palette.
+// The twenty-one themes: the mode's words, the dark and light theme rows of Settings › Look and the palette.
 
 export const themes = {
   "Dark: {theme}": "Тёмная: {theme}",

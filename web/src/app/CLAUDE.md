@@ -35,7 +35,29 @@
   vendor name or "terminal" — so the header names what the selected tab
   names; on 384 px and below the lens switch's buttons use `--fs-meta` and
   tighter padding so the usage pill and the four lenses fit the second row
-  at the larger text size without the page widening (REM-44);
+  at the larger text size without the page widening (REM-44); **the
+  compact layout** (REM-50, `COMPACT_QUERY` from `lib/media.ts`, the same
+  query in `styles.css`) gives the header two rows —
+  `[burger][.agent-picker][sharing][bell][⋯ .tools-btn]` and `[usage
+  pill][lens switch]` — and does not render the tab strip or its split
+  panes: `AgentPicker.tsx` replaces the title over the workspace's tabs
+  and split panes through `pickerRows`/`othersNeedYou` (`tabs.ts`), with
+  `tabActions.ts` for new terminal, new agent, rename (the `rename`
+  dialog) and close (the confirm, the made worktree's remove dialog and
+  `offerReopen`), never acting for a viewer; a dot on the picker says
+  another pane waits (`input`). `ToolsMenu.tsx` holds what the tools slot
+  did, decided by `toolKeys` (`paneTools.ts`, tested): search, find (the
+  chat's or the scrollback's, shown as `.find-row` under the header while
+  `find` is on and `FindTool` takes `toggle={false}`), `useRunActions`
+  (`project/useRunActions.tsx`) for the run rows, `useLensMenuItems`
+  (`lensItems.ts`) for the lens's rows and `usePageRows` (`ViewMenu.tsx`)
+  for the page's; a viewer keeps the page rows alone, outside the Agents
+  mode or a transcript viewer only search and the sharing row.
+  `keyboardFit.ts` (`useKeyboardFit` in Shell, touch only) sets `--vv-h`
+  on the root while a field is typed in so `.app` takes the visual
+  viewport's height above the keyboard and resets the document's scroll;
+  on `(pointer: coarse) and (max-height: 500px)` the lens row yields while
+  the composer has the focus, as the rail does;
   the Changes button is disabled (not removed) when there is no folder, the
   Git button when the folder is not a checkout (`features/git/checkout.ts`:
   the roster's `session.branch` or the core's `worktree`; a workspace made a

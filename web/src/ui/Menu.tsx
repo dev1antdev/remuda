@@ -7,10 +7,12 @@ import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Icon, { type IconName } from "./icons";
+import Logo from "./Logo";
 import Tip from "./Tip";
 
+// A row may carry logo instead of icon: the agent's own mark, for a picker's tabs and panes.
 export type MenuItem =
-  | { id?: string; label: string; icon?: IconName; hint?: string; shortcut?: string; checked?: boolean; danger?: boolean; disabled?: boolean; keepOpen?: boolean; onSelect: () => void }
+  | { id?: string; label: string; icon?: IconName; logo?: string; hint?: string; shortcut?: string; checked?: boolean; danger?: boolean; disabled?: boolean; keepOpen?: boolean; onSelect: () => void }
   | { sep: true }
   | { heading: string };
 
@@ -58,7 +60,7 @@ function Row({ item }: { item: Exclude<MenuItem, { sep: true } | { heading: stri
   };
   const body = (
     <>
-      <span className="menu-icon">{item.checked ? <Icon name="check" size={14} /> : item.icon ? <Icon name={item.icon} size={14} /> : null}</span>
+      <span className="menu-icon">{item.checked ? <Icon name="check" size={14} /> : item.logo ? <Logo agent={item.logo} /> : item.icon ? <Icon name={item.icon} size={14} /> : null}</span>
       <span className="menu-text">
         {item.label}
         {item.hint && <small>{item.hint}</small>}

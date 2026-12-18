@@ -1,7 +1,7 @@
 # web/src
 
-- `web/src/styles.css` — one design system in **twenty themes' colours,
-  ten dark and ten light, each laid out in Catppuccin's named slots, one
+- `web/src/styles.css` — one design system in **twenty-one themes' colours,
+  eleven dark (remuda's own Remuda Graphite among them) and ten light, each laid out in Catppuccin's named slots, one
   of the fourteen named colours as the accent** (`lib/theme.ts` and
   `lib/themes/` hold the swatches, tested against the stylesheet): the
   palette sits on the root as `--ctp-<name>` custom properties, one block
@@ -28,7 +28,7 @@
   never on one theme, and every token reads
   `var(--ctp-…)` — never a literal colour or `light-dark()` in the token
   block. `app/theme.ts` resolves the prefs `theme` (system / dark /
-  light), `theme.dark` (any of the ten dark, Frappé unless set),
+  light), `theme.dark` (any of the eleven dark, Frappé unless set),
   `theme.light` (any of the ten light, Latte unless set) and
   `theme.accent` into `data-theme`, `data-flavor` and `data-accent`
   (`startTheme` in main.tsx before the first render; `useFlavor` /

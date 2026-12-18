@@ -1,8 +1,9 @@
-// The header: [burger][title — takes the slack][usage pill][lens switch][search]. The places live on the rail.
-// Nothing in it moves when state changes: the lens group is anchored right and the pill grows into the title's slack.
+// The header: [burger][title — takes the slack][usage pill][lens switch][activity][search], and on the compact
+// layout (COMPACT_QUERY) two rows — [burger][agent picker][sharing][activity][⋯ tools] and [usage pill][lens switch];
+// the tab strip's controls live in the picker and the tools menu there. Nothing in it moves when state changes.
 
 import { useRef, type KeyboardEvent } from "react";
-import { useMedia } from "@/lib/media";
+import { COMPACT_QUERY, useMedia } from "@/lib/media";
 import { isTouch } from "@/lib/prefs";
 import { basename, plural } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
@@ -16,6 +17,8 @@ import { gravest, limitLine, machineWindows } from "@/features/usage/limits";
 import type { LimitWindow } from "@/features/roster/api";
 import { gitLensTip, isCheckout } from "@/features/git/checkout";
 import { FolderIcon, Icon, Tip } from "@/ui";
+import AgentPicker from "./AgentPicker";
+import ToolsMenu from "./ToolsMenu";
 import type { Located } from "./current";
 import { LENSES, lensOn, lensPanelId, lensTabId, stepLens } from "./paneLens";
 import { SharingChip } from "./SharingChip";
@@ -31,6 +34,7 @@ export default function Header({ current }: { current: Located | null }) {
   const drawer = app.use((s) => s.drawer);
   const share = useSharing();
   const viewer = app.use((s) => s.viewer);
+  const compact = useMedia(COMPACT_QUERY);
   return (
     <header className="topbar">
       <Tip text={t("The machines and their agents")}>
@@ -45,6 +49,8 @@ export default function Header({ current }: { current: Located | null }) {
             <span className="title-name">{share.redact(basename(viewer.dir))}</span>
             <span className="title-agent"> {t("· transcript")}</span>
           </>
+        ) : compact && current ? (
+          <AgentPicker current={current} viewOnly={viewOnly} />
         ) : current ? (
           <>
             {current.machine.id !== "local" && <span className="title-machine">{share.machineLabel(current.machine)} ›</span>}
@@ -78,11 +84,12 @@ export default function Header({ current }: { current: Located | null }) {
           <Icon name="bell" size={18} />
         </button>
       </Tip>
-      {!viewOnly && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
+      {!viewOnly && !compact && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
         <button type="button" className="icon-btn bell" aria-label={t("Search")} onClick={() => actions.openSearch()}>
           <Icon name="search" size={18} />
         </button>
       </Tip>}
+      {compact && <ToolsMenu current={current} />}
     </header>
   );
 }
