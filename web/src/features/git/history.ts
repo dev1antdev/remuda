@@ -39,3 +39,23 @@ export function rowCommit(history: History, index: number): Commit | null {
   const at = history.uncommitted ? index - 1 : index;
   return at >= 0 ? (history.commits[at] ?? null) : null;
 }
+
+// stepRow is the row a key moves the selection to: ↑ ↓ the commit above or below, Home and End the first and the
+// last commit read; never the uncommitted row; null for another key or a history without commits
+export function stepRow(history: History, from: number, key: string): number | null {
+  const first = history.uncommitted ? 1 : 0;
+  const last = history.rows.length - 1;
+  if (last < first) return null;
+  switch (key) {
+    case "ArrowDown":
+      return from < first ? first : Math.min(last, from + 1);
+    case "ArrowUp":
+      return from <= first ? first : Math.min(last, from - 1);
+    case "Home":
+      return first;
+    case "End":
+      return last;
+    default:
+      return null;
+  }
+}

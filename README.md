@@ -1315,7 +1315,10 @@ carries its labels — the checked-out branch first, filled and ticked, a
 remote branch of the same name riding on it as `main | origin`, a remote
 branch alone with a cloud, tags, a detached HEAD — then the subject, the
 date (`now`, `12m`, `3h`, `6d`, `Oct 3`) and, when there is room, the
-author and the commit. HEAD is a ring on a tinted row, merge commits are
+author and the commit. The labels take at most half the description so
+the subject keeps its room; on a phone the lens is narrow, so a row shows
+only its first label and a **+N** count of the rest, and every ref stands
+in full in the commit's details. HEAD is a ring on a tinted row, merge commits are
 muted, and while the tree is dirty **Uncommitted changes (N)** sits on
 top, joined to HEAD by a dashed line; a click on it opens the Changes
 lens. All branches or the current one, with or without the remotes,
@@ -1323,11 +1326,13 @@ lens. All branches or the current one, with or without the remotes,
 by itself: a commit, a checkout or a new tag from any terminal redraws
 it within a few seconds, and reading it never touches your index.
 
-Click a commit for its details under the graph — hash, parents, author,
-date, the message's body and its files with their lines — and a file
+Click a commit for its details under the graph — hash, its refs by their
+full names, parents, author, date, the message's body and its files with
+their lines — and a file
 for its diff, coloured and with the changed words marked. Right-click a
 branch, a remote branch, a tag, a commit or the uncommitted row (a ⋯ or
-a tap on a label on a phone) for what git can do there: check out
+a tap on a label on a phone, or on a ref in the commit's details) for
+what git can do there: check out
 (a remote branch asks the local name first), create, rename or delete a
 branch, merge into the current branch, rebase it, cherry-pick, revert,
 reset soft, mixed or hard, add or delete a tag, copy a name or a hash;
@@ -2142,7 +2147,9 @@ marked; ↑ ↓ move, ↵ runs, Esc closes. The last row searches every
 conversation for what you typed. **?** opens the keyboard sheet: every
 key the page answers, in groups. On the lenses (Chat, Terminal, Changes, Git)
 **← →**, **Home**
-and **End** move the focus and **↵** or **Space** opens the lens; a running
+and **End** move the focus and **↵** or **Space** opens the lens. In the
+Git lens **↑ ↓** and **Home** / **End** pick a commit and its details
+follow, **↵** or **Space** opens or closes them, **Esc** closes them. A running
 turn, a question and the finish are announced without reading its ticking
 clock. **Alt+N** goes to the next agent that
 needs you — a question open, a watchdog note, a finish you have not

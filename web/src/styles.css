@@ -9958,7 +9958,12 @@ body:has(.status-bar) .toasts {
 .git-row.on,
 .git-rows .git-row.on:hover {
   background: var(--bg-active);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent-ink);
+}
+
+/* the scroller clips an outside outline: the row's ring sits just inside its edge */
+.git-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .git-row.is-merge .git-subject,
@@ -10011,11 +10016,45 @@ body:has(.status-bar) .toasts {
   overflow: hidden;
 }
 
+/* a row's description: the refs take at most half its width (a chip past that shrinks to an ellipsis), the subject
+   the rest — gap 0 so a row without refs starts its subject where it did, the refs' own margin apart from it */
+.git-rows .git-desc {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  gap: 0;
+}
+
 .git-subject {
+  grid-column: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.5;
+}
+
+.git-refs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: 6px;
+  overflow: hidden;
+}
+
+/* a narrow lens keeps the first label and a count of the rest: every ref stays listed in the commit's details */
+.badge.git-refs-more {
+  display: none;
+  flex: none;
+}
+
+@container git-lens not (min-width: 600px) {
+  .git-refs > .git-label ~ .git-label {
+    display: none;
+  }
+
+  .badge.git-refs-more {
+    display: inline-grid;
+  }
 }
 
 .git-date,
@@ -10062,8 +10101,11 @@ body:has(.status-bar) .toasts {
   width: var(--ctl-xs);
 }
 
+/* a chip shrinks past its name, not past its icon and four characters of it: the floor is its border 2 px, a part's
+   padding 10 px, the icon 12 px and its gap 3 px, then the characters, so a name never squeezes to nothing */
 .git-label {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: calc(27px + 4ch);
   display: inline-flex;
   align-items: stretch;
   height: 18px;
@@ -10076,10 +10118,25 @@ body:has(.status-bar) .toasts {
   user-select: none; /* a double-click checks the branch out, it selects no word */
 }
 
+/* a branch with a remote riding on it keeps the rider's padding and six characters of its remote's name besides */
+.git-label:has(.is-rider) {
+  min-width: calc(37px + 10ch);
+}
+
+/* a detached HEAD's label carries no icon: its border, its padding and four characters */
+.git-label.is-head {
+  min-width: calc(12px + 4ch);
+}
+
+.git-label.is-head .git-label-part {
+  min-width: calc(10px + 4ch);
+}
+
 .git-label-part {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  min-width: calc(25px + 4ch);
   padding: 0 5px;
   color: var(--fg);
 }
@@ -10088,7 +10145,18 @@ body:has(.status-bar) .toasts {
   flex: none;
 }
 
+.git-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+
+/* the rider's floor is its padding and six characters of its remote's name */
 .git-label-part.is-rider {
+  flex: 0 1 auto;
+  min-width: calc(10px + 6ch);
   border-left: 1px solid var(--lane);
   background: color-mix(in srgb, var(--lane) 14%, transparent);
   color: var(--fg-dim);
@@ -10201,6 +10269,22 @@ body:has(.status-bar) .toasts {
 
 .git-meta dd.git-meta-hash {
   color: var(--accent-ink);
+}
+
+.git-meta-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.git-meta-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--ctl-xs);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .git-message {
