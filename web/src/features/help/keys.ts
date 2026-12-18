@@ -27,6 +27,7 @@ function allGroups(mac: boolean): KeyGroup[] {
         { keys: ["Alt Z"], what: t("reopen an agent whose tab or workspace closed"), viewer: false },
         { keys: [mac ? "⌃ `" : "Ctrl `"], what: t("the floating terminal: a shell of its own over any screen, shown or hidden; from a terminal too"), viewer: false },
         { keys: ["Alt H"], what: t("screen-sharing mode: the folders and machines you marked read as neutral names") },
+        { keys: [mac ? "⌘ ⇧ ↵" : "Ctrl ⇧ ↵"], what: t("full screen: the lens alone, on or off; from a terminal or the composer too") },
         { keys: ["Esc"], what: t("close a dialog, a menu, the file viewer; leave full screen") },
         { keys: ["←", "→"], what: t("a panel's edge once Tab lands on it; ⇧ by more, ↵ its usual width") },
         { keys: ["←", "→", "Home", "End"], what: t("the lenses once Tab lands on one; ↵ or Space opens it") },

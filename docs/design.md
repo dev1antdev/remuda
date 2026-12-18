@@ -141,6 +141,17 @@ that stands out.
 - The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch and the **Files** button
   (`FilesToggle`: `.btn.sm`, `.on` and `aria-pressed` while the rail is open) or the fold of the find bar, and the
   **View** menu. Never a row of icons in the header.
+- **Full screen** keeps the store's one `full` state: the header, the sidebar, the files rail, the resizers and the
+  status bar go and the tab strip stays. The chord ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, toggles it from anywhere —
+  the terminal and the composer included, caught before them and always consumed — never over an open dialog, panel,
+  confirm, file viewer or menu; Esc leaves an Esc nothing else took. While on, `FullTools` (`.full-tools`) stands
+  first in the tab strip's tools where the strip is drawn, growing leftwards into the tabs' slack so nothing after
+  the tabs moves; on the compact layout, for a transcript on its own and with no pane it stands in a `.full-row` at
+  the top of the pane area instead (its buttons reach `--ctl-tap` under a finger). It holds the `.full-needs`
+  indicator — the mark of the most pressing need and the count of the other agents that need the person, never a
+  name; a count of zero keeps its room unseen (`.is-vacant`); pressed it opens the next as Alt+N and stays in full
+  screen, and a polite live region says the count — and the `.full-leave` Leave button, whose words hide on a
+  narrow desk strip while its `aria-label` and `Tip` keep naming it.
 - **The files rail** is closed until the person opens it (no saved `footprint` pref): the Files button at a desk or
   the palette's rail command opens it; a saved open state and its width (`panel.rail`) stay after reload. Its tab
   and its width are per device.

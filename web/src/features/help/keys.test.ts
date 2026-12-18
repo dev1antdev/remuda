@@ -50,6 +50,14 @@ describe("keyGroups", () => {
     expect(flat(false).some((k) => k.includes("⌘"))).toBe(false);
   });
 
+  it("lists the full-screen chord on every page, a viewer's too", () => {
+    const everywhere = (mac: boolean, viewOnly: boolean) => keyGroups(mac, viewOnly)[0]!.rows.map((r) => r.keys.join(" "));
+    expect(everywhere(true, false)).toContain("⌘ ⇧ ↵");
+    expect(everywhere(false, false)).toContain("Ctrl ⇧ ↵");
+    expect(everywhere(true, true)).toContain("⌘ ⇧ ↵");
+    expect(everywhere(true, false)).toContain("Esc");
+  });
+
   it("leaves out for a viewer the keys of what a viewer has not got, and keeps finding and moving about", () => {
     const rows = (viewOnly: boolean) => keyGroups(true, viewOnly).flatMap((g) => g.rows.map((r) => `${g.title}: ${r.keys.join(" ")}`));
     const viewer = rows(true);

@@ -5,10 +5,11 @@
 
 import { Icon, Menu, type MenuItem } from "@/ui";
 import { useMedia } from "@/lib/media";
-import { isTouch } from "@/lib/prefs";
+import { isMac, isTouch } from "@/lib/prefs";
 import { toggleSharing, useSharing } from "@/features/roster/useSharing";
 import { SHARING_KEY_NAME } from "./sharingKey";
 import { enterFull, leaveFull } from "./full";
+import { fullKeyWords } from "./escape";
 import { SPLIT_QUERY, canSplit } from "./split";
 import { toggleStatusBar, useStatusBarPrefs, useStatusBarScreen } from "@/features/statusbar/prefs";
 import { actions, app } from "./store";
@@ -30,7 +31,7 @@ export function usePageRows(shell: boolean): MenuItem[] {
   return [
     ...agentRows,
     { label: t("Status bar"), icon: "activity", hint: desk ? t("the plan limits, the pane's branch, its machine's load and ports along the foot of the page") : t("on a screen wider than a phone's, with a mouse"), checked: statusBar.on && desk, disabled: !desk, onSelect: toggleStatusBar },
-    { label: t("Full screen"), icon: "maximize", hint: t("the lens takes the whole screen; Esc brings the page back"), shortcut: full ? t("Esc") : undefined, checked: full, onSelect: full ? leaveFull : enterFull },
+    { label: t("Full screen"), icon: "maximize", hint: t("the lens takes the whole screen; {key} or Esc brings the page back", { key: fullKeyWords(isMac) }), shortcut: fullKeyWords(isMac), checked: full, onSelect: full ? leaveFull : enterFull },
     { label: t("Screen-sharing mode"), icon: "eye-off", hint: t("the folders and machines you marked, or everything, read as neutral names, their panes covered"), shortcut: SHARING_KEY_NAME, checked: sharing, onSelect: toggleSharing },
   ];
 }

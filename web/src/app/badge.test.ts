@@ -101,6 +101,16 @@ describe("badgeOf", () => {
     expect(badgeOf([machine("gog", [pane("d", "claude", { state: "blocked" })], "error")], DEFAULT_RADAR, NOW)).toEqual({ count: 0, need: null });
     expect(badgeOf([machine("local", [pane("b", "codex", { state: "working" })])], DEFAULT_RADAR, NOW)).toEqual({ count: 0, need: null });
   });
+  it("leaves out the one pane given, taking the need of the rest, and none for no pane given", () => {
+    const machines = [
+      machine("local", [pane("a", "claude", { state: "done" }), pane("b", "codex", { state: "working" }), pane("c", "claude", { state: "working", alert: "loop" })]),
+      machine("gog", [pane("d", "claude", { state: "blocked" })]),
+    ];
+    expect(badgeOf(machines, DEFAULT_RADAR, NOW, { machineId: "local", paneId: "a" })).toEqual({ count: 2, need: "note" });
+    expect(badgeOf(machines, DEFAULT_RADAR, NOW, { machineId: "gog", paneId: "d" })).toEqual({ count: 2, need: "note" });
+    expect(badgeOf(machines, DEFAULT_RADAR, NOW, { machineId: "local", paneId: "d" })).toEqual({ count: 3, need: "note" });
+    expect(badgeOf(machines, DEFAULT_RADAR, NOW, null)).toEqual(badgeOf(machines, DEFAULT_RADAR, NOW));
+  });
 });
 
 describe("sameBadge", () => {
