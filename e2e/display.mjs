@@ -3195,10 +3195,21 @@ async function runPass() {
   await screen("new-tab-menu", { open: async () => tap(".tab-add"), expect: [".menu"] });
   await screen("view-menu", { open: async () => tap(".view-btn"), expect: [".menu"] });
   await screen("chat-lens", { open: async () => palette("lens:chat"), expect: [".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .composer"], close: async () => palette("lens:terminal") });
-  // the calls the agent was denied without asking, over the composer, with the way to its terminal
+  // the calls the agent was denied without asking, over the composer: one warn line with the count, Show calls and
+  // dismiss; opened, the reason, the calls and the way to its terminal
   await screen("chat-denied", {
-    open: async () => palette("lens:chat"),
-    expect: [".lens-pane:not([hidden]) .chat-denied .chat-denied-call", ".lens-pane:not([hidden]) .chat-denied .linkish"],
+    open: async () => {
+      await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle"), 10))) throw new Error("the denied notice is not a line with Show calls");
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied")?.classList.contains("warn") === true`), "the denied notice is not in the warn tone");
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-more")?.hidden === true`), "the denied calls are shown before Show calls is pressed");
+      const head = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-head")?.textContent ?? ""`);
+      const denied = pass.lang === "ru" ? "вызова отклонены" : "calls denied";
+      check(/\b2\b/.test(head) && head.includes(denied), `the denied line reads ${JSON.stringify(head)}, not 2 calls denied`);
+      await tap(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle");
+      if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle")?.getAttribute("aria-expanded") === "true"`), 4))) failed("Show calls does not say it opened the denied calls");
+    },
+    expect: [".lens-pane:not([hidden]) .chat-denied-reason", ".lens-pane:not([hidden]) .chat-denied .chat-denied-call", ".lens-pane:not([hidden]) .chat-denied-more .linkish"],
     close: async () => palette("lens:terminal"),
   });
   // the activity ribbon under the timeline: a press names the stretch, with the way to its turn
@@ -3262,6 +3273,35 @@ async function runPass() {
     if (!(await until(async () => (await ticking()) !== at, 5))) failed("the progress line's time does not tick");
     check((await said()) === before, `the ticking clock changed the chat's status region to ${JSON.stringify(await said())}`);
   }
+  // REM-48: the finished calls of a run fold behind one summary line — a failure a later identical call fixed among
+  // them, the live turn's call still showing its spinner; opening the line brings the run back and the failed call to
+  // its own output, and the open find bar shows every fold while the person's own choice wins once it closes
+  await screen("chat-tools", {
+    open: async () => {
+      promptsChat = true;
+      if (!(await present(".lens-pane:not([hidden]) .chat-log"))) await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .tool-fold > summary"), 20))) throw new Error("the answer's finished calls are not folded behind one line");
+      const line = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .tool-fold > summary")?.textContent ?? ""`);
+      const fixed = pass.lang === "ru" ? "исправлена повтором" : "fixed on retry";
+      check(/\b4\b/.test(line) && line.includes("Read") && line.includes("Bash") && line.includes(fixed), `the fold line reads ${JSON.stringify(line)}, not 4 calls with the failure fixed on retry`);
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .tool-mark.is-failed") === null`), "the failed call is shown before its run is opened");
+      check(await present(".lens-pane:not([hidden]) .tool-card .tool-spin"), "the running call is not shown beside the folded run");
+      await tap(".lens-pane:not([hidden]) .tool-fold > summary");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed"), 5))) throw new Error("opening the fold does not show the failed call");
+      const names = await evaluate(`[...document.querySelectorAll(".lens-pane:not([hidden]) .tool-fold .tool-call .tool-name")].map((e) => e.textContent)`);
+      check(JSON.stringify(names) === JSON.stringify(["Read", "Edit", "Bash", "Bash"]), `opening the fold lists ${JSON.stringify(names)}, not the run's four calls in order`);
+      await tap(".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed > .tool-row > summary");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io")].some((e) => e.textContent.includes("--- FAIL: TestPrompts"))`), 5))) failed("the failed call's own output is not reachable inside the opened fold");
+      await palette("find");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".lens-pane:not([hidden]) .tool-fold")].every((d) => d.open)`), 5))) failed("the open find bar did not show every fold");
+      if (!(await until(() => evaluate(`document.activeElement?.matches?.(".find-bar input") === true`), 4))) failed("the find bar did not take the focus");
+      await key("Escape", "Escape");
+      if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .find-bar") === null`), 4))) failed("Escape did not close the find bar");
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .tool-fold")?.open === true`), "closing the find bar closed the fold the person had opened");
+    },
+    expect: [".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed", ".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io", ".lens-pane:not([hidden]) .tool-card .tool-spin"],
+    close: async () => {},
+  });
   await screen("chat-prompts", {
     open: async () => {
       promptsChat = true;
@@ -3272,7 +3312,7 @@ async function runPass() {
       await tap(".prompts .prompt:nth-child(2) .prompt-head");
       if (!(await until(() => present(".prompts .prompt.is-open .prompt-reply"), 5))) failed("a card of the prompts list did not open in place");
     },
-    expect: [".lens-pane:not([hidden]) .tool-card .tool-mark.is-failed", ".prompts .prompt.is-live .prompt-working", ".prompts .prompt.is-open .prompt-reply"],
+    expect: [".lens-pane:not([hidden]) .tool-fold", ".prompts .prompt.is-live .prompt-working", ".prompts .prompt.is-open .prompt-reply"],
     close: async () => {
       if (await present(".prompts")) await palette("prompts");
       promptsChat = false;

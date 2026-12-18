@@ -4700,11 +4700,11 @@ div.turn-note,
 }
 
 .md p {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
 }
 
 .md .md-h {
-  margin: 16px 0 6px;
+  margin: var(--sp-20) 0 var(--sp-8);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -4727,12 +4727,12 @@ div.turn-note,
 
 .md ul,
 .md ol {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
   padding-left: 22px;
 }
 
 .md li {
-  margin: 3px 0;
+  margin: var(--sp-4) 0;
 }
 
 .md li > p {
@@ -4767,7 +4767,7 @@ div.turn-note,
 }
 
 .md blockquote {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
   padding: 2px 12px;
   border-left: 3px solid var(--line-strong);
   color: var(--fg-dim);
@@ -4776,7 +4776,7 @@ div.turn-note,
 .md hr {
   border: 0;
   border-top: 1px solid var(--line);
-  margin: 12px 0;
+  margin: var(--sp-16) 0;
 }
 
 .md a,
@@ -4798,7 +4798,7 @@ div.turn-note,
 
 .md-pre,
 .tasks-html pre {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg-raised);
@@ -4893,7 +4893,7 @@ div.turn-note,
 
 .md-table-wrap {
   overflow-x: auto;
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-12);
 }
 
 .md table {
@@ -5170,7 +5170,7 @@ div.turn-note,
 }
 
 .composer-stop {
-  margin-right: 6px;
+  margin-right: var(--sp-12);
 }
 
 /* ---- attachments ---- */
@@ -6820,9 +6820,37 @@ ul.pick-list {
   gap: 4px;
 }
 
+.chat-denied-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-shrink: 0;
+}
+
+.chat-denied-toggle .icon {
+  transition: transform var(--fast) var(--ease);
+}
+
+.chat-denied-toggle[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+
+.chat-denied-more {
+  display: block;
+  margin-top: var(--sp-4);
+}
+
+.chat-denied-more[hidden] {
+  display: none;
+}
+
+.chat-denied-reason {
+  display: block;
+}
+
 .chat-denied-list {
   display: block;
-  margin: 4px 0;
+  margin: var(--sp-4) 0;
   padding-left: 16px;
   font: var(--fs-12) var(--mono);
   overflow-wrap: anywhere;
@@ -7926,6 +7954,10 @@ rect.ribbon-s.is-shown {
   color: var(--red-ink);
 }
 
+.turn-recovered {
+  color: var(--fg-dim);
+}
+
 .turn-forward {
   align-self: flex-start;
   display: inline-flex;
@@ -8386,7 +8418,7 @@ rect.ribbon-s.is-shown {
 
   .composer-stop {
     min-width: var(--ctl-tap);
-    margin-right: var(--sp-8);
+    margin-right: var(--sp-12);
   }
 
   .composer-tools .mode-chip {
@@ -8447,6 +8479,10 @@ rect.ribbon-s.is-shown {
   }
 
   .turn-actions .linkish {
+    min-height: var(--ctl-tap-min);
+  }
+
+  .chat-denied-toggle {
     min-height: var(--ctl-tap-min);
   }
 
@@ -15973,14 +16009,12 @@ button.pr-line:hover {
   align-self: flex-end;
   max-width: min(620px, 78%);
   padding: 7px 12px 8px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-input));
 }
 
 .part-sent.is-peer {
-  border-color: color-mix(in srgb, var(--violet) 45%, transparent);
-  background: color-mix(in srgb, var(--violet) 10%, transparent);
+  background: color-mix(in srgb, var(--violet) 12%, var(--bg-input));
 }
 
 .turn-user .part-sent {
@@ -16160,6 +16194,36 @@ button.pr-line:hover {
 
 .tool-call > .part-image {
   margin-bottom: 4px;
+}
+
+/* a run's settled calls behind one summary line (ToolCard.tsx): chevron, the count, the tools, the failures a retry
+   fixed and the time; a narrow screen wraps the line rather than cutting the words, the tools giving way first */
+.tool-fold > summary {
+  height: auto;
+  min-height: 30px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: normal;
+}
+
+.tool-fold > summary .tool-target {
+  white-space: nowrap;
+  flex: 1 1 0;
+}
+
+.tool-fold-count {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.tool-recovered {
+  flex-shrink: 0;
+  color: var(--green-ink);
+}
+
+.tool-fold .tool-fold-chevron {
+  color: var(--fg-dim);
 }
 
 /* the turn under way, over the composer: what Claude Code's spinner says */

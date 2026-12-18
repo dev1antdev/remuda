@@ -1,24 +1,27 @@
 // ToolCard is a run of a turn's tool calls as one bordered card, a 30 px line a call: ✓ done, ✗ failed, a spinner while it
 // runs, the tool, what it was about (dim, a file a link), how long it took, a chevron that opens its input and result. An
 // Edit's change, a picture the call read or wrote and the subagents an Agent call spawned stay under their line, inside
-// the card; the thinking between two calls is a line of its own. After Orchi's chat.
+// the card; the thinking between two calls is a line of its own. Once two or more calls settle, they fold behind one
+// summary line (ToolFold): the calls still running or unanswered and failures no later identical call fixed stay under
+// it, and opening the line brings the run back as it was. After Orchi's chat.
 
 import { useState, type ReactNode } from "react";
 import { fileUrl } from "@/features/files/api";
 import type { OpenFile } from "@/features/files/target";
 import { useNow } from "@/lib/clock";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 import { basename } from "@/lib/text";
 import { took } from "@/lib/time";
 import { Icon } from "@/ui";
 import type { Part, Subagent } from "./api";
+import { recoveredWords } from "./calls";
 import { EDIT_CHANGE_TOOLS, EditChange } from "./EditChange";
 import { editsOf } from "./editDiff";
 import { EDIT_TOOLS, imagePath, toolLabel } from "./footprint";
 import { PLAN_TOOLS, planCallWords } from "./plan";
 import { PLAN_MARK } from "./PlanBar";
 import { SubagentRow } from "./SubagentRow";
-import { callState, type CallState, type Indexed } from "./toolRuns";
+import { callStateOf, foldRun, type CallState, type Indexed, type RunFold } from "./toolRuns";
 import { shellOfCall, shellSeconds, type Shell, type ShellStatus } from "./shells";
 
 export type CallsProps = {
@@ -29,7 +32,12 @@ export type CallsProps = {
   diffs?: boolean; // an Edit's change under its line
   live?: boolean; // the turn under way: a call without its result is running
   shells?: Shell[]; // the conversation's background shells: the call that started one says how it stands
+  recovered?: ReadonlySet<number>; // part indices of failures a later identical call fixed
+  finding?: boolean; // the find bar is open: every fold shows its rows so a search finds them
 };
+
+const NO_RECOVERED: ReadonlySet<number> = new Set();
+const MAX_NAMES = 3;
 
 // SHELL_WORDS is how a call says the shell it started stands
 const SHELL_WORDS: Record<ShellStatus, () => string> = {
@@ -41,33 +49,74 @@ const SHELL_WORDS: Record<ShellStatus, () => string> = {
 };
 
 export function ToolCard({ items, ...props }: CallsProps & { items: Indexed[] }) {
+  const stateOf = (part: Part) => callStateOf(part, props.live ?? false, shellOfCall(props.shells, part.tool_id));
+  const fold = foldRun(items, stateOf, props.recovered ?? NO_RECOVERED);
+  const row = (index: number, item: Part) =>
+    item.type === "thinking" ? (
+      <Folded
+        key={index}
+        className="tool-row is-thinking"
+        summary={
+          <>
+            <span className="tool-mark">
+              <Icon name="sparkles" size={12} />
+            </span>
+            <span className="tool-name">{t("Thinking")}</span>
+            <span className="tool-target" />
+            <Icon name="chevron-right" size={12} className="tool-chevron" />
+          </>
+        }
+      >
+        <div className="part-text tool-thought">{item.text}</div>
+      </Folded>
+    ) : PLAN_TOOLS.has(item.tool_name ?? "") ? (
+      <PlanLine key={index} part={item} />
+    ) : (
+      <CallLine key={index} part={item} {...props} />
+    );
+  if (!fold) return <div className="tool-card">{items.map(({ part: p, index }) => row(index, p))}</div>;
   return (
     <div className="tool-card">
-      {items.map(({ part, index }) =>
-        part.type === "thinking" ? (
-          <Folded
-            key={index}
-            className="tool-row is-thinking"
-            summary={
-              <>
-                <span className="tool-mark">
-                  <Icon name="sparkles" size={12} />
-                </span>
-                <span className="tool-name">{t("Thinking")}</span>
-                <span className="tool-target" />
-                <Icon name="chevron-right" size={12} className="tool-chevron" />
-              </>
-            }
-          >
-            <div className="part-text tool-thought">{part.text}</div>
-          </Folded>
-        ) : PLAN_TOOLS.has(part.tool_name ?? "") ? (
-          <PlanLine key={index} part={part} />
-        ) : (
-          <CallLine key={index} part={part} {...props} />
-        ),
-      )}
+      <ToolFold
+        fold={fold}
+        finding={!!props.finding}
+        body={items.map(({ part: p, index }) => row(index, p))}
+        pinned={fold.pinned.map(({ part: p, index }) => row(index, p))}
+      />
     </div>
+  );
+}
+
+// ToolFold is the summary line a run's settled calls hide behind: chevron, how many calls, their tools, the failures a
+// retry fixed, the time they took. Opening it shows the run as it was; the person's own choice wins and survives polls,
+// and an open find bar shows every fold so a search finds the rows
+function ToolFold({ fold, finding, body, pinned }: { fold: RunFold; finding: boolean; body: ReactNode; pinned: ReactNode }) {
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = finding || chosen === true;
+  const names = fold.names.length > MAX_NAMES ? [...fold.names.slice(0, MAX_NAMES), t("+{n} more", { n: fold.names.length - MAX_NAMES })] : fold.names;
+  return (
+    <>
+      <details
+        className="tool-row tool-fold"
+        open={open}
+        onToggle={(e) => {
+          const now = e.currentTarget.open;
+          if (now !== open) setChosen(now); // what React's own open change echoes back is not the person's choice
+        }}
+      >
+        <summary>
+          <span className="tool-mark">
+            <Icon name="chevron-right" size={12} className="tool-chevron tool-fold-chevron" />
+          </span>
+          <span className="tool-fold-count">{tn(fold.calls, "{n} call", "{n} calls")}</span>
+          <span className="tool-target">{names.join(", ")}</span>
+          {fold.fixed > 0 && <span className="tool-recovered">{recoveredWords(fold.fixed)}</span>}
+          <span className="tool-took">{fold.took > 0 ? took(fold.took) : ""}</span>
+        </summary>
+        {open && body}
+      </details>
+      {!open && pinned}
+    </>
   );
 }
 
@@ -86,10 +135,8 @@ function PlanLine({ part }: { part: Part }) {
 
 function CallLine({ part, machineId, onOpenFile, subagents, onOpenSubagent, diffs, live = false, shells }: CallsProps & { part: Part }) {
   const { name, hint, file } = toolLabel(part);
-  // a call that started a shell in the background got its result at once: its mark goes by the shell, still running
-  // until Claude Code says how it ended
   const shell = shellOfCall(shells, part.tool_id);
-  const state: CallState = shell ? (shell.status === "running" ? "running" : shell.status === "failed" || shell.status === "killed" ? "failed" : "done") : callState(part, live);
+  const state = callStateOf(part, live, shell);
   const picture = machineId ? imagePath(part) : null;
   const spawned = part.tool_id && subagents ? subagents.filter((s) => s.tool_id === part.tool_id) : [];
   const diffed = !!diffs && EDIT_CHANGE_TOOLS.has(name);

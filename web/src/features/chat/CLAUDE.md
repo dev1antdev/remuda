@@ -9,6 +9,21 @@
   region (the shells count alone is one), and the activity ribbon's `aria-live`
   says only the stretch a press picked.
 
+- `web/src/features/chat/ToolCard.tsx` (+ `toolRuns.ts`, `calls.ts`, tested) — **a run of a turn's tool calls** as one
+  `.tool-card`: a 30 px line a call, or — once `foldRun` counts two or more settled calls in the run — one summary
+  line (`.tool-fold`: chevron, count, the distinct `toolLabel` names then "+N more", `.tool-recovered` for how many
+  failures a retry fixed, the summed time), the calls still `running` (a call whose background shell still runs
+  counts) or `unanswered` and failures no later identical call fixed (`recoveredCalls`, by `callKey`: tool + byte-equal
+  input) staying under it as pinned rows. Open, the run is exactly as before (`ToolFold` renders its body only while
+  open); the person's own toggle wins over the automatic fold and survives polls, and `finding` opens every fold so
+  the find bar, which walks the DOM, finds rows while it is open. `callStateOf(part, live, shell)` is the one state a
+  call has (the shell decides when it started one). `callStats`/`callWords`/`recoveredWords` are the answer foot's
+  words: red only for unresolved failures and true repeats (a retry of a failed call is not a repeat), fixed ones
+  named neutrally. `Chat` passes `finding`; `TurnView` computes the recovered set per turn and passes it down.
+- `web/src/features/chat/DeniedNotice.tsx` (`denied.ts`, tested) — one `warn` `Notice` line over the composer for
+  the calls Claude Code was denied without asking: the count, a `.chat-denied-toggle` (Show calls / Hide calls,
+  `aria-expanded`) and dismiss (kept until another call is denied); opened, the reason (`deniedHead`), the calls
+  (up to 5, "+N more", `denialLine`) and Open in the terminal (`onTerminal`).
 - `web/src/features/chat/attachments.ts` — `useAttachments` (upload at
   once, chips with thumbnails; `restore` brings back a kept draft's
   uploaded files via `fileUrl`, flags a missing one through `fsStat`);
