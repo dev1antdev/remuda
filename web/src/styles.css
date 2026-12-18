@@ -11772,6 +11772,7 @@ body:has(.status-bar) .toasts {
 }
 .review-keys kbd,
 .palette-foot kbd,
+.palette-kbd,
 .keys-dialog kbd {
   display: inline-block;
   min-width: 16px;
@@ -11897,6 +11898,13 @@ body:has(.status-bar) .toasts {
   gap: 1px;
 }
 
+.palette-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
 .palette-group {
   padding: 8px 10px 3px;
   font-size: var(--fs-11);
@@ -11971,6 +11979,11 @@ body:has(.status-bar) .toasts {
   text-overflow: ellipsis;
 }
 
+.palette-kbd {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .palette-foot {
   display: flex;
   gap: 14px;
@@ -11997,6 +12010,10 @@ body:has(.status-bar) .toasts {
 @media (pointer: coarse) {
   .palette-row {
     min-height: 40px;
+  }
+
+  .palette-kbd {
+    display: none;
   }
 }
 

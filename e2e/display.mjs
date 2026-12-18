@@ -4039,7 +4039,14 @@ async function runPass() {
       if (!(await until(() => present(".palette"), 4))) failed("the sidebar's Find an agent did not open the palette");
     },
     expect: [".palette"],
-    close: closeAll,
+    close: async () => {
+      if (!pass.phone) {
+        await key("Escape", "Escape");
+        await until(() => evaluate(`document.activeElement?.matches?.(".sidebar-find") === true`), 2);
+        check(await evaluate(`document.activeElement?.matches?.(".sidebar-find") === true`), "the palette did not give the focus back to Find an agent");
+      }
+      await closeAll();
+    },
   });
   let savedPaneB = DRESS[paneB];
   await screen("sidebar-blocked", {
@@ -4702,6 +4709,63 @@ async function runPass() {
   await screen("keys-sheet", { open: async () => palette("keys"), expect: [".modal"] });
 
   await onAgents();
+  let paletteSaved = null;
+  await screen("palette-sections", {
+    open: async () => {
+      paletteSaved = await evaluate(`JSON.stringify({ pins: localStorage.getItem("remuda.sidebar.pins"), recent: localStorage.getItem("remuda.palette.recent") })`);
+      await setPref("sidebar.pins", [`local|${paneA1}`]);
+      await setPref("palette.recent", ["keys", "close-workspace", "search"]);
+      await evaluate(`(() => { const el = document.activeElement; if (el instanceof HTMLIFrameElement || el?.closest?.(".xterm")) el.blur(); })()`);
+      await key("k", "KeyK", CMD);
+      if (!(await until(() => present(".palette-row"), 4))) throw new Error("the palette did not open");
+      const order = await evaluate(`[...document.querySelectorAll(".palette-list > [data-section]")].map((e) => e.dataset.section)`);
+      check(JSON.stringify(order) === JSON.stringify(["pinned", "recent", "agents", "here", "commands", "always"]), `the palette's empty-query sections are ${JSON.stringify(order)}`);
+      check(await evaluate(`!!document.querySelector('[data-section="pinned"] [data-entry=${JSON.stringify(`pane:local|${paneA1}`)}]')`), "the pinned agent is not in the palette's Pinned section");
+      check(await evaluate(`!!document.querySelector('[data-section="recent"] [data-entry="keys"]')`), "Keyboard shortcuts is not in the palette's Recent section");
+      check(await evaluate(`[...document.querySelectorAll('[data-section="recent"] [data-entry]')].every((e) => e.dataset.entry !== "close-workspace" && e.dataset.entry !== "search")`), "the palette's Recent section lists a danger command or the search row");
+      check(await evaluate(`!!document.querySelector('[data-section="here"] [data-entry="rename-workspace"]')`), "Rename workspace is not in the palette's This workspace section");
+      const dupes = await evaluate(`(() => { const ids = [...document.querySelectorAll(".palette-list [data-entry]")].map((e) => e.dataset.entry); return ids.filter((id, i) => ids.indexOf(id) !== i); })()`);
+      check(dupes.length === 0, `the palette lists ${JSON.stringify(dupes)} more than once`);
+      const groups = await evaluate(`[...document.querySelectorAll(".palette-list > [data-section]")].map((section) => { const head = section.querySelector(".palette-group"); const label = section.getAttribute("aria-labelledby"); return { role: section.getAttribute("role"), headed: !!head, label, text: label ? (document.getElementById(label)?.textContent?.trim() ?? "") : "" }; })`);
+      for (const group of groups) {
+        check(group.role === "group", "a palette section is not a role=group");
+        if (group.headed) check(!!group.label && group.text.length > 0, "a palette section heading is not a heading its group is labelled by");
+        else check(!group.label, "an unheaded palette section names a heading");
+      }
+      const cap = await evaluate(`(() => { const kbd = document.querySelector('[data-entry="keys"] .palette-kbd'); return kbd ? { text: kbd.textContent, width: kbd.getBoundingClientRect().width } : null; })()`);
+      check(!!cap && cap.text === "?", "the palette's Keyboard shortcuts row has no ? key cap");
+      if (cap) check(pass.phone ? cap.width === 0 : cap.width > 0, `the key cap is ${pass.phone ? "shown on a phone" : "hidden at a desk"}`);
+      await key("ArrowDown", "ArrowDown");
+      await sleep(120);
+      const moved = await evaluate(`(() => { const rows = [...document.querySelectorAll(".palette-list [data-entry]")]; return { picked: document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry, first: rows[0]?.dataset.entry, second: rows[1]?.dataset.entry }; })()`);
+      check(moved.picked === moved.second && moved.picked !== moved.first, `ArrowDown highlighted ${JSON.stringify(moved.picked)} instead of the second row ${JSON.stringify(moved.second)}`);
+      await send("Input.insertText", { text: "keyboard" });
+      if (!(await until(() => evaluate(`!!document.querySelector('[data-entry="keys"]')`), 3))) throw new Error("typing keyboard found no Keyboard shortcuts row");
+      await sleep(150);
+      const typed = await evaluate(`({ sections: [...document.querySelectorAll(".palette-list > [data-section]")].map((e) => e.dataset.section), pinned: !!document.querySelector('[data-section="pinned"]'), recent: !!document.querySelector('[data-section="recent"]'), here: !!document.querySelector('[data-section="here"]') })`);
+      check(!typed.pinned && !typed.recent && !typed.here, `a typed query kept the empty-query sections ${JSON.stringify(typed.sections)}`);
+      check(JSON.stringify(typed.sections) === JSON.stringify(["commands", "always"]), `typing keyboard laid the palette out as ${JSON.stringify(typed.sections)}`);
+      const rows = await evaluate(`document.querySelectorAll(".palette-list [data-entry]").length`);
+      for (let i = 0; i < rows + 1; i++) {
+        if (await evaluate(`document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry === "keys"`)) break;
+        await key("ArrowDown", "ArrowDown");
+        await sleep(80);
+      }
+      check(await evaluate(`document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry === "keys"`), "the Keyboard shortcuts row never took the highlight");
+      await key("Enter", "Enter");
+      if (!(await until(() => present(".keys-dialog"), 4))) throw new Error("Enter on the Keyboard shortcuts row opened no dialog");
+      const kept = await evaluate(`(() => { try { return JSON.parse(localStorage.getItem("remuda.palette.recent") ?? "[]")[0]; } catch { return null; } })()`);
+      check(kept === "keys", `the recent list did not put keys first: ${JSON.stringify(kept)}`);
+    },
+    expect: [".keys-dialog"],
+    close: async () => {
+      await closeAll();
+      if (paletteSaved) {
+        const saved = JSON.parse(paletteSaved);
+        await evaluate(`(() => { const put = (key, value) => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); dispatchEvent(new StorageEvent("storage", { key })); }; put("remuda.sidebar.pins", ${JSON.stringify(saved.pins)}); put("remuda.palette.recent", ${JSON.stringify(saved.recent)}); })()`);
+      }
+    },
+  });
   for (const [name, id, notice] of [
     ["new-workspace", "workspace:local", ".modal .retired-notice"],
     ["arena", "arena-new", ".arena-new .retired-notice"],

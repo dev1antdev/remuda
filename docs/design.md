@@ -246,7 +246,9 @@ that stands out.
   (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.ws-item.on` or selected `.ws-agent-line.on` `--bg-input`
   with `--shadow-sm` (the selected line, or the card when it has no selected line, with the accent along its edge); a
   `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on it; the palette's picked row,
-  `aria-selected="true"`, `--bg-quiet-hover`.
+  `aria-selected="true"`, `--bg-quiet-hover`. The palette's sections are `.palette-section` (`role="group"`), each
+  under its `.palette-group` heading, and a row's shortcut is a `.palette-kbd` key cap in the shared kbd look at the
+  row's right, hidden under a coarse pointer.
 ## Icons and marks
 
 - UI icons are `ui/icons.tsx`: 24×24 stroke paths at 1.75, round caps and joins, `currentColor`. Size 12 in badges and

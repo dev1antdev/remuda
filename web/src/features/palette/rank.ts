@@ -26,8 +26,31 @@ export type Entry = {
   icon?: IconName;
   danger?: boolean;
   always?: boolean; // listed whatever was typed, after the rest
+  here?: boolean; // a command about the pane or workspace on screen: "This workspace" when nothing is typed
+  shortcut?: string; // the page-wide key that does the same, drawn as a key cap
   run: () => void;
 };
+
+export const RECENT_KEY = "palette.recent";
+export const MAX_RECENT = 8;
+export const SHOWN_RECENT = 5;
+
+export type SectionKind = "pinned" | "recent" | "agents" | "here" | "commands" | "always";
+export type Section = { kind: SectionKind; entries: Entry[] };
+
+// recordable says whether running the entry is kept in the recent list: danger and the search row never are
+export const recordable = (entry: Entry): boolean => !entry.danger && !entry.always;
+
+// remember puts an id first among the recent ones, once, keeping at most MAX_RECENT
+export function remember(recent: string[], id: string): string[] {
+  return [id, ...recent.filter((r) => r !== id)].slice(0, MAX_RECENT);
+}
+
+// selectedAt is the index of the entry with this id, else 0: the highlight follows its entry when the list reorders
+export function selectedAt(list: Entry[], id: string | null): number {
+  const at = id === null ? -1 : list.findIndex((entry) => entry.id === id);
+  return at < 0 ? 0 : at;
+}
 
 // Masked is what a pane of a folder hidden while the screen is shared reads as: its folder's and machine's neutral names
 export type Masked = { folder: string; machine: string };
@@ -102,6 +125,47 @@ export function rank(entries: Entry[], query: string): Entry[] {
   hits.sort((a, b) => b.score - a.score || shell(a.entry) - shell(b.entry) || a.index - b.index);
   return hits.map((h) => h.entry);
 }
+
+// arrange lays the entries out in sections: nothing typed puts pinned agents, the recent ones, then every agent,
+// the commands about the pane on screen and the rest, each entry once; a typed query ranks agents then commands as before.
+export function arrange(all: Entry[], query: string, pins: string[], recent: string[]): Section[] {
+  const always = all.filter((e) => e.always);
+  const typed = query.trim();
+  if (typed) {
+    const rest = all.filter((e) => !e.always);
+    const of = (kind: Entry["kind"]) => rank(rest.filter((e) => e.kind === kind), typed);
+    return sections(["agents", of("pane")], ["commands", of("command")], ["always", always]);
+  }
+  const byId = new Map<string, Entry>();
+  for (const entry of all) if (!entry.always && !byId.has(entry.id)) byId.set(entry.id, entry);
+  const taken = new Set<string>();
+  const take = (entry: Entry) => {
+    taken.add(entry.id);
+    return entry;
+  };
+  const pinned = pins.flatMap((pin) => {
+    const entry = byId.get(`pane:${pin}`);
+    return entry && !taken.has(entry.id) ? [take(entry)] : [];
+  });
+  const recentRows: Entry[] = [];
+  for (const id of recent) {
+    if (recentRows.length >= SHOWN_RECENT) break;
+    const entry = byId.get(id);
+    if (entry && !taken.has(entry.id) && recordable(entry) && !entry.pane?.current) recentRows.push(take(entry));
+  }
+  const rest = all.filter((e) => !e.always && !taken.has(e.id));
+  return sections(
+    ["pinned", pinned],
+    ["recent", recentRows],
+    ["agents", rest.filter((e) => e.kind === "pane")],
+    ["here", rest.filter((e) => e.kind === "command" && e.here)],
+    ["commands", rest.filter((e) => e.kind === "command" && !e.here)],
+    ["always", always],
+  );
+}
+
+const sections = (...pairs: [SectionKind, Entry[]][]): Section[] =>
+  pairs.filter(([, entries]) => entries.length > 0).map(([kind, entries]) => ({ kind, entries }));
 
 const shell = (entry: Entry) => (entry.pane && !entry.pane.agent ? 1 : 0);
 
