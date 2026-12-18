@@ -5,6 +5,9 @@ import type { Dictionary } from "../../i18n";
 
 export const sidebaragents: Dictionary = {
   "Needs you": "Нужны вы",
+  Waiting: "Ждёт",
+  Blocked: "Заблокирован",
+  "Find an agent": "Найти агента",
   "sidebar|Pinned": "Закреплённые",
   "{n} need you": ["{n} ждёт вас", "{n} ждут вас", "{n} ждут вас"],
   "{n} working": ["{n} работает", "{n} работают", "{n} работают"],
@@ -16,8 +19,6 @@ export const sidebaragents: Dictionary = {
   "by ticket prefix: PR-12, INS-4…": "по префиксу задачи: PR-12, INS-4…",
   "<1m": "<1 мин",
   "finished, not looked at yet": "закончили, вы ещё не смотрели",
-  "Show its {n} subagents": ["Показать его {n} субагента", "Показать его {n} субагента", "Показать его {n} субагентов"],
-  "Fold its subagents": "Свернуть его субагентов",
   "{n} subagents working": ["{n} субагент работает", "{n} субагента работают", "{n} субагентов работают"],
   "Pin this agent to the top": "Закрепить этого агента наверху",
   "a subagent": "субагент",

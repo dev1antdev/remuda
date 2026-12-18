@@ -7,7 +7,7 @@
   functions wired in `main.go` (session file + mtime shared with the
   radar's recovery, the transcript's last turn for the loop check), so
   `watchdog_test.go` drives the rules without a core. A note goes on the
-  pane (`radar.SetAlert` → `pane.radar.alert`, an amber `!` in the
+  pane (`radar.SetAlert` → `pane.radar.alert`, a red `!` in the
   sidebar, cleared when the state moves on) and one push per episode
   (`push.Notify`, pref `watchdog`, default on, tagged with the episode's
   key `machine|pane|kind|<since>` so it is taken back once the pane's

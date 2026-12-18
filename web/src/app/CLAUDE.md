@@ -168,9 +168,10 @@
   a toast, a minute apart at most), `Shell.tsx` (URL sync, ⌘K → the palette, ⌘F → the find bar, the service worker's
   select-pane, mark-seen, the four modes, and **the tab's badge** through `useBadge.ts`: `document.title` reads
   "(2) remuda" while agents need the person — `needsMe` — and `<link rel="icon">` gets the icon redrawn
-  on a canvas with a dot in the most pressing one's colour, red for a question, amber for a watchdog note, green for a
-  finish not looked at, from the page's own tokens so it follows the theme; `badge.ts` is the pure part, tested:
-  `needsMe`, `needingMe`, `titleFor`, `toneOf`, `pressing`, `badgeOf`, `sameBadge`), `Rail.tsx` (the places),
+  on a canvas with a dot in the most pressing need's colour: amber for a question, red for a watchdog note, green for
+  a finish not looked at, from the page's own tokens so it follows the theme; `badge.ts` is the pure part, tested:
+  `needsMe`, `needingMe`, `titleFor`, `needOf`, `pressing`, `badgeOf`, `sameBadge`, `SHELL_TONE` — the Mac app's
+  bridge keeps its wire names, red a question, amber a note, green a finish), `Rail.tsx` (the places),
   `Header.tsx`, `PaneArea.tsx`
   (the lenses, mounted once seen, and the files rail beside them in
   `.pane-body` — store field `footprint` from the pref of that name,

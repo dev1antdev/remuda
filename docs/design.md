@@ -45,9 +45,10 @@ that stands out.
     the base; never a solid grey border.
 - **The accent** `--accent` marks the primary button, focus and the selected. Text on it is `--on-accent`, the ink
   that holds 4.5:1 for that colour in that theme; never a literal white.
-- **Status colours keep one meaning each:** `--red` blocked, failed, dangerous, removed lines; `--green` done, added
-  lines; `--amber` a note, an agent waiting on the person (`--on-amber` on it); `--blue` information, links,
-  thinking; `--violet` another agent's words. Each has a soft fill (`--accent-soft`, `--green-soft`, `--amber-soft`,
+- **Status colours keep one meaning each:** `--red` blocked (a watchdog note, a plan-limit stop), failed,
+  dangerous, removed lines; `--green` done, added lines; `--amber` an agent waiting on the person (a question
+  open), a warning (`--on-amber` on it); `--blue` an agent at work, information, links, thinking; `--violet`
+  another agent's words. Each has a soft fill (`--accent-soft`, `--green-soft`, `--amber-soft`,
   `--blue-soft`, `--red-soft`) for a badge or a tone, and some a ring (`--accent-ring`, `--green-ring`, `--amber-ring`,
   `--red-ring`). A status always carries a word or an icon too, never colour alone.
 - **A status or the accent as words wears its ink, never the colour itself:** `--red-ink`, `--amber-ink`,
@@ -108,6 +109,8 @@ that stands out.
   Settings under a hairline; each an icon on a pill with its name under it, whole. Usage, the Automations, the Repositories, the Server
   and the cockpit's other settings live inside Settings, not as places of their own. At 920 px and below it lies along
   the bottom.
+- **The sidebar** defaults to 304 px; a width the person saved is kept. Under its head, the `.sidebar-find` button
+  opens the command palette ("Find an agent"), showing its shortcut where there is a mouse.
 - **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search]`;
   the selected tab names the agent. The branch sits in `.title-branch` (a `/`, `git-branch` and the name, dim,
   giving way before the project) and is absent while screen sharing hides the folder or outside a checkout. Under
@@ -147,6 +150,25 @@ that stands out.
   its whole words, and the tools, Stop and Send share the row below. On 384 px and below the lens switch's buttons
   take `--fs-meta` and tighter padding, so the usage pill and the four lenses fit the row in a long language at the
   larger text size without the page widening and scaling itself out.
+- **The Changes lens** lays its file list beside the selected file's diff on any lens at least 720 px wide — the
+  `.review-nav` column at a fixed 300 px with its own scroll, the `.review-detail` beside it scrolling on its own —
+  and on a narrower lens shows one column only, the list behind the head's file picker (`Popover`, `.review-picker`,
+  under `.review-picker-pick`) and never two columns there whatever `review.split` holds. The head (`.review-head`)
+  is one row at every width: what the lens compares — a `Menu` behind `.review-scope-pick` on a wide lens, the
+  picker on a narrow one — the counts, the branch, the key hints on a wide lens, and a `⋯` `Menu` (`.review-more`)
+  of words for the switches and the folder's actions. The risk strip (`.review-risks`) stands above the diff and
+  never scrolls with it: the Claude Code settings warning (`.review-secret`) with its advice folded behind How to
+  fix, and one disclosure (`.review-risk-toggle`) each for the collisions and the second opinion, their panels
+  (`.review-risk-panel`) closed until asked for; on a narrow lens the collisions and the second opinion share one
+  line (the second opinion short as the reviewer's name and its count) and the strip is capped so it scrolls inside
+  itself before it takes the diff's room. The foot (`.review-draft-bar`) is a sibling under the split, never an
+  overlay: the `.review-progress` count first, then the draft's bar. The selected file's head (`.review-detail-head`)
+  names its side and holds the Viewed toggle, the viewer and Code buttons; a `.review-file-collision` note per
+  collision on that file sits above its diff. A row chosen in the list wears `.on` and its head `aria-current`; a
+  viewed row wears `.review-viewed-mark`. A narrow lens wears `.is-narrow` on the lens, whose own width is measured
+  (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and
+  the counts stay in the list behind the picker) and trims the outer padding and gaps so the changed lines sit under
+  the risk strip.
 - Lenses stay mounted once shown; only the one on screen polls. The chat is one centred column of at most 880 px.
 
 ## Components
@@ -164,6 +186,12 @@ that stands out.
 - **Fields** share one rule — every input, textarea and `.sel`, with `.sm` and `.bare`: the `--bg-field` well, a
   `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent-ink` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
+- **The Changes lens's controls** follow the families: the scope and file pickers are `.btn`; the `⋯` is an
+  `.icon-btn` with a `Tip` and an `aria-label`; the risk disclosures and How to fix are `.linkish` with
+  `aria-expanded` and `aria-controls`; the Viewed toggle is a `.btn.sm` with `aria-pressed`, `.on` while the file
+  counts as viewed and aria-disabled for a file unchanged since the last look (its tip says so); a list row's head is
+  a button with no chevron (choosing it selects the file; the diff is read in the detail, never unfolded in the row);
+  the verdict buttons read "Reject…" and "Approve…" as they open their dialog.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`, `--r-xs`) and state
   dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`. A dim-text badge, count or tag sits on the opaque
   `--bg-input` with an inset `--line`; an accent `.badge` on the accent mixed 18 % into `--bg-raised` — never a
@@ -202,21 +230,23 @@ that stands out.
 
 - One surface per group: a group of rows or controls sits on one surface — the page's `--bg`, `--bg-raised`, or
   `--bg-input` for a well — never a card inside a card or a bordered box inside a bordered box.
-- `--bg-active` carries `--fg` only: a selected agent line (`.ws-agent-line.on`) wears `--bg-input`, like
-  `.ws-item.on` and `.tab.on`, and a chip or badge keeps its own opaque fill on any surface.
+- `--bg-active` carries `--fg` only: a selected agent line (`.ws-agent-line.on`) wears `--bg-input`, `--shadow-sm` and
+  the accent edge, like `.tab.on`; a chip or badge keeps its own opaque fill on any surface. The selected card
+  (`.ws-item.on`) wears `--bg-input`, `--shadow-sm` and the accent edge only when none of its agent lines is
+  selected.
 - Borders are hairlines: `--line` between rows and inside a surface, `--line-strong` around a field, a dialog or
   anything floating, `--line-hover` under the pointer. A quiet button has no border — its fill is `--bg-quiet`.
-- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card, `--shadow-md`
-  on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top` is the sheen
-  on a filled button, `--inset-well` a recessed well.
+- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card or agent line,
+  `--shadow-md` on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top`
+  is the sheen on a filled button, `--inset-well` a recessed well.
 - Focus is always visible: `:focus-visible` draws a 2 px `--accent-ink` outline two px off; a field and the
   composer instead turn their border `--accent-ink` with a 3 px `--accent-soft` ring.
 - Selected wears `.on`: a quiet `.btn.on` takes the `--accent-soft` fill, an `--accent-ring` border and `--accent`
   ink; a segment of a switch `--bg-active` with `--shadow-sm`, and the selected lens an accent bar along its foot
-  (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and the chosen `.ws-item.on`
-  `--bg-input` with `--shadow-sm` (the card with the accent along its edge); a `.rail-btn.on` the `--accent-soft`
-  pill under its icon and `--accent` on it; the palette's picked row, `aria-selected="true"`, `--bg-quiet-hover`.
-
+  (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.ws-item.on` or selected `.ws-agent-line.on` `--bg-input`
+  with `--shadow-sm` (the selected line, or the card when it has no selected line, with the accent along its edge); a
+  `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on it; the palette's picked row,
+  `aria-selected="true"`, `--bg-quiet-hover`.
 ## Icons and marks
 
 - UI icons are `ui/icons.tsx`: 24×24 stroke paths at 1.75, round caps and joins, `currentColor`. Size 12 in badges and
@@ -225,6 +255,11 @@ that stands out.
   them, a light variant in a light theme.
 - An agent's mark is `Logo` in its vendor's hue (`ui/marks.ts`, `ui/brand.ts`); the marks are third parties'
   (`web/marks/NOTICE.md`) and imply no affiliation.
+- An agent's state mark is `AgentShape`, read without colour: working a spinner in `--blue-ink` (the vendor's hue
+  stays on its logo); an open question amber, a "Waiting" pill (`.needs-pill`) or a compact "?" square
+  (`.agent-shape.is-asking-square`, `aria-label` "Waiting"); a watchdog note or a plan-limit stop a red "!" square
+  (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. The
+  Needs-you rows repeat the compact "?" or "!" mark.
 - An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
   (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
   beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that

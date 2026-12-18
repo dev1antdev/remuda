@@ -1,10 +1,11 @@
-// One file of the review: its row, and its diff by hunks, in one column or two.
+// One file's diff by hunks, in one column or two, with the changed words marked and the lines the second opinion and
+// the secret check marked; the read of it for the side the lens compares, with its failure and a way to try again.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@/lib/query";
-import { basename, dirname, errMsg, plural } from "@/lib/text";
-import { FileIcon, Icon, Notice, Tip } from "@/ui";
-import type { DiffFrom, DiffRead, ReviewFile, Stat } from "./api";
+import { errMsg } from "@/lib/text";
+import { Notice } from "@/ui";
+import type { DiffFrom, DiffRead, Stat } from "./api";
 import { fileLines, surround, whyNotUnfold, type Unfold } from "./context";
 import { draftOnRow, type DraftComment } from "./draft";
 import { Hunk, Note, type NewComment } from "./Hunk";
@@ -12,7 +13,7 @@ import { rowsOf, splitHunks, type DiffRow } from "./hunks";
 import { offRows, whereWords, type OpinionComment } from "./opinion";
 import { OpinionNote } from "./OpinionNote";
 import type { SecretFinding } from "./secrets";
-import { t, tn } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 
 export type { NewComment } from "./Hunk";
 
@@ -27,25 +28,23 @@ export type Opinions = {
   onDismiss: (id: number) => void;
 };
 
-// RowLook is how a row reads in a group: its key, its side's counts and git's letter, a conflict's words in their place,
-// the buttons the counts give way to, its name alone in a tree at its depth, and what opens in place of a diff
-export type RowLook = { key?: string; stat?: Stat | null; letter?: string; conflict?: string; actions?: ReactNode; depth?: number; name?: string; body?: () => ReactNode; from?: DiffFrom };
+// RowLook is how a row reads in a group: its key, its side's counts and git's letter, a conflict's words in their
+// place, the buttons the counts give way to, and its name alone in a tree at its depth
+export type RowLook = { key?: string; stat?: Stat | null; letter?: string; conflict?: string; actions?: ReactNode; depth?: number; name?: string };
 
-export function FileRow({ file, look = {}, open, split, onToggle, load, loadSource, onLoaded, canComment, draft, onComment, onRemove, onOpen, onCode, opinion, reviewer, onAdopt, onDismissOpinion, secrets }: {
-  file: ReviewFile;
-  look?: RowLook;
-  open: boolean;
-  split: boolean;
-  onToggle: () => void;
+// FileDiff is one file's diff as the detail reads it: the diff for the side compared, a failed read with Try again,
+// and the hunks with their comments, the second opinion's notes and the secrets' marked rows
+export function FileDiff({ path, from, onLoaded, load, loadSource, split, canComment, draft, onComment, onRemove, opinion, reviewer, onAdopt, onDismissOpinion, secrets }: {
+  path: string;
+  from: DiffFrom;
+  onLoaded?: () => void; // the diff is on screen
   load: (path: string, from: DiffFrom) => Promise<DiffRead>;
   loadSource: (path: string) => Promise<SourceRead>; // the file itself, for the lines around a hunk
-  onLoaded?: (path: string) => void; // the diff is on screen
+  split: boolean;
   canComment: boolean;
   draft: DraftComment[];
   onComment: (file: string, comment: NewComment) => void;
   onRemove: (id: number) => void;
-  onOpen: (line?: number) => void;
-  onCode?: () => void; // the file in the editor, when Code mode is there to take it
   opinion: OpinionComment[]; // the second opinion's open comments on this file
   reviewer: string;
   onAdopt: (comment: OpinionComment, row?: DiffRow) => void;
@@ -54,99 +53,26 @@ export function FileRow({ file, look = {}, open, split, onToggle, load, loadSour
 }) {
   const opinions = useMemo<Opinions>(() => ({ comments: opinion, reviewer, onAdopt, onDismiss: onDismissOpinion }), [opinion, reviewer, onAdopt, onDismissOpinion]);
   const [attempt, setAttempt] = useState(0);
-  const { side, commit, base } = look.from ?? {};
-  const reads = !look.body && open;
-  const { data: read, error } = useQuery(() => (reads ? load(file.path, { side, commit, base }) : Promise.resolve(undefined)), [reads, load, file.path, side, commit, base, attempt], { enabled: reads, keep: true });
-  const key = look.key ?? file.path;
+  const { side, commit, base } = from;
+  const { data: read, error } = useQuery(() => load(path, { side, commit, base }), [load, path, side, commit, base, attempt], { keep: true });
   useEffect(() => {
-    if (open && (look.body || read !== null)) onLoaded?.(key);
-  }, [open, read]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stat = look.stat === undefined ? { added: file.added, removed: file.removed } : look.stat;
-  return (
-    <div className={`review-file${file.fresh ? " fresh" : ""}${open ? " open" : ""}${look.conflict ? " conflict" : ""}`} data-key={key} style={look.depth ? ({ "--depth": look.depth } as CSSProperties) : undefined}>
-      <div className="review-file-row">
-        <button type="button" className="review-file-head" onClick={onToggle} aria-expanded={open}>
-          <span className={`chevron${open ? " open" : ""}`}>
-            <Icon name="chevron-right" size={12} />
-          </span>
-          {file.fresh && <span className="review-dot" title={t("Changed since you looked")} />}
-          <FileIcon path={file.path} size={14} />
-          <span className="review-path" title={look.name ? file.path : undefined}>
-            {!look.name && <span className="review-dir">{dirname(file.path)}</span>}
-            {look.name ?? basename(file.path)}
-          </span>
-          {draft.length > 0 && (
-            <span className="review-tag review-tag-comments" title={t("{comments} in the draft", { comments: plural(draft.length, "comment") })}>
-              {draft.length}
-            </span>
-          )}
-          {secrets.length > 0 && (
-            <span className="review-tag review-tag-secret" title={tn(secrets.length, "{n} line looks like it holds a secret", "{n} lines look like they hold secrets")}>
-              <Icon name="alert-triangle" size={12} /> {secrets.length}
-            </span>
-          )}
-          {opinion.length > 0 && (
-            <span className="review-tag review-tag-opinion" title={t("{comments} from {agent}'s second opinion", { comments: plural(opinion.length, "comment"), agent: reviewer })}>
-              <Icon name="message" size={12} /> {opinion.length}
-            </span>
-          )}
-          {look.conflict && (
-            <span className="review-conflict-kind" title={look.conflict}>
-              {look.conflict}
-            </span>
-          )}
-        </button>
-        <span className={`review-slot${look.actions ? " has-actions" : ""}`}>
-          <span className="review-slot-quiet">
-            {look.conflict ? null : file.untracked ? (
-              <span className="review-tag">{t("new")}</span>
-            ) : stat?.binary ? (
-              <span className="review-counts">{t("binary")}</span>
-            ) : stat ? (
-              <span className="review-counts">
-                +{stat.added} −{stat.removed}
-              </span>
-            ) : null}
-          </span>
-          {look.actions && <span className="review-row-actions">{look.actions}</span>}
-        </span>
-        <span className={`review-letter${look.letter ? ` is-${look.letter}` : ""}`} aria-hidden={!look.letter || undefined}>
-          {look.letter}
-        </span>
-        <Tip text={t("Open the file in the viewer")}>
-          <button type="button" className="icon-btn sm review-open" aria-label={t("Open the file")} onClick={() => onOpen()}>
-            <Icon name="external-link" size={12} />
+    if (read !== null) onLoaded?.();
+  }, [read]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error)
+    return (
+      <Notice
+        tone="error"
+        action={
+          <button type="button" className="linkish" onClick={() => setAttempt((n) => n + 1)}>
+            {t("Try again")}
           </button>
-        </Tip>
-        {onCode && (
-          <Tip text={t("Open the file in Code (VS Code on this machine)")}>
-            <button type="button" className="icon-btn sm" aria-label={t("Open in Code")} onClick={onCode}>
-              <Icon name="code" size={12} />
-            </button>
-          </Tip>
-        )}
-      </div>
-      {open && look.body && look.body()}
-      {open &&
-        !look.body &&
-        (error ? (
-          <Notice
-            tone="error"
-            action={
-              <button type="button" className="linkish" onClick={() => setAttempt((n) => n + 1)}>
-                {t("Try again")}
-              </button>
-            }
-          >
-            {error}
-          </Notice>
-        ) : read === null ? (
-          <div className="empty">{t("Loading…")}</div>
-        ) : (
-          <Diff text={read.diff} truncated={read.truncated} split={split} canComment={canComment} draft={draft} file={file.path} loadSource={loadSource} onComment={onComment} onRemove={onRemove} opinions={opinions} secrets={secrets} />
-        ))}
-    </div>
-  );
+        }
+      >
+        {error}
+      </Notice>
+    );
+  if (read === null) return <div className="empty">{t("Loading…")}</div>;
+  return <Diff text={read.diff} truncated={read.truncated} split={split} canComment={canComment} draft={draft} file={path} loadSource={loadSource} onComment={onComment} onRemove={onRemove} opinions={opinions} secrets={secrets} />;
 }
 
 // Unfolds is what the hunks of one diff have unfolded, with the file's lines that feed them: all of it for this very

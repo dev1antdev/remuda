@@ -1,6 +1,7 @@
 import Foundation
 
-// Tone is how pressing an agent's need is: red for a question, amber for a watchdog note, green for a finish.
+// Tone is the bridge's names: red a question, amber a watchdog note, green a finish. Painted by meaning — a question
+// orange, a note red, a finish green.
 enum Tone: String {
     case red, amber, green
 }

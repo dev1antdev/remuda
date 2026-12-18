@@ -99,14 +99,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   a line per agent, after the Orca and Better Sidebar mods for Herdr
   Desktop: its logo, its title, how long it has been in
   its state ("<1m", "8m", "3h") and its state as a shape that reads
-  without colour — a spinner while it works, a red **Needs you** while it
-  asks, a dot once it finished, a hollow ring at rest — each a click to
-  open; the subagents a Claude Code agent runs hang under its line on thin
-  tree lines, each a click to read its own conversation, and a chevron
-  folds them, the count left in sight. On top of the sidebar, **Needs
+  without colour — a blue spinner while it works, an amber **Waiting** pill
+  while it asks, a red `!` when a watchdog note or a plan limit blocks it, a
+  dot once it finished, a hollow ring at rest — each a click to open. The
+  selected agent's line carries the raised surface and accent edge, and its
+  title may take two lines. The subagents a Claude Code agent runs fold into
+  a "3 subagents" row under its line, folded until you open it (or by a saved
+  choice); open, they hang on thin tree lines, each a click to read its own
+  conversation. On top of the sidebar, **Needs
   you** lists every agent waiting on you, the longest wait first, with
   what it asks read off its screen ("Bash command · rm -rf build") or the
-  watchdog's note; a click opens it, nothing is answered from there. Under
+  watchdog's note; a "?" marks a question and a "!" a blocked note, the ask
+  wraps to two lines, and a click opens it, nothing is answered from there.
+  Under the sidebar's head, **Find an agent** opens the command palette. Under
   the pointer an agent's age gives way to a pin (always there on a phone):
   pinned agents stand in their own group at the top, on every device, and
   stay pinned through a sleep, a restart or a reboot that brings them back
@@ -142,7 +147,7 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   request closes, the live ports, and how fresh it all is ("Refreshing
   from GitHub…", "Updated 3 min ago", "Couldn't reach GitHub · from 5 min
   ago") — opening it asks gh on the machine for the checks again. On a
-  phone, Details in the card's ⋯ menu (or a tap on its pull request) shows
+  phone or from the keyboard, Details in the card's ⋯ menu (or a tap on its pull request) shows
   the same. **Notes**: "Note…" in a card's or a folder's ⋯ menu, or the
   palette, keeps a note on that checkout — whatever you want to remember
   about it — that outlives the workspace; save it empty to remove it.
@@ -1646,14 +1651,18 @@ as before, since they read the roster rather than the alerts.
 **Changes:** a third lens next to Chat and Terminal shows the workspace's
 uncommitted work — what `git diff` shows, plus new files — with what moved
 since you last looked marked, and the commits made since. A merge or a
-pull brings nothing into the list; only the work in the folder does. Tap a
+pull brings nothing into the list; only the work in the folder does. The
+list stands beside the selected file's diff on a lens at least 720 px wide;
+a narrower one shows the diff alone in one column and puts the list behind
+the file count in the head. The first file is selected when the lens opens.
+Tap a
 line of a diff and write what should change; a few of those make a review.
 A diff shows in one column or two (the old file on the left, the new on
 the right) with the words that changed in a line marked, the code
 coloured in the file's language, and the lens
 walks by keys: `j` `k` through the files, `↑` `↓` the lines, `n` `p` the
 hunks, `c` comments on the line, `o` opens the file there, `s` flips the
-columns. A hunk shows three lines around a change; the `↑` on its `@@`
+columns (a narrow lens is always one). A hunk shows three lines around a change; the `↑` on its `@@`
 row unfolds ten more from the file, "all N lines" the whole stretch up to
 the previous hunk, and the last hunk unfolds downward to the end of the
 file the same way — the unfolded lines walk and take comments like any
@@ -1665,9 +1674,12 @@ counts and its own diff; someone who never stages sees the same lens with
 clearer groups. Under the pointer (always on a phone) a row's counts give
 way to `+` stage, `−` unstage and `↺` discard; a discard asks first,
 naming the file and what cannot come back (an untracked file's discard
-deletes that one file). The list can be a tree of folders — the button
-beside the columns' — a folder holding one folder folded into one row. At
-the foot of the files is the commit box: a message, **Commit staged** (or
+deletes that one file). The list can be a tree of folders — *Files as a
+tree of folders* in the head's ⋯ menu — a folder holding one folder folded
+into one row; that menu also holds *Two columns* (on a wide lens), *Look
+again*, *Undo a turn…*, *Second opinion…* and *Mark reviewed*, and on a
+narrow lens what the lens compares (on a wide lens that is the menu at the
+head's start). At the foot of the list is the commit box: a message, **Commit staged** (or
 **Commit all**, which stages the listed files first) and **Amend** behind
 its chevron, which loads the last message into an empty box and refuses if
 the latest commit moved since. **Skip hooks (--no-verify)** in the same
@@ -1681,22 +1693,35 @@ checkout — the lens names the agent — and every write is yours alone: a
 viewer link or an agent's key reaches none of them. Under the box,
 **Committed — not on origin/feature** lists what the remote does not have
 yet (for a branch never pushed, against origin's default branch), each
-commit opening its files and their diffs, and the head says how many
-commits there are to pull, as of the last fetch (remuda never fetches). The
-switch in the head reads the branch's whole work **vs its base** instead —
+commit opening its files and their diffs, and the top of the list says how
+many commits there are to pull, as of the last fetch (remuda never
+fetches). The head's scope picker reads the branch's whole work **vs its
+base** instead —
 the branch it was cut from, found by ancestry, with a pick to pin another —
 read only. A conflicted file opens on its conflict blocks alone, yours
 beside incoming at their real line numbers; you or an agent resolve it, and
 staging it marks it resolved. On every theme a colour too faint on a
 diff's green or red row is lifted just enough to read.
-**Approve** tells the agent the work is reviewed and it can carry on (a
+Each file can be marked **Viewed** from the head of its diff — kept on this
+device for as long as the file's content is the same, and cleared by an
+edit; the foot counts *Viewed n of N* over the work's files, the ones
+unchanged since the last look count already, and a mark never moves the
+saved baseline. Above the diff the lens keeps its warnings in sight: a
+possible secret in Claude Code's settings files with the advice behind
+**How to fix** (never the value), how many workspaces collide with the
+work, and the second opinion's one line; each opens its details on
+demand. A file with colliding lines has a note above its diff naming the
+lines of the base branch, the other workspace and which of the two lands
+first. The list and the diff scroll on their own and the foot never covers
+a line.
+**Approve…** on the foot opens the dialog; approving tells the agent the work is reviewed and it can carry on (a
 task it works on can move along) — pick *and ask the agent to commit* and
 it is **Approve & commit**: the agent commits the reviewed work and says
 so; pick *and ask it to commit, push and open a pull request* and it is
 **Approve & open PR**: the agent commits, pushes, opens the pull request
 with `gh` and names its link, which a task it works on picks up (a
 verdict writes nothing itself; the lens's own Commit, below, does when you
-press it); **Reject** tells it
+press it); **Reject…** tells it
 what to fix and to end the answer that brings the work back with the line
 `READY FOR REVIEW` — when it does, the queue lists that workspace first,
 marked *ready again*, and a push says so; both take a note and carry
@@ -1723,16 +1748,18 @@ a git older than 2.41 or through the repository's own `.git/info/attributes`,
 where a file it marks binary counts as unread), and Send anyway is the way past it too; a plain
 Approve, Reject and Mark reviewed never wait. A line ending in
 `gitleaks:allow` (or `remuda:allow-secret`) is let through, so a test
-fixture can say it is one. The lens head also warns when Claude Code's
+fixture can say it is one. The lens's risk strip also warns when Claude Code's
 `.claude/settings.local.json` — where its "don't ask again" approvals
 go, tokens in the commands included — is tracked by git or not ignored,
-or when either settings file holds what looks like a secret, and says
-what to do. remuda writes nothing into the repository or `.claude` for
+or when either settings file holds what looks like a secret, naming the
+file and line and keeping what to do behind **How to fix** (never the
+value). remuda writes nothing into the repository or `.claude` for
 any of it.
 **Second opinion** asks another agent — Codex for work Claude Code did,
 Claude Code for the rest, or whichever you pick — to review the same
 changes in a new tab of the workspace, told to change nothing and to
-answer one finding a line. Its comments come back under the lines they
+answer one finding a line. Its one line in the risk strip above the diff
+opens the block; its comments come back under the lines they
 name, blue beside your own, with how much each matters; *Add to my
 review* takes one into your draft, *Add all* every one, *Dismiss* sets it
 aside, and the ones on lines the diff no longer shows are listed apart.

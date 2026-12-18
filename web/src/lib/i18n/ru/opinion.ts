@@ -14,8 +14,6 @@ export const opinion: Dictionary = {
   "the reviewer's tab closed before it answered": "таб ревьюера закрылся раньше, чем он ответил",
   "{agent} found nothing to comment on": "{agent} не нашёл, что прокомментировать",
   "every comment added or dismissed": "все комментарии добавлены или отклонены",
-  "second opinion: {comments}": "второе мнение: {comments}",
-  "second opinion on its way": "второе мнение в пути",
   "No agent to ask": "Некого спросить",
   "Second opinion": "Второе мнение",
   "{agent} starts in a new tab of this workspace and reviews the uncommitted work and the commits since your last look, without changing anything. Its comments appear under the lines of the diff; you add the ones you agree with to your review.":

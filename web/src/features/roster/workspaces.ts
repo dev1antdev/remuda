@@ -4,7 +4,7 @@
 
 import { basename } from "@/lib/text";
 import { t, tn } from "@/lib/i18n";
-import type { Creation, FolderIconRef, Machine, Progress, Session } from "./api";
+import type { Creation, FolderIconRef, Machine, Pane, Progress, Session } from "./api";
 import { stepWords } from "./creating";
 
 import { agentRows, orderRows, rowLabel, type AgentRow, type RadarPrefs } from "./radar";
@@ -139,8 +139,11 @@ export function branchShown(item: WorkspaceItem, title: string): string {
   return branch && branch !== title ? branch : "";
 }
 
+// stoppedOnLimit says whether an agent sits stopped on a plan limit: the hit stands until it works again
+export const stoppedOnLimit = (p: Pane): boolean => !!p.limit?.hit_at && p.radar?.state !== "working";
+
 // limited says whether the agent sits stopped on a plan limit: the hit stands until it works again
-export const limited = (r: AgentRow | null): boolean => !!r?.pane.limit?.hit_at && r.pane.radar?.state !== "working";
+export const limited = (r: AgentRow | null): boolean => !!r && stoppedOnLimit(r.pane);
 
 // agentWords is what one agent's line says after its mark: the watchdog's note, the question, a plan limit it stopped
 // on, the answer it finished with, else its title

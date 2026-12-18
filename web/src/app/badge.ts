@@ -1,15 +1,20 @@
 // The browser tab's badge: the title counts the agents that need the person — a question open, a watchdog note, a
-// finish not looked at — and the favicon wears the colour of the most pressing one: red for a
-// question, amber for a note, green for a finish. The pure part; useBadge draws it.
+// finish not looked at — and the favicon wears the colour of the most pressing need by meaning: amber for a question,
+// red for a note, green for a finish. The Mac app's bridge keeps its own names for the same meanings. The pure part;
+// useBadge draws it.
 
 import type { Machine, Pane } from "@/features/roster/api";
 import { displayOf, type RadarPrefs } from "@/features/roster/radar";
+import type { ShellTone } from "@/lib/shell";
 
-export type BadgeTone = "red" | "amber" | "green";
-export type Badge = { count: number; tone: BadgeTone | null };
+export type Need = "question" | "note" | "done";
+export type Badge = { count: number; need: Need | null };
 
 export const BASE_TITLE = "remuda";
-const RANK: Record<BadgeTone, number> = { red: 3, amber: 2, green: 1 };
+const RANK: Record<Need, number> = { note: 3, question: 2, done: 1 };
+
+// SHELL_TONE keeps the Mac app's bridge names, unchanged: red a question, amber a watchdog note, green a finish
+export const SHELL_TONE: Record<Need, ShellTone> = { question: "red", note: "amber", done: "green" };
 
 // titleFor is the tab's title: the count in front while anyone needs the person
 export function titleFor(count: number): string {
@@ -29,43 +34,43 @@ export function needingMe(machines: Machine[], radar: RadarPrefs, now: number): 
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
     for (const session of machine.sessions)
-      for (const tab of session.tabs) for (const pane of tab.panes) if (toneOf(pane, radar, now)) out.push({ machineId: machine.id, paneId: pane.id });
+      for (const tab of session.tabs) for (const pane of tab.panes) if (needOf(pane, radar, now)) out.push({ machineId: machine.id, paneId: pane.id });
   }
   return out;
 }
 
-// toneOf is the colour one agent asks for, nothing when it needs nobody
-export function toneOf(pane: Pane, radar: RadarPrefs, now: number): BadgeTone | null {
+// needOf is the need one agent has for the person, nothing when it needs nobody
+export function needOf(pane: Pane, radar: RadarPrefs, now: number): Need | null {
   if (!pane.agent || !needsMe(pane, radar, now)) return null;
+  if (pane.radar?.alert) return "note";
   const display = displayOf(pane, radar, now);
-  if (display === "blocked") return "red";
-  if (pane.radar?.alert) return "amber";
-  return "green";
+  if (display === "blocked") return "question";
+  return "done";
 }
 
-// pressing is the more urgent of two tones
-export function pressing(a: BadgeTone | null, b: BadgeTone | null): BadgeTone | null {
+// pressing is the more urgent of two needs
+export function pressing(a: Need | null, b: Need | null): Need | null {
   if (!a) return b;
   if (!b) return a;
   return RANK[b] > RANK[a] ? b : a;
 }
 
-// badgeOf counts the agents on connected machines that need the person and the tone of the most pressing of them
+// badgeOf counts the agents on connected machines that need the person and the need of the most pressing of them
 export function badgeOf(machines: Machine[], radar: RadarPrefs, now: number): Badge {
-  const badge: Badge = { count: 0, tone: null };
+  const badge: Badge = { count: 0, need: null };
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
     for (const session of machine.sessions)
       for (const tab of session.tabs)
         for (const pane of tab.panes) {
-          const tone = toneOf(pane, radar, now);
-          if (!tone) continue;
+          const need = needOf(pane, radar, now);
+          if (!need) continue;
           badge.count++;
-          badge.tone = pressing(badge.tone, tone);
+          badge.need = pressing(badge.need, need);
         }
   }
   return badge;
 }
 
 // sameBadge says whether two readings would draw the same tab
-export const sameBadge = (a: Badge, b: Badge): boolean => a.count === b.count && a.tone === b.tone;
+export const sameBadge = (a: Badge, b: Badge): boolean => a.count === b.count && a.need === b.need;

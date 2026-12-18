@@ -1595,8 +1595,7 @@ input[type="checkbox"]:hover:not(:checked) {
 /* the segmented control: a well with one raised segment */
 .lens-switch,
 .fv-tabs,
-.tasks-view,
-.review-scope {
+.tasks-view {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1608,8 +1607,7 @@ input[type="checkbox"]:hover:not(:checked) {
 
 .lens-switch button,
 .fv-tabs button,
-.tasks-view button,
-.review-scope button {
+.tasks-view button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1628,15 +1626,13 @@ input[type="checkbox"]:hover:not(:checked) {
 
 .lens-switch button:hover,
 .fv-tabs button:hover,
-.tasks-view button:hover,
-.review-scope button:hover {
+.tasks-view button:hover {
   color: var(--fg);
 }
 
 .lens-switch button.on,
 .fv-tabs button.on,
-.tasks-view button.on,
-.review-scope button.on {
+.tasks-view button.on {
   background: var(--bg-active);
   color: var(--fg);
   box-shadow: var(--shadow-sm);
@@ -2311,7 +2307,7 @@ body.is-resizing iframe {
 }
 
 .sidebar {
-  width: var(--sidebar-w, 268px);
+  width: var(--sidebar-w, 304px);
   flex-shrink: 0;
   border-right: 1px solid var(--line);
   background: var(--bg-raised);
@@ -2343,6 +2339,26 @@ body.is-resizing iframe {
   width: var(--ctl-xs);
   text-transform: none;
   letter-spacing: 0;
+}
+
+.sidebar-find {
+  display: flex;
+  width: calc(100% - 16px);
+  margin: 4px 8px 6px;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.sidebar-find-words {
+  flex: 1;
+  text-align: left;
+  color: var(--fg-dim);
+}
+
+.sidebar-find-key {
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- machines ---- */
@@ -2455,6 +2471,13 @@ body.is-resizing iframe {
   text-overflow: ellipsis;
 }
 
+.machine-offline {
+  color: var(--red-ink);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
 .machine-count {
   color: var(--fg-faint);
   font-size: var(--fs-11);
@@ -2554,6 +2577,16 @@ body.is-resizing iframe {
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--accent);
+}
+
+/* when one of the card's agent lines is selected, that line wears the raised surface and the accent edge instead */
+.ws-item.on:has(.ws-agent-line.on) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ws-item.on:has(.ws-agent-line.on)::before {
+  content: none;
 }
 
 .ws-main {
@@ -3119,6 +3152,7 @@ body.is-resizing iframe {
   font-size: var(--fs-12);
   cursor: pointer;
   transition: background var(--fast) var(--ease), opacity var(--base) var(--ease);
+  container-type: inline-size;
 }
 
 .ws-agent-line:hover {
@@ -3126,7 +3160,21 @@ body.is-resizing iframe {
 }
 
 .ws-agent-line.on {
+  position: relative;
+  align-items: flex-start;
   background: var(--bg-input);
+  box-shadow: var(--shadow-sm);
+}
+
+.ws-agent-line.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
 }
 
 .ws-agent-line .radar-mark {
@@ -3140,6 +3188,16 @@ body.is-resizing iframe {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ws-agent-line.on .ws-agent-words {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* an agent at rest is drawn muted, as Orca draws an idle one */
@@ -3189,24 +3247,24 @@ body.is-resizing iframe {
   display: none;
 }
 
-/* the chevron that folds an agent's subagents, folded the count in the colour of work */
-.subagents-fold.icon-btn.sm {
-  width: auto;
-  min-width: 20px;
-  height: 18px;
-  gap: 2px;
-  padding: 0 3px;
-  color: var(--fg-faint);
+/* the subagents at work fold into a worded row under their agent, folded unless a choice is saved */
+.subagents-row {
+  padding-left: 27px;
+}
+
+.subagents-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  color: var(--blue-ink);
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
-.subagents-fold.is-folded {
-  color: var(--accent-ink);
-}
-
-/* an agent's shape: four that read without colour — the spinner, the "Needs you" pill, a filled dot, a hollow ring —
-   and the watchdog's "!"; each in a box of its own width, so the line does not jump as the spinner turns */
+/* an agent's shape, read without colour: the spinner, the "Waiting" pill (a "?" square where compact), the watchdog's
+   or a plan-limit stop's "!" square, a filled dot, a hollow ring; each in a box of its own width, so the line does not
+   jump as the spinner turns */
 .agent-shape {
   display: inline-grid;
   place-items: center;
@@ -3220,7 +3278,7 @@ body.is-resizing iframe {
 }
 
 .agent-shape.is-working {
-  color: var(--accent-ink);
+  color: var(--blue-ink);
 }
 
 .agent-shape.is-done::before,
@@ -3270,13 +3328,13 @@ body.is-resizing iframe {
 }
 
 .agent-shape.is-asking-square {
-  background: var(--red-soft);
-  color: var(--red-ink);
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 
 .agent-shape.is-note {
-  background: var(--amber-soft);
-  color: var(--amber-ink);
+  background: var(--red-soft);
+  color: var(--red-ink);
 }
 
 .needs-pill,
@@ -3287,8 +3345,8 @@ body.is-resizing iframe {
   height: 18px;
   padding: 0 6px;
   border-radius: var(--r-xs);
-  background: var(--red-soft);
-  color: var(--red-ink);
+  background: var(--amber-soft);
+  color: var(--amber-ink);
   font-size: var(--fs-10);
   font-weight: 600;
   white-space: nowrap;
@@ -3346,7 +3404,7 @@ body.is-resizing iframe {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--accent-ink);
+  color: var(--blue-ink);
   white-space: nowrap;
 }
 
@@ -3426,11 +3484,12 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
-/* a state wears its colour on the mark, and on the words where they say why it needs you */
+/* a state wears its colour on the mark, and on the words where they say why it needs you: an open question waits in
+   amber, a watchdog note or a plan-limit stop blocks in red */
 .ws-item.is-blocked > .ws-main .radar-mark,
 .ws-item.is-blocked > .ws-main .ws-words,
 .radar-mark.blocked {
-  color: var(--red-ink);
+  color: var(--amber-ink);
 }
 
 .ws-item.is-done > .ws-main .radar-mark,
@@ -3462,7 +3521,7 @@ body.is-resizing iframe {
 
 .ws-item.is-alert > .ws-main .radar-mark,
 .ws-item.is-alert > .ws-main .ws-words {
-  color: var(--amber-ink);
+  color: var(--red-ink);
 }
 
 .ws-item.is-alert > .ws-main .radar-mark {
@@ -3470,9 +3529,9 @@ body.is-resizing iframe {
   animation: pulse 1.6s ease-in-out infinite;
 }
 
-/* an agent stopped on its plan limit says so in amber until it works again */
+/* an agent stopped on its plan limit says so in red until it works again */
 .ws-item.is-limit > .ws-main .ws-words {
-  color: var(--amber-ink);
+  color: var(--red-ink);
 }
 
 /* a worktree being made in the background (features/roster/CreatingRow.tsx): nothing to open; a failed one in red,
@@ -3526,21 +3585,21 @@ body.is-resizing iframe {
 }
 
 .sidebar-group-head.is-needs {
-  color: var(--red-ink);
+  color: var(--amber-ink);
 }
 
 .sidebar-group-head.is-needs .badge {
-  background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));
-  color: var(--red-ink);
+  background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));
+  color: var(--amber-ink);
 }
 
-/* the agents waiting for the person: one soft red block over the machines */
+/* the agents waiting for the person: one soft amber block over the machines */
 .sidebar-group.needs-you {
   margin-top: 6px;
   padding: 2px 2px 4px;
   border: 0;
   border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--red) 9%, transparent);
+  background: color-mix(in srgb, var(--amber) 9%, transparent);
 }
 
 .inbox-row {
@@ -3600,15 +3659,19 @@ body.is-resizing iframe {
 }
 
 .inbox-ask {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--red-ink);
+  overflow-wrap: anywhere;
+  color: var(--amber-ink);
   font-size: var(--fs-12);
 }
 
 .inbox-row.is-note .inbox-ask {
-  color: var(--amber-ink);
+  color: var(--red-ink);
 }
 
 /* the sidebar's foot: how many agents run and how many need you, the second part a way to the one that waited longest */
@@ -3690,7 +3753,7 @@ body.is-resizing iframe {
 }
 
 .ws-section.is-needs .ws-section-name {
-  color: var(--red-ink);
+  color: var(--amber-ink);
 }
 
 .ws-section.is-done .ws-section-name {
@@ -3698,7 +3761,7 @@ body.is-resizing iframe {
 }
 
 .ws-section.is-working .ws-section-name {
-  color: var(--accent-ink);
+  color: var(--blue-ink);
 }
 
 .ws-section-items {
@@ -3767,7 +3830,7 @@ body.is-resizing iframe {
 }
 
 .radar-mark.working {
-  color: var(--accent-ink);
+  color: var(--blue-ink);
 }
 
 /* a folder — a repository, or a folder outside git — as Orca shows a project: its icon, its name and how its agents
@@ -6415,61 +6478,322 @@ ul.pick-list {
   min-height: 0;
 }
 
+/* one row at every width: what it compares (or on a narrow lens the picker's count), the counts, the branch, the
+   keys on a wide lens, and the ··· menu of words */
 .review-head {
   container: review-head / inline-size;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: var(--sp-8);
+  min-width: 0;
+  padding: var(--sp-8) var(--sp-12);
   border-bottom: 1px solid var(--line);
   background: var(--bg-raised);
 }
 
-.review-title {
-  flex: 1 1 260px; /* narrower than this, the buttons go to a row of their own */
+.review-scope-pick,
+.review-picker-pick {
+  padding: 0 var(--sp-8);
+}
+
+.review-scope-pick {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.review-picker-pick {
+  flex: 0 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  overflow: hidden;
 }
 
 .review-branch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 600;
   font-family: var(--mono);
   font-size: var(--fs-13);
 }
 
+.review-branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-head .review-counts {
+  flex: 0 0 auto;
+  font-size: var(--fs-13);
+}
+
+.review-head .review-keys {
+  flex: 0 0 auto;
+}
+
+.review-head .review-more {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
 .review-sub {
+  display: block;
   color: var(--fg-dim);
   font-size: var(--fs-12);
 }
 
-.review-seen {
-  height: var(--ctl-sm);
+/* the lens's two halves: the list column beside the selected file on a wide lens, the detail alone on a narrow one */
+.review-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.review-nav {
+  flex: 0 0 300px;
+  width: 300px;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-12) var(--sp-24);
+  border-right: 1px solid var(--line);
+}
+
+.review-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* the possible-secret warning, the collisions and the second opinion stay above the diff and never scroll with it */
+.review-risks {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  min-width: 0;
+  min-height: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-8) var(--sp-12) 0;
+}
+
+.review-risks > * {
+  flex-shrink: 0;
+}
+
+.review-risk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-12);
+  min-width: 0;
+}
+
+.review-risk-toggle {
+  min-width: 0;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: var(--fs-13);
+  color: var(--fg);
+}
+
+.review-risk-toggle.is-collisions.is-lines {
+  color: var(--amber-ink);
+}
+
+.review-risk-toggle.is-opinion {
+  flex-wrap: nowrap;
+}
+
+.review-risk-opinion-title {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--blue-ink);
+}
+
+.review-risk-opinion-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+}
+
+.review-risk-toggle.is-opinion.running .review-risk-opinion-words {
+  animation: pulse 1.6s var(--ease) infinite;
+}
+
+/* a narrow lens keeps the collisions and the second opinion on one line: the reviewer's name and its count */
+.review.is-narrow .review-risk-row {
+  flex-wrap: nowrap;
+}
+
+.review.is-narrow .review-risk-toggle.is-opinion {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.review.is-narrow .review-risk-opinion-lead {
+  display: none;
+}
+
+.review.is-narrow .review-risk-toggle.is-collisions {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* a narrow lens trims the outer padding and gaps so the changed lines sit under the risk strip in view */
+.review.is-narrow .review-head {
+  padding-top: var(--sp-4);
+  padding-bottom: var(--sp-4);
+}
+
+.review.is-narrow .review-risks {
+  padding-top: var(--sp-4);
+}
+
+.review.is-narrow .review-detail {
+  gap: var(--sp-4);
+  padding-top: var(--sp-4);
+}
+
+.review-risk-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.review-risk-panel[hidden] {
+  display: none;
+}
+
+/* the Claude Code settings warning: a title and where, its remediation unfolded by How to fix */
+.review-secret {
+  padding: var(--sp-4) var(--sp-8);
+}
+
+.review-secret .review-secret-title {
+  display: block;
+  font-weight: 600;
+}
+
+.review-secret .review-secret-where {
+  display: block;
+  font-family: var(--mono);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.review-secret .review-secret-details {
+  display: block;
+  margin-top: var(--sp-4);
+  color: var(--fg);
+}
+
+.review-secret-fix {
+  margin-top: var(--sp-4);
+  padding-left: 0;
+  padding-right: 0;
+  white-space: nowrap;
+}
+
+/* the selected file beside the list: its head, the notes and its diff scroll together inside their own box, and a
+   long line scrolls sideways in the diff alone */
+.review-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12) var(--sp-24);
+}
+
+.review-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  min-width: 0;
+  min-height: var(--ctl);
+}
+
+.review-file-collision {
+  flex: 0 0 auto;
+  padding: var(--sp-4) var(--sp-8);
+  font-size: var(--fs-12);
+  line-height: 1.35;
+}
+
+.review-detail-path {
+  flex: 1 1 auto;
+  min-width: 8ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
   font-size: var(--fs-13);
 }
 
-.review-seen:disabled {
-  opacity: 0.4;
-  cursor: default;
-  filter: none;
+.review-detail-kind,
+.review-detail-head .review-counts,
+.review-viewed,
+.review-viewed-mark {
+  flex: 0 0 auto;
 }
 
-.review-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 14px 24px;
-  display: flex;
-  flex-direction: column;
+.review-viewed {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
+.review-viewed[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.review-viewed-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-dim);
+}
+
+/* on a narrow lens the head saves its room for the path, the Viewed toggle and the buttons: the side and the counts
+   stand in the file list behind the picker */
+.review.is-narrow .review-detail-kind,
+.review.is-narrow .review-detail-head .review-counts {
+  display: none;
+}
+
+.review-picker {
+  width: min(420px, calc(100vw - 16px));
+  gap: var(--sp-8);
+  padding: var(--sp-12);
+}
+
 /* a flex item with its own overflow has no minimum height: without this the files, turns and hits would be squeezed to fit the screen instead of scrolling */
-.review-body > *,
+.review-nav > *,
+.review-picker > *,
+.review-main > *,
+.review-detail > *,
 .chat-log > *,
 .search-list > *,
 .tasks-detail > * {
@@ -6530,14 +6854,18 @@ ul.pick-list {
 }
 
 .review-file {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-raised);
+  border-radius: var(--r-sm);
   overflow: hidden;
 }
 
-.review-file.open {
-  border-color: var(--line-strong);
+.review-file:hover {
+  background: var(--bg-hover);
+}
+
+.review-file.on,
+.review-file.on:hover {
+  background: var(--bg-input);
+  box-shadow: var(--shadow-sm);
 }
 
 .review-file-row {
@@ -6554,20 +6882,16 @@ ul.pick-list {
 .review-file-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-height: 34px;
-  padding: 0 10px 0 8px;
+  padding: 0 6px 0 8px;
   border: 0;
   background: none;
   color: var(--fg);
   text-align: left;
   font-size: var(--fs-13);
   transition: background var(--fast) var(--ease);
-}
-
-.review-file-head:hover {
-  background: var(--bg-hover);
 }
 
 .review-dot {
@@ -6607,7 +6931,7 @@ ul.pick-list {
 .review-tag {
   font-size: var(--fs-11);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 99px;
   background: var(--green-soft);
   color: var(--green-ink);
@@ -6867,8 +7191,6 @@ ul.pick-list {
 }
 
 .review-draft-bar {
-  position: sticky;
-  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6876,7 +7198,17 @@ ul.pick-list {
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--bg-raised);
-  box-shadow: var(--shadow-md);
+}
+
+.review-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctl-sm);
+  font-size: var(--fs-13);
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .review-draft-count {
@@ -7063,6 +7395,12 @@ ul.pick-list {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+@container (max-width: 299px) {
+  .radar-cache-words {
+    display: none;
+  }
 }
 
 .radar-ctx.is-amber,
@@ -8709,9 +9047,8 @@ rect.ribbon-s.is-shown {
     transform: translate(-50%, -50%);
   }
 
-  .subagents-fold.icon-btn.sm {
-    min-width: var(--ctl-tap-min);
-    height: var(--ctl-tap-min);
+  .subagents-fold {
+    min-height: var(--ctl-tap-min);
   }
 
   .turn-actions .linkish {
@@ -11505,6 +11842,9 @@ body:has(.status-bar) .toasts {
   .review-keys {
     display: none;
   }
+}
+.review.is-narrow .review-keys {
+  display: none;
 }
 @media (pointer: coarse) {
   .review-keys {
@@ -15727,14 +16067,6 @@ button.pr-line:hover {
   color: var(--amber-ink);
 }
 
-.review-settings {
-  flex: 1 0 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 /* Triggers: a rule switched off, its fields side by side, the pattern in the monospace face, what a test matched */
 .trigger-row.is-off .trigger-row-text strong {
   color: var(--fg-dim);
@@ -15881,23 +16213,6 @@ button.pr-line:hover {
 
 /* ---- the Changes lens as a client of the repository (features/review/ChangeGroups, CommitBox, OutgoingCommits,
    ConflictView): the groups after better-changes, a row's counts giving way to its buttons, the tree, the commit box ---- */
-.review-title-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.review-scope {
-  padding: 2px;
-}
-
-.review-scope button {
-  height: 22px;
-  padding: 0 10px;
-  font-size: var(--fs-12);
-}
-
 .review-base-line {
   display: flex;
   align-items: center;
@@ -15966,7 +16281,7 @@ button.pr-line:hover {
 /* a tree row's depth: the head and a folder's row step in by it */
 .review-file-head,
 .review-folder {
-  padding-left: calc(8px + var(--depth, 0) * 16px);
+  padding-left: calc(8px + var(--depth, 0) * 12px);
 }
 
 .review-folder {
@@ -16049,7 +16364,7 @@ button.pr-line:hover {
 .review-letter {
   flex: 0 0 auto;
   min-width: 12px;
-  margin: 0 4px;
+  margin: 0 2px;
   font-family: var(--mono);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -16083,10 +16398,6 @@ button.pr-line:hover {
 
 .review-file.conflict .review-path {
   min-width: 6ch;
-}
-
-.review-file.conflict {
-  border-color: var(--red-ring);
 }
 
 /* the commit box, at the foot of the files: a message growing to eight rows, Commit | ▾, its reason or its hint */

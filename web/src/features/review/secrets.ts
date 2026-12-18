@@ -154,8 +154,9 @@ export function secretsByFile(scan: SecretScan | null): Map<string, SecretFindin
   return byFile;
 }
 
-// SettingsNote is what the lens head says of one settings file: what is wrong, then what to do
-export type SettingsNote = { path: string; tone: "warn" | "hint"; text: string; fix: string };
+// SettingsNote is what the lens says of one settings file: its line, the file and line that flag it, what is wrong,
+// then what to do — never the value that looks like a secret
+export type SettingsNote = { path: string; tone: "warn" | "hint"; title: string; where: string; text: string; fix: string };
 
 export function settingsNotes(audits: SettingsAudit[] | undefined): SettingsNote[] {
   const notes: SettingsNote[] = [];
@@ -169,11 +170,13 @@ export function settingsNotes(audits: SettingsAudit[] | undefined): SettingsNote
         .join(", ");
       const text = tn(findings.length, "{path} holds {n} thing that looks like a secret ({where}): an allowed command can carry a token.", "{path} holds {n} things that look like secrets ({where}): an allowed command can carry a token.", { path: audit.path, where });
       const revoke = t("Take it out of the file and revoke it where it was issued.");
-      notes.push({ path: audit.path, tone: "warn", text, fix: audit.local && audit.tracked ? `${revoke} ${untrack}` : revoke });
+      const first = findings[0]!;
+      const at = first.line > 0 ? `${first.file || audit.path}:${first.line}` : first.file || audit.path;
+      notes.push({ path: audit.path, tone: "warn", title: t("Possible secret in a file"), where: at, text, fix: audit.local && audit.tracked ? `${revoke} ${untrack}` : revoke });
     } else if (audit.local && audit.tracked) {
-      notes.push({ path: audit.path, tone: "hint", text: t("{path} is tracked by git: Claude Code keeps your own approvals there, and an allowed command can carry a token.", { path: audit.path }), fix: untrack });
+      notes.push({ path: audit.path, tone: "hint", title: t("Your Claude Code approvals are tracked by git"), where: audit.path, text: t("{path} is tracked by git: Claude Code keeps your own approvals there, and an allowed command can carry a token.", { path: audit.path }), fix: untrack });
     } else if (audit.local && !audit.ignored) {
-      notes.push({ path: audit.path, tone: "hint", text: t("{path} is not ignored by git: a commit of everything would carry your own approvals.", { path: audit.path }), fix: t("Add it to .gitignore.") });
+      notes.push({ path: audit.path, tone: "hint", title: t("Your Claude Code approvals are not ignored by git"), where: audit.path, text: t("{path} is not ignored by git: a commit of everything would carry your own approvals.", { path: audit.path }), fix: t("Add it to .gitignore.") });
     }
   }
   return notes;
