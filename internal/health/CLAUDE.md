@@ -69,8 +69,6 @@
   itself** (GitHub releases) every 6 hours unless `-no-version-check` —
   the only outbound requests remuda makes by itself (a read on demand
   asks again when the last look is over 5 minutes old, `RefreshLatest`);
-  the skillshare release is fetched only when the person presses its
-  Updates row (`install-skillshare.sh`, below);
   the others are a site's favicon and a GitHub owner's avatar, fetched
   only when the person asks for them in the icon dialog (`internal/icons`).
   `release.go`: the newest release with its assets (`Collector.Release`).

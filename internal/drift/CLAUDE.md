@@ -80,27 +80,3 @@
   neutral names and a repository with a hidden folder by its project's.
   The e2e display suite fakes the route (`fakeFleet`) and checks the
   marks, the filter, the two updates and Run… opening Updates.
-  **skillshare** (`skillshareSection`, `skillshare.go`): its version and a
-  Windows migration waiting (the vitals), and what one read of the machine
-  finds (`ReadSkillshare`, `SkillshareScript`): `project list --json` and
-  `mcp list -g --json` — the only two skillshare commands remuda runs for the
-  table, from `$HOME` with `SKILLSHARE_AUTO_UPDATE_CHECK=false`, and neither
-  where `script.SkillsharePending` holds — and the source repository read by
-  remuda's own `ReadGitAll`: `script.SkillshareLocate` takes the git root from the config's
-  plain top-level `git_root` / `source` / `sources.skills` (a quoted key, an
-  anchor, alias or merge key, or a value it cannot read for certain leaves
-  no source at all) and only when that folder is a repository of its own,
-  not one nested in another checkout — then the commit and how far behind
-  its upstream as of the last fetch. No uncommitted-changes cell: `status`
-  and `diff` can run a tracked file's clean filter, as Git LFS's does,
-  moving content into its object store — a write.
-  Rows `skillshare.version` (the `skillshare` update for the older or
-  missing one), `skillshare.migrate`, `skillshare.commit`,
-  `skillshare.behind`, `skillshare.projects`, and one
-  `skillshare.mcp` per server; no hook or plugin rows — reading hooks runs
-  skillshare's persisting config load, and plugins every agent's own CLI.
-  Nothing here writes; a read may still move skillshare's own legacy
-  `backups`/`trash`/`logs` once (`--version` / `mcp list`), the accepted
-  residual. The read-only proof in the PR: `--version`, `project list` and
-  `mcp list` leave a symlinked legacy config and its checkout unchanged,
-  while `status -g --json` changes it (why the table does not call it).

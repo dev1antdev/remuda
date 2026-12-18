@@ -4,8 +4,8 @@
   `shell.Fake` and on a server the test starts and stops): `Tracker` reads
   every connected machine's listeners but a Windows PC's
   (`Server.PortTargets`: `preview.ScriptKnowing` with the pids it knows,
-  `Recall`, `Parse` with `Server.PreviewSkip` (which adds code-server's port
-  and skillshare's), `Match` against
+  `Recall`, `Parse` with `Server.PreviewSkip` (which adds code-server's port),
+  `Match` against
   `previewFolders`, the floating terminal's left out)
   every `Every` 15 s while the roster was read within `WatchedFor` a minute
   (`Touch`, from the roster handler) and, for the machine the status bar

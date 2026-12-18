@@ -10,8 +10,7 @@
   arguments; `Parse` keeps one
   per port (the IPv4 loopback's socket first), leaves out the ports given
   (the cockpit's own `-addr`, 7317, the door 7318 — on a port its sshd
-  picked, the door goes by that process's name — code-server's and
-  skillshare's dashboard's), the
+  picked, the door goes by that process's name — code-server's), the
   processes remuda, the core, ssh and Tailscale run, an agent's own
   (`agentProgram`, through `coreapi.AgentProgram`: claude, codex, gemini or
   kimi as the program or the script node or python runs — Claude Code holds a loopback port in its
