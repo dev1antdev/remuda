@@ -59,6 +59,16 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   from origin. A line under the branch says exactly what *Create* will do
   before you press it, and the agent's first prompt for an issue or a
   pull request is filled in from the project's template, there to edit.
+  **A summary beside Create** names the project and machine, the branch
+  and what Create does with it, the folder and the agent, and the setup
+  script, workspace name or extra arguments that change it; the summary
+  and Create stick to the foot of the dialog at every width. The workspace
+  name and the agent's options fold under **Options**, whose collapsed
+  line names what is set ("Options · name, model"), and each error sits
+  beside its field. The source list says whether your search hides every
+  row (*Clear the search*) or the tab has nothing to open (*Start a new
+  branch instead*), and a plan that opens a checkout already there asks
+  nothing about setup.
   **Create carries out in the background**: the dialog closes once the
   request is checked, and the sidebar shows the progress — a row in the
   repository's folder while the fetch and the checkout run, then on the
@@ -245,8 +255,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   key a phone has no way to send; on a phone the chip stands on a row of
   its own above the tools and says the mode in full.
 - **New workspace / close** — a terminal run in a new workspace of the
-  core's `remuda` document (any agent it runs, with the model, extra
-  arguments and first prompt you chose under Options), and that workspace
+  core's `remuda` document (its name and the agent's model, extra
+  arguments and first prompt under Options, whose collapsed line names
+  what is set), the destination summarized in three rows before Create
+  (machine, folder and agent, with the name and arguments that change
+  it) and a missing folder said beside its field; and that workspace
   closed.
 - **At a desk the header and the tab strip split the work** — the header
   names where you are: the machine, the project and the branch checked
@@ -386,7 +399,16 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   on a remote machine too.
 - **Empty places** — a screen with nothing to show says so the same way
   everywhere: an icon, one line and, where it helps, a hint or a button
-  (a chat whose agent has written nothing yet offers its terminal).
+  that only opens a dialog or moves you there (a chat whose agent has
+  written nothing yet offers its terminal; a machine with no workspaces
+  offers *New workspace…*; a server with no machine offers *Add a PC…*).
+  Loading is a shimmer, not "nothing here": the pane area before the
+  roster answers says it is reading the machines, and offline says it
+  cannot reach remuda; the Review place tells loading, offline, an empty
+  queue (with *Go to Agents*) apart and names machines that are not
+  connected, and Automations shows reading bars, *Try again*, or an empty
+  state with *New automation…* that only opens the editor — nothing is
+  picked, launched or approved for you.
 - **Panels** — the sidebar, the files rail, the Review queue and a
   task's detail each have a draggable edge: pull it to the width you
   like and it stays that way on this device; Tab to the edge and use
@@ -449,7 +471,12 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   with uncommitted work, the ones with changes since you last looked
   first, and opens the Changes lens of the one you pick beside the list:
   approve, reject or comment from one place instead of visiting each
-  pane. Within those groups the **riskiest work comes first**: each row
+  pane. Before the first roster answer it shows reading bars, offline it
+  says it cannot reach remuda, and with nothing waiting it explains where
+  changes show up and offers **Go to Agents**; a machine that is not
+  connected is named in a warning above the list (or the empty state)
+  rather than silently dropped. Within those groups the **riskiest work
+  comes first**: each row
   wears a small "risk 45" chip whose tooltip says why — a big change,
   code changed with no test beside it, a migration, a lockfile, CI
   config, sign-in or permissions code, possible secrets the last secret
@@ -555,7 +582,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   a model and arguments if you like, or a saved recipe that fills the
   four fields at once) and hands it your prompt once it is
   up — "look through this project for what could be better and create a
-  task for each" is the one the form suggests; with "Close the tab when
+  task for each" is the one the form suggests; over the list, one line
+  says the next run and the latest one with its outcome (or that every
+  automation is off), loading shows shimmer bars and a failed read offers
+  *Try again*; with none yet, the empty state explains what an automation
+  does and offers *New automation…*, which only opens the editor; with "Close the tab when
   the agent has answered" on, the tab goes by itself once the agent is
   done, a push says what it answered, and the conversation stays
   readable through the search. A question the agent asks is yours:

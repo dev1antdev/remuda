@@ -1,7 +1,7 @@
 // The "make something" dialogs: a workspace, a tab, a rename, a machine added or renamed — and the pieces the New
 // worktree dialog (worktree/) starts its agent with.
 
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { fetchRecipes, type Recipe } from "@/features/recipes/api";
 import { draftOf, recipeOf, recipeWords } from "@/features/recipes/recipes";
 import RecipeMark from "@/features/recipes/RecipeMark";
@@ -9,13 +9,10 @@ import RecipesDialog from "@/features/recipes/RecipesDialog";
 import { issueBranch } from "@/features/issues/prompt";
 import { readPref, writePref } from "@/lib/prefs";
 import { useQuery } from "@/lib/query";
-import { dirname } from "@/lib/text";
-import { FormDialog, Icon, Logo, Select, Tip, useSubmit } from "@/ui";
+import { FormDialog, Icon, Logo, Select, useSubmit } from "@/ui";
 import type { AgentKind, Machine, Session, StartExtras } from "./api";
-import FolderPicker from "./FolderPicker";
-import { machineOptions } from "./options";
 import { useSharing } from "./useSharing";
-import { choiceFor, CUSTOM, EMPTY_DRAFT, hasModelFlag, hasOptions, lastModelKey, modelChoices, modelOf, modelPlaceholder, optionsFor, type Draft } from "./startOptions";
+import { choiceFor, CUSTOM, EMPTY_DRAFT, hasModelFlag, lastModelKey, modelChoices, modelOf, modelPlaceholder, optionNames, optionsFor, type Draft } from "./startOptions";
 import RetiredNotice from "@/features/usage/RetiredNotice";
 import { t } from "@/lib/i18n";
 
@@ -70,10 +67,23 @@ export function useStart(initial: string, prompt = "") {
   return { agent, pickAgent, draft, setDraft, options, applyRecipe };
 }
 
-// StartOptionsFields is the recipe pick and the folded "Options" under the agent — the model, extra arguments, a first
-// prompt (unless the dialog shows its own: prompt false), and at the fold's end the ways to save them as a recipe and to
-// manage the recipes; a shell keeps the pick alone. A model or mode being retired is said above the fold, folded or not.
-export function StartOptionsFields({ kind, draft, agents, machine = "", onChange, onRecipe, prompt = true }: { kind: string; draft: Draft; agents: AgentKind[]; machine?: string; onChange: (d: Draft) => void; onRecipe: (r: Recipe) => void; prompt?: boolean }) {
+// StartOptionsFields is the recipe pick and the folded "Options" under the agent — a dialog's own folded fields
+// (`extra`, named by `extraSet` while folded), the model, extra arguments, a first prompt (unless the dialog shows its
+// own: prompt false), and at the fold's end the ways to save them as a recipe and to manage the recipes; a shell
+// keeps the pick alone, or the pick and the dialog's own fields. A model or mode being retired is said above the
+// fold, folded or not.
+export function StartOptionsFields({ kind, draft, agents, machine = "", onChange, onRecipe, prompt = true, extra, extraSet }: {
+  kind: string;
+  draft: Draft;
+  agents: AgentKind[];
+  machine?: string;
+  onChange: (d: Draft) => void;
+  onRecipe: (r: Recipe) => void;
+  prompt?: boolean;
+  extra?: ReactNode; // the dialog's own fields that fold with the options, first inside the fold
+  extraSet?: string[]; // the names of those fields that hold a value, for the folded line
+}) {
+  const foldId = useId();
   const [open, setOpen] = useState(() => draft.prompt !== ""); // a first prompt given to the dialog is shown, not folded away
   const [picked, setPicked] = useState("");
   const [managing, setManaging] = useState<{ initial?: Recipe } | null>(null);
@@ -83,6 +93,8 @@ export function StartOptionsFields({ kind, draft, agents, machine = "", onChange
   const choices = modelChoices(kind);
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
   const typedModel = hasModelFlag(kind) && (choices.length === 0 || draft.choice === CUSTOM);
+  const named = [...(extraSet ?? []), ...optionNames(kind, draft, prompt)];
+  const foldedNames = !open && named.length > 0 ? t(" · {names}", { names: named.join(", ") }) : "";
   const pick = (id: string) => {
     setPicked(id);
     const r = list.find((x) => x.id === id);
@@ -95,58 +107,73 @@ export function StartOptionsFields({ kind, draft, agents, machine = "", onChange
     </label>
   );
   const manager = managing && <RecipesDialog initial={managing.initial} onClose={() => setManaging(null)} onSaved={() => recipes.reload()} />;
+  const toggle = (
+    <button type="button" className="linkish start-options-toggle" aria-expanded={open} aria-controls={foldId} onClick={() => setOpen(!open)}>
+      <Icon name={open ? "chevron-down" : "chevron-right"} size={12} />
+      {t("Options")}
+      {foldedNames}
+    </button>
+  );
   if (shell) {
-    return list.length > 0 ? (
+    if (!extra && list.length === 0) return null;
+    return (
       <div className="start-options">
         {recipePick}
+        {extra && (
+          <>
+            {toggle}
+            <div id={foldId} className="start-options-fold">
+              {open && extra}
+            </div>
+          </>
+        )}
         {manager}
       </div>
-    ) : null;
+    );
   }
   return (
     <div className="start-options">
       {recipePick}
-      <button type="button" className="linkish start-options-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name={open ? "chevron-down" : "chevron-right"} size={12} />
-        {t("Options")}
-        {!open && hasOptions(kind, draft) ? t(" · set") : ""}
-      </button>
+      {toggle}
       <RetiredNotice agent={kind} model={modelOf(kind, draft)} args={draft.args} machine={machine} onUse={(model) => set({ choice: CUSTOM, custom: model })} />
-      {open && (
-        <>
-          {hasModelFlag(kind) && choices.length > 0 && (
+      <div id={foldId} className="start-options-fold">
+        {open && (
+          <>
+            {extra}
+            {hasModelFlag(kind) && choices.length > 0 && (
+              <label>
+                {t("Model")}
+                <Select value={draft.choice} onChange={(choice) => set({ choice })} options={choices} />
+              </label>
+            )}
+            {typedModel && (
+              <label>
+                {choices.length > 0 ? t("Model id") : t("Model")}
+                <input value={draft.custom} placeholder={modelPlaceholder(kind)} spellCheck={false} onChange={(e) => set({ custom: e.target.value })} />
+              </label>
+            )}
+            {kind === "opencode" && <p className="modal-hint">{t("opencode picks its model in its own window: /models, or its config; remuda starts it with the default.")}</p>}
             <label>
-              {t("Model")}
-              <Select value={draft.choice} onChange={(choice) => set({ choice })} options={choices} />
+              {t("Extra arguments")}
+              <input value={draft.args} placeholder={t("--permission-mode plan")} spellCheck={false} onChange={(e) => set({ args: e.target.value })} />
             </label>
-          )}
-          {typedModel && (
-            <label>
-              {choices.length > 0 ? t("Model id") : t("Model")}
-              <input value={draft.custom} placeholder={modelPlaceholder(kind)} spellCheck={false} onChange={(e) => set({ custom: e.target.value })} />
-            </label>
-          )}
-          {kind === "opencode" && <p className="modal-hint">{t("opencode picks its model in its own window: /models, or its config; remuda starts it with the default.")}</p>}
-          <label>
-            {t("Extra arguments")}
-            <input value={draft.args} placeholder={t("--permission-mode plan")} spellCheck={false} onChange={(e) => set({ args: e.target.value })} />
-          </label>
-          {prompt && (
-            <label>
-              {t("First prompt")} <small>{t("sent once the agent is up")}</small>
-              <textarea value={draft.prompt} rows={3} placeholder={t("What the agent should start on")} onChange={(e) => set({ prompt: e.target.value })} />
-            </label>
-          )}
-          <div className="start-options-recipes">
-            <button type="button" className="linkish" onClick={() => setManaging({ initial: recipeOf("", kind, draft) })}>
-              <Icon name="sparkles" size={12} /> {t("Save as recipe…")}
-            </button>
-            <button type="button" className="linkish" onClick={() => setManaging({})}>
-              <Icon name="sliders" size={12} /> {t("Manage recipes…")}
-            </button>
-          </div>
-        </>
-      )}
+            {prompt && (
+              <label>
+                {t("First prompt")} <small>{t("sent once the agent is up")}</small>
+                <textarea value={draft.prompt} rows={3} placeholder={t("What the agent should start on")} onChange={(e) => set({ prompt: e.target.value })} />
+              </label>
+            )}
+            <div className="start-options-recipes">
+              <button type="button" className="linkish" onClick={() => setManaging({ initial: recipeOf("", kind, draft) })}>
+                <Icon name="sparkles" size={12} /> {t("Save as recipe…")}
+              </button>
+              <button type="button" className="linkish" onClick={() => setManaging({})}>
+                <Icon name="sliders" size={12} /> {t("Manage recipes…")}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
       {manager}
     </div>
   );
@@ -161,71 +188,6 @@ export function RenameDialog({ what, label, onClose, onRename }: { what: "tab" |
         {t("Name")}
         <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
       </label>
-    </FormDialog>
-  );
-}
-
-export function NewWorkspaceDialog({ machines, agents, defaultMachine, defaultDir = "", onCreate, onClose }: {
-  machines: Machine[];
-  agents: AgentKind[];
-  defaultMachine: string;
-  defaultDir?: string; // the folder a folder's own menu opened it on
-  onCreate: (machine: string, dir: string, name: string, agent: string, extras: StartExtras) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [machine, setMachine] = useState(defaultMachine);
-  const [dir, setDir] = useState(defaultDir);
-  const [name, setName] = useState("");
-  const { agent, pickAgent, draft, setDraft, options: extras, applyRecipe } = useStart(defaultAgent(agents, "claude"));
-  const [picking, setPicking] = useState(false);
-  const submit = useSubmit(async () => {
-    if (!dir.trim()) throw new Error(t("Project folder is required"));
-    await onCreate(machine, dir.trim(), name.trim(), agent, extras());
-  });
-  const target = machines.find((m) => m.id === machine);
-  const share = useSharing(); // under the screen-sharing mode the machines by their neutral names, their hosts unsaid
-  const options = machineOptions(machines, { onlyConnected: false, label: share.machineLabel }).map((o) => {
-    const m = machines.find((x) => x.id === o.value);
-    return m && m.state !== "connected" ? { ...o, hint: m.state, disabled: true } : { ...o, hint: m && share.machineHidden(m.id) ? undefined : m?.host };
-  });
-  return (
-    <FormDialog title={t("New workspace")} icon="folder" onClose={onClose} submit={submit} submitLabel={t("Create")}>
-      {machines.length > 1 && (
-        <label>
-          {t("Machine")}
-          <Select value={machine} onChange={setMachine} options={options} />
-        </label>
-      )}
-      <label>
-        {t("Project folder")}
-        {target && target.id !== "local" ? ` ${t("on {machine}", { machine: share.machineLabel(target) })}` : ""}
-        <span className="field-row">
-          <input autoFocus={!defaultDir} value={dir} placeholder="/Users/you/Projects/app" onChange={(e) => setDir(e.target.value)} />
-          <Tip text={t("Browse the folders on the machine")}>
-            <button type="button" className="icon-btn lg" aria-label={t("Browse the folders on the machine")} disabled={!target || target.state !== "connected"} onClick={() => setPicking(true)}>
-              <Icon name="folder" size={16} />
-            </button>
-          </Tip>
-        </span>
-      </label>
-      {picking && target && (
-        <FolderPicker
-          machine={target}
-          machines={machines}
-          start={dir.trim() ? dirname(dir.trim()) || dir.trim() : ""}
-          onPick={(p) => {
-            setDir(p);
-            setPicking(false);
-          }}
-          onClose={() => setPicking(false)}
-        />
-      )}
-      <label>
-        {t("Name (optional)")}
-        <input autoFocus={!!defaultDir} value={name} placeholder="checkout-api" onChange={(e) => setName(e.target.value)} />
-      </label>
-      <AgentSelect agents={agents} value={agent} onChange={pickAgent} />
-      <StartOptionsFields kind={agent} draft={draft} agents={agents} machine={machine} onChange={setDraft} onRecipe={applyRecipe} />
     </FormDialog>
   );
 }

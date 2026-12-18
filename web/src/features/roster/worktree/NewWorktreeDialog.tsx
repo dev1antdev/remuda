@@ -17,11 +17,17 @@ import { useSharing } from "../useSharing";
 import { defaultAgent, suggestBranch, useStart } from "../dialogs";
 import { DEFAULTS, setupLine } from "../project/project";
 import ProjectSettingsDialog from "../project/ProjectSettingsDialog";
+import { modelOf } from "../startOptions";
+import { agentLine } from "../summary";
+import { ConfirmBar } from "./ConfirmBar";
 import { createFrom, fetchLists, fetchOrigin, fetchSource, lookUp, type Found, type Made } from "./api";
 import { Details, noteOf } from "./Details";
 import { createWords, fill, fromPR, pickOf, planOf, type Pick } from "./plan";
 import { SourceList, SourceTabs } from "./SourcePicker";
-import { baseChoices, emptyWords, items, jumpFor, MODES, repositoriesOf, type Item, type Lists, type Mode } from "./sources";
+import { baseChoices, emptyOf, items, jumpFor, MODES, repositoriesOf, type EmptyList, type Item, type Lists, type Mode } from "./sources";
+import { worktreeSummary } from "./summary";
+
+type Trouble = { at: "source" | "fetch" | "setup" | "create"; text: string };
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -60,7 +66,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const [fetching, setFetching] = useState(false);
   const [looking, setLooking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [editing, setEditing] = useState(false);
   const done = useRef(false);
   const alive = useRef(true);
@@ -78,11 +84,15 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const agentTouched = useRef(false);
 
   const issueBranch = (number: number, title: string) => fill(settings.issue_branch || DEFAULTS.issue_branch, number, title, src?.github ?? "", "");
-  const rows = items(mode, query, src, allLists, answer.data?.home ?? "", (i) => issueBranch(i.number, i.title));
+  const listOf = (q: string) => items(mode, q, src, allLists, answer.data?.home ?? "", (i) => issueBranch(i.number, i.title));
+  const rows = listOf(query);
   const where = { home: answer.data?.home ?? "", root: answer.data?.root ?? "", location: settings.location ?? "" };
   const plan = src ? planOf(src, branch, base, pick, where) : null;
   const note = noteOf(plan, fromPR(pick, branch), looking, answer.loading);
   const setup = answer.data?.setup ? setupLine(src?.team?.script, settings.setup) : "";
+  const setupShown = plan?.action === "open" ? "" : setup;
+  const empty: EmptyList = emptyOf(mode, query, listOf("").length, src, answer.loading, answer.error, allLists);
+  const opened = plan !== null && plan.action === "open" && machine.sessions.some((s) => s.dir === plan.path || s.worktree?.checkout_path === plan.path);
 
   // a repository read: its base and what its project starts a worktree with
   useEffect(() => {
@@ -136,10 +146,13 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
     prefill(filledIn.pick, filledIn.branch, filledIn.name);
   };
 
+  const clearTrouble = (at: Trouble["at"]) => setTrouble((cur) => (cur?.at === at ? null : cur));
+
   const resolve = async (want: "issue" | "pr", number: number) => {
     if (!src?.github || looking) return;
     setLooking(true);
     setPick({ kind: want, number });
+    clearTrouble("source");
     try {
       const hit = await lookUp(machine.id, src.github, number);
       setFound((list) => [hit, ...list.filter((f) => f.number !== hit.number)]);
@@ -147,7 +160,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
       const row = items(hit.kind, `#${number}`, src, withFound(lists.data ?? { issues: [], prs: [] }, [hit]), answer.data?.home ?? "", (i) => issueBranch(i.number, i.title))[0];
       if (row && row.kind !== "lookup") fillFrom(row);
     } catch (e) {
-      setError(errMsg(e));
+      setTrouble({ at: "source", text: errMsg(e) });
     } finally {
       setLooking(false);
     }
@@ -158,7 +171,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
     setSavedMode(next);
     setQuery(text);
     setAt(0);
-    setError("");
+    setTrouble(null);
     if (next === "new") {
       setPick({ kind: "new" });
       setBranch(suggestBranch());
@@ -173,7 +186,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
     if (jump) return switchMode(jump, text);
     setQuery(text);
     setAt(0);
-    const first = items(mode, text, src, allLists, answer.data?.home ?? "", (i) => issueBranch(i.number, i.title))[0];
+    const first = listOf(text)[0];
     if (!first) return;
     if (first.kind === "lookup") return setPick({ kind: first.want, number: first.number });
     fillFrom(first);
@@ -201,13 +214,13 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const fetchNow = async () => {
     if (!src || fetching) return;
     setFetching(true);
-    setError("");
+    clearTrouble("fetch");
     try {
       await fetchOrigin(machine.id, src.root);
       answer.reload();
       lists.reload();
     } catch (e) {
-      setError(errMsg(e));
+      setTrouble({ at: "fetch", text: errMsg(e) });
     } finally {
       setFetching(false);
     }
@@ -216,22 +229,22 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const ready = !!plan && plan.action !== "error" && !busy && !!repo && !looking;
   const go = async () => {
     if (done.current || !ready || !src || !repo) return;
-    if (setup && run === null) return setError(t("Choose whether to run the setup script."));
+    setTrouble((cur) => (cur && (cur.at === "create" || cur.at === "setup") ? null : cur));
+    if (setupShown && run === null) return setTrouble({ at: "setup", text: t("Choose whether to run the setup script.") });
     done.current = true;
     // the pane on screen is kept as the selection when nothing was asked for, so the background create never takes it
     actions.holdShown(shown);
     setBusy(true);
-    setError("");
     try {
       const extras = start.options();
       writePref("worktree.agent", start.agent);
-      const made = await createFrom({ machine: machine.id, workspace: repo.workspace, root, branch: branch.trim(), base, name: name.trim(), agent: start.agent, pick, setup: setup ? (run ? "run" : "skip") : "", ...extras });
+      const made = await createFrom({ machine: machine.id, workspace: repo.workspace, root, branch: branch.trim(), base, name: name.trim(), agent: start.agent, pick, setup: setupShown && run !== null ? (run ? "run" : "skip") : "", ...extras });
       if (!alive.current) return; // closed meanwhile: the create goes on in the sidebar, and nothing here is touched
       onMade(made);
     } catch (e) {
       if (!alive.current) return;
       done.current = false;
-      setError(errMsg(e));
+      setTrouble({ at: "create", text: errMsg(e) });
       setBusy(false);
     }
   };
@@ -245,6 +258,25 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
 
   const repoLabel = (root: string) => share.redact(root.split(/[\\/]/).filter(Boolean).pop() ?? root);
   const shownRows = share.on ? rows.map((row) => ({ ...row, sub: share.redact(row.sub) })) : rows; // an Open row's place names the repository's folder
+  const shownEmpty: EmptyList = { ...empty, words: share.redact(empty.words) };
+  const agent = agentLine(agents, start.agent, modelOf(start.agent, start.draft), t("None · just a terminal"));
+  const summary = src && plan
+    ? worktreeSummary({
+        project: repoLabel(root),
+        machine: share.machineLabel(machine),
+        src,
+        where,
+        plan,
+        branch,
+        pick,
+        agent,
+        opened,
+        name,
+        args: start.agent === "shell" ? "" : start.draft.args,
+        setup: setupShown,
+        run,
+      })
+    : null;
   return (
     <Dialog
       as="form"
@@ -264,7 +296,9 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
           <Select value={root} onChange={setRoot} options={repos.map((r) => ({ value: r.root, label: repoLabel(r.root), hint: share.machineHidden(machine.id) ? undefined : share.redact(r.root), icon: <Icon name="folder" size={14} /> }))} />
         </label>
         <SourceTabs mode={mode} onMode={(m) => switchMode(m)} bases={src ? baseChoices(src) : [base]} base={base} onBase={setBase} showBase={plan?.action === "new" && plan.fromBase} fetching={fetching} onFetch={() => void fetchNow()} />
-        {mode !== "new" && <SourceList mode={mode} query={query} onQuery={typed} rows={shownRows} at={at} onPick={choose} empty={share.redact(emptyWords(mode, src, answer.loading, answer.error, allLists))} field={field} onKey={onKey} />}
+        {trouble?.at === "fetch" && <Notice tone="error">{share.redact(trouble.text)}</Notice>}
+        {mode !== "new" && <SourceList mode={mode} query={query} onQuery={typed} rows={shownRows} at={at} onPick={choose} empty={shownEmpty} onEmptyAction={(action) => (action === "clear" ? typed("") : switchMode("new"))} field={field} onKey={onKey} />}
+        {trouble?.at === "source" && <Notice tone="error">{share.redact(trouble.text)}</Notice>}
         {answer.error && mode === "new" && <Notice tone="error">{share.redact(answer.error)}</Notice>}
         <Details
           branch={branch}
@@ -284,16 +318,16 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
           onDraft={start.setDraft}
           onRecipe={start.applyRecipe}
           machine={machine.id}
-          setup={setup}
+          setup={setupShown}
           run={run}
           onRun={(v) => {
             setRun(v);
-            setError("");
+            clearTrouble("setup");
           }}
+          setupError={trouble?.at === "setup" ? share.redact(trouble.text) : ""}
         />
-        {error && <Notice tone="error">{share.redact(error)}</Notice>}
       </div>
-      <div className="modal-actions nw-foot">
+      <ConfirmBar summary={summary} redact={share.redact} error={trouble?.at === "create" ? trouble.text : ""}>
         <span className="nw-keys">{mode === "new" ? t("↵ create · esc close") : t("↑↓ choose · ↵ create · esc close")}</span>
         <button type="button" className="linkish" disabled={!src} onClick={() => setEditing(true)}>
           {t("Project settings…")}
@@ -306,7 +340,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
           {createWords(plan, busy)}
           <kbd>{isMac ? "⌘↵" : "Ctrl+↵"}</kbd>
         </button>
-      </div>
+      </ConfirmBar>
       {editing && <ProjectSettingsDialog machineId={machine.id} root={root} onClose={() => setEditing(false)} onSaved={() => answer.reload()} />}
     </Dialog>
   );

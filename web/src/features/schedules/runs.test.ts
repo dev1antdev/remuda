@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { resultTone, resultWords } from "./runs";
+import type { Schedule } from "./api";
+import { overview, resultTone, resultWords } from "./runs";
+import { NEVER } from "./cron";
 
 describe("a schedule's last run", () => {
   it("says a skip in the page's words, else the server's result", () => {
@@ -14,5 +16,31 @@ describe("a schedule's last run", () => {
     expect(resultTone({ skipped: "starting", last_ok: true })).toBe("skip");
     expect(resultTone({ last_ok: true })).toBe("ok");
     expect(resultTone({ last_ok: false })).toBe("bad");
+  });
+});
+
+const schedule = (over: Partial<Schedule>): Schedule => ({ machine: "local", dir: "/w/app", label: "Check", cron: "0 9 * * *", prompt: "go", enabled: true, ...over });
+
+describe("overview", () => {
+  it("has no overview without automations", () => {
+    expect(overview([])).toBeNull();
+  });
+
+  it("names the soonest enabled run and the latest run with its words and tone", () => {
+    const items = [
+      schedule({ label: "later", next: "2026-12-19T10:00:00Z", last_run: "2026-12-18T08:00:00Z", last_ok: true, last_result: "sent" }),
+      schedule({ label: "soon", next: "2026-12-19T09:00:00Z", last_run: "2026-12-18T09:00:00Z", last_ok: false, last_result: "exit 1" }),
+      schedule({ label: "off", enabled: false, next: "2026-12-19T08:00:00Z" }),
+    ];
+    expect(overview(items)).toEqual({
+      next: { label: "soon", at: "2026-12-19T09:00:00Z" },
+      last: { label: "soon", at: "2026-12-18T09:00:00Z", words: "exit 1", tone: "bad" },
+      off: false,
+    });
+  });
+
+  it("skips zero times and says when every automation is off", () => {
+    const items = [schedule({ label: "off", enabled: false, next: NEVER, last_run: NEVER, last_ok: true })];
+    expect(overview(items)).toEqual({ next: undefined, last: undefined, off: true });
   });
 });

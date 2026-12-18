@@ -234,9 +234,21 @@ that stands out.
 - **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
   (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
   row's read/unread button sits beside it, visible without hover.
+- **Creation dialogs summarize before they act:** the New worktree dialog's `.nw-confirm` sticks to the foot of the
+  modal at every width: `.start-summary` (`.start-summary-row` pairs and `.start-summary-effects`, one line each)
+  names Project, Branch with its action, Folder and Agent plus the effects the chosen options add, beside Create.
+  The dialog's own Options fold (`.start-options-fold`) holds the non-default fields — the worktree's Workspace name
+  and the New workspace dialog's Name, the model, extra arguments and prompt — and its collapsed
+  `.start-options-toggle` names what is set ("Options · name, model"). Each dialog keeps an error beside its field as
+  `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
-  a button where they help). A loading shape wears the one shimmer of `.git-loading-bar`, `.tree-skeleton` and
-  `.issue-bone`.
+  a button where they help): the sidebar's machine with no workspaces and a server with no machine (small, with the
+  one action that opens the dialog), the pane area before the roster answers or while offline, the Review place
+  (`.queue.is-state`: loading bars, `Can't reach remuda.`, or nothing to review with Go to Agents and a warn notice
+  naming machines that aren't connected — never an automatic pick) and Automations (loading, Try again, or New
+  automation…, its `.schedules-overview` line naming the next and the latest run). A loading shape wears the one
+  shimmer of `.bone` (`.queue-bone` and `.schedule-bone` keep a row's height; `.git-loading-bar`, `.tree-skeleton`
+  and `.issue-bone` too), still under reduced motion.
 - `Dialog` is the only modal: one scrim, a head with an optional lead control (the Back button on a phone), icon,
   title, controls and ×, Escape, focus in and back out, `#root` inert while open. `FormDialog` and `ConfirmDialog`
   build on it. A note in place is a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
