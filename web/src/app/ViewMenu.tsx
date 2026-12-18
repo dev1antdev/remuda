@@ -1,5 +1,6 @@
 // The View menu in the tab strip's tools slot: what the lens on screen can show or hide, in words — its own rows first
-// (the chat's timeline, recap and export; the terminal's size, width, selection, text size and key bar), then the page's:
+// (the chat's timeline, recap and export; the terminal's shared size and width, then this view's whole-lines fit,
+// text size, selection and key bar), then the page's:
 // the split, the status bar, full screen and the screen-sharing mode. The files rail opens through the Files button beside
 // it (or the palette's command). One labelled button where a row of icons stood.
 

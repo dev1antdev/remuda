@@ -110,7 +110,8 @@
   with a Reload button, never a blank page.
 
 - `web/src/ui/` — the shared pieces, `index.ts` the barrel: `Dialog` (one
-  scrim over the drawer, a head with icon/title/controls/X, Escape — but
+  scrim over the drawer, a head with an optional `lead` control before the
+  icon/title/controls/X, Escape — but
   not the Esc a tooltip or a menu inside it used to close itself, which
   Radix marks with preventDefault (`dialogEscape.ts`, tested) — focus
   in and back out — the opener is read before the first render, since an

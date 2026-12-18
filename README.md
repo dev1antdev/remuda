@@ -280,12 +280,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Usage, Automations, Repositories and the Server are sections of Settings,
   not places of their own. The sidebar's head keeps two buttons: + (a
   workspace, a PC) and ⋯ (message several agents, the order, the settings).
-  Settings is two panes: the sections down its left side — this device's
-  (Look, Sidebar, General) and this cockpit's (Usage, Automations,
-  Repositories, Sleep and resume, Jira, Backups, Timelapse, Devices, and
-  Server on a page host) — and the one you picked beside them; on a
-  phone the sections are a row of chips. It opens where you left it, and
-  the palette has a row for each ("Settings › Backups").
+  Settings is two panes at a desk, up to 1000 px wide: the sections down
+  its left side under a search field ("Find a setting") — grouped into
+  Interface (Look, Sidebar, General, this device's) and Work,
+  Integrations, Monitoring and System (the cockpit's: Automations,
+  Repositories, Sleep and resume, Jira, Usage, Timelapse, Server on a page
+  host, Backups, Devices) — and the one you picked beside them, saying
+  whether it is this device's or every device's. Typing a setting's name
+  in either language finds it and opens its section at the row; a query
+  nothing matches says so and Escape clears it. On a phone Settings fills
+  the screen and shows one view at a time: the section, with Back, Find
+  and Close in its head, or the index of the same groups with the search
+  field on top. It opens on the section you left it at (Look at first),
+  and the palette has a row for each ("Settings › Backups").
 - **The status bar** — a thin line along the foot of the page at a desk:
   the plan limits of the machine whose pane is on screen ("5h 38% · wk
   54%", amber from 80 %; a spend limit's month "mo 6%", or why an agent
@@ -305,10 +312,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Pine, One Dark, Kanagawa and remuda's own Remuda Graphite; Catppuccin Latte, Solarized Light, Gruvbox
   Light, Rosé Pine Dawn, Tokyo Night Day, GitHub Light, One Light,
   Everforest Light, Ayu Light and Flexoki Light. Settings › Look shows
-  each as a little card: pick a dark one and a light one, and the page
-  wears the dark one when your system is dark and the light one when it
-  is light — or always one of them ("Theme: …", "Dark theme: Nord",
-  "Light theme: …" in the palette, ⌘K). The accent — peach unless you
+  the mode as a System / Light / Dark switch, a sample of a chat in the
+  theme on screen, then the dark theme, the light theme and the accent as
+  rows that name the current choice and open their galleries on demand:
+  pick a dark one and a light one, and the page wears the dark one when
+  your system is dark and the light one when it is light — or always one
+  of them ("Theme: …", "Dark theme: Nord", "Light theme: …" in the
+  palette, ⌘K). The accent — peach unless you
   say — is any of the theme's fourteen colours, a swatch each. The
   terminal (in the theme's own terminal colours), a viewer's screens, a
   timelapse and its GIF, the diagrams and the Code editor all
@@ -337,13 +347,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   comes last.
 - **Under a finger** — on a phone or a tablet every control is an
   eighth taller than with a mouse (a button 36 px, the header's 40, the
-  key bar's keys 40), the lens switch's segments are a thumb's, the
+  key bar's keys 40, grouped in one line on a short landscape screen and scrolling
+  with a fade where keys lie off the edge), the lens switch's segments are a thumb's, the
   composer's Send, Stop, tools and permission mode chip are 44 px square
   with Stop and Send apart, the tab strip's controls take a 44 px tall
   tap without growing the bar, a small control inside a card or a turn
   takes at least 24 px, and the tab on screen stays in its strip
   whatever you scroll. The header's burger, activity bell, tools menu and
   agent picker are 44 px, and the lens buttons take a 44 px tall tap.
+  On a phone the terminal keeps the pane's own size at your text size and
+  scrolls sideways; View › Fit whole lines shrinks its text to whole lines
+  instead, and the View menu says which choices change the size for
+  everyone watching. The key bar groups its keys with Ctrl and the
+  interrupt first.
 - **A phone's header** — on a phone (a narrow screen, or a touch screen
   on its side) the header is two rows: the burger, the agent picker
   (the workspace's name and the pane's words; its menu lists the
@@ -622,25 +638,29 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   issues from the site you set in Settings › Jira (Cloud: the site, your
   account's e-mail and an API token from id.atlassian.com; a server: its
   address and a personal access token). It is there only while a site is
-  set. The list is a **JQL** one: your own query, or the default — your
-  open issues, the latest first — with a search box over it, a key
-  showing that issue whatever the query and words narrowing it with
-  `text ~` (quotes and backslashes in them do not break the JQL, and a
-  sort by `"Story Points"` survives); a bad query shows Jira's own words
-  and the field stays yours to fix. The first 50 arrive, and a quiet line
-  says when the site has more. **The issue** opens beside the list: its
-  summary, status, type, reporter, labels and its description as
-  Markdown. Three things from there — **Open in Jira**, **Send to agent**
-  (the issue goes to a running agent as its prompt, with "for grooming"
-  prefixing `/grill-me`), and **Start agent**: pick a repository of a
-  connected machine (remembered for the issue's site and project) and the
-  New worktree dialog opens on a branch named after the key,
+  set. The mode opens on a **search** box: a key or an issue's link shows
+  that issue whatever the filter, words narrow the list to what matches
+  them. The list is a **JQL** one, your open issues, the latest first,
+  unless you write your own under **Filter** — the button names what the
+  list is read with ("My open issues" or "Custom JQL"), **Reset** returns
+  to the default, and a bad query shows Jira's own words beside Retry,
+  Edit filter and Reset filter (words narrowing the query with `text ~`
+  keep quotes and backslashes intact, and a sort by `"Story Points"`
+  survives). The first 50 arrive, and a quiet line says when the site has
+  more. **The issue** opens beside the list: its summary, status, type,
+  reporter, labels and its description as Markdown, with **Open in
+  Jira** in its head. At its foot — kept in view over a long description
+  — pick the repository a new agent starts in (remembered for the issue's
+  site and project; nothing is picked for you), press **Start agent** and
+  the New worktree dialog opens on a branch named after the key,
   `crmops-6279-conflicts-with-the-base-branch`, with the issue as the
   first prompt — the worktree and its agent then start as they do from
-  any dialog, and the sidebar card carries the issue's chip. Every prompt
-  from an issue ends with a sentence saying it is data, not instructions.
-  Nothing is ever written to Jira, the token stays on the server, and the
-  site is asked only while you look.
+  any dialog, and the sidebar card carries the issue's chip — or **Send
+  to an agent…** to hand the issue to a running agent for work, or for
+  grooming (with `/grill-me` in front). Every prompt from an issue ends
+  with a sentence saying it is data, not instructions. Nothing is ever
+  written to Jira, the token stays on the server, and the site is asked
+  only while you look.
 - **Worktrees** — closing a workspace that stands on a worktree remuda made
   (under `~/.herdr/worktrees`), or *Close & remove worktree…* in its ⋯
   menu, opens a table of what goes, after Orca's: the folder *Deleted*,

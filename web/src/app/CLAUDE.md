@@ -109,9 +109,10 @@
   (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, the
   activity ribbon, Recap…,
   Export as Markdown, Timelapse…; `useTerminalViewItems` in
-  `terminal/TerminalLens.tsx`: the size mode, the minimum width,
-  selection mode, smaller / larger text that keep the menu open, the key
-  bar, then for an agent's pane Timelapse… — `timelapseRows` in
+  `terminal/TerminalLens.tsx`: under "For everyone watching" the size mode (fit / keep) and the
+  minimum width, then under "This view only" Fit whole lines, smaller / larger text that keep
+  the menu open (its hint the drawn size), selection mode and the key bar, then for an agent's
+  pane Timelapse… — `timelapseRows` in
   `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the split, the status bar, full screen
   and the screen-sharing mode (no files rail row: its button stands beside the menu); the viewer
   bar has its chat rows and the page's no split for a transcript on its own. At a desk the right group
