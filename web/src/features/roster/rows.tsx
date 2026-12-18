@@ -73,7 +73,7 @@ export function Rows({ machine, ...rest }: RowProps) {
   );
 }
 
-// FolderView is a repository or a folder as Orca shows a project: its icon (glowing while an agent there works), its
+// FolderView is a repository or a folder as Orca shows a project: its icon (ringed while an agent there works), its
 // name and how its agents stand; a click folds it shut or open, and open it lists its workspaces' cards. Folded, it
 // says how many need you and how many work, so folding never hides a question.
 function FolderView({ machine: m, folder, ...rest }: RowProps & { folder: Folder }) {

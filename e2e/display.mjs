@@ -4427,6 +4427,74 @@ async function layoutTransitions() {
   await sleep(300);
 }
 
+// REDUCED_MOTION_QUERY is the OS setting that stills motion (web/src/lib/media.ts)
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+// workingMarks reads the braille mark of every working agent shape in the sidebar
+const workingMarks = () => evaluate(`[...document.querySelectorAll(".agent-shape.is-working")].map((el) => el.textContent.trim())`);
+// runningAnimations names every Web Animation the page still runs for real: a loop or one with a duration above the
+// reduced-motion rule's 0.01 ms (a 0.01 ms transition the browser's touch release has only just queued is not motion)
+const runningAnimations = () =>
+  evaluate(`document.getAnimations().filter((a) => a.playState === "running").flatMap((a) => {
+    const timing = a.effect?.getComputedTiming?.();
+    const duration = typeof timing?.duration === "number" ? timing.duration : 0;
+    if (duration <= 0.02 && timing?.iterations !== Infinity) return [];
+    const kind = a.animationName ? "animation " + a.animationName : a.transitionProperty ? "transition " + a.transitionProperty : a.constructor.name;
+    const target = a.effect?.target;
+    const cls = typeof target?.className === "string" ? target.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+    return [kind + " (" + (timing?.iterations === Infinity ? "infinite" : duration + " ms") + ") on " + (target ? target.tagName.toLowerCase() + (cls ? "." + cls : "") : "?")];
+  })`);
+// motionScreens holds the page under reduced motion: the working marks still, no animation running in the drawer, a
+// menu or a dialog, and the marks turning again once motion is allowed
+async function motionScreens() {
+  const reduced = () => evaluate(`matchMedia(${JSON.stringify(REDUCED_MOTION_QUERY)}).matches`);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await until(reduced, 2);
+  try {
+    await screen("reduced-motion-still", {
+      open: async () => {
+        if (pass.phone) await sidebarOpen();
+        const found = await workingMarks();
+        if (!found.length) throw new Error("no working agent is marked in the sidebar");
+        const stilled = await until(async () => {
+          const marks = await workingMarks();
+          return marks.length > 0 && marks.every((mark) => mark === "⣷");
+        }, 2);
+        if (!stilled) failed(`a working agent shows ${(await workingMarks()).join(" ")} under reduced motion, not ⣷`);
+        const before = await workingMarks();
+        await sleep(600);
+        const after = await workingMarks();
+        if (after.join("") !== before.join("")) failed(`the working mark changes under reduced motion: ${before.join(" ")} → ${after.join(" ")}`);
+        for (const one of await runningAnimations()) failed(`an animation still runs under reduced motion: ${one}`);
+      },
+    });
+    await screen("reduced-motion-menu", {
+      open: async () => {
+        await tap(pass.phone ? ".tools-btn" : ".view-btn");
+        if (!(await until(() => present(".menu"), 4))) throw new Error("the View menu did not open under reduced motion");
+        await sleep(150);
+        for (const one of await runningAnimations()) failed(`an animation still runs under reduced motion: ${one}`);
+      },
+      expect: [".menu"],
+    });
+    await screen("reduced-motion-dialog", {
+      open: async () => {
+        await palette("note");
+        if (!(await until(() => present(".modal"), 4))) throw new Error("the note dialog did not open under reduced motion");
+        await sleep(150);
+        for (const one of await runningAnimations()) failed(`an animation still runs under reduced motion: ${one}`);
+      },
+      expect: [".modal"],
+    });
+  } finally {
+    await send("Emulation.setEmulatedMedia", { features: [] });
+  }
+  await until(async () => !(await reduced()), 2);
+  where = `${pass.name} › motion-back`;
+  const before = await workingMarks();
+  if (!before.length) failed("no working agent is marked once reduced motion is off");
+  else if (!(await until(async () => (await workingMarks()).join("") !== before.join(""), 0.6))) failed(`the working mark stays still once reduced motion is off: ${before.join(" ")}`);
+}
+
 async function runPass() {
   await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: pass.phone });
   await send("Emulation.setTouchEmulationEnabled", { enabled: pass.phone, maxTouchPoints: pass.phone ? 5 : 0 });
@@ -4468,6 +4536,7 @@ async function runPass() {
   if ((await evaluate(`matchMedia("(pointer: coarse)").matches`)) !== pass.phone) failed(`the browser does not take itself for a ${pass.phone ? "phone" : "desk"}: (pointer: coarse) says otherwise`);
   where = pass.name;
   await workspaceNavScreens();
+  await motionScreens();
 
   // the card Claude's plan limit holds is offered on Codex in the corner, once: dismissed, it stays gone on this device
   await screen("plan-offer-toast", {

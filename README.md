@@ -119,9 +119,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   stay pinned through a sleep, a restart or a reboot that brings them back
   in the same pane. A
   folded folder or machine still says "2 need you · 1 working", so
-  folding never hides a question, a folder's icon glows softly while its
-  agents work, and the foot says "5 agents · 2 need you", the second part
-  a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
+  folding never hides a question, a folder's icon wears a still ring
+  while its agents work, and the foot says "5 agents · 2 need you", the
+  second part a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
   agent in the sidebar's order. Each agent wears its vendor's logo and hue
   (27 vendors), the busiest folder sorts first; the sidebar's ⋯ flips to a
   flat list by activity, the agents' own order, sections by priority (needs
