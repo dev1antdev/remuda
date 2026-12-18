@@ -160,6 +160,35 @@ func opencodeWithSubagent(t *testing.T) (dir, parentID, childID, toolID string) 
 	return dir, parentID, childID, toolID
 }
 
+func TestAnOpencodeTurnWithNothingToShowStillHasItsParts(t *testing.T) {
+	rows := []map[string]string{
+		{"message_id": "msg_u1", "message_type": "user", "message_time": "1000", "message_data": `{"time":{"created":1000}}`, "part_data": ""},
+		{"message_id": "msg_a1", "message_type": "assistant", "message_time": "1100", "message_data": `{"time":{"created":1100},"error":{"type":"provider.chatgpt-limit"},"content":[]}`, "part_data": ""},
+	}
+	turns, err := parseOpencode(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns) != 2 || turns[0].Role != "user" || turns[1].Role != "assistant" {
+		t.Fatalf("turns: %+v", turns)
+	}
+	for i, turn := range turns {
+		if turn.Parts == nil || len(turn.Parts) != 0 {
+			t.Fatalf("turn %d's parts: %#v", i, turn.Parts)
+		}
+	}
+	if len(turns[1].IDs) != 1 || turns[1].IDs[0] != "msg_a1" || len(turns[1].Responses) != 1 || turns[1].Responses[0].MessageID != "msg_a1" {
+		t.Fatalf("the failed answer: %+v", turns[1])
+	}
+	raw, err := json.Marshal(turns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"parts":[]`) || strings.Contains(string(raw), `"parts":null`) {
+		t.Fatalf("the answer's JSON: %s", raw)
+	}
+}
+
 func TestAnOpencodeSessionNamesItsSubagentsUnderTheirCall(t *testing.T) {
 	dir, parentID, childID, toolID := opencodeWithSubagent(t)
 	reader := NewReader(shell.Local{Name: "local"})
