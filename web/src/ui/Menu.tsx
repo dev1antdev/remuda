@@ -10,7 +10,7 @@ import Icon, { type IconName } from "./icons";
 import Tip from "./Tip";
 
 export type MenuItem =
-  | { label: string; icon?: IconName; hint?: string; shortcut?: string; checked?: boolean; danger?: boolean; disabled?: boolean; keepOpen?: boolean; onSelect: () => void }
+  | { id?: string; label: string; icon?: IconName; hint?: string; shortcut?: string; checked?: boolean; danger?: boolean; disabled?: boolean; keepOpen?: boolean; onSelect: () => void }
   | { sep: true }
   | { heading: string };
 
@@ -68,13 +68,13 @@ function Row({ item }: { item: Exclude<MenuItem, { sep: true } | { heading: stri
   );
   if (item.checked === undefined) {
     return (
-      <DropdownMenu.Item className={className} disabled={item.disabled} onSelect={onSelect}>
+      <DropdownMenu.Item className={className} data-item={item.id} disabled={item.disabled} onSelect={onSelect}>
         {body}
       </DropdownMenu.Item>
     );
   }
   return (
-    <DropdownMenu.CheckboxItem className={className} checked={item.checked} disabled={item.disabled} onSelect={onSelect}>
+    <DropdownMenu.CheckboxItem className={className} data-item={item.id} checked={item.checked} disabled={item.disabled} onSelect={onSelect}>
       {body}
     </DropdownMenu.CheckboxItem>
   );

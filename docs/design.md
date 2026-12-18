@@ -120,6 +120,25 @@ that stands out.
   its whole words, and the tools, Stop and Send share the row below. On 384 px and below the lens switch's buttons
   take `--fs-meta` and tighter padding, so the usage pill and the four lenses fit the row in a long language at the
   larger text size without the page widening and scaling itself out.
+- **The Changes lens** lays its file list beside the selected file's diff on any lens at least 720 px wide — the
+  `.review-nav` column at a fixed 300 px with its own scroll, the `.review-detail` beside it scrolling on its own —
+  and on a narrower lens shows one column only, the list behind the head's file picker (`Popover`, `.review-picker`,
+  under `.review-picker-pick`) and never two columns there whatever `review.split` holds. The head (`.review-head`)
+  is one row at every width: what the lens compares — a `Menu` behind `.review-scope-pick` on a wide lens, the
+  picker on a narrow one — the counts, the branch, the key hints on a wide lens, and a `⋯` `Menu` (`.review-more`)
+  of words for the switches and the folder's actions. The risk strip (`.review-risks`) stands above the diff and
+  never scrolls with it: the Claude Code settings warning (`.review-secret`) with its advice folded behind How to
+  fix, and one disclosure (`.review-risk-toggle`) each for the collisions and the second opinion, their panels
+  (`.review-risk-panel`) closed until asked for; on a narrow lens the collisions and the second opinion share one
+  line (the second opinion short as the reviewer's name and its count) and the strip is capped so it scrolls inside
+  itself before it takes the diff's room. The foot (`.review-draft-bar`) is a sibling under the split, never an
+  overlay: the `.review-progress` count first, then the draft's bar. The selected file's head (`.review-detail-head`)
+  names its side and holds the Viewed toggle, the viewer and Code buttons; a `.review-file-collision` note per
+  collision on that file sits above its diff. A row chosen in the list wears `.on` and its head `aria-current`; a
+  viewed row wears `.review-viewed-mark`. A narrow lens wears `.is-narrow` on the lens, whose own width is measured
+  (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and
+  the counts stay in the list behind the picker) and trims the outer padding and gaps so the changed lines sit under
+  the risk strip.
 - Lenses stay mounted once shown; only the one on screen polls. The chat is one centred column of at most 880 px.
 
 ## Components
@@ -137,6 +156,12 @@ that stands out.
 - **Fields** share one rule — every input, textarea and `.sel`, with `.sm` and `.bare`: the `--bg-field` well, a
   `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent-ink` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
+- **The Changes lens's controls** follow the families: the scope and file pickers are `.btn`; the `⋯` is an
+  `.icon-btn` with a `Tip` and an `aria-label`; the risk disclosures and How to fix are `.linkish` with
+  `aria-expanded` and `aria-controls`; the Viewed toggle is a `.btn.sm` with `aria-pressed`, `.on` while the file
+  counts as viewed and aria-disabled for a file unchanged since the last look (its tip says so); a list row's head is
+  a button with no chevron (choosing it selects the file; the diff is read in the detail, never unfolded in the row);
+  the verdict buttons read "Reject…" and "Approve…" as they open their dialog.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`, `--r-xs`) and state
   dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`. A dim-text badge, count or tag sits on the opaque
   `--bg-input` with an inset `--line`; an accent `.badge` on the accent mixed 18 % into `--bg-raised` — never a

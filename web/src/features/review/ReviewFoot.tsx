@@ -12,7 +12,7 @@ import type { Draft } from "./useDraft";
 import type { SecretCheck } from "./useSecretCheck";
 import { VerdictDialog } from "./VerdictDialog";
 
-export function ReviewFoot({ draft, held, review, agent, agents, machineId, paneId, dir, check, listed, onJump, onSent, onError }: {
+export function ReviewFoot({ draft, held, review, agent, agents, machineId, paneId, dir, check, listed, progress, onJump, onSent, onError }: {
   draft: Draft;
   held: string; // why the writes are held now (the list is read again), "" when they are not
   review: Review | null;
@@ -23,6 +23,7 @@ export function ReviewFoot({ draft, held, review, agent, agents, machineId, pane
   dir: string;
   check: SecretCheck;
   listed: string[];
+  progress: { viewed: number; total: number } | null; // the work's per-file progress, null without files
   onJump: (finding: SecretFinding) => void;
   onSent: () => void; // a verdict went out: the lens looks again
   onError: (text: string) => void;
@@ -32,8 +33,10 @@ export function ReviewFoot({ draft, held, review, agent, agents, machineId, pane
   const commits = review?.commits.length ?? 0;
   return (
     <>
-      {review && draft.canComment && (files > 0 || commits > 0 || draft.comments.length > 0) && (
+      {review && (files > 0 || (draft.canComment && (commits > 0 || draft.comments.length > 0))) && (
         <DraftBar
+          progress={progress}
+          canComment={draft.canComment}
           comments={draft.comments.length}
           agent={agent}
           otherAgents={agents.length > 1}

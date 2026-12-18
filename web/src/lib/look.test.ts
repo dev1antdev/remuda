@@ -49,7 +49,7 @@ describe("the type scale as tokens", () => {
   });
 
   it("dresses the shared controls and the chat in their roles", () => {
-    for (const selector of [".btn", ".sel", ".menu-item", ".sel-opt", ".review-scope button"]) {
+    for (const selector of [".btn", ".sel", ".menu-item", ".sel-opt"]) {
       expect(rule(selector)).toContain("var(--fs-control)");
     }
     expect(rule(".turn .md")).toContain("var(--fs-chat)");

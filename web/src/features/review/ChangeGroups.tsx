@@ -14,7 +14,7 @@ import type { TreeRow } from "./tree";
 
 const ACTION_ICONS: Record<RowAction, IconName> = { stage: "plus", unstage: "minus", discard: "rotate-ccw" };
 
-export function ChangeGroups({ layouts, tree, whyNot, writing, closed, onFolder, onUnfold, onBulk, onAction, fileRow, conflictBody }: {
+export function ChangeGroups({ layouts, tree, whyNot, writing, closed, onFolder, onUnfold, onBulk, onAction, fileRow }: {
   layouts: GroupLayout[];
   tree: boolean;
   whyNot: string; // why no write can run now, "" when they can
@@ -25,7 +25,6 @@ export function ChangeGroups({ layouts, tree, whyNot, writing, closed, onFolder,
   onBulk: (group: GroupId, action: BulkAction, paths: string[]) => void;
   onAction: (row: ChangeRow, action: RowAction) => void;
   fileRow: (row: ChangeRow, look: RowLook) => ReactNode;
-  conflictBody: (row: ChangeRow) => ReactNode;
 }) {
   const held = !!whyNot || writing !== null; // the buttons stay where they are, their tips saying why they do nothing now
   const actionsOf = (row: ChangeRow) => (
@@ -66,8 +65,6 @@ export function ChangeGroups({ layouts, tree, whyNot, writing, closed, onFolder,
       actions: actionsOf(row),
       depth: tree ? entry.depth : undefined,
       name: tree ? entry.name : undefined,
-      body: row.group === "conflict" ? () => conflictBody(row) : undefined,
-      from: row.from,
     });
   };
   return (

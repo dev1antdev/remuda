@@ -520,7 +520,7 @@ writeFileSync(`${appDir}/src/app.go`, goLines("hello, world", 42));
 writeFileSync(`${appDir}/docs/notes.md`, "# Notes\n\nThe first note.\nA second note, staged.\n");
 git(appDir, "add", "docs/notes.md");
 git(appDir, "rm", "-q", "old.txt");
-writeFileSync(`${appDir}/src/new.ts`, 'export const fresh = "a new file";\n');
+writeFileSync(`${appDir}/src/new.ts`, ['export const fresh = "a new file";', "// " + "the long line that scrolls sideways inside its diff instead of widening the page ".repeat(3).trim()].join("\n") + "\n");
 mkdirSync(`${appDir}/build`, { recursive: true });
 writeFileSync(`${appDir}/build/out.txt`, "built\n");
 const CHANGED = ["docs/notes.md", "old.txt", "src/app.go", "src/new.ts"];
@@ -898,8 +898,12 @@ async function fakeScenes({ requestId, request }) {
 // fakeConflict is a screen asking for a conflict in the repository: dressReview adds src/clash.go, both sides edited,
 // to the lens's summary of it, and fakeConflictRead answers the file with its markers; nothing is merged anywhere
 let fakeConflict = false;
+// holdReview is how long the repository's summary waits before it answers: a screen asking for it watches the lens
+// hold its writes while the list on screen is read again
+let holdReview = 0;
 const isApp = (request) => (new URL(request.url).searchParams.get("dir") ?? "").replace(/\/+$/, "").endsWith("/display/app");
 async function dressReview({ requestId, request, responseStatusCode }) {
+  if (holdReview) await sleep(holdReview);
   const reply = await send("Fetch.getResponseBody", { requestId });
   if (!fakeConflict || !isApp(request) || responseStatusCode !== 200 || !reply.result) {
     await send("Fetch.continueRequest", { requestId });
@@ -2074,106 +2078,380 @@ async function probeTargets(selector, w, h, scroll = false) {
 }
 const count = (selector) => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
 const LENS = ".lens-pane:not([hidden]) .review";
-const fileHead = (path) => `[...document.querySelectorAll('${LENS} .review-file')].find((f) => f.querySelector('.review-path')?.textContent === ${JSON.stringify(path)})?.querySelector('.review-file-head')`;
-const shownPaths = () => evaluate(`[...document.querySelectorAll('${LENS} .review-file .review-path')].map((p) => p.textContent).sort()`);
-const diffRows = () => count(`${LENS} .review-diff .fv-line:not(.hunk)`);
+// the Changes lens: the list stands in the nav column on a wide lens and in the head's picker (a portal under the
+// body, so outside the lens's own element) on a narrow one; the selected file's diff is in the detail beside it
+const narrowLens = () => present(`${LENS}.is-narrow`);
+const listShown = async () => {
+  if (!(await narrowLens())) return;
+  if (await present(".review-picker")) return;
+  await menuClose();
+  await tap(`${LENS} .review-picker-pick`);
+  if (!(await until(() => present(".review-picker"), 4))) throw new Error("the file picker did not open");
+};
+const listHidden = async () => {
+  if (!(await present(".review-picker"))) return;
+  await key("Escape", "Escape");
+  if (!(await until(async () => !(await present(".review-picker")), 3))) failed("Esc did not close the file picker");
+};
+const listBox = async () => ((await present(`${LENS} .review-nav`)) ? `${LENS} .review-nav` : ".review-picker");
+const fileRow = async (path) => {
+  await listShown();
+  const box = await listBox();
+  return `[...document.querySelectorAll(${JSON.stringify(`${box} .review-file`)})].find((f) => f.querySelector('.review-path')?.textContent === ${JSON.stringify(path)})`;
+};
+// fileHeadAt marks a file's row head in the list and answers its selector, opening the narrow lens's picker first
+const fileHeadAt = async (path, attr = `file-${path}`) => mark(`${await fileRow(path)}?.querySelector('.review-file-head')`, attr);
+// pick chooses a file: a row click, the picker closing on a narrow lens, its diff read into the detail
+const pick = async (path) => tap(await fileHeadAt(path, `pick-${path}`));
+const shownPaths = async () => {
+  await listShown();
+  return evaluate(`[...document.querySelectorAll(${JSON.stringify(`${await listBox()} .review-file`)})].map((f) => f.querySelector('.review-path')?.textContent).sort()`);
+};
+const diffRows = () => count(`${LENS} .review-detail .review-diff .fv-line:not(.hunk)`);
+// the head's ··· menu: its rows by their data-item, opened, read and closed without picking
+const menuOpen = async () => {
+  if (await present(".menu .menu-item")) return;
+  if (await present(".review-picker")) await listHidden();
+  await tap(`${LENS} .review-more`);
+  if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the Changes menu did not open");
+  await sleep(200); // the menu's grow settles before a row is pressed
+};
+const menuClose = async () => {
+  if (!(await present(".menu .menu-item"))) return;
+  await key("Escape", "Escape");
+  await until(async () => !(await present(".menu .menu-item")), 3);
+};
+const menuItems = () => evaluate(`[...document.querySelectorAll('.menu .menu-item')].map((item) => item.dataset.item ?? "")`);
+const menuChoice = async (id) => {
+  await menuOpen();
+  const item = `.menu .menu-item[data-item="${id}"]`;
+  if (!(await until(() => present(item), 3))) throw new Error(`the Changes menu has no ${id}`);
+  const info = await evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(item)});
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const menu = el.closest(".menu");
+    const name = (n) => (n ? n.tagName.toLowerCase() + (typeof n.className === "string" && n.className ? "." + n.className.trim().split(/\\s+/).join(".") : "") : null);
+    return { at: [Math.round(x), Math.round(y)], box: [Math.round(r.top), Math.round(r.bottom)], disabled: el.getAttribute("aria-disabled"), hit: name(hit), inEl: !!hit && (el === hit || el.contains(hit)), menu: menu ? [Math.round(menu.getBoundingClientRect().top), Math.round(menu.getBoundingClientRect().bottom), menu.scrollTop, menu.scrollHeight, menu.clientHeight] : null };
+  })()`);
+  await tap(item);
+  const closed = await until(async () => !(await present(".menu .menu-item")), 3);
+  if (!closed) failed(`the ${id} row did not take the press: ${JSON.stringify(info)}`);
+  await sleep(80);
+};
+const menuChecked = async (id) => {
+  await menuOpen();
+  const state = await evaluate(`document.querySelector('.menu .menu-item[data-item="${id}"]')?.getAttribute("aria-checked") ?? null`);
+  await menuClose();
+  return state;
+};
+// chooseScope switches what the lens compares: the head's scope menu on a wide lens, the ··· menu on a narrow one
+const chooseScope = async (which) => {
+  if (await narrowLens()) return menuChoice(which);
+  await tap(`${LENS} .review-scope-pick`);
+  const item = `.menu .menu-item[data-item="${which}"]`;
+  if (!(await until(() => present(item), 3))) throw new Error(`the scope menu has no ${which}`);
+  await sleep(200);
+  await tap(item);
+  await sleep(120);
+};
+// inView says the element's whole rect is inside the window and, unless winOnly, inside the detail's box — by rects,
+// never scrolling
+let viewNote = "";
+const inView = async (expression, attr, winOnly = false) => {
+  const sel = await mark(expression, attr);
+  const out = await evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(sel)});
+    if (!el) return { ok: false, text: "no element" };
+    const r = el.getBoundingClientRect();
+    const b = document.querySelector(${JSON.stringify(`${LENS} .review-detail`)})?.getBoundingClientRect();
+    const inWindow = r.width > 0 && r.height > 0 && r.top >= -0.5 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+    const inBox = !b || (r.top >= b.top - 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5);
+    const text = JSON.stringify({ rect: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)], box: b ? [Math.round(b.top), Math.round(b.bottom)] : null, win: [innerWidth, innerHeight] });
+    return { ok: inWindow && (${winOnly} || inBox), text };
+  })()`);
+  viewNote = out.text;
+  return out.ok;
+};
+// rowTag reads what a file's row says in a tag (opening a narrow lens's picker for the moment, then closing it)
+const rowTag = async (path, cls) => {
+  const row = await fileRow(path);
+  const text = await evaluate(`(${row})?.querySelector(${JSON.stringify(cls)})?.textContent?.trim() ?? ""`);
+  await listHidden();
+  return text;
+};
+// the Viewed count of the foot's progress: 4 is the fixture's whole work
+const viewedWords = (n) => (pass.lang === "ru" ? `Просмотрено ${n} из 4` : `Viewed ${n} of 4`);
 
-// changesScreens draws the lens on every pass: the files, a diff with its words marked and coloured, the other
-// column layout, an unfold, a comment in the draft, the verdict dialog — nothing sent, nothing marked
+// changesScreens draws the lens on every pass: the list and the selected file's diff beside it on a desk, behind the
+// picker on a phone, with the words marked and coloured; the risk strip above the diff; the two columns at a desk;
+// an unfold, a long line, a comment in the draft, the Viewed toggle, the collisions and the second opinion opened on
+// demand, the verdicts, the secret check — nothing sent, nothing marked reviewed
 async function changesScreens() {
   await onAgents();
   await screen("changes-lens", {
     open: async () => {
       await palette("lens:changes");
-      if (!(await until(async () => (await count(`${LENS} .review-file`)) === CHANGED.length, 8))) failed(`the lens lists ${await count(`${LENS} .review-file`)} files, not ${CHANGED.length}`);
+      if (!(await until(() => present(`${LENS} .review-detail-head`), 10))) throw new Error("the Changes lens did not select a file");
+      check((await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), "the first listed file is not selected on opening the lens");
+      check(!(await evaluate(`!!document.activeElement?.closest?.('.review')`)), "opening the lens moved the focus into it");
+      await listShown();
+      const box = await listBox();
+      if (!(await until(async () => (await count(`${box} .review-file`)) === CHANGED.length, 8))) failed(`the lens lists ${await count(`${box} .review-file`)} files, not ${CHANGED.length}`);
       const paths = await shownPaths();
       check(JSON.stringify(paths) === JSON.stringify(CHANGED), `the lens lists ${paths.join(", ")}`);
-      check((await count(`${LENS} .review-file.fresh`)) === CHANGED.length, "a file never looked at is not marked fresh");
-      check(await evaluate(`(() => { const sub = document.querySelector('${LENS} .review-sub'); return !!sub && sub.scrollWidth <= sub.clientWidth + 1 && /4/.test(sub.textContent); })()`), "the line under the branch does not say the 4 files whole");
+      check((await count(`${box} .review-file.fresh`)) === CHANGED.length, "a file never looked at is not marked fresh");
+      check((await count(`${box} .review-file.on`)) === 1 && (await evaluate(`(${await fileRow("docs/notes.md")})?.classList.contains("on") ?? false`)), "the first file is not the one marked selected");
+      check(await evaluate(`(() => { const sub = document.querySelector(${JSON.stringify(`${box} .review-sub`)}); return !!sub && sub.scrollWidth <= sub.clientWidth + 1 && /4/.test(sub.textContent); })()`), "the line under the branch does not say the 4 files whole");
       // git's groups: the staged edit and deletion, the edit not staged, the new file; the commit not on origin/main
       const groups = { staged: await inGroup("staged"), unstaged: await inGroup("unstaged"), untracked: await inGroup("untracked") };
       check(JSON.stringify(groups) === JSON.stringify({ staged: 2, unstaged: 1, untracked: 1 }), `the groups hold ${JSON.stringify(groups)}`);
-      check((await count(`${LENS} .review-group.is-outgoing .review-outgoing`)) === 1, "the commit not on origin/main is not listed");
+      check((await count(`${box} .review-group.is-outgoing .review-outgoing`)) === 1, "the commit not on origin/main is not listed");
       // the agent dressed at work in the repository holds every write back, and the commit box says why
-      check(await evaluate(`(() => { const acts = [...document.querySelectorAll('${LENS} .review-act')]; return acts.length > 0 && acts.every((b) => b.getAttribute("aria-disabled") === "true"); })()`), "a write is offered while the agent works there");
-      check(/Claude Code/.test(await evaluate(`document.querySelector('${LENS} .commit-hint')?.textContent ?? ""`)), "the commit box does not name the agent at work");
+      check(await evaluate(`(() => { const acts = [...document.querySelectorAll(${JSON.stringify(`${box} .review-act`)})]; return acts.length > 0 && acts.every((b) => b.getAttribute("aria-disabled") === "true"); })()`), "a write is offered while the agent works there");
+      check(/Claude Code/.test(await evaluate(`document.querySelector(${JSON.stringify(`${box} .commit-hint`)})?.textContent ?? ""`)), "the commit box does not name the agent at work");
+      // the head is one row of controls, and the ··· menu holds the view's switches and the folder's actions
+      check(await evaluate(`(() => { const head = document.querySelector('${LENS} .review-head'); if (!head) return false; const s = getComputedStyle(head); const pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom); const probe = document.createElement('div'); probe.style.height = 'var(--ctl-lg)'; document.body.append(probe); const ctl = probe.getBoundingClientRect().height; probe.remove(); const kids = [...head.children].filter((k) => { const r = k.getBoundingClientRect(); return r.width > 0 && r.height > 0; }); const mids = kids.map((k) => { const r = k.getBoundingClientRect(); return r.top + r.height / 2; }); return kids.length > 0 && head.getBoundingClientRect().height <= ctl + pad + 1 && Math.max(...mids) - Math.min(...mids) <= 2; })()`), "the head's controls do not stand on one row");
+      await menuOpen();
+      const items = await menuItems();
+      const narrow = await narrowLens();
+      const want = [...(narrow ? ["scope-uncommitted", "scope-base"] : ["columns"]), "tree", "look-again", "undo", "second-opinion", "mark-reviewed"];
+      check(want.every((id) => items.includes(id)), `the ··· menu holds ${items.join(", ")}`);
+      if (narrow) check(!items.includes("columns"), "a narrow lens offers the two columns switch");
+      await menuClose();
+      if (!narrow) {
+        await tap(`${LENS} .review-scope-pick`);
+        if (!(await until(() => present('.menu .menu-item[data-item="scope-base"]'), 3))) failed("the scope menu does not offer vs base");
+        await menuClose();
+      }
     },
-    expect: [`${LENS} .review-head`, `${LENS} .review-collision`, `${LENS} .commit-box`],
+    expect: [`${LENS} .review-head`, `${LENS} .review-secret`, `${LENS} .review-detail .review-hunk`],
     close: async () => {},
   });
   await screen("changes-diff", {
     open: async () => {
-      await tap(await mark(fileHead("src/app.go"), "app-go"));
-      if (!(await until(async () => (await count(`${LENS} .review-hunk`)) >= 2, 6))) failed(`src/app.go shows ${await count(`${LENS} .review-hunk`)} hunks, not 2`);
-      check((await count(`${LENS} .review-diff .fv-mark`)) > 0, "no changed words are marked");
-      check((await count(`${LENS} .review-diff [class*="hl-"]`)) > 0, "the Go code is not coloured");
-      check((await count(`${LENS} .review-diff.columns`)) === (pass.phone ? 0 : 1), pass.phone ? "a phone opens the diff in two columns" : "a desk opens the diff in one column");
+      await pick("src/app.go");
+      if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed(`src/app.go shows ${await count(`${LENS} .review-detail .review-hunk`)} hunks, not 2`);
+      check((await count(`${LENS} .review-detail .review-diff .fv-mark`)) > 0, "no changed words are marked");
+      check((await count(`${LENS} .review-detail .review-diff [class*="hl-"]`)) > 0, "the Go code is not coloured");
+      const narrow = await narrowLens();
+      check((await count(`${LENS} .review-detail .review-diff.columns`)) === (narrow ? 0 : 1), narrow ? "a narrow lens draws the diff in two columns" : "a wide lens opens the diff in one column");
+      check((await present(`${LENS} .review-nav`)) === !narrow, narrow ? "a narrow lens shows the list column" : "a wide lens hides the list column");
+      check(!(await present(".review-picker")), "the file picker stayed over the diff after a pick");
+      // REM-49 AC-001/002: the selected file's first changed lines are in view without scrolling, the warning too
+      const delIn = await inView(`document.querySelector('${LENS} .review-detail .fv-line.del')`, "first-del");
+      check(delIn, `the first removed line is not wholly inside the detail's view: ${viewNote}`);
+      const addIn = await inView(`document.querySelector('${LENS} .review-detail .fv-line.add')`, "first-add");
+      check(addIn, `the first added line is not wholly inside the detail's view: ${viewNote}`);
+      const stripIn = await inView(`document.querySelector('${LENS} .review-secret')`, "secret-first", true);
+      check(stripIn, `the possible-secret warning is not in the window with the selected file: ${viewNote}`);
     },
-    expect: [`${LENS} .review-hunk`],
+    expect: [`${LENS} .review-detail .review-hunk`, `${LENS} .review-secret`],
+    close: async () => {},
+  });
+  await screen("changes-viewed", {
+    open: async () => {
+      // REM-49 AC-012: the Viewed toggle counts per file on this device; the saved baseline stays untouched
+      const toggle = `${LENS} .review-viewed`;
+      const progress = `${LENS} .review-progress`;
+      if (!(await until(() => present(toggle), 4))) throw new Error("the selected file offers no Viewed toggle");
+      check(await evaluate(`document.querySelector('${toggle}')?.getAttribute("aria-pressed") === "false"`), "a file not marked is shown as viewed");
+      check((await present(progress)) && (await evaluate(`document.querySelector(${JSON.stringify(progress)})?.textContent ?? ""`)).includes(viewedWords(0)), "the foot does not say no file is viewed yet");
+      await tap(toggle);
+      if (!(await until(() => evaluate(`document.querySelector('${toggle}')?.getAttribute("aria-pressed") === "true"`), 3))) failed("the Viewed toggle did not turn on");
+      if (!(await until(async () => (await evaluate(`document.querySelector(${JSON.stringify(progress)})?.textContent ?? ""`)).includes(viewedWords(1)), 3))) failed("the foot does not count the marked file");
+      check(await evaluate(`(() => { const row = ${await fileRow("src/app.go")}; return !!row && row.querySelector('.review-viewed-mark') !== null; })()`), "the file's row does not wear the viewed mark");
+      await listHidden();
+      check(await evaluate(`Object.keys(localStorage).some((k) => k.startsWith("remuda.review.viewed:") && JSON.parse(localStorage.getItem(k))["src/app.go"])`), "the viewed mark is not kept on this device");
+      const summary = await api("GET", `/api/review?dir=${encodeURIComponent(appDir)}&machine=local`);
+      check(!summary.baseline, "marking a file viewed moved the saved baseline");
+      await tap(toggle);
+      if (!(await until(() => evaluate(`document.querySelector('${toggle}')?.getAttribute("aria-pressed") === "false"`), 3))) failed("the Viewed toggle did not turn off");
+      if (!(await until(async () => (await evaluate(`document.querySelector(${JSON.stringify(progress)})?.textContent ?? ""`)).includes(viewedWords(0)), 3))) failed("the foot still counts the unmarked file");
+    },
+    expect: [`${LENS} .review-viewed`, `${LENS} .review-progress`],
+    close: async () => {},
+  });
+  await screen("changes-reading", {
+    open: async () => {
+      // REM-49 AC-016: while the list is read again the writes stay held
+      holdReview = 2500;
+      try {
+        await menuChoice("look-again");
+        await menuOpen();
+        if (!(await until(() => evaluate(`(() => { const item = document.querySelector('.menu .menu-item[data-item="mark-reviewed"]'); return !!item && (item.getAttribute("aria-disabled") === "true" || item.hasAttribute("data-disabled")); })()`), 2))) failed("Mark reviewed was not held while the list is read again");
+        await menuClose();
+        check(await evaluate(`[...document.querySelectorAll('${LENS} .review-verdicts .btn')].every((b) => b.disabled)`), "a verdict was offered while the list is read again");
+        if (!(await until(() => evaluate(`[...document.querySelectorAll('${LENS} .review-verdicts .btn')].every((b) => !b.disabled)`), 8))) failed("the verdicts did not come back once the list was read again");
+      } finally {
+        holdReview = 0;
+      }
+    },
+    expect: [`${LENS} .review-draft-bar .review-verdicts`],
     close: async () => {},
   });
   await screen("changes-columns", {
     open: async () => {
-      await tap(`${LENS} .review-head .review-columns`);
-      if (!(await until(async () => (await count(`${LENS} .review-diff.columns`)) === (pass.phone ? 1 : 0), 3))) failed("the columns switch did not switch");
+      if (await narrowLens()) {
+        // REM-49 AC-003: a narrow lens is always one column: no switch, the stored pref changes nothing, s does nothing
+        check(!(await present(`${LENS} .review-nav`)), "a narrow lens still shows the list column");
+        await setPref("review.split", true);
+        await sleep(200);
+        check((await count(`${LENS} .review-detail .review-diff.columns`)) === 0, "a narrow lens drew two columns from the stored pref");
+        await key("s", "KeyS");
+        await sleep(200);
+        check((await count(`${LENS} .review-detail .review-diff.columns`)) === 0, "s turned a narrow lens into two columns");
+        await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: pass.height, deviceScaleFactor: 1, mobile: true });
+        if (!(await until(async () => (await present(`${LENS} .review-nav`)) && (await count(`${LENS} .review-detail .review-diff.columns`)) === 1, 4))) failed("widening the lens did not bring the list and the stored two columns back");
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+        if (!(await until(async () => (await present(`${LENS}.is-narrow`)) && !(await present(`${LENS} .review-nav`)) && (await count(`${LENS} .review-detail .review-diff.columns`)) === 0, 4))) failed("narrowing the lens again did not give way to one column");
+      } else {
+        check((await count(`${LENS} .review-detail .review-diff.columns`)) === 1, "a wide lens did not open in two columns");
+        await menuChoice("columns");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-diff.columns`)) === 0, 3))) failed("the columns switch did not switch to one column");
+        await key("s", "KeyS");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-diff.columns`)) === 1, 3))) failed("s did not bring the two columns back");
+      }
     },
-    expect: [`${LENS} .review-hunk`],
+    expect: [`${LENS} .review-detail .review-hunk`],
     close: async () => {
-      await tap(`${LENS} .review-head .review-columns`);
-      await sleep(200);
+      // the phone pass's metrics are put back to its own size even if a check above failed
+      if (pass.phone) await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
     },
   });
   await screen("changes-unfold", {
     open: async () => {
       const before = await diffRows();
-      await tap(await mark(`document.querySelectorAll('${LENS} .review-hunk')[1]?.querySelector('.hunk-unfold button')`, "unfold"));
+      await tap(await mark(`document.querySelectorAll('${LENS} .review-detail .review-hunk')[1]?.querySelector('.hunk-unfold button')`, "unfold"));
       if (!(await until(async () => (await diffRows()) > before, 5))) failed(`no line unfolded above the second hunk: ${before} rows still`);
     },
     expect: [`${LENS} .review-hunk`],
     close: async () => {},
   });
+  await screen("changes-scroll", {
+    open: async () => {
+      // REM-49 AC-006: n walks to the second hunk; the detail scrolls to its last line, clear of its edge and the foot
+      await key("ArrowDown", "ArrowDown");
+      await key("n", "KeyN");
+      if (!(await until(() => evaluate(`(() => { const hunks = [...document.querySelectorAll('${LENS} .review-detail .review-hunk')]; return hunks.length >= 2 && hunks[1].contains(document.activeElement); })()`), 3))) failed("n did not move the focus to the second hunk");
+      await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); d.scrollTop = d.scrollHeight; return true; })()`);
+      await sleep(200);
+      const fit = await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); const bar = document.querySelector('${LENS} .review-draft-bar'); const lines = [...d.querySelectorAll('.fv-line')]; const last = lines[lines.length - 1]?.getBoundingClientRect(); const db = d.getBoundingClientRect(); const foot = bar?.getBoundingClientRect(); const doc = document.scrollingElement; return { inside: !!last && last.bottom <= db.bottom + 0.5, clear: !!last && !!foot && last.bottom <= foot.top + 0.5, noX: doc.scrollWidth <= innerWidth, noY: doc.scrollHeight <= innerHeight, scrolled: d.scrollTop > 0 }; })()`);
+      check(fit.scrolled, "the detail did not scroll to its end");
+      check(fit.inside && fit.clear, `the last line is not clear of the detail's edge and the foot: ${JSON.stringify(fit)}`);
+      check(fit.noX && fit.noY, `the page overflows: ${JSON.stringify(fit)}`);
+    },
+    expect: [`${LENS} .review-detail .review-hunk`],
+    close: async () => {},
+  });
+  await screen("changes-long", {
+    open: async () => {
+      // REM-49 AC-007 and AC-010: a long line scrolls inside its one-column diff (the two columns wrap their lines),
+      // the page keeps its width, and a file with no collision shows no collision note
+      if (!(await narrowLens()) && (await count(`${LENS} .review-detail .review-diff.columns`)) === 1) {
+        await menuChoice("columns");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-diff.columns`)) === 0, 3))) failed("the columns switch did not switch to one column for the long line");
+      }
+      await pick("src/new.ts");
+      if (!(await until(() => present(`${LENS} .review-detail .review-diff .fv-line.add`), 6))) throw new Error("src/new.ts shows no diff");
+      const wide = await evaluate(`(() => { const diff = document.querySelector('${LENS} .review-detail .review-diff'); const doc = document.scrollingElement; return { scroll: diff.scrollWidth, client: diff.clientWidth, page: doc.scrollWidth, win: innerWidth }; })()`);
+      check(wide.scroll > wide.client + 1, `the long line does not scroll inside its diff: ${JSON.stringify(wide)}`);
+      check(wide.page <= wide.win, `the long line widened the page: ${JSON.stringify(wide)}`);
+      check(!(await present(`${LENS} .review-detail .review-file-collision`)), "a file with no collision shows a collision note");
+    },
+    expect: [`${LENS} .review-detail .review-diff`],
+    close: async () => {
+      // the desk goes back to its two columns for the screens after
+      if (!(await narrowLens()) && (await count(`${LENS} .review-detail .review-diff.columns`)) === 0) {
+        await menuChoice("columns");
+        await until(async () => (await count(`${LENS} .review-detail .review-diff.columns`)) === 1, 3);
+      }
+    },
+  });
   await screen("changes-comment", {
     open: async () => {
-      await tap(await mark(`document.querySelector('${LENS} .review-diff .fv-line.commentable.add')`, "added-line"));
-      if (!(await until(() => present(`${LENS} .review-comment textarea`), 3))) throw new Error("no comment box under the line");
+      await pick("src/app.go");
+      if (!(await until(() => present(`${LENS} .review-detail .review-diff .fv-line.commentable.add`), 6))) throw new Error("src/app.go shows no added line");
+      await tap(await mark(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.commentable.add')`, "added-line"));
+      if (!(await until(() => present(`${LENS} .review-detail .review-comment textarea`), 3))) throw new Error("no comment box under the line");
       await send("Input.insertText", { text: "Say hello to the world in one place only." });
-      await tap(`${LENS} .review-comment button[type=submit]`);
-      if (!(await until(() => present(`${LENS} .review-note`), 3))) failed("the comment did not join the draft");
-      check((await evaluate(`document.querySelector('${LENS} .review-tag-comments')?.textContent`)) === "1", "the file's row does not count its comment");
+      await tap(`${LENS} .review-detail .review-comment button[type=submit]`);
+      if (!(await until(() => present(`${LENS} .review-detail .review-note`), 3))) failed("the comment did not join the draft");
+      check((await rowTag("src/app.go", ".review-tag-comments")) === "1", "the file's row does not count its comment");
       check(await present(`${LENS} .review-draft-bar .review-draft-count svg`), "the draft bar does not say there is a comment");
+      // REM-49 AC-008: another file selected and back, the note is still under its row
+      await pick("docs/notes.md");
+      if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+      await pick("src/app.go");
+      if (!(await until(() => present(`${LENS} .review-detail .review-hunk .review-note`), 6))) failed("the draft note did not stay under its row after another file and back");
     },
     expect: [`${LENS} .review-draft-bar`],
     close: async () => {
-      await tap(`${LENS} .review-note .icon-btn`);
-      await sleep(200);
+      await tap(`${LENS} .review-detail .review-note .icon-btn`);
+      await until(async () => !(await present(`${LENS} .review-detail .review-note`)), 3);
+    },
+  });
+  await screen("changes-collisions", {
+    open: async () => {
+      // REM-49 AC-010: the collisions open on demand, and the selected file's note says which base lines and which checkout
+      if (!(await until(() => present(`${LENS} .review-detail .review-file-collision`), 6))) throw new Error("no collision note above src/app.go");
+      const note = await evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision')?.textContent ?? ""`);
+      check(/6.12/.test(note) && /main/.test(note) && /feature-x/.test(note), `the collision note does not name the lines, the base and the peer: ${note}`);
+      const toggle = `${LENS} .review-risk-toggle.is-collisions`;
+      if (!(await until(() => present(toggle), 4))) throw new Error("the risk strip does not count the collisions");
+      check(/\b2\b/.test(await evaluate(`document.querySelector('${toggle}')?.textContent ?? ""`)), "the collision toggle does not count two");
+      check(await evaluate(`document.querySelector('${toggle}')?.getAttribute("aria-expanded") === "false"`), "the collisions panel starts open");
+      check(!(await present(`${LENS} .review-collision`)), "the collisions show while their disclosure is closed");
+      await tap(toggle);
+      if (!(await until(() => present(`${LENS} .review-collision`), 4))) failed("the collisions panel did not open");
+      check(await evaluate(`document.querySelector('${toggle}')?.getAttribute("aria-expanded") === "true"`), "the collision toggle does not say it is open");
+      check((await count(`${LENS} .review-risk-panel .review-collision`)) === 2, `the collisions panel lists ${await count(`${LENS} .review-risk-panel .review-collision`)} collisions, not 2`);
+      check(/feature-x/.test(await evaluate(`document.querySelector('${LENS} .review-risk-panel .review-collision')?.textContent ?? ""`)), "a collision does not name the other workspace");
+    },
+    expect: [`${LENS} .review-risk-panel .review-collision`],
+    close: async () => {
+      await tap(`${LENS} .review-risk-toggle.is-collisions`);
+      await until(async () => !(await present(`${LENS} .review-collision`)), 3);
     },
   });
   await screen("changes-opinion", {
     open: async () => {
+      // REM-49 AC-011: the second opinion stands in the risk strip as one line until opened; a comment adopted joins the draft
+      const toggle = `${LENS} .review-risk-toggle.is-opinion`;
+      if (!(await until(() => present(toggle), 6))) throw new Error("the risk strip does not name the second opinion");
+      const words = await evaluate(`document.querySelector('${toggle}')?.textContent ?? ""`);
+      check(/Codex/.test(words) && /\b4\b/.test(words), `the second opinion's disclosure does not name the reviewer and how many comments stand: ${words}`);
+      check(await evaluate(`document.querySelector('${toggle}')?.getAttribute("aria-expanded") === "false"`), "the second opinion's disclosure starts open");
+      check(!(await present(`${LENS} .opinion-block`)), "the opinion block shows while its disclosure is closed");
+      await tap(toggle);
       if (!(await until(() => present(`${LENS} .opinion-block`), 6))) throw new Error("no second opinion block");
       check((await count(`${LENS} .opinion-apart .review-opinion`)) === 1, "the comment on a file the lens does not list is not listed apart");
-      check((await count(`${LENS} .review-diff .review-opinion`)) === 3, `src/app.go carries ${await count(`${LENS} .review-diff .review-opinion`)} of its 3 comments`);
-      check((await count(`${LENS} .review-orphans .review-opinion`)) === 1, "the comment on a line the diff does not show is not listed under it");
-      check((await evaluate(`document.querySelector('${LENS} .review-tag-opinion')?.textContent?.trim()`)) === "3", "the file's row does not count the second opinion's comments");
-      await tap(await mark(`document.querySelector('${LENS} .review-hunk .review-opinion .btn')`, "adopt"));
-      if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-tag-comments')?.textContent`)) === "1", 3))) failed("an adopted comment did not join the draft");
-      if (!(await until(async () => (await count(`${LENS} .review-diff .review-opinion`)) === 2, 3))) failed("an adopted comment stayed among the second opinion's");
-      check(await present(`${LENS} .review-hunk .review-note`), "the adopted comment does not sit under its row as a draft note");
+      check((await count(`${LENS} .review-detail .review-diff .review-opinion`)) === 3, `src/app.go carries ${await count(`${LENS} .review-detail .review-diff .review-opinion`)} of its 3 comments`);
+      check((await count(`${LENS} .review-detail .review-orphans .review-opinion`)) === 1, "the comment on a line the diff does not show is not listed under it");
+      check((await rowTag("src/app.go", ".review-tag-opinion")) === "3", "the file's row does not count the second opinion's comments");
+      await tap(await mark(`document.querySelector('${LENS} .review-detail .review-hunk .review-opinion .btn')`, "adopt"));
+      if (!(await until(() => present(`${LENS} .review-detail .review-hunk .review-note`), 4))) failed("an adopted comment did not join the draft under its row");
+      check((await rowTag("src/app.go", ".review-tag-comments")) === "1", "an adopted comment did not join the draft");
+      if (!(await until(async () => (await count(`${LENS} .review-detail .review-diff .review-opinion`)) === 2, 3))) failed("an adopted comment stayed among the second opinion's");
     },
     expect: [`${LENS} .opinion-block`],
     close: async () => {
-      await tap(`${LENS} .review-note .icon-btn`);
-      await sleep(200);
+      await tap(`${LENS} .review-detail .review-note .icon-btn`);
+      await until(async () => !(await present(`${LENS} .review-detail .review-note`)), 3);
+      await tap(`${LENS} .review-risk-toggle.is-opinion`);
+      await until(async () => !(await present(`${LENS} .opinion-block`)), 3);
     },
   });
   await screen("changes-opinion-dialog", {
-    open: async () => tap(`${LENS} .review-ask-opinion`),
+    open: async () => menuChoice("second-opinion"),
     expect: [".modal .sel", ".modal .deny-switch"],
   });
   // undoing the agent's last turn: every kind of file, the commit offered as a revert, the push it already went out in
   await screen("changes-undo", {
     open: async () => {
-      await tap(`${LENS} .review-undo`);
+      await menuChoice("undo");
       if (!(await until(async () => (await count(".modal .undo-files .pick-row")) === 5, 6))) failed(`the undo lists ${await count(".modal .undo-files .pick-row")} files, not 5`);
       check(await present(".modal .undo-revert input:checked"), "the turn's commit is not offered as a revert");
       check(await present(".modal .notice.warn"), "the dialog does not say the commit was pushed already");
@@ -2182,12 +2460,16 @@ async function changesScreens() {
     expect: [".modal .undo-files", ".modal .undo-commit-list"],
   });
   await screen("changes-verdict", {
-    open: async () => tap(`${LENS} .review-verdicts .btn:not(.primary)`),
+    open: async () => {
+      const foot = await evaluate(`[...document.querySelectorAll('${LENS} .review-verdicts .btn')].map((b) => b.textContent.trim())`);
+      check(JSON.stringify(foot) === JSON.stringify(pass.lang === "ru" ? ["Отклонить…", "Одобрить…"] : ["Reject…", "Approve…"]), `the verdict buttons read ${JSON.stringify(foot)}`);
+      await tap(`${LENS} .review-verdicts .btn:not(.primary)`);
+    },
     expect: [".modal textarea"],
   });
   await screen("changes-secrets", {
     open: async () => {
-      check(await present(`${LENS} .review-settings .notice.warn`), "the lens head does not warn of the token in .claude/settings.local.json");
+      check(await present(`${LENS} .review-secret`), "the strip does not warn of the token in .claude/settings.local.json");
       await tap(`${LENS} .review-verdicts .btn.primary`);
       if (!(await until(() => present(".modal .verdict-ask"), 3))) throw new Error("the approval offers no commit");
       await tap(await mark(`document.querySelectorAll('.modal .verdict-ask')[1]`, "ask-commit"));
@@ -2217,16 +2499,41 @@ async function changesScreens() {
   });
   await screen("changes-secret-row", {
     open: async () => {
+      // REM-49 AC-015: a finding's click gives the dialog's place to its row, selected in the detail, centred and focused
       await tap(".modal .secret-finding:not(:disabled)");
       if (!(await until(async () => !(await present(".modal")), 3))) failed("a finding's click did not give the dialog's place to its row");
-      if (!(await until(() => present(`${LENS} .review-file.open .fv-line.secret`), 6))) failed("the finding's row is not marked in the diff");
-      check(await present(`${LENS} .review-tag-secret`), "the file's row does not count its secret");
+      if (!(await until(async () => !(await present(".review-picker")), 3))) failed("the file picker stayed over the diff");
+      if (!(await until(() => present(`${LENS} .review-detail .fv-line.secret`), 6))) failed("the finding's row is not marked in the diff");
+      if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("src/app.go"), 4))) failed("the finding did not select src/app.go");
+      if (!(await until(() => evaluate(`!!document.activeElement?.classList?.contains("fv-line") && document.activeElement.classList.contains("secret")`), 4))) failed("the finding did not put the focus on its secret line");
+      check(await inView(`document.activeElement`, "secret-line"), "the secret line is not wholly inside the detail's view");
+      check((await rowTag("src/app.go", ".review-tag-secret")) === "1", "the file's row does not count its secret");
     },
     expect: [`${LENS} .fv-line.secret`],
   });
+  await screen("changes-secret-strip", {
+    open: async () => {
+      // REM-49 AC-009: title and line, today's advice unfolded by How to fix, dismissed until the notes change — never the secret
+      if (!(await until(() => present(`${LENS} .review-secret`), 4))) throw new Error("the possible-secret warning is not in the strip");
+      const strip = `${LENS} .review-secret`;
+      const words = await evaluate(`document.querySelector('${strip}')?.textContent ?? ""`);
+      check((await evaluate(`document.querySelector(${JSON.stringify(`${strip} .review-secret-title`)})?.textContent ?? ""`)).length > 0, "the warning has no title");
+      check(/\.claude\/settings\.local\.json:\d+/.test(words), `the warning does not name the settings file and line: ${words}`);
+      check(!(await present(`${strip} .review-secret-details`)), "the warning's advice shows before it is asked for");
+      check(await evaluate(`document.querySelector(${JSON.stringify(`${strip} .review-secret-fix`)})?.getAttribute("aria-expanded") === "false"`), "How to fix starts open");
+      await tap(`${strip} .review-secret-fix`);
+      if (!(await until(() => present(`${strip} .review-secret-details`), 3))) failed("How to fix did not unfold the advice");
+      check(/git rm --cached/.test(await evaluate(`document.querySelector(${JSON.stringify(`${strip} .review-secret-details`)})?.textContent ?? ""`)), "the unfolded advice does not say what to do");
+      check(!(await evaluate(`document.querySelector('${LENS}')?.innerText.includes(${JSON.stringify(shuffledKey(40))}) ?? false`)), "the lens shows the token's value");
+      await tap(`${strip} .icon-btn`);
+      if (!(await until(async () => !(await present(strip)), 3))) failed("Dismiss did not set the warning aside");
+    },
+    expect: [`${LENS} .review-detail-head`],
+    close: async () => {},
+  });
   await screen("changes-file", {
     open: async () => {
-      await tap(await mark(`${fileHead("src/app.go")}?.parentElement.querySelector('.review-open')`, "open-file"));
+      await tap(`${LENS} .review-detail-head .review-open`);
       if (!(await until(async () => (await count(".fv .fv-code:not(.fv-diff) .hl-keyword")) > 0, 5))) failed("the file viewer does not colour the Go file");
     },
     expect: [".fv .fv-head"],
@@ -2248,15 +2555,23 @@ async function changesScreens() {
   await palette("lens:terminal");
 }
 
-// a row of a group by its key, its own button for an action, and the files a group lists
-const rowOf = (key) => `${LENS} .review-file[data-key=${JSON.stringify(key)}]`;
-const actionOf = (key, action) => `${rowOf(key)} .review-act.is-${action}`;
-const inGroup = (group) => count(`${LENS} .review-group.is-${group} .review-file`);
+// a row of a group by its key, its own button for an action, and the files a group lists — the list is shown first on
+// a narrow lens, where its rows stand in the picker
+const inGroup = async (group) => {
+  await listShown();
+  return count(`${await listBox()} .review-group.is-${group} .review-file`);
+};
+const rowOf = async (key) => {
+  await listShown();
+  return `${await listBox()} .review-file[data-key=${JSON.stringify(key)}]`;
+};
+const actionOf = async (key, action) => `${await rowOf(key)} .review-act.is-${action}`;
 const gitStatus = () => execFileSync("git", ["status", "--porcelain=v1"], { cwd: appDir, encoding: "utf8" });
 // pressRow presses a row's button: the pointer over the row first, where its counts give way to its buttons
 async function pressRow(key, action) {
-  await hover(`${rowOf(key)} .review-file-row`);
-  await tap(actionOf(key, action));
+  await listShown();
+  await hover(`${await rowOf(key)} .review-file-row`);
+  await tap(await actionOf(key, action));
 }
 
 // stagingScreens are the lens as a client of the repository: the tree, the commits not on origin/main and the scope
@@ -2266,41 +2581,55 @@ async function pressRow(key, action) {
 async function stagingScreens() {
   await screen("changes-tree", {
     open: async () => {
-      await tap(`${LENS} .review-tree-toggle`);
-      if (!(await until(async () => (await count(`${LENS} .review-folder`)) === 3, 3))) failed(`the tree shows ${await count(`${LENS} .review-folder`)} folders, not docs/ and src/ twice`);
-      check((await count(`${LENS} .review-file`)) === CHANGED.length, "a folder of the tree hides its files");
+      await menuChoice("tree");
+      await listShown();
+      const box = await listBox();
+      if (!(await until(async () => (await count(`${box} .review-folder`)) === 3, 3))) failed(`the tree shows ${await count(`${box} .review-folder`)} folders, not docs/ and src/ twice`);
+      check((await count(`${box} .review-file`)) === CHANGED.length, "a folder of the tree hides its files");
     },
-    expect: [`${LENS} .review-folder`],
+    expect: [".review-folder"],
     close: async () => {
-      await tap(`${LENS} .review-tree-toggle`);
-      await until(async () => (await count(`${LENS} .review-folder`)) === 0, 3);
+      await listHidden();
+      await menuChoice("tree");
+      if (!(await until(async () => (await menuChecked("tree")) === "false", 3))) failed("the tree switch did not turn off");
     },
   });
   await screen("changes-outgoing", {
     open: async () => {
-      check(/origin\/main/.test(await evaluate(`document.querySelector('${LENS} .review-group.is-outgoing .review-group-title')?.textContent ?? ""`)), "the group does not name origin/main");
-      await tap(`${LENS} .review-outgoing-head`);
-      if (!(await until(() => present(`${LENS} .review-outgoing.open .review-file`), 6))) throw new Error("the commit's files did not open");
-      await tap(`${LENS} .review-outgoing.open .review-file-head`);
-      if (!(await until(() => present(`${LENS} .review-outgoing.open .review-hunk`), 6))) failed("the commit's file did not open on its diff");
+      await listShown();
+      const box = await listBox();
+      check(/origin\/main/.test(await evaluate(`document.querySelector(${JSON.stringify(`${box} .review-group.is-outgoing .review-group-title`)})?.textContent ?? ""`)), "the group does not name origin/main");
+      await tap(`${box} .review-outgoing-head`);
+      if (!(await until(async () => (await count(`${box} .review-outgoing.open .review-file`)) === 1, 6))) throw new Error("the commit's files did not open");
+      await tap(await mark(`document.querySelector(${JSON.stringify(`${box} .review-outgoing.open .review-file-head`)})`, "commit-file"));
+      if (!(await until(() => present(`${LENS} .review-detail .review-hunk`), 6))) failed("the commit's file did not open on its diff");
+      if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("README.md"), 4))) failed("the commit's file is not the one selected");
     },
-    expect: [`${LENS} .review-outgoing.open .review-hunk`],
+    expect: [`${LENS} .review-detail .review-hunk`],
     close: async () => {
-      await tap(`${LENS} .review-outgoing-head`);
+      // the picker closed on the pick and took the commit's unfolded state with it; at a desk it stays to be folded
+      if (await present(".review-outgoing.open .review-outgoing-head")) await tap(".review-outgoing.open .review-outgoing-head");
       await sleep(200);
     },
   });
   await screen("changes-base", {
     open: async () => {
-      await tap(`${LENS} .review-scope button:last-child`);
-      if (!(await until(async () => (await count(`${LENS} .review-group.is-base .review-file`)) === CHANGED.length + 1, 8))) failed(`vs base lists ${await count(`${LENS} .review-group.is-base .review-file`)} files, not ${CHANGED.length + 1}`);
-      check(/origin\/main/.test(await evaluate(`document.querySelector('${LENS} .review-base-line')?.textContent ?? ""`)), "the head does not name the base");
-      check(!(await present(`${LENS} .review-act`)) && !(await present(`${LENS} .commit-box`)), "the base scope offers a write");
+      await listHidden();
+      await chooseScope("scope-base");
+      await listShown();
+      const box = await listBox();
+      if (!(await until(async () => (await count(`${box} .review-group.is-base .review-file`)) === CHANGED.length + 1, 8))) failed(`vs base lists ${await count(`${box} .review-group.is-base .review-file`)} files, not ${CHANGED.length + 1}`);
+      check(/origin\/main/.test(await evaluate(`document.querySelector(${JSON.stringify(`${box} .review-base-line`)})?.textContent ?? ""`)), "the list does not name the base");
+      check(!(await present(".review-act")) && !(await present(".commit-box")), "the base scope offers a write");
+      check((await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).length > 0, "the base scope selected no file");
     },
-    expect: [`${LENS} .review-base-line`],
+    expect: [".review-base-line"],
     close: async () => {
-      await tap(`${LENS} .review-scope button:first-child`);
-      await until(() => present(`${LENS} .review-group.is-unstaged`), 5);
+      await listHidden();
+      await chooseScope("scope-uncommitted");
+      await listShown();
+      await until(async () => (await count(`${await listBox()} .review-group.is-unstaged`)) > 0, 5);
+      await listHidden();
     },
   });
   const atWork = { ...DRESS };
@@ -2309,13 +2638,16 @@ async function stagingScreens() {
     await screen("changes-stage", {
       open: async () => {
         await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=changes` });
-        if (!(await until(async () => (await inGroup("unstaged")) === 1, 15))) throw new Error("the lens did not come back on the repository's work");
-        if (!(await until(() => evaluate(`(() => { const button = document.querySelector(${JSON.stringify(actionOf("unstaged:src/app.go", "stage"))}); return !!button && button.getAttribute("aria-disabled") !== "true"; })()`), 6))) throw new Error("Stage is held back with no agent at work");
+        if (!(await until(() => present(`${LENS} .review-head`), 15))) throw new Error("the lens did not come back on the repository's work");
+        await listShown();
+        if (!(await until(async () => (await inGroup("unstaged")) === 1, 8))) throw new Error("the lens did not come back on the repository's work");
+        const stage = await actionOf("unstaged:src/app.go", "stage");
+        if (!(await until(() => evaluate(`(() => { const button = document.querySelector(${JSON.stringify(stage)}); return !!button && button.getAttribute("aria-disabled") !== "true"; })()`), 6))) throw new Error("Stage is held back with no agent at work");
         await pressRow("unstaged:src/app.go", "stage");
-        if (!(await until(async () => (await inGroup("staged")) === 3 && !(await present(`${LENS} .review-group.is-unstaged`)), 8))) failed("src/app.go did not move to Staged");
+        if (!(await until(async () => (await inGroup("staged")) === 3 && !(await present(".review-group.is-unstaged")), 8))) failed("src/app.go did not move to Staged");
         check(/^M {2}src\/app\.go$/m.test(gitStatus()), `git does not have src/app.go staged: ${gitStatus()}`);
       },
-      expect: [`${LENS} .review-group.is-staged`],
+      expect: [".review-group.is-staged"],
       close: async () => {
         await pressRow("staged:src/app.go", "unstage");
         if (!(await until(async () => (await inGroup("unstaged")) === 1, 8))) failed("Unstage did not put src/app.go back");
@@ -2323,38 +2655,47 @@ async function stagingScreens() {
     });
     await screen("changes-commit", {
       open: async () => {
-        await evaluate(`document.querySelector('${LENS} .commit-message')?.focus()`); // the toast of the stage just undone may still lie over the box on a phone
+        await listShown();
+        const box = await listBox();
+        await evaluate(`document.querySelector(${JSON.stringify(`${box} .commit-message`)})?.focus()`); // the toast of the stage just undone may still lie over the box on a phone
         await send("Input.insertText", { text: "Say hello to the world" });
-        if (!(await until(() => present(`${LENS} .commit-box .secret-check.is-found`), 8))) failed("the secret check does not stand before the commit");
-        check(await evaluate(`document.querySelector('${LENS} .commit-go')?.disabled === true`), "Commit is not held back by the findings");
-        check(await present(`${LENS} .commit-anyway`), "no Commit anyway… beside the held button");
-        await evaluate(`document.querySelector('${LENS} .commit-box')?.scrollIntoView({ block: "center" })`);
+        if (!(await until(() => present(`${box} .commit-box .secret-check.is-found`), 8))) failed("the secret check does not stand before the commit");
+        check(await evaluate(`document.querySelector(${JSON.stringify(`${box} .commit-go`)})?.disabled === true`), "Commit is not held back by the findings");
+        check(await present(`${box} .commit-anyway`), "no Commit anyway… beside the held button");
+        await evaluate(`document.querySelector(${JSON.stringify(`${box} .commit-box`)})?.scrollIntoView({ block: "center" })`);
       },
-      expect: [`${LENS} .commit-box .secret-check`],
+      expect: [".commit-box .secret-check"],
       close: async () => {
+        const box = await listBox();
         // the message taken out again, so the next pass's box starts empty: React hears the field's own input event
-        await evaluate(`(() => { const box = document.querySelector('${LENS} .commit-message'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-        await until(async () => !(await present(`${LENS} .commit-box .secret-check`)), 3);
+        await evaluate(`(() => { const field = document.querySelector(${JSON.stringify(`${box} .commit-message`)}); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, ""); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await until(async () => !(await present(".commit-box .secret-check")), 3);
       },
     });
     await screen("changes-conflict", {
       open: async () => {
         fakeConflict = true;
-        await tap(`${LENS} .review-look-again`);
-        if (!(await until(() => present(`${LENS} .review-group.is-conflict .review-file`), 6))) throw new Error("the faked conflict is not listed apart");
-        check(await present(`${LENS} .review-group.is-conflict .review-conflict-kind`), "the conflict does not say its kind");
-        check(await evaluate(`document.querySelector('${LENS} .commit-go')?.disabled === true`), "Commit is offered over a conflict");
-        await tap(`${LENS} .review-group.is-conflict .review-file-head`);
-        if (!(await until(() => present(`${LENS} .conflict-view .fv-line.yours`), 6))) failed("the conflict's blocks are not drawn");
-        check(await present(`${LENS} .conflict-view .fv-line.marker`), "the markers are not on their band");
-        check((await count(`${LENS} .conflict-view.columns`)) === (pass.phone ? 0 : 1), "yours and incoming are not side by side at a desk");
-        await evaluate(`document.querySelector('${LENS} .conflict-view')?.scrollIntoView({ block: "center" })`);
+        await listHidden();
+        await menuChoice("look-again");
+        await listShown();
+        const box = await listBox();
+        if (!(await until(async () => (await count(`${box} .review-group.is-conflict .review-file`)) === 1, 6))) throw new Error("the faked conflict is not listed apart");
+        check(await present(".review-group.is-conflict .review-conflict-kind"), "the conflict does not say its kind");
+        check(await evaluate(`document.querySelector(${JSON.stringify(`${box} .commit-go`)})?.disabled === true`), "Commit is offered over a conflict");
+        await tap(await fileHeadAt("src/clash.go"));
+        if (!(await until(() => present(`${LENS} .review-detail .conflict-view .fv-line.yours`), 6))) failed("the conflict's blocks are not drawn");
+        check(await present(`${LENS} .review-detail .conflict-view .fv-line.marker`), "the markers are not on their band");
+        check((await count(`${LENS} .review-detail .conflict-view.columns`)) === (pass.phone ? 0 : 1), "yours and incoming are not side by side at a desk");
+        await evaluate(`document.querySelector('${LENS} .review-detail .conflict-view')?.scrollIntoView({ block: "center" })`);
       },
       expect: [`${LENS} .conflict-view`],
       close: async () => {
         fakeConflict = false;
-        await tap(`${LENS} .review-look-again`);
-        await until(async () => !(await present(`${LENS} .review-group.is-conflict`)), 5);
+        await listHidden();
+        await menuChoice("look-again");
+        await listShown();
+        await until(async () => !(await present(".review-group.is-conflict")), 5);
+        await listHidden();
       },
     });
   } finally {
@@ -2363,6 +2704,7 @@ async function stagingScreens() {
     await until(() => present(`${LENS} .review-head`), 15);
   }
 }
+
 
 // ---- the project's files: the files rail's tree, a row's menu, the file viewer's changed lines ----
 
@@ -2436,8 +2778,10 @@ async function filesScreens() {
     open: async () => {
       if (pass.phone) {
         await palette("lens:changes");
-        await until(async () => (await count(`${LENS} .review-file`)) > 0, 8);
-        await tap(await mark(`${fileHead("src/app.go")}?.parentElement.querySelector('.review-open')`, "open-file"));
+        await until(() => present(`${LENS} .review-detail-head`), 8);
+        await pick("src/app.go");
+        if (!(await until(() => present(`${LENS} .review-detail .fv-line.walk`), 6))) throw new Error("src/app.go did not open in the detail");
+        await tap(await mark(`document.querySelector('${LENS} .review-detail-head .review-open')`, "open-file"));
       } else await tap(await mark(`${treeRow("src/app.go")}?.querySelector('.tree-open')`, "tree-file"));
       if (!(await until(() => present(".fv .fv-gutter .fv-line.is-changed"), 6))) throw new Error("the file viewer marks no changed line");
       await tap(".fv .fv-toggle");
@@ -2453,8 +2797,9 @@ async function filesScreens() {
   });
 }
 
-// changesFlow runs once, after the passes: the Review mode lists the repository, Mark reviewed moves the baseline,
-// an edit after the look is fresh again, a commit is listed, and a commit of reviewed work reads as reviewed
+// changesFlow runs once, after the passes: the Review mode lists the repository, Viewed marks stay on the device
+// while Mark reviewed moves the baseline, an edit after the look is fresh again and clears its file's mark, a commit
+// is listed, and a commit of reviewed work reads as reviewed
 async function changesFlow() {
   where = `${pass.name} › changes-flow`;
   const lens = async () => {
@@ -2463,36 +2808,64 @@ async function changesFlow() {
   };
   const lookAgain = async () => {
     // an edit, or the mark before it, makes the lens read the folder again: its head comes back once the read does
-    if (!(await until(() => present(`${LENS} .review-head .review-look-again`), 15))) throw new Error("the Changes head did not come back");
-    await tap(await mark(`document.querySelector('${LENS} .review-head .review-look-again')`, "look-again"));
+    if (!(await until(() => present(`${LENS} .review-head`), 15))) throw new Error("the Changes head did not come back");
+    await listHidden();
+    await menuChoice("look-again");
     await sleep(400);
   };
   const markReviewed = async () => {
-    await tap(`${LENS} .review-seen`);
+    await listHidden();
+    await menuChoice("mark-reviewed");
     await sleep(400);
+    const refusal = await evaluate(`document.querySelector('${LENS} .notice.error')?.textContent ?? ""`);
+    if (refusal) failed(`Mark reviewed was refused: ${refusal}`);
   };
-  const state = async () => evaluate(`({ files: document.querySelectorAll('${LENS} .review-file').length, fresh: [...document.querySelectorAll('${LENS} .review-file.fresh .review-path')].map((p) => p.textContent), commits: document.querySelectorAll('${LENS} .review-commit').length, seen: document.querySelectorAll('${LENS} .review-commit.seen').length, folded: !!document.querySelector('${LENS} .review-fold') })`);
+  const lensState = async () => {
+    await listShown();
+    const box = await listBox();
+    return evaluate(`({ files: document.querySelectorAll(${JSON.stringify(`${box} .review-file`)}).length, fresh: [...document.querySelectorAll(${JSON.stringify(`${box} .review-file.fresh .review-path`)})].map((p) => p.textContent), commits: document.querySelectorAll(${JSON.stringify(`${box} .review-commit`)}).length, seen: document.querySelectorAll(${JSON.stringify(`${box} .review-commit.seen`)}).length, folded: !!document.querySelector(${JSON.stringify(`${box} .review-fold`)}) })`);
+  };
   const settles = async (want, what) => {
     const ok = await until(async () => {
-      const now = await state();
+      const now = await lensState();
       return Object.entries(want).every(([key, value]) => JSON.stringify(now[key]) === JSON.stringify(value));
     }, 8);
-    if (!ok) failed(`${what}: ${JSON.stringify(await state())}, wanted ${JSON.stringify(want)}`);
+    if (!ok) failed(`${what}: ${JSON.stringify(await lensState())}, wanted ${JSON.stringify(want)}`);
+    await listHidden();
   };
 
   await palette("mode:review");
   if (!(await until(() => evaluate(`[...document.querySelectorAll('.queue-item')].some((i) => i.textContent.includes("app"))`), 75))) failed("the Review mode never listed the repository with its changes");
   else {
     await tap(await mark(`[...document.querySelectorAll('.queue-item')].find((i) => i.textContent.includes("app"))`, "queue-app"));
-    if (!(await until(async () => (await count(".queue-main .review .review-file")) === CHANGED.length, 8))) failed("the queue's pick does not show the repository's files");
+    const queue = ".queue-main .review";
+    if (!(await until(() => present(`${queue} .review-head`), 8))) failed("the queue's pick does not open the repository's changes");
+    else {
+      if (await present(`${queue}.is-narrow`)) {
+        await tap(`${queue} .review-picker-pick`);
+        if (!(await until(() => present(".review-picker"), 4))) failed("the queue's file picker did not open");
+      }
+      const box = (await present(`${queue}.is-narrow`)) ? ".review-picker" : `${queue} .review-nav`;
+      if (!(await until(async () => (await count(`${box} .review-file`)) === CHANGED.length, 8))) failed(`the queue's pick does not show the repository's files: ${await count(`${box} .review-file`)}`);
+      if (await present(".review-picker")) await key("Escape", "Escape");
+    }
   }
   await lens();
   await settles({ files: CHANGED.length, fresh: CHANGED, commits: 0 }, "before any look");
+  // REM-49 AC-013: Viewed is this device's own; Mark reviewed moves the baseline and counts the unchanged as viewed
+  await pick("src/app.go");
+  if (!(await until(() => present(`${LENS} .review-viewed`), 4))) throw new Error("src/app.go offers no Viewed toggle");
+  await tap(`${LENS} .review-viewed`);
+  if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-progress')?.textContent ?? ""`)).includes(viewedWords(1)), 3))) failed("Viewing src/app.go did not count one of 4");
   await markReviewed();
-  await settles({ files: 0, fresh: [], folded: true }, "after Mark reviewed: every file folded as unchanged since the look");
+  await settles({ files: 0, fresh: [], commits: 0, folded: true }, "after Mark reviewed: every file folded as unchanged since the look");
+  if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-progress')?.textContent ?? ""`)).includes(viewedWords(4)), 3))) failed("after Mark reviewed the four files do not count as viewed");
+  if (!(await evaluate(`document.querySelector('${LENS} .review-viewed')?.getAttribute("aria-disabled") === "true"`))) failed("a file unchanged since the last look offers a changeable Viewed toggle");
   writeFileSync(`${appDir}/src/app.go`, goLines("hello, world", 43));
   await lookAgain();
-  await settles({ fresh: ["src/app.go"], folded: true }, "an edit after the look");
+  await settles({ files: 1, fresh: ["src/app.go"], folded: true }, "an edit after the look");
+  if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-progress')?.textContent ?? ""`)).includes(viewedWords(3)), 3))) failed("the edited file still counts as viewed");
+  check(await evaluate(`document.querySelector('${LENS} .review-viewed')?.getAttribute("aria-pressed") === "false"`), "the edited file's Viewed toggle is still on");
   git(appDir, "add", "-A");
   git(appDir, "commit", "-q", "-m", "the work");
   await lookAgain();
@@ -2506,7 +2879,7 @@ async function changesFlow() {
   git(appDir, "commit", "-q", "-am", "the reviewed note");
   await lookAgain();
   await settles({ files: 0, commits: 1, seen: 1 }, "a commit of work already reviewed");
-  say("changes flow: the queue, a look, an edit after it, a commit, a commit of reviewed work");
+  say("changes flow: the queue, a look, Viewed, Mark reviewed, an edit after it, a commit, a commit of reviewed work");
 }
 
 // worktreeFlow runs once, after the Changes flow: a clean worktree's workspace closed takes its folder and branch with
