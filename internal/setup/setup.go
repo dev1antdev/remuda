@@ -365,7 +365,7 @@ func command(host string, env []string, body string, args []string, out io.Write
 		if input == nil {
 			input = strings.NewReader("")
 		}
-		line, stdin := sshx.RemoteWithInput(body, input)
+		line, stdin := sshx.RemoteWithInput(body, input, 0)
 		cmd = exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", host, line)
 		cmd.Stdin = stdin
 	}
