@@ -43,6 +43,7 @@ export type EngineProps = Geometry & {
   onReady: (api: TermApi | null) => void;
   onOpenFile: OpenFile;
   onCopied: (chars: number) => void;
+  onFont?: (px: number) => void; // the size the terminal is drawn at, after every measure
   readOnly?: boolean; // a viewer link: watches, never types or sizes the terminal (read once, at the start)
 };
 
@@ -79,6 +80,7 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
   const search = installSearch(term, () => flavorNow, () => forgetSelection(), () => selectionHeld());
 
   let lastSize = "";
+  let reportedFont = 0;
   // On remuda-core a viewer that keeps the size, or only watches, is told the terminal's grid in order with the bytes
   // (grid.ts) and keeps that grid rather than the roster's.
   let grid: { cols: number; rows: number } | null = null;
@@ -111,7 +113,14 @@ export function createEngine(mount: HTMLElement, machineId: string, paneId: stri
       fontNow = props().fontFamily;
       term.options.fontFamily = fontNow;
     }
-    if (applyGeometry(term, fit, mount, grid ? { ...props(), ...grid } : props())) sendResize();
+    if (applyGeometry(term, fit, mount, grid ? { ...props(), ...grid } : props())) {
+      sendResize();
+      const font = term.options.fontSize!;
+      if (font !== reportedFont) {
+        reportedFont = font;
+        props().onFont?.(font);
+      }
+    }
     if (transport && keeps() !== keptAt) reattach();
   };
   apply();

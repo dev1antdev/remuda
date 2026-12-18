@@ -334,13 +334,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   comes last.
 - **Under a finger** — on a phone or a tablet every control is an
   eighth taller than with a mouse (a button 36 px, the header's 40, the
-  key bar's keys 40), the lens switch's segments are a thumb's, the
+  key bar's keys 40, grouped in one line on a short landscape screen and scrolling
+  with a fade where keys lie off the edge), the lens switch's segments are a thumb's, the
   composer's Send, Stop, tools and permission mode chip are 44 px square
   with Stop and Send apart, the tab strip's controls take a 44 px tall
   tap without growing the bar, a small control inside a card or a turn
   takes at least 24 px, and the tab on screen stays in its strip
   whatever you scroll. The header's burger, activity bell, tools menu and
   agent picker are 44 px, and the lens buttons take a 44 px tall tap.
+  On a phone the terminal keeps the pane's own size at your text size and
+  scrolls sideways; View › Fit whole lines shrinks its text to whole lines
+  instead, and the View menu says which choices change the size for
+  everyone watching. The key bar groups its keys with Ctrl and the
+  interrupt first.
 - **A phone's header** — on a phone (a narrow screen, or a touch screen
   on its side) the header is two rows: the burger, the agent picker
   (the workspace's name and the pane's words; its menu lists the
