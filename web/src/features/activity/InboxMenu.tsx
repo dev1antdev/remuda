@@ -1,17 +1,15 @@
-// The activity panel's header menu: "Mark all as read" and "Clear read…" act on what the filters show. Clear asks
-// first, naming the count; the server keeps a request its core says an agent still waits on.
+// The activity panel's header menu: "Clear read…" acts on what the filters show. Clear asks first, naming the count;
+// the server keeps a request its core says an agent still waits on. "Mark all as read" stands visibly beside it.
 
 import { actions } from "@/app/store";
 import { t, tn } from "@/lib/i18n";
 import { Icon, Menu, type MenuItem } from "@/ui";
 import type { Entry } from "./api";
-import { toClear, toMarkRead } from "./inbox";
+import { toClear } from "./inbox";
 
-export default function InboxMenu({ shown, onMark, onClear }: { shown: Entry[]; onMark: (targets: Entry[], read: boolean) => void; onClear: (targets: Entry[]) => void }) {
-  const toMark = toMarkRead(shown);
+export default function InboxMenu({ shown, onClear }: { shown: Entry[]; onClear: (targets: Entry[]) => void }) {
   const toDrop = toClear(shown);
   const items: MenuItem[] = [
-    { label: t("Mark all as read"), icon: "check", disabled: toMark.length === 0, onSelect: () => onMark(toMark, true) },
     {
       label: t("Clear read…"),
       icon: "trash",

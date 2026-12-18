@@ -7453,6 +7453,214 @@ ul.pick-list {
   color: var(--fg-dim);
 }
 
+/* the pill's context figure and bar wear the context's own tone; a plan window, spend limit or budget at 80 % or
+   more gets a separate marker beside them, so a full context and an almost spent limit never share one colour */
+.usage-pill-ctx.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-pill-ctx.is-red {
+  color: var(--red-ink);
+}
+
+.usage-pill-bar.is-amber > span {
+  background: var(--amber);
+}
+
+.usage-pill-bar.is-red > span {
+  background: var(--red);
+}
+
+.usage-pill-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-pill-mark.is-empty {
+  display: none;
+}
+
+.usage-pill-mark.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-pill-mark.is-red {
+  color: var(--red-ink);
+}
+
+.usage-pill-mark > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+/* wherever the lens switch shares the header's row — under 920 px and a phone on its side — the marker keeps its icon
+   and its tone alone, a tinted chip, and the pill keeps its cost in the accessible name and the summary: the row has
+   only the slack the title gives it in a long language at the larger text size */
+@media (max-width: 920px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .usage-pill-mark-text,
+  .usage-pill-cost {
+    display: none;
+  }
+
+  .usage-pill-mark {
+    padding: 1px 2px;
+    border-radius: var(--r-xs);
+  }
+
+  .usage-pill-mark.is-amber {
+    background: var(--amber-soft);
+  }
+
+  .usage-pill-mark.is-red {
+    background: var(--red-soft);
+  }
+}
+
+/* on the compact layout the pill stands beside the lens switch alone: the marker keeps its room while nothing calls
+   for it, so the row never moves when a limit crosses 80 % */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .usage-pill-mark.is-empty {
+    display: inline-flex;
+    width: 16px;
+    height: 14px;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+
+/* ---- the usage summary behind the pill (features/usage/UsageSummary.tsx): context, plan limits, budgets, cost ---- */
+.popover.usage-summary {
+  width: min(360px, 92vw);
+  padding: var(--sp-16);
+  font-size: var(--fs-12);
+}
+
+.usage-sum-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-12);
+}
+
+.usage-summary-title {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.usage-summary-where {
+  color: var(--fg-dim);
+  font-weight: 400;
+}
+
+.usage-summary-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.usage-summary-head {
+  margin: 0;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  color: var(--fg-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.usage-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--sp-8);
+}
+
+.usage-summary-name {
+  min-width: 0;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-summary-pct {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-summary-pct.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-summary-pct.is-red {
+  color: var(--red-ink);
+}
+
+.usage-summary-bar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.usage-summary-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-xs);
+  background: var(--green);
+}
+
+.usage-summary-bar.is-amber > span {
+  background: var(--amber);
+}
+
+.usage-summary-bar.is-red > span {
+  background: var(--red);
+}
+
+.usage-summary-sub {
+  grid-column: 1 / -1;
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+}
+
+.usage-summary-forecast {
+  color: var(--fg-faint);
+}
+
+.usage-summary-forecast.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-summary-text {
+  margin: 0;
+  color: var(--fg);
+}
+
+.usage-summary-note {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+}
+
+.usage-summary-note.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-summary-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--line);
+}
+
 .notice.warn.is-red {
   background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));
   color: var(--red-ink);
@@ -9781,12 +9989,24 @@ body:has(.status-bar) .toasts {
 /* a phone's header holds four lenses beside the usage pill: the pill keeps its number and its tone, the buttons a little
    less padding, so the row never runs past the screen in a language with long words */
 @media (max-width: 480px) {
-  .usage-pill-bar {
+  /* the pill gives way so the four lenses fit beside it in a long language at the larger text size: the bar, the
+     context's per cent sign and its cost go, and its room tightens */
+  .usage-pill {
+    padding: 2px 6px;
+    gap: var(--sp-4);
+  }
+
+  .usage-pill-bar,
+  .usage-pill-pct {
     display: none;
   }
 
+  .topbar .lenses {
+    gap: 6px;
+  }
+
   .lens-switch > button {
-    padding: 0 6px;
+    padding: 0 4px;
   }
 }
 
@@ -11464,6 +11684,57 @@ body:has(.status-bar) .toasts {
 
 .activity-foot {
   justify-content: flex-start;
+}
+
+/* the activity dialog keeps one height whatever the filters or the grouping show: the filter row stays pinned over the
+   scrolling list, so nothing in it moves */
+.activity-dialog {
+  height: 84dvh;
+}
+
+.activity-dialog .activity-filter {
+  position: sticky;
+  top: calc(var(--sp-20) * -1);
+  z-index: 1;
+  margin: calc(var(--sp-20) * -1) calc(var(--sp-20) * -1) 10px;
+  padding: var(--sp-20) var(--sp-20) var(--sp-8);
+  background: var(--bg-overlay);
+}
+
+.activity-group {
+  margin-bottom: 10px;
+}
+
+.activity-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-bottom: 4px;
+}
+
+.activity-group-open {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.activity-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-group-open > svg,
+.activity-group-open > .radar-logo {
+  flex-shrink: 0;
+}
+
+.activity-group-mark {
+  flex-shrink: 0;
 }
 
 /* ---- the files rail: what the agent touched this session, beside the lenses ---- */

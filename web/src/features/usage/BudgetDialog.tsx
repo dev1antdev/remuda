@@ -56,7 +56,7 @@ export default function BudgetDialog({ machines, budget, onClose, onSaved, ask }
     <FormDialog
       title={budget ? t("Edit the budget") : t("Add a budget")}
       icon="chart"
-      hint={t("A limit on what the agents cost in a period, at Claude Code's own API prices — on a subscription a measure, not a bill. The usage pill turns amber at 80 %, and a push comes at 80 % and at the limit.")}
+      hint={t("A limit on what the agents cost in a period, at Claude Code's own API prices — on a subscription a measure, not a bill. The usage pill shows a marker at 80 %, and a push comes at 80 % and at the limit.")}
       onClose={onClose}
       submit={{ busy, err, run }}
       submitLabel={budget ? t("Save") : t("Add")}

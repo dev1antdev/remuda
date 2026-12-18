@@ -118,6 +118,15 @@ that stands out.
   naming the pane's words, and on the compact layout below it is a phone's two-row header. The lens switch has one
   home: the header's `.lenses` under 920 px and on the compact layout, the tab strip's tools slot at a desk
   (`NARROW_QUERY` and `COMPACT_QUERY` in `lib/media.ts`; a compact landscape phone keeps it in the header too).
+  **The usage pill** (`features/usage/UsagePill.tsx`) is there for every agent pane: its bar and `.usage-pill-ctx`
+  number wear the context's own tone (`is-amber` from 70 %, `is-red` from 90 %), and a separate `.usage-pill-mark`
+  carries a plan window, spend limit or covering budget at 80 % or more (`is-amber` / `is-red`). At a desk the
+  marker shows its few characters and the pill its cost ("≈ $4.20"); where the lens switch shares the header's row
+  (under 920 px and a phone on its side) the cost hides and the marker is an icon-only tinted chip, whose room is
+  kept while empty on the compact layout (`.usage-pill-mark.is-empty`). Under 480 px the bar and the context's
+  `.usage-pill-pct` sign also give way so the four lenses still fit beside it in a long language. The pill has no
+  `title`: its `aria-label` speaks all of it, and a press opens the usage summary (below). A shell has no pill, and
+  a viewer link's transcript none.
 - **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][Files][View]`. The
   right group `[lens switch][Files][View]` is anchored right; the lens's own controls, the find bar and Run grow
   leftwards into the tabs' slack, so nothing after the tabs moves when a lens, count or shell/agent changes. The
@@ -136,7 +145,8 @@ that stands out.
   keeps only the page's rows and the sharing mode. A dot on the picker says another pane of the workspace needs the
   person. On a short touch screen the keyboard in the composer hides the lens row, as it hides the rail.
 - **Nothing in a bar moves when state changes.** Reserve the room a count or a second button will need (the Changes
-  count keeps it while empty, `.lens-badge.empty`). Transient status — offline, a new version, "Copied", an error — is
+  count keeps it while empty, `.lens-badge.empty`; the usage pill's marker keeps its icon's room on the compact layout
+  while nothing is marked, `.usage-pill-mark.is-empty`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
 - The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch and the **Files** button
   (`FilesToggle`: `.btn.sm`, `.on` and `aria-pressed` while the rail is open) or the fold of the find bar, and the
@@ -200,7 +210,16 @@ that stands out.
   is `--fg-dim` while its icons fade.
 - **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
   (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
-  row's read/unread button sits beside it, visible without hover.
+  row's read/unread button sits beside it, visible without hover. The panel stays a `Dialog` and keeps one height
+  (`.activity-dialog`), its filter row (`.activity-filter`) pinned while the list scrolls; "Mark all as read"
+  stands visibly in its head beside `⋯` (Clear read…), and by the `By agent` choice of the grouping `Select` the
+  rows stand under `.activity-group` heads (`AgentGroupHead`: the mark and the workspace name open the pane, the
+  unread count and "Mark read" beside it). An empty inbox and a filtered-out list say so through `Empty`.
+- **The usage summary** (`.popover.usage-summary`, `features/usage/UsageSummary.tsx`) hangs from the usage pill and
+  labels its four sections apart: Context (the pane's model, tokens and share, or why no fill is known), Plan
+  limits (each window with its reset and forecast, a spend limit, an account's failure, a stale reading), Budgets
+  for the folder (`budgetWords`, missing machines, Add a budget when not a viewer) and Cost ("≈ … API-equivalent",
+  said to be an estimate, not a bill); the foot's button opens the usage report.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help). A loading shape wears the one shimmer of `.git-loading-bar`, `.tree-skeleton` and
   `.issue-bone`.

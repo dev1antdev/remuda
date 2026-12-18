@@ -2,19 +2,18 @@
 // switch standing in the agent tabs row; under 920 px (NARROW_QUERY) [title · pane words][usage pill + lens switch]
 // [activity][search]; on the compact layout (COMPACT_QUERY) two rows — [burger][agent picker][sharing][activity]
 // [⋯ tools] and [usage pill][lens switch], the tab strip's controls in the picker and the tools menu there.
+// The usage pill is there for every agent pane: its number and bar wear the context's own tone, a separate marker
+// carries a limit or budget at 80 % or more, and a press opens the usage summary (features/usage/UsagePill).
 // Nothing in it moves when state changes: the usage group is anchored right and the pill grows into the title's slack.
 
 import { COMPACT_QUERY, NARROW_QUERY, useMedia } from "@/lib/media";
-import { basename, plural } from "@/lib/text";
+import { basename } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
 import { useRoster } from "@/features/roster/useRoster";
 import { folderOf } from "@/features/roster/workspaces";
 import { paneWords } from "@/features/roster/tabs";
 import { useSharing } from "@/features/roster/useSharing";
-import { budgetTone, budgetWords, budgetsFor, graver, ratio, tightest, toneClass, type BudgetTone } from "@/features/usage/budgets";
-import { fillClass, tokFine, usd } from "@/features/usage/format";
-import { gravest, limitLine, machineWindows } from "@/features/usage/limits";
-import type { LimitWindow } from "@/features/roster/api";
+import UsagePill from "@/features/usage/UsagePill";
 import { FolderIcon, Icon, Tip } from "@/ui";
 import AgentPicker from "./AgentPicker";
 import LensSwitch from "./LensSwitch";
@@ -88,7 +87,7 @@ export default function Header({ current }: { current: Located | null }) {
       <SharingChip />
       {mode === "herdr" && current && !viewer && (
         <div className="lenses">
-          {current.pane.usage && current.pane.usage.window > 0 && <UsagePill usage={current.pane.usage} budget={tightest(budgetsFor(budgets, current.machine.id, current.session.dir || current.pane.cwd))} limits={machineWindows(current.machine, Date.now())} />}
+          {current.pane.agent && <UsagePill current={current} budgets={budgets} viewOnly={viewOnly} />}
           {inHeader && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
         </div>
       )}
@@ -104,30 +103,5 @@ export default function Header({ current }: { current: Located | null }) {
       </Tip>}
       {compact && <ToolsMenu current={current} />}
     </header>
-  );
-}
-
-// UsagePill: the context's fill and the session's cost; the budget furthest along and the fullest plan limit lend
-// their tone when that is graver, and their lines join the tooltip — the pill's width never changes with them.
-function UsagePill({ usage, budget, limits }: { usage: NonNullable<Located["pane"]["usage"]>; budget: ReturnType<typeof tightest>; limits: LimitWindow[] }) {
-  const fill = usage.context / usage.window;
-  const percent = Math.round(100 * fill);
-  const contextTone: BudgetTone = fill >= 0.9 ? "red" : fill >= 0.7 ? "amber" : "";
-  const tone = graver(budget ? graver(contextTone, budgetTone(ratio(budget))) : contextTone, gravest(limits));
-  const cls = budget || limits.length ? toneClass(tone) : fillClass(fill);
-  const planWords = limits.map((w) => limitLine(w, Date.now())).join("; ");
-  const told = t("{model}: context {used} of {window} ({pct}%) · {responses} · {cost} API-equivalent so far.", { model: usage.name, used: tokFine(usage.context), window: tokFine(usage.window), pct: percent, responses: plural(usage.turns, "response"), cost: usd(usage.cost) });
-  return (
-    <button
-      type="button"
-      className={`usage-pill${cls}`}
-      title={`${told}${budget ? ` ${t("Budget: {words}.", { words: budgetWords(budget) })}` : ""}${planWords ? ` ${t("Plan: {words}.", { words: planWords })}` : ""} ${t("Click for the usage report.")}`}
-      onClick={() => actions.openDialog({ kind: "settings", section: "usage" })}
-    >
-      <span className="usage-pill-bar">
-        <span style={{ width: `${Math.min(100, 100 * fill)}%` }} />
-      </span>
-      {percent}%<span className="usage-pill-cost"> · {usd(usage.cost)}</span>
-    </button>
   );
 }
