@@ -399,7 +399,7 @@ const READABLE = `(() => {
       if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
       // a descendant coloured on its own is another component's word, not this one's
       if (getComputedStyle(el).color !== worn) continue;
-      if (el.matches(":disabled") || el.closest("[aria-disabled='true'], .sr-only, [aria-hidden='true'], svg")) continue;
+      if (el.closest(":disabled, [aria-disabled='true'], .sr-only, [aria-hidden='true'], svg")) continue;
       if (typeof el.className === "string" && el.className.split(/\\s+/).some((c) => /^hl-/.test(c))) continue;
       if (!shown(el)) continue;
       const s = getComputedStyle(el);
@@ -1108,6 +1108,7 @@ let dressDenied = true;
 // ribbonTurns is the dressed Claude Code pane's last half hour for the activity ribbon, made at the moment it is asked
 // for, since a pass runs long: a read, edits, a failed test run, a subagent, five quiet minutes, a command still running
 let ribbonChat = false;
+let viewerChat = false;
 function ribbonTurns() {
   const at = (minutes) => iso(Date.now() - minutes * 60e3);
   const call = (name, minutes, seconds, input, extra = {}) => ({ type: "tool", tool_name: name, tool_id: `toolu_rb_${name}_${minutes}`, at: at(minutes), input, ...(seconds === null ? {} : { output: "ok", took: seconds }), ...extra });
@@ -1308,6 +1309,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
     };
     for (const session of machine.sessions ?? []) {
       if (session.id === app.id || session.id === tree.id) session.icon = { emoji: "🦊" }; // the icon is the folder's, the worktree's too
+      if (session.id === app.id) session.branch ??= "main"; // the repository's own checkout, named in the header and the status bar
       if (session.id === tree.id) session.branch ??= "feature-x"; // the branch the issues panel finds linked to issue #41
       if (session.id === notes?.id) session.asleep = { at: iso(now - 40 * 60e3), agents: 2 }; // put to sleep: its card dims, its menu offers Wake
       if (session.id === app.id) {
@@ -1525,6 +1527,12 @@ const DENIED = [
 // dressChat adds DENIED to the lens's answer for the dressed agent pane (a tail, last=N, carries none)
 async function dressChat({ requestId, request, responseStatusCode, responseHeaders = [] }) {
   const url = new URL(request.url);
+  if (viewerChat && url.searchParams.get("pane") === paneA1) {
+    // one subagent's Open reads it as a transcript on its own (REM-46)
+    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000003", sessions: [], turns: ribbonTurns(), subagents: [{ id: "agent-e2e01", tool_id: "toolu_rb_Agent_18.5", description: "Find where the widths are set", kind: "Explore", status: "done", tools: 2, took: 120 }] };
+    await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
+    return;
+  }
   if (ribbonChat && url.searchParams.get("pane") === paneA1) {
     const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000002", sessions: [], turns: ribbonTurns(), ...(url.searchParams.has("last") || !dressDenied ? {} : { denied: DENIED }) };
     await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
@@ -2383,6 +2391,8 @@ async function filesScreens() {
     await screen("files-tree", {
       open: async () => {
         await palette("lens:chat");
+        if (!(await present(".footprint"))) await tap(".files-toggle");
+        if (!(await until(() => present(`${RAIL} .footprint-tabs`), 5))) throw new Error("the files rail did not open for its tree");
         await tap(`${RAIL} .footprint-tabs button:last-child`);
         if (!(await until(() => evaluate(`!!(${treeRow("src")})`), 10))) throw new Error("the Project tab lists no src folder");
         check(await evaluate(`!!${treeRow("src")}?.querySelector('.tree-dot.on')`), "src, holding changes, wears no dot");
@@ -2447,7 +2457,11 @@ async function filesScreens() {
     close: async () => {
       await key("Escape", "Escape");
       if (!(await until(async () => !(await present(".fv")), 3))) failed("Esc did not close the file viewer");
-      if (!pass.phone) await tap(`${RAIL} .footprint-tabs button:first-child`);
+      if (!pass.phone) {
+        await tap(`${RAIL} .footprint-tabs button:first-child`);
+        if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after its screens");
+      }
       await palette("lens:terminal");
     },
   });
@@ -2806,7 +2820,7 @@ async function gitScreens() {
       check(/main/.test(await evaluate(`document.querySelector('${GIT} .git-where')?.textContent ?? ""`)), "the head's chip does not say main");
       check(await evaluate(`[...document.querySelectorAll('${GIT} .git-row[data-index]')].every((r) => Math.round(r.getBoundingClientRect().height) === 24)`), "a row of the graph is not 24 px high");
       // a phone widens its page to what overflows it, so the page's own width says whether the four lenses fit
-      check(await evaluate(`innerWidth === ${pass.width} && document.querySelector('.lens-switch').getBoundingClientRect().right <= innerWidth + 1`), "the header's four lenses run past the screen");
+      check(await evaluate(`innerWidth === ${pass.width} && document.querySelector('.lens-switch').getBoundingClientRect().right <= innerWidth + 1`), "the four lenses run past the screen");
     },
     expect: [`${GIT} .git-head`, `${GIT} .git-lanes`],
     close: async () => {},
@@ -2965,6 +2979,323 @@ async function phoneWidthScreens() {
   await palette("lens:terminal");
 }
 
+// ---- REM-46: separate the workspace navigation from the agent actions and reclaim the empty files rail ----
+
+// navBoxes reads the box of the tab strip's right-hand controls: the lens switch, Files and View
+const navBoxes = () =>
+  evaluate(`(() => {
+    const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((n) => Math.round(n * 10) / 10); };
+    return { lens: box(".tabstrip .lens-switch"), files: box(".tabstrip .files-toggle"), view: box(".tabstrip .view-btn") };
+  })()`);
+const sameBox = (a, b) => !!a && !!b && a.length === b.length && a.every((n, i) => Math.abs(n - b[i]) <= 1);
+// stampPane marks the lens on screen under a name mark()'s cleanup never wipes, so a later look tells it is the same node
+const stampPane = (name) =>
+  evaluate(`(() => { document.querySelectorAll("[data-nav-pane]").forEach((el) => el.removeAttribute("data-nav-pane")); const el = document.querySelector(".lens-pane:not([hidden])"); if (!el) return false; el.setAttribute("data-nav-pane", ${JSON.stringify(name)}); return true; })()`);
+const paneShown = (name) => present(`.lens-pane[data-nav-pane=${JSON.stringify(name)}]`);
+
+// deskNav checks the desk header and tab strip: one lens switch in the tabs row, the Files button beside it, project and
+// branch in the header, the selected lens marked with an accent bar
+async function deskNav() {
+  check((await count(".lens-switch")) === 1, `the page draws ${await count(".lens-switch")} lens switches, not one`);
+  check((await count(".tabstrip .tabs-tools > .lens-switch")) === 1, "at a desk the lens switch does not stand in the tab strip's tools slot");
+  check((await count(".topbar .lens-switch")) === 0, "the header draws a lens switch at a desk");
+  check((await count(".tabstrip .tabs-tools > .files-toggle")) === 1, "the tab strip's tools hold no Files button at a desk");
+  check((await count(".topbar .title-agent")) === 0, "at a desk the header still names the pane's agent");
+  check(await evaluate(`(() => { const el = document.querySelector(".lens-switch button.on"); return !!el && getComputedStyle(el).boxShadow.includes("inset"); })()`), "the selected lens wears no accent bar along its foot");
+}
+const branchMatches = () =>
+  evaluate(`(() => { const a = document.querySelector(".topbar .title-branch-name")?.textContent ?? ""; const b = document.querySelector(".status-bar .status-branch-name")?.textContent ?? ""; return a !== "" && a === b; })()`);
+
+async function workspaceNavScreens() {
+  if (pass.phone) {
+    // under 920 px the header keeps the lens switch beside the usage pill and the tab strip offers no Files button
+    await screen("nav-phone", {
+      open: async () => {
+        check((await count(".topbar .lens-switch")) === 1, "under 920 px the header draws no lens switch");
+        check((await count(".topbar .title-agent")) === 1, "under 920 px the header does not name the pane's agent");
+        check((await count(".tabstrip .lens-switch, .files-toggle")) === 0, "under 920 px the tab strip draws a lens switch or a Files button");
+      },
+      expect: [".topbar .lens-switch", ".topbar .title-agent"],
+      close: async () => {},
+    });
+    return;
+  }
+
+  // the first visit at a desk: the files rail is closed, the header names project and branch, the lens switch is in the tabs row
+  await screen("nav-first-visit", {
+    open: async () => {
+      check((await count(".footprint")) === 0, "the files rail is on screen on a first visit with nothing opened");
+      check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === null, "a first visit wrote a footprint pref");
+      await deskNav();
+      check(await present('.files-toggle[aria-pressed="false"]'), "the Files button is not on screen reading as closed");
+      const order = await evaluate(`[...document.querySelector(".tabstrip .tabs-tools").children].map((el) => el.matches(".lens-switch") ? "lens" : el.matches(".files-toggle") ? "files" : el.matches(".view-btn") ? "view" : "other")`);
+      const iLens = order.indexOf("lens"), iFiles = order.indexOf("files"), iView = order.indexOf("view");
+      check(iLens >= 0 && iLens < iFiles && iFiles < iView, `the tab strip's tools are ordered ${order.join(", ")}`);
+      check(await branchMatches(), `the header does not name the workspace's branch as the status bar does: ${await evaluate(`document.querySelector(".topbar .title-branch-name")?.textContent ?? "(none)"`)} in ${await evaluate(`document.querySelector(".status-bar .status-branch-name")?.textContent ?? "(none)"`)}`);
+    },
+    expect: [".tabstrip .tabs-tools > .lens-switch", ".tabstrip .files-toggle", ".topbar .title-branch-name"],
+    close: async () => {},
+  });
+
+  await screen("nav-1280", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      await sleep(350);
+      await deskNav();
+      check((await count(".footprint")) === 0, "the files rail is on screen at 1280 px with nothing opened");
+      check(await branchMatches(), "at 1280 px the header's branch is not the status bar's");
+      for (const p of await selectedInView()) failed(p);
+      await fitCheck(1280);
+      check(await evaluate(`(() => { const r = document.querySelector(".tabstrip .tabs-tools").getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= 0; })()`), "the tab strip's tools run past the screen at 1280 px");
+      check(await present(".status-bar"), "at 1280 px a desk draws no status bar");
+      const overlap = await evaluate(`(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const parts = [".status-limits", ".status-place", ".status-machine-side"].map((s) => [s, b(s)]).filter((p) => p[1] && p[1].width > 0); const out = []; for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [an, a] = parts[i], [bn, c] = parts[j]; const w = Math.min(a.right, c.right) - Math.max(a.left, c.left); const h = Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top); if (w > 2 && h > 2) out.push(an + " over " + bn); } return out; })()`);
+      for (const o of overlap) failed(`the status bar's groups overlap: ${o}`);
+    },
+    expect: [".tabstrip .lens-switch", ".files-toggle", ".status-bar"],
+    close: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
+    },
+  });
+
+  // the Files button opens the rail beside the lens, its edge resizes it, and both survive a reload
+  await screen("nav-files", {
+    open: async () => {
+      await onAgents();
+      const before = await navBoxes();
+      if (!(await stampPane("files"))) throw new Error("no lens on screen to stamp");
+      await tap(".files-toggle");
+      if (!(await until(() => present(".footprint"), 5))) throw new Error("the Files button opened no rail");
+      check(await evaluate(`document.querySelector(".files-toggle")?.getAttribute("aria-pressed") === "true"`), "the Files button does not read as pressed with the rail open");
+      check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "true", "opening the rail through Files did not keep footprint=true");
+      const after = await navBoxes();
+      check(sameBox(before.lens, after.lens) && sameBox(before.files, after.files) && sameBox(before.view, after.view), `opening the rail moved the lens switch, Files or View: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      check(await paneShown("files"), "opening the rail remounted the lens on screen");
+      // the rail's own edge: two ← widen it by 32 px and keep it on this device
+      await evaluate(`document.querySelector(".pane-body > .resizer-left")?.focus()`);
+      if (!(await until(() => evaluate(`document.activeElement?.matches?.(".pane-body > .resizer-left") === true`), 3))) throw new Error("the rail's edge did not take the focus");
+      await key("ArrowLeft", "ArrowLeft");
+      await key("ArrowLeft", "ArrowLeft");
+      if (!(await until(() => evaluate(`Math.round(document.querySelector(".footprint")?.getBoundingClientRect().width ?? 0) === 332`), 3))) failed(`← on the rail's edge left it ${await evaluate(`document.querySelector(".footprint")?.getBoundingClientRect().width`)} px wide, not 332`);
+      check((await evaluate(`localStorage.getItem("remuda.panel.rail")`)) === "332", "the rail's edge did not keep panel.rail=332");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the page did not come back with the rail open");
+      if (!(await until(() => present(".footprint"), 6))) failed("the rail opened before the reload is closed after it");
+      check(await evaluate(`document.querySelector(".files-toggle")?.getAttribute("aria-pressed") === "true"`), "the Files button reads closed after the reload");
+      check(await evaluate(`Math.round(document.querySelector(".footprint")?.getBoundingClientRect().width ?? 0) === 332`), `the reloaded rail is ${await evaluate(`document.querySelector(".footprint")?.getBoundingClientRect().width`)} px wide, not the 332 px it was dragged to`);
+      await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) throw new Error("the Files button did not close the rail");
+      check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "false", "closing the rail through Files did not keep footprint=false");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the page did not come back with the rail closed");
+      await sleep(300);
+      check((await count(".footprint")) === 0, "the rail closed before the reload is open after it");
+    },
+    expect: [".tabstrip .lens-switch", ".files-toggle"],
+    close: async () => {
+      await evaluate(`(() => { localStorage.removeItem("remuda.footprint"); localStorage.removeItem("remuda.panel.rail"); })()`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come back");
+    },
+  });
+
+  // switching lenses, opening the find bar and coming back moves nothing and mounts no lens twice
+  await screen("nav-lenses", {
+    open: async () => {
+      await onAgents();
+      const boxes = await navBoxes();
+      const same = async (what) => {
+        const now = await navBoxes();
+        check(sameBox(boxes.lens, now.lens) && sameBox(boxes.files, now.files) && sameBox(boxes.view, now.view), `switching to ${what} moved the lens switch, Files or View: ${JSON.stringify(boxes)} → ${JSON.stringify(now)}`);
+      };
+      await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .composer"), 8))) throw new Error("the chat lens did not come up");
+      if (!(await stampPane("chat"))) throw new Error("no chat lens on screen to stamp");
+      await same("chat");
+      await palette("lens:changes");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .review-head"), 8))) throw new Error("the Changes lens did not come up");
+      await same("changes");
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come up");
+      await same("terminal");
+      await sleep(350);
+      await tap(".find-toggle");
+      if (!(await until(() => present(".find-bar input"), 4))) throw new Error("the find bar did not open in the tab strip");
+      await sleep(250);
+      await same("terminal with its find bar open");
+      await tap(".find-toggle");
+      await sleep(250);
+      await palette("lens:chat");
+      if (!(await until(() => paneShown("chat"), 6))) failed("going back to the chat mounted a new lens on screen");
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 6))) failed("returning to the terminal mounted a new lens on screen");
+    },
+    expect: [".tabstrip .lens-switch", ".files-toggle"],
+    close: async () => {
+      await closeAll();
+    },
+  });
+
+  // both sides of 920 px: the lens switch moves between the header and the tabs row, the lens stays mounted
+  await screen("nav-920", {
+    open: async () => {
+      await onAgents();
+      if (!(await stampPane("cross920"))) throw new Error("no lens on screen to stamp");
+      const at = async (w) => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: 720, deviceScaleFactor: 1, mobile: false });
+        await sleep(350);
+      };
+      await at(921);
+      check((await count(".tabstrip .lens-switch")) === 1 && (await count(".topbar .lens-switch")) === 0, "at 921 px the lens switch is not in the tab strip alone");
+      check(await present(".files-toggle"), "at 921 px the Files button is not on screen");
+      check(await paneShown("cross920"), "crossing to 921 px remounted the lens on screen");
+      await at(920);
+      check((await count(".lens-switch")) === 1, `at 920 px the page draws ${await count(".lens-switch")} lens switches`);
+      check((await count(".topbar .lens-switch")) === 1 && (await count(".tabstrip .lens-switch")) === 0, "at 920 px the lens switch is not in the header alone");
+      check((await count(".files-toggle")) === 0, "at 920 px the page still draws the Files button");
+      check((await count("#lens-tab-chat")) === 1, `at 920 px the page holds ${await count("#lens-tab-chat")} elements with the id lens-tab-chat`);
+      check(await paneShown("cross920"), "crossing to 920 px remounted the lens on screen");
+      check(await evaluate(`document.querySelector(".topbar .title-agent")?.textContent?.includes("Claude Code") === true`), "at 920 px the header does not name the pane's agent");
+      await at(921);
+      check((await count(".tabstrip .lens-switch")) === 1 && (await count(".topbar .lens-switch")) === 0, "back at 921 px the lens switch is not in the tab strip alone");
+      check(await paneShown("cross920"), "back at 921 px the lens on screen was remounted");
+      check((await count(".footprint")) === 0, "back at 921 px a rail stands with nothing opened");
+    },
+    expect: [".tabstrip .lens-switch", ".files-toggle"],
+    close: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
+    },
+  });
+
+  // full screen: the tab strip keeps the lens switch, the Files button keeps its hidden room, the opened rail stays hidden
+  await screen("nav-full", {
+    open: async () => {
+      await onAgents();
+      if (!(await present(".footprint"))) await tap(".files-toggle");
+      if (!(await until(() => present(".footprint"), 5))) throw new Error("the rail did not open before full screen");
+      await palette("full");
+      if (!(await until(() => evaluate(`document.querySelector(".app")?.classList.contains("is-full") === true`), 4))) throw new Error("full screen did not open");
+      await sleep(350);
+      check(await present(".tabstrip .lens-switch"), "in full screen at a desk the lens switch is gone");
+      check(await evaluate(`(() => { const el = document.querySelector(".files-toggle"); if (!el) return false; const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility === "hidden" && r.width > 0; })()`), "in full screen the Files button gives up its room or shows");
+      check(await evaluate(`(() => { const el = document.querySelector(".footprint"); return !el || getComputedStyle(el).display === "none"; })()`), "the opened rail is not hidden in full screen");
+    },
+    expect: [".tabstrip .lens-switch", ".app.is-full"],
+    close: async () => {
+      await key("Escape", "Escape");
+      if (!(await until(() => evaluate(`!document.querySelector(".app")?.classList.contains("is-full")`), 4))) failed("Esc did not leave full screen");
+      await sleep(300);
+      if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after full screen");
+    },
+  });
+
+  // while screen sharing hides the folder, the header names no branch
+  await screen("nav-sharing", {
+    open: async () => {
+      await onAgents();
+      if (!(await present(".topbar .title-branch-name"))) throw new Error("the header names no branch before sharing");
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      if (!(await until(async () => (await count(".topbar .title-branch")) === 0, 4))) failed("while sharing hides the folder, the header still shows a branch");
+    },
+    expect: [".sharing-chip"],
+    close: async () => {
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await sleep(250);
+      if (!(await until(() => present(".topbar .title-branch-name"), 4))) failed("the branch did not come back once sharing ended");
+    },
+  });
+
+  // a deep link picks the lens in the tabs row; stepping back closes the file viewer and leaves the rail and the lens
+  await screen("nav-link", {
+    open: async () => {
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=git` });
+      if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the deep link did not come up");
+      if (!(await until(() => present(".tabstrip .lens-switch"), 5))) failed("the deep link came up without the lens switch in the tab strip");
+      check(await evaluate(`document.getElementById("lens-tab-git")?.getAttribute("aria-selected") === "true" && document.querySelectorAll(".tabstrip #lens-tab-git").length === 1`), "the deep link ?lens=git does not select the Git lens in the tab strip");
+      if (!(await until(() => present("#lens-panel-git"), 6))) failed("the deep link ?lens=git shows no Git panel");
+      await tap(".files-toggle");
+      if (!(await until(() => present(".footprint"), 5))) throw new Error("the Files button opened no rail");
+      if (!(await stampPane("git"))) throw new Error("no lens on screen to stamp");
+      await tap(".footprint .footprint-tabs button:last-child");
+      if (!(await until(() => evaluate(`!!(${treeRow("README.md")})`), 10))) throw new Error("the Project tab lists no README.md");
+      await tap(await mark(`${treeRow("README.md")}?.querySelector('.tree-open')`, "tree-readme"));
+      if (!(await until(() => present(".fv"), 6))) throw new Error("the file viewer did not open from the rail");
+      await evaluate("history.back()");
+      if (!(await until(async () => !(await present(".fv")), 6))) failed("history back did not close the file viewer");
+      await sleep(300);
+      check(await present(".footprint"), "history back closed the files rail");
+      check(await paneShown("git"), "history back remounted the lens on screen");
+      check(await evaluate(`document.getElementById("lens-tab-git")?.getAttribute("aria-selected") === "true"`), "history back moved the lens from Git");
+    },
+    expect: [".tabstrip .lens-switch", ".footprint"],
+    close: async () => {
+      if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
+      await sleep(250);
+      await palette("lens:terminal");
+    },
+  });
+
+  // a transcript on its own: no tab strip, no lens switch, no Files button, the header says transcript
+  await screen("nav-transcript", {
+    open: async () => {
+      viewerChat = true;
+      await palette("lens:chat");
+      if (!(await until(() => present(".subagent-open"), 10))) throw new Error("the chat lens lists no subagent to open");
+      await tap(".subagent-open");
+      if (!(await until(() => present(".viewer-bar"), 6))) throw new Error("opening the subagent showed no transcript");
+      check((await count(".tabstrip")) === 0, "a transcript on its own still draws the tab strip");
+      check((await count(".lens-switch")) === 0, "a transcript on its own draws a lens switch");
+      check((await count(".files-toggle")) === 0, "a transcript on its own draws a Files button");
+      check(await evaluate(`document.querySelector(".topbar .title-agent")?.textContent?.includes("transcript") === true || document.querySelector(".topbar .title-agent")?.textContent?.includes("расшифровк") === true`), "the header does not name a transcript");
+    },
+    expect: [".viewer-bar"],
+    close: async () => {
+      const dismiss = pass.lang === "ru" ? "Скрыть" : "Dismiss";
+      await evaluate(`document.querySelector('.viewer-bar button[aria-label="${dismiss}"]')?.click()`);
+      viewerChat = false;
+      await sleep(300);
+      if (await present(".viewer-bar")) failed("Dismiss did not close the transcript");
+      await palette("lens:terminal");
+    },
+  });
+
+  // the last desk pass also follows a viewer link: the lens switch of a desk, Changes disabled, Files still toggles the rail
+  if (pass === PASSES.filter((p) => !p.phone).at(-1)) {
+    let viewerKey = "";
+    await screen("nav-viewer", {
+      open: async () => {
+        const madeKey = await api("POST", "/api/viewer-keys", { name: "e2e nav" });
+        viewerKey = madeKey.id;
+        await send("Network.enable").catch(() => {});
+        await send("Network.clearBrowserCookies");
+        await send("Page.navigate", { url: madeKey.link });
+        if (!(await until(() => present(".topbar"), 15))) throw new Error("the viewer link did not sign in");
+        await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+        if (!(await until(() => present(".pane-area .tab"), 15))) throw new Error("the viewer's Agents page did not come up");
+        if (!(await until(() => present(".tabstrip .lens-switch"), 5))) failed("a viewer link draws no lens switch in the tab strip");
+        if (!(await until(() => present(".topbar .viewonly-badge"), 6))) failed("the viewer link did not read as viewing only");
+        check(await evaluate(`document.getElementById("lens-tab-changes")?.disabled === true`), "a viewer link's Changes lens is not disabled");
+        if (!(await stampPane("viewer"))) throw new Error("no lens on screen to stamp");
+        await tap(".files-toggle");
+        if (!(await until(() => present(".footprint"), 5))) failed("a viewer link's Files button opened no rail");
+        check(await paneShown("viewer"), "a viewer link's Files button remounted the lens");
+        await tap(".files-toggle");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("a viewer link's Files button did not close the rail");
+      },
+      expect: [".topbar .viewonly-badge", ".tabstrip .lens-switch", ".files-toggle"],
+      close: async () => {
+        if (viewerKey) await api("DELETE", `/api/viewer-keys/${encodeURIComponent(viewerKey)}`).catch(() => {});
+        await evaluate(`localStorage.removeItem("remuda.footprint")`).catch(() => {});
+        await send("Network.clearBrowserCookies").catch(() => {});
+        await send("Page.navigate", { url: `${base}/?token=${encodeURIComponent(token)}&machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+        if (!(await until(async () => !(await evaluate("location.search")).includes("token=") && (await present(".topbar")), 15))) failed("the person's own sign-in did not come back after the viewer link");
+      },
+    });
+  }
+}
+
 async function runPass() {
   await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: pass.phone });
   await send("Emulation.setTouchEmulationEnabled", { enabled: pass.phone, maxTouchPoints: pass.phone ? 5 : 0 });
@@ -3005,6 +3336,7 @@ async function runPass() {
   if (Math.abs(chatSize - chatWant) > 0.1) failed(`the chat's text is ${chatSize} px, not ${chatWant}`);
   if ((await evaluate(`matchMedia("(pointer: coarse)").matches`)) !== pass.phone) failed(`the browser does not take itself for a ${pass.phone ? "phone" : "desk"}: (pointer: coarse) says otherwise`);
   where = pass.name;
+  await workspaceNavScreens();
 
   // the card Claude's plan limit holds is offered on Codex in the corner, once: dismissed, it stays gone on this device
   await screen("plan-offer-toast", {
@@ -3142,10 +3474,17 @@ async function runPass() {
   await screen("tab-strip", { open: () => onAgents(), expect: [".tabstrip .tab", ".lens-pane:not([hidden]) .xterm-screen"] });
   await screen("shell-tab", {
     open: async () => {
+      const agentBoxes = pass.phone ? null : await navBoxes();
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=chat` });
       if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15))) failed("a ?lens=chat link to a shell pane did not land on its terminal");
       check(!(await present(".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .review")), "a shell pane shows a chat or the changes");
       check(await evaluate(`(() => { const nav = document.querySelector(".lens-switch"); return !!nav && nav.classList.contains("is-vacant") && getComputedStyle(nav).visibility === "hidden" && nav.getBoundingClientRect().width > 0; })()`), "a shell pane's lens switch is drawn, or gave up its room");
+      if (pass.phone) check((await count(".files-toggle")) === 0, "a phone draws a Files button");
+      else {
+        check(await evaluate(`(() => { const el = document.querySelector(".files-toggle"); if (!el) return false; return el.classList.contains("is-vacant") && getComputedStyle(el).visibility === "hidden" && el.getBoundingClientRect().width > 0 && el.getAttribute("aria-hidden") === "true" && el.inert === true; })()`), "a shell pane's Files button is not drawn unseen and inert with its room kept");
+        const shellBoxes = await navBoxes();
+        check(sameBox(agentBoxes.lens, shellBoxes.lens) && sameBox(agentBoxes.files, shellBoxes.files) && sameBox(agentBoxes.view, shellBoxes.view), `going from an agent's tab to a shell's moved the lens switch, Files or View: ${JSON.stringify(agentBoxes)} → ${JSON.stringify(shellBoxes)}`);
+      }
       if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("lens") === "terminal"`), 3))) failed(`a shell pane's address says lens=${await evaluate(`new URLSearchParams(location.search).get("lens")`)}`);
       check((await count("[role=tabpanel]")) === 0, `a shell pane exposes ${await count("[role=tabpanel]")} tab panels`);
       await key("k", "KeyK", CMD);
@@ -3193,7 +3532,27 @@ async function runPass() {
     });
   await statusBarScreens();
   await screen("new-tab-menu", { open: async () => tap(".tab-add"), expect: [".menu"] });
-  await screen("view-menu", { open: async () => tap(".view-btn"), expect: [".menu"] });
+  await screen("view-menu", {
+    open: async () => {
+      await tap(".view-btn");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the View menu did not open");
+      const label = pass.lang === "ru" ? "Файлы, которых касался агент" : "Files the agent touched";
+      check(!(await evaluate(`[...document.querySelectorAll(".menu .menu-item")].some((row) => row.textContent.trim().startsWith(${JSON.stringify(label)}))`)), "the View menu still offers the files rail row");
+    },
+    expect: [".menu"],
+  });
+  if (!pass.phone)
+    await screen("nav-palette-rail", {
+      open: async () => {
+        await onAgents();
+        await palette("rail");
+        if (!(await until(() => present(".footprint"), 5))) throw new Error("the palette's rail command opened no rail");
+        await palette("rail");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("the palette's rail command did not hide the rail");
+        check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "false", "the palette's rail command did not keep footprint=false");
+      },
+      expect: [".tabstrip .lens-switch"],
+    });
   await screen("chat-lens", { open: async () => palette("lens:chat"), expect: [".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .composer"], close: async () => palette("lens:terminal") });
   // the calls the agent was denied without asking, over the composer, with the way to its terminal
   await screen("chat-denied", {
@@ -3304,9 +3663,9 @@ async function runPass() {
         if (!(await until(() => present(".lens-pane:not([hidden]) .composer"), 10))) throw new Error("the agent's chat lens did not come up for its keys");
         const focused = () => evaluate(`document.activeElement?.id ?? ""`);
         const address = () => evaluate(`new URLSearchParams(location.search).get("lens")`);
-        await evaluate(`document.querySelector(".topbar .bell")?.focus()`);
+        await evaluate(`document.querySelector(".files-toggle")?.focus()`);
         await key("Tab", "Tab", 8);
-        if (!(await until(async () => (await focused()) === "lens-tab-chat", 3))) return failed(`Shift+Tab from the header's bell lands on ${JSON.stringify(await focused())}, not the selected Chat lens`);
+        if (!(await until(async () => (await focused()) === "lens-tab-chat", 3))) return failed(`Shift+Tab from the Files button lands on ${JSON.stringify(await focused())}, not the selected Chat lens`);
         await key("ArrowRight", "ArrowRight");
         if (!(await until(async () => (await focused()) === "lens-tab-terminal", 3))) return failed(`→ from Chat focuses ${JSON.stringify(await focused())}, not Terminal`);
         check(await present(".lens-pane:not([hidden]) .composer"), "→ alone left the chat lens");
@@ -3342,6 +3701,7 @@ async function runPass() {
         await key("Tab", "Tab");
         await sleep(150);
         check(await evaluate(`!document.activeElement?.closest?.(".lens-switch")`), "Tab from a lens tab stays inside the switch");
+        check(await evaluate(`document.activeElement?.classList?.contains("files-toggle") === true`), `Tab from a lens tab lands on ${await evaluate("document.activeElement?.className")}, not the Files button beside it`);
         await key("Tab", "Tab", 8);
         if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`Shift+Tab back lands on ${JSON.stringify(await focused())}, not the selected Git lens`);
         await key("?", "Slash", 8);

@@ -1,9 +1,9 @@
-// The header: [burger][title — takes the slack][usage pill][lens switch][search]. The places live on the rail.
-// Nothing in it moves when state changes: the lens group is anchored right and the pill grows into the title's slack.
+// The header: at a desk [title — project / branch, takes the slack][sharing][usage pill][activity][search], the lens
+// switch standing in the agent tabs row; under 920 px [burger][title · pane words][usage pill + lens switch][activity][search].
+// The places live on the rail. Nothing in it moves when state changes: the usage group is anchored right and the pill
+// grows into the title's slack.
 
-import { useRef, type KeyboardEvent } from "react";
-import { useMedia } from "@/lib/media";
-import { isTouch } from "@/lib/prefs";
+import { useMedia, NARROW_QUERY } from "@/lib/media";
 import { basename, plural } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
 import { useRoster } from "@/features/roster/useRoster";
@@ -14,13 +14,12 @@ import { budgetTone, budgetWords, budgetsFor, graver, ratio, tightest, toneClass
 import { fillClass, tokFine, usd } from "@/features/usage/format";
 import { gravest, limitLine, machineWindows } from "@/features/usage/limits";
 import type { LimitWindow } from "@/features/roster/api";
-import { gitLensTip, isCheckout } from "@/features/git/checkout";
 import { FolderIcon, Icon, Tip } from "@/ui";
 import type { Located } from "./current";
-import { LENSES, lensOn, lensPanelId, lensTabId, stepLens } from "./paneLens";
+import LensSwitch from "./LensSwitch";
+import { lensOn } from "./paneLens";
 import { SharingChip } from "./SharingChip";
-import { SPLIT_QUERY, shownLenses, splitOn } from "./split";
-import { actions, app, type Lens } from "./store";
+import { actions, app } from "./store";
 import { t } from "@/lib/i18n";
 
 export default function Header({ current }: { current: Located | null }) {
@@ -31,6 +30,8 @@ export default function Header({ current }: { current: Located | null }) {
   const drawer = app.use((s) => s.drawer);
   const share = useSharing();
   const viewer = app.use((s) => s.viewer);
+  const narrow = useMedia(NARROW_QUERY);
+  const branch = current && !share.sessionHidden(current.machine.id, current.session) ? current.session.branch : undefined;
   return (
     <header className="topbar">
       <Tip text={t("The machines and their agents")}>
@@ -59,7 +60,18 @@ export default function Header({ current }: { current: Located | null }) {
                 <span className="title-name">{current.session.name}</span>
               </>
             )}
-            <span className="title-agent"> · {paneWords(current.session.tabs, current.tab, current.pane, share.sessionHidden(current.machine.id, current.session))}</span>
+            {narrow ? (
+              <span className="title-agent"> · {paneWords(current.session.tabs, current.tab, current.pane, share.sessionHidden(current.machine.id, current.session))}</span>
+            ) : (
+              branch && (
+                <span className="title-branch">
+                  <span aria-hidden="true">/</span>
+                  <Icon name="git-branch" size={14} />
+                  <span className="sr-only">{t("branch")}</span>
+                  <span className="title-branch-name">{branch}</span>
+                </span>
+              )
+            )}
           </>
         ) : (
           "remuda"
@@ -70,7 +82,7 @@ export default function Header({ current }: { current: Located | null }) {
       {mode === "herdr" && current && !viewer && (
         <div className="lenses">
           {current.pane.usage && current.pane.usage.window > 0 && <UsagePill usage={current.pane.usage} budget={tightest(budgetsFor(budgets, current.machine.id, current.session.dir || current.pane.cwd))} limits={machineWindows(current.machine, Date.now())} />}
-          <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />
+          {narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
         </div>
       )}
       <Tip text={t("What happened across the agents while you were away")}>
@@ -109,73 +121,5 @@ function UsagePill({ usage, budget, limits }: { usage: NonNullable<Located["pane
       </span>
       {percent}%<span className="usage-pill-cost"> · {usd(usage.cost)}</span>
     </button>
-  );
-}
-
-// LensSwitch is the pane's four lenses; a shell has its terminal alone, so the switch keeps its room unseen and
-// going from an agent's tab to a shell's moves nothing in the header. The keys walk the enabled lenses (← → round and
-// round, Home and End to the ends) and only move the focus: ↵ or Space opens a lens, since an opened lens attaches a
-// terminal or reads the server. In the split both shown lenses read as selected.
-function LensSwitch({ lens, current, viewOnly }: { lens: Lens; current: Located; viewOnly: boolean }) {
-  const vacant = !current.pane.agent;
-  const list = useRef<HTMLElement>(null);
-  const splitAsked = app.use((s) => s.split);
-  const wide = useMedia(SPLIT_QUERY);
-  const split = splitOn(splitAsked && !vacant, wide, isTouch, lens);
-  const shown = shownLenses(lens, split);
-  const changesOff = viewOnly || !(current.session.dir || current.pane.cwd);
-  const gitOff = !isCheckout(current.session);
-  const enabled = LENSES.filter((id) => (id === "changes" ? !changesOff : id === "git" ? !gitOff : true));
-  const stop = enabled.includes(lens) ? lens : enabled[0];
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const from = (e.target as HTMLElement).closest<HTMLElement>("[data-lens]")?.dataset.lens as Lens | undefined;
-    const next = stepLens(enabled, from ?? lens, e.key);
-    if (!next) return;
-    e.preventDefault();
-    list.current?.querySelector<HTMLElement>(`#${lensTabId(next)}`)?.focus();
-  };
-  const tab = (id: Lens, label: string, extra?: { disabled?: boolean; title?: string; badge?: number }) => (
-    <button
-      type="button"
-      id={lensTabId(id)}
-      role="tab"
-      data-lens={id}
-      aria-selected={shown.includes(id)}
-      aria-controls={lensPanelId(id)}
-      tabIndex={id === stop ? 0 : -1}
-      className={lens === id ? "on" : ""}
-      disabled={extra?.disabled}
-      title={extra?.title}
-      onClick={() => actions.setLens(id)}
-    >
-      {label}
-      {extra && "badge" in extra && (
-        <span className={`lens-badge${extra.badge ? "" : " empty"}`} aria-hidden={extra.badge ? undefined : true}>
-          {extra.badge || 0}
-        </span>
-      )}
-    </button>
-  );
-  return (
-    <nav
-      ref={list}
-      className={`lens-switch${vacant ? " is-vacant" : ""}`}
-      role="tablist"
-      aria-label={t("View")}
-      aria-multiselectable={split || undefined}
-      aria-hidden={vacant || undefined}
-      inert={vacant || undefined}
-      onKeyDown={onKeyDown}
-    >
-      {tab("chat", t("Chat"))}
-      {tab("terminal", t("Terminal"))}
-      {tab("changes", t("Changes"), {
-        disabled: changesOff,
-        title: viewOnly ? t("Viewing only") : t("What changed in this workspace's folder since you last looked"),
-        badge: current.session.review?.fresh,
-      })}
-      {tab("git", t("Git"), { disabled: gitOff, title: gitLensTip(!gitOff) })}
-    </nav>
   );
 }

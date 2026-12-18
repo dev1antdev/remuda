@@ -29,7 +29,7 @@ function allGroups(mac: boolean): KeyGroup[] {
         { keys: ["Alt H"], what: t("screen-sharing mode: the folders and machines you marked read as neutral names") },
         { keys: ["Esc"], what: t("close a dialog, a menu, the file viewer; leave full screen") },
         { keys: ["←", "→"], what: t("a panel's edge once Tab lands on it; ⇧ by more, ↵ its usual width") },
-        { keys: ["←", "→", "Home", "End"], what: t("the header's lenses once Tab lands on one; ↵ or Space opens it") },
+        { keys: ["←", "→", "Home", "End"], what: t("the lenses once Tab lands on one; ↵ or Space opens it") },
       ],
     },
     {

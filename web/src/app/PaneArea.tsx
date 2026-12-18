@@ -1,11 +1,11 @@
-// The pane area: the tab strip (its tools slot the lens's one control and the View menu), the four lenses of the pane on
-// screen with the files rail beside them, or a transcript on its own.
+// The pane area: the tab strip (at a desk its tools slot holds the lens's controls, Run, the lens switch, Files and the
+// View menu), the four lenses of the pane on screen with the files rail beside them, or a transcript on its own.
 // A lens stays mounted once seen, scoped to the pane: it never mounts hidden, since a terminal opened
 // unseen would attach at 80×24 and resize the shared pane. The split view (app/split.ts) shows the chat and the
 // terminal side by side, the store's lens naming the focused side; the terminal is the same mounted lens either way.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useMedia } from "@/lib/media";
+import { NARROW_QUERY, useMedia } from "@/lib/media";
 import { isMac, isTouch } from "@/lib/prefs";
 import { basename } from "@/lib/text";
 import { closeTab, createTab, renameTab } from "@/features/roster/api";
@@ -21,7 +21,7 @@ import { madeWorktree } from "@/features/roster/tidy";
 import RunButton from "@/features/roster/project/RunButton";
 import Chat from "@/features/chat/Chat";
 import { useChatWarmup } from "@/features/chat/useChatWarmup";
-import FilesRail from "./FilesRail";
+import FilesRail, { FilesToggle } from "./FilesRail";
 import Review from "@/features/review/Review";
 import { GitLens } from "@/features/git/GitLens";
 import { onWindows } from "@/features/roster/system";
@@ -38,6 +38,7 @@ import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
+import LensSwitch from "./LensSwitch";
 import { keepsTerminal, lensOn, lensPanelId, lensTabId } from "./paneLens";
 import { SPLIT_QUERY, shownLenses, splitOn } from "./split";
 import ViewMenu from "./ViewMenu";
@@ -55,7 +56,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const viewer = app.use((s) => s.viewer);
   const footprint = app.use((s) => s.footprint);
   const chatSession = app.use((s) => s.chatSession);
-  const narrow = useMedia("(max-width: 920px)"); // the stylesheet hides the rail there: it must not poll unseen
+  const narrow = useMedia(NARROW_QUERY); // the stylesheet hides the rail there: it must not poll unseen, and the header keeps the lens switch
   const splitAsked = app.use((s) => s.split);
   const wide = useMedia(SPLIT_QUERY);
   const split = splitOn(splitAsked && !!agent, wide, isTouch, lens); // the chat beside the terminal; lens is then the focused side
@@ -207,6 +208,8 @@ export default function PaneArea({ current }: { current: Located | null }) {
             {lens === "terminal" && !viewOnly && <TerminalTools />}
             {lens === "chat" && <ChatTools />}
             {!viewOnly && (session.worktree || session.branch) && session.folder && <RunButton key={machine.id + "|" + session.folder} machineId={machine.id} workspace={session.id} pane={pane.id} root={session.folder} masked={share.sessionHidden(machine.id, session)} />}
+            {!narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
+            {!narrow && <FilesToggle vacant={!pane.agent} />}
             <ViewMenu items={lens === "terminal" && !viewOnly ? terminalItems : lens === "chat" ? chatItems : []} shell={!pane.agent} />
           </>
         }

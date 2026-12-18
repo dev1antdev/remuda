@@ -4,6 +4,7 @@ import type { Dictionary } from "../../i18n";
 
 export const shell: Dictionary = {
   "? · every key the page answers": "? · все клавиши, на которые отвечает страница",
+  branch: "ветка",
   Activity: "Активность",
   "rail|Activity": "События",
   "rail|Schedules": "График",
@@ -81,6 +82,7 @@ export const shell: Dictionary = {
   "Tailscale: this remuda is not on your tailnet yet.": "Tailscale: этот remuda ещё не в вашей tailnet.",
   Tasks: "Задачи",
   "Text size: {size}": "Размер текста: {size}",
+  "The files the agent touched and the project's tree, beside the lens": "Файлы, которых касался агент, и дерево проекта рядом с линзой",
   "The machines and their agents": "Машины и их агенты",
   "The page hit an error: {message}": "Страница упала с ошибкой: {message}",
   "The tab is there, but {agent} failed to start: {error}": "Вкладка создана, но {agent} не запустился: {error}",
