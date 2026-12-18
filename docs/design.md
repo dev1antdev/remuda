@@ -38,8 +38,9 @@ that stands out.
   - surfaces: `--bg` (the page), `--bg-raised` (sidebar, heads, cards, dialogs), `--bg-field` (a text field's well),
     `--bg-active` (selected), `--bg-hover` (under the pointer), `--bg-quiet` / `--bg-quiet-hover` (a quiet button),
     `--bg-glass` over `--glass` for anything floating (menu, popover, tip, toast, a Select's list);
-  - ink: `--fg` (body text), `--fg-dim` (secondary, metadata), `--fg-faint` (hints and placeholders only — below
-    4.5:1 in most themes, so never carry meaning on it);
+  - ink: `--fg` (body text), `--fg-dim` (secondary, metadata — worked out per theme to read at 4.5:1 on `--bg`,
+    `--bg-raised`, the field's well and a hover tint), `--fg-faint` (hints and placeholders only — below 4.5:1 in
+    most themes, so never carry meaning on it);
   - hairlines: `--line`, `--line-strong`, `--line-hover` — the ink at 9, 15 and 26 %, as quiet on a raised surface as on
     the base; never a solid grey border.
 - **The accent** `--accent` marks the primary button, focus and the selected. Text on it is `--on-accent`, the ink
@@ -49,6 +50,12 @@ that stands out.
   thinking; `--violet` another agent's words. Each has a soft fill (`--accent-soft`, `--green-soft`, `--amber-soft`,
   `--blue-soft`, `--red-soft`) for a badge or a tone, and some a ring (`--accent-ring`, `--green-ring`, `--amber-ring`,
   `--red-ring`). A status always carries a word or an icon too, never colour alone.
+- **A status or the accent as words wears its ink, never the colour itself:** `--red-ink`, `--amber-ink`,
+  `--green-ink`, `--blue-ink`, `--violet-ink`, `--accent-ink` are worked out per theme by `lib/legible.ts` as
+  `--ctp-<slot>-ink` and put on the page before the first render, moved toward black on a light theme and white on a
+  dark one until the word reads at 4.5:1 on `--bg`, `--bg-raised`, the field's well, a hover tint and its own soft
+  fill. Every `color:` of a status or the accent uses the ink; the bare colour is for fills, rings, bars, borders and
+  icons. A diff's tinted rows keep the bare colour (`legible.ts` lifts them itself).
 - A slot is used directly only where the colour is the meaning: code highlighting, the activity ribbon's kinds, the
   accent picker. A vendor's hue (`ui/brand.ts`) is never green or red — those mean done and blocked.
 - A rule a light theme changes keys on `data-theme="light"`, never on one theme.
@@ -118,10 +125,14 @@ that stands out.
   row of icons; a row carrying a mark is a checkbox item, its state read aloud. A panel behind a button is a `Popover`
   (`.popover`), a tooltip a `Tip` (`.tip`).
 - **Fields** share one rule — every input, textarea and `.sel`, with `.sm` and `.bare`: the `--bg-field` well, a
-  `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent` border and a 3 px `--accent-soft`
+  `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent-ink` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`, `--r-xs`) and state
-  dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`.
+  dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`. A dim-text badge, count or tag sits on the opaque
+  `--bg-input` with an inset `--line`; an accent `.badge` on the accent mixed 18 % into `--bg-raised` — never a
+  translucent fill inside a selected row. A tone badge and a tone `Notice` (warn, error, success) mixes its colour
+  18 % into `--bg-raised` (opaque), so its words read on the same ground wherever it sits; an ignored file's name
+  is `--fg-dim` while its icons fade.
 - **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
   (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
   row's read/unread button sits beside it, visible without hover.
@@ -147,13 +158,15 @@ that stands out.
 
 - One surface per group: a group of rows or controls sits on one surface — the page's `--bg`, `--bg-raised`, or
   `--bg-input` for a well — never a card inside a card or a bordered box inside a bordered box.
+- `--bg-active` carries `--fg` only: a selected agent line (`.ws-agent-line.on`) wears `--bg-input`, like
+  `.ws-item.on` and `.tab.on`, and a chip or badge keeps its own opaque fill on any surface.
 - Borders are hairlines: `--line` between rows and inside a surface, `--line-strong` around a field, a dialog or
   anything floating, `--line-hover` under the pointer. A quiet button has no border — its fill is `--bg-quiet`.
 - Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card, `--shadow-md`
   on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top` is the sheen
   on a filled button, `--inset-well` a recessed well.
-- Focus is always visible: `:focus-visible` draws a 2 px `--accent-ring` outline two px off; a field and the
-  composer instead turn their border `--accent` with a 3 px `--accent-soft` ring.
+- Focus is always visible: `:focus-visible` draws a 2 px `--accent-ink` outline two px off; a field and the
+  composer instead turn their border `--accent-ink` with a 3 px `--accent-soft` ring.
 - Selected wears `.on`: a quiet `.btn.on` takes the `--accent-soft` fill, an `--accent-ring` border and `--accent`
   ink; a segment of a switch `--bg-active` with `--shadow-sm`; a `.tab.on` and the chosen `.ws-item.on`
   `--bg-input` with `--shadow-sm` (the card with the accent along its edge); a `.rail-btn.on` the `--accent-soft`
@@ -175,7 +188,9 @@ that stands out.
 
 ## Access
 
-- Text is `--fg` or `--fg-dim` on its surface (4.5:1 in every theme); on a coloured fill, `--on-accent` or `--on-amber`.
+- Text is `--fg` or `--fg-dim` on its surface (4.5:1 in every theme); status words, links and the accent as text
+  wear their inks, read at 4.5:1 on what is really behind them; on a coloured fill, `--on-accent` or `--on-amber`;
+  focus indicators read at 3:1.
 - Focus is always visible. Menus walk with the arrows, Escape closes, a dialog takes the focus and gives it back.
   A tab row is one Tab stop, on its selected tab: ← → (round and round) and Home / End move the focus over the
   enabled tabs, each tab says which panel it controls, and a disabled tab is skipped. The header's `.lens-switch`

@@ -3,9 +3,11 @@
 // through the API — a repository with a linked worktree, a second tab, a plain folder — and the browser's copy of
 // the roster is dressed with agents (Fetch interception, nothing changes on the server) so the cards and the plan limits
 // have something to draw. Each screen is opened the way a person opens it (the palette by its
-// row's id, a click, a key), screenshotted, and checked: no sideways scroll, every menu, popover, dialog, toast and
-// drawer inside the screen, no text squeezed to nothing, the content clear of the rail and the header, its landmarks
-// there, no console error. Every failure is collected and named by pass, screen and element; any one fails the run.
+// row's id, a click, a key), screenshotted, and checked: the words of the header, notices, code paths, badges,
+// metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, no sideways scroll, every
+// menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content clear of
+// the rail and the header, its landmarks there, no console error. Every failure is collected and named by pass,
+// screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -22,12 +24,13 @@ for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TO
 }
 
 // the desks first: once Chrome has emulated a touch screen, (pointer: coarse) keeps matching after it stops
-// each pass wears a theme other than Catppuccin's, so the display checks run on them: the desks a dark one, the phones a light one
+// the desks wear a dark theme other than Catppuccin's; the English phone wears Latte, the default light theme, and the
+// Russian one Rosé Pine Dawn
 // the Russian passes wear the largest text size — the desk the compact density too — so the longest words meet the biggest type
 const ALL_PASSES = [
   { name: "desk-en", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "nord" } },
   { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night", "text.size": "larger", density: "compact" } },
-  { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "solarized-light" } },
+  { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "latte" } },
   { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
 // E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those
@@ -297,6 +300,115 @@ const CHECKS = `(() => {
   return problems;
 })()`;
 
+// the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
+const READABLE_SELECT =
+  ".topbar .usage-pill, .usage-pill-cost, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a";
+
+// the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
+// background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
+// message carries the tag, its first three classes, the two colours and the theme, never the words themselves
+const READABLE = `(() => {
+  const problems = [], seen = new Set();
+  const flavor = document.documentElement.dataset.flavor || "";
+  const hex = (c) => "#" + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const parse = (value) => {
+    const rgb = /^rgba?\\(([^)]+)\\)$/.exec(value);
+    if (rgb) {
+      const parts = rgb[1].split(/[\\s,/]+/).filter(Boolean).map(Number);
+      if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+      return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+    }
+    const srgb = /^color\\(srgb ([-\\d.eE+]+) ([-\\d.eE+]+) ([-\\d.eE+]+)(?: \\/ ([-\\d.eE+]+))?\\)$/.exec(value);
+    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
+    const hash = /^#([0-9a-f]{6})$/i.exec(value.trim());
+    if (hash) {
+      const n = parseInt(hash[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+    }
+    return null;
+  };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const luminance = (c) => {
+    const [r, g, b] = c.slice(0, 3).map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => {
+    const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const shown = (el) => {
+    if (!el.isConnected) return false;
+    const s = getComputedStyle(el);
+    if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
+    if (el.closest("[hidden], [inert]")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const name = (el) => {
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+    return el.tagName.toLowerCase() + (cls ? "." + cls : "");
+  };
+  const base = () => {
+    for (const node of [document.documentElement, document.body]) {
+      if (!node) continue;
+      const c = parse(getComputedStyle(node).backgroundColor);
+      if (c && c[3] === 1) return c;
+    }
+    return parse(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
+  };
+  const background = (el) => {
+    const layers = [];
+    let ground = null;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const s = getComputedStyle(node);
+      if (s.backgroundImage !== "none") return null;
+      const c = parse(s.backgroundColor) || [0, 0, 0, 0];
+      if (c[3] === 0) continue;
+      if (c[3] === 1) { ground = c; break; }
+      layers.push(c);
+    }
+    if (!ground) ground = base();
+    if (!ground) return null;
+    for (let i = layers.length - 1; i >= 0; i--) ground = over(layers[i], ground);
+    return ground;
+  };
+  for (const host of document.querySelectorAll(${JSON.stringify(READABLE_SELECT)})) {
+    const worn = getComputedStyle(host).color;
+    for (const el of [host, ...host.querySelectorAll("*")]) {
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
+      // a descendant coloured on its own is another component's word, not this one's
+      if (getComputedStyle(el).color !== worn) continue;
+      if (el.matches(":disabled") || el.closest("[aria-disabled='true'], .sr-only, [aria-hidden='true'], svg")) continue;
+      if (typeof el.className === "string" && el.className.split(/\\s+/).some((c) => /^hl-/.test(c))) continue;
+      if (!shown(el)) continue;
+      const s = getComputedStyle(el);
+      const fg = parse(s.color);
+      if (!fg) continue;
+      let opacity = 1;
+      for (let node = el; node && node.nodeType === 1; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity) || 1;
+      fg[3] *= Math.max(0, Math.min(1, opacity));
+      if (fg[3] === 0) continue;
+      const ground = background(el);
+      if (!ground) continue;
+      const drawn = over(fg, ground);
+      const size = parseFloat(s.fontSize);
+      const weight = Number(s.fontWeight) || (s.fontWeight === "bold" ? 700 : 400);
+      const floor = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
+      const ratio = contrast(drawn, ground);
+      if (ratio >= floor - 0.005) continue;
+      const problem = name(el) + " reads at " + ratio.toFixed(2) + ":1 (" + hex(drawn) + " on " + hex(ground) + ") in " + flavor;
+      if (!seen.has(problem)) {
+        seen.add(problem);
+        problems.push(problem);
+      }
+    }
+  }
+  return problems;
+})()`;
+
 let shots = 0;
 // screen opens one screen, waits for its landmarks, checks it, shoots it and closes it again; a failure is noted, never thrown
 async function screen(name, { open, expect = [], close = closeAll, settle = 350 }) {
@@ -308,6 +420,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
     for (const selector of expect) if (!(await until(() => present(selector), 6))) failed(`${selector} is not on the screen`);
     await sleep(settle);
     for (const problem of await evaluate(CHECKS)) failed(problem);
+    for (const problem of await evaluate(READABLE)) failed(problem);
     const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
     writeFileSync(`${out}/display/${pass.name}-${String(++shots).padStart(3, "0")}-${name}.jpg`, Buffer.from(shot.result.data, "base64"));
   } catch (error) {

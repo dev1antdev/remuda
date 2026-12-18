@@ -14,8 +14,17 @@
   `--ctp-active`, the scrim and shadow inks) once on `:root` for the dark
   themes and once on `:root[data-theme="light"]` for every light one
   (`color-scheme` follows); fourteen one-line `data-accent` blocks set
-  `--ctp-accent` and `--ctp-on-accent` (`--ctp-on-amber` is the yellow's
-  ink); every rule a light theme changes keys on `data-theme="light"`,
+  `--ctp-accent`, `--ctp-on-accent` and `--ctp-accent-ink` (`--ctp-on-amber`
+  is the yellow's ink); the readable inks `--red-ink`, `--amber-ink`,
+  `--green-ink`, `--blue-ink`, `--violet-ink`, `--accent-ink` and the dim
+  text (`--fg-dim`) are `lib/legible.ts`'s work per theme — the slot or
+  subtext0 lifted toward black on a light theme and white on a dark one
+  (the dim text toward `text`) until it reads at 4.5:1 on the base, the
+  raised surface, the field's well, a hover tint and its own soft fill,
+  as `--ctp-<slot>-ink` in the injected `<style id="remuda-legible">`;
+  the tokens fall back to the bare slot without it. Every `color:` of a
+  status or the accent wears the ink, and focus indicators the accent's;
+  every rule a light theme changes keys on `data-theme="light"`,
   never on one theme, and every token reads
   `var(--ctp-…)` — never a literal colour or `light-dark()` in the token
   block. `app/theme.ts` resolves the prefs `theme` (system / dark /
@@ -45,7 +54,11 @@
   `--bg-active` / `--bg-elev` for a raised chip; `--bg-quiet` /
   `--bg-quiet-hover`, a tint of the ink, is a quiet control's fill — a
   `btn` and the segmented control's well wear it and no border — and
-  `--bg-field` a text field's recess, the theme's `--ctp-field`), hairlines
+  `--bg-field` a text field's recess, the theme's `--ctp-field`; a
+  dim-text chip or badge sits on the opaque `--bg-input` with an inset
+  `--line`, an accent badge and a tone badge or `Notice` mix their
+  colour 18 % into `--bg-raised` (opaque); `--bg-active` carries
+  `--fg` only; an ignored file's name is `--fg-dim`), hairlines
   as the ink at a few percent (`--line` 9, `--line-strong` 15, `--line-hover`
   26: as quiet on a raised surface as on the base), peach as the
   accent with `--on-accent` ink, every colour with a `-soft` fill and a

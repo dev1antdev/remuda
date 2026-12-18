@@ -137,16 +137,29 @@
   constants peach, comments overlay, functions and tags blue, types and
   attributes yellow, builtins red, operators sky, keys lavender).
 
-- `web/src/lib/legible.ts` — **legible colours on tinted rows**, after
-  gitview (tested on every theme): a syntax colour, or a tinted row's own,
-  under `MIN_CONTRAST` 3.5 against what is really behind it — the row's
+- `web/src/lib/legible.ts` — **legible colours**, worked out once per
+  theme and put on every document of the page as
+  `<style id="remuda-legible">` by `app/theme.ts` (`dressLegible`)
+  before the first render (tested on every theme). Its first line is the
+  theme's readable inks (`inkRules(flavor)`): each of the fourteen accent
+  slots and `subtext0` moved toward black on a light theme and white on a
+  dark one — the dim text toward the theme's `text` — in twentieths
+  until it reads at `INK_FLOOR` 4.5 against `inkGrounds` (the base, the
+  raised surface, the field's well, a hover tint of the ink over the
+  first two and, for a slot, its own 18 % soft fill over the base and the
+  raised surface); `readable` does the move on any list of grounds,
+  `inks` returns the fifteen values and `inkGrounds` the grounds, which
+  mirror the shares of `styles.css` (`lib/contrast.test.ts` reads the
+  sheet so they cannot drift, and checks every component's ink on its
+  real composited grounds). After it, the **colours on tinted rows**,
+  after gitview: a syntax colour, or a tinted row's own, under
+  `MIN_CONTRAST` 3.5 against what is really behind it — the row's
   tint (`TINTED_ROWS`: a diff's added and removed rows over the base or
   the raised surface, an edit's, a conflict's two sides) and the changed
   words' mark over it — is lifted toward the theme's text in twentieths,
   just enough (`lift`); `legibleRules(flavor)` is a rule for each colour
   it had to lift and none for one that reads, `legibleFor` keeps each
-  theme's; `app/theme.ts` (`dressLegible`) puts the theme's on every
-  document of the page as `<style id="remuda-legible">`.
+  theme's.
 
 - `web/src/lib/paths.ts` — `findPaths` / `findUrls`, shared by the terminal link
   provider (`terminal/engine/links.ts`, which reads its row cell by cell — a

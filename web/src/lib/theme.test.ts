@@ -123,7 +123,8 @@ describe("the stylesheet's palettes", () => {
   });
 
   it("offer every accent with the ink that reads on it, peach without a pick, and key the light inks on the side", () => {
-    for (const accent of ACCENTS) expect(css).toContain(`:root[data-accent="${accent}"] { --ctp-accent: var(--ctp-${accent}); --ctp-on-accent: var(--ctp-on-${accent}); }`);
+    for (const accent of ACCENTS) expect(css).toContain(`:root[data-accent="${accent}"] { --ctp-accent: var(--ctp-${accent}); --ctp-on-accent: var(--ctp-on-${accent}); --ctp-accent-ink: var(--ctp-${accent}-ink); }`);
+    expect(css).toContain("--ctp-accent-ink: var(--ctp-peach-ink);");
     expect(css).toContain("--ctp-accent: var(--ctp-peach);");
     expect(css).toContain("--ctp-on-amber: var(--ctp-on-yellow);");
     expect(css).toMatch(/:root\[data-theme="light"\] \{[^}]*color-scheme: light;/);
