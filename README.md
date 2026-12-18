@@ -269,9 +269,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   and Stop — a SIGTERM to that process after you confirm) and its name.
   View › Status bar or Settings › Look hides it; Settings can make the
   limits say what remains. Not on a phone, where the rail lies there.
-- **Twenty themes, ten dark and ten light** — Catppuccin Frappé,
+- **Twenty-one themes, eleven dark and ten light** — Catppuccin Frappé,
   Macchiato and Mocha, Dracula, Nord, Gruvbox Dark, Tokyo Night, Rosé
-  Pine, One Dark and Kanagawa; Catppuccin Latte, Solarized Light, Gruvbox
+  Pine, One Dark, Kanagawa and remuda's own Remuda Graphite; Catppuccin Latte, Solarized Light, Gruvbox
   Light, Rosé Pine Dawn, Tokyo Night Day, GitHub Light, One Light,
   Everforest Light, Ayu Light and Flexoki Light. Settings › Look shows
   each as a little card: pick a dark one and a light one, and the page

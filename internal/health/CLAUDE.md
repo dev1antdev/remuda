@@ -145,12 +145,12 @@
   a Jira site nobody answers at, and the browser's copy of the roster
   dressed with agents (CDP's `Fetch` on `/api/roster`: a Claude Code at
   work with a PR, a Codex asking, a finished one, plan limits, a folder
-  icon — nothing changes on the server); four passes, 1440×900 and
+  icon — nothing changes on the server); five passes, 1440×900 and
   390×844 (touch), in English and Russian (`E2E_DISPLAY_PASSES` picks
   some), each in a theme other than Catppuccin's set through its pref
-  before the load and checked on the root (the desks Nord and Tokyo
-  Night, the phones Solarized Light and Rosé Pine Dawn), each opening
-  every screen the way a person does — Settings › Look's twenty theme
+  before the load and checked on the root (the desks Nord, Tokyo
+  Night and remuda's Graphite; the phones Latte and Rosé Pine Dawn), each opening
+  every screen the way a person does — Settings › Look's twenty-one theme
   cards checked to fit the dialog and to dress the page at a tap — the sidebar,
   a folded folder, the card's, the machine's and the vitals' menus, the
   tab strip and its + menu, the View menu, the chat lens (its tool cards, a message sent mid-turn, the spinner's progress, the prompts list with a card open — `fakeQuestion`, `PROMPTS_CHAT`), the split

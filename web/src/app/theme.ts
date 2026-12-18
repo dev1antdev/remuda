@@ -1,5 +1,5 @@
 // The look the page wears: a theme pref (system, dark, light) resolved against the system's choice, the dark theme and
-// the light theme it picks between (any of the ten each, Frappé and Latte unless set) and the accent pref, set as
+// the light theme it picks between (any of the eleven dark and ten light, Frappé and Latte unless set) and the accent pref, set as
 // data-theme, data-flavor and data-accent on the root of the document with the browser's chrome
 // told through theme-color; and beside the colours the text size, the density and the monospace font (lib/look.ts) as
 // data-text, data-density and --mono on the same root. Started once from main.tsx before the first render; the hooks
