@@ -1490,7 +1490,8 @@ async function sleepScreens() {
     open: async () => {
       await palette("settings:sleep");
       if (!(await until(() => present(".settings-dialog .sleep-settings input[type=checkbox]:not(:disabled)"), 6))) return failed("Settings shows no switches for sleep and resume");
-      check(await present('.settings-nav [data-section="sleep"][aria-selected="true"]'), "the palette's row for a section does not open Settings on it");
+      check(await evaluate(`!!document.querySelector('.settings-nav [data-section="sleep"][aria-selected="true"]')`), "the palette's row for a section does not open Settings on it");
+      if (pass.phone) check(await present('.settings-body[data-view="section"]'), "a phone's palette row for a section does not open it on screen");
       check((await count(".settings-dialog .sleep-settings input[type=checkbox]:checked")) === 0, "the sleep and resume switches do not start off");
     },
     expect: [".settings-dialog .sleep-settings"],
@@ -1681,11 +1682,17 @@ const tapUntil = async (selector, opened) => {
   await tap(selector);
   await until(() => present(opened), 3);
 };
-// settingsSection picks a section of the open Settings in its list: a column at a desk, a row of chips on a phone
+// settingsSection picks a section of the open Settings: a column at a desk; on a phone back to the index first, then
+// the section takes the screen
 const settingsSection = async (id) => {
   const tab = `.settings-nav [data-section="${id}"]`;
+  if (await present(".settings-back")) {
+    await tap(".settings-back");
+    if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) failed("Back does not show the settings index");
+  }
   await tap(tab);
-  if (!(await until(() => present(`${tab}[aria-selected="true"]`), 3))) failed(`Settings does not open its ${id} section`);
+  if (!(await until(() => evaluate(`!!document.querySelector(${JSON.stringify(`${tab}[aria-selected="true"]`)})`), 3))) failed(`Settings does not open its ${id} section`);
+  if (pass.phone && !(await until(() => present('.settings-body[data-view="section"]'), 3))) failed(`Settings does not show the ${id} section on a phone`);
 };
 // setPref writes a pref the way another tab of the page would, so every hook of it reads it again at once
 const setPref = (key, value) =>
@@ -3570,6 +3577,280 @@ async function phoneWidthScreens() {
   await sleep(400);
   if (!(await until(() => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
   await palette("lens:terminal");
+  await terminalReading();
+}
+
+// ---- REM-52: terminal readability — keep at the person's text size on a wide grid, the whole-lines fit, the View rows'
+// shared / this-view split and the grouped key bar reaching every key in narrow portrait and landscape
+
+// terminalReading drives one workspace of its own: a desk's viewer sizes its pane's grid and types the mark whose
+// line runs past the screen; the phone then reads it in keep mode without resizing the shared pane, steps the text
+// size and toggles Fit whole lines, finds the mark, asks for fit (which resizes) and returns to keep (which does
+// not), and reaches every key of the key bar at each phone size and orientation. The workspace and the prefs it
+// touched are put back afterwards.
+async function terminalReading() {
+  const gridDir = `${tmp}/display/grid`;
+  mkdirSync(gridDir, { recursive: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  const ws = await api("POST", "/api/sessions", { machine: "local", dir: gridDir, name: "grid", agent: "shell" });
+  const pane = ws.pane;
+  if (!pane) throw new Error(`the grid workspace has no pane: ${JSON.stringify(ws)}`);
+  const grid = async () => {
+    const session = (await sessions()).find((s) => s.id === ws.id);
+    const found = session?.tabs?.flatMap((tab) => tab.panes ?? []).find((p) => p.id === pane);
+    return found ? { cols: found.cols, rows: found.rows } : null;
+  };
+  const sameGrid = (g, cols, rows) => !!g && g.cols === cols && g.rows === rows;
+  const waitGrid = (cols, rows) =>
+    until(async () => {
+      const g = await grid();
+      return sameGrid(g, cols, rows);
+    }, 10);
+  const screenText = async () => (await api("GET", `/api/screen?machine=local&pane=${encodeURIComponent(pane)}`).catch(() => ({ text: "" }))).text ?? "";
+  // the desk's own viewer stays attached all the way through: a sizing viewer is what keeps the pane's grid at the
+  // desk's size (a terminal left with no sizing viewer goes back to its own), and the phone's keep mode must never
+  // change it. Typing goes through it as a raw body, since api() JSON-encodes a body.
+  const opened = await api("POST", `/api/term/open?machine=local&id=${encodeURIComponent(pane)}&cols=200&rows=50`);
+  const desk = opened?.sid;
+  if (!desk) throw new Error(`a desk viewer did not open on the grid: ${JSON.stringify(opened)}`);
+  const closeDesk = () => api("DELETE", `/api/term/close?sid=${encodeURIComponent(desk)}`).catch(() => {});
+  const sizeAsDesk = async (cols, rows) => {
+    await api("POST", `/api/term/resize?sid=${encodeURIComponent(desk)}&cols=${cols}&rows=${rows}`);
+    if (!(await waitGrid(cols, rows))) throw new Error(`the pane's grid did not become ${cols}×${rows}: ${JSON.stringify(await grid())}`);
+    await sleep(350);
+  };
+  // typeMark types a line wider than any phone through the desk's viewer, once the shell has a prompt
+  const typeMark = async () => {
+    await api("POST", `/api/term/resize?sid=${encodeURIComponent(desk)}&cols=200&rows=50`);
+    if (!(await until(async () => (await screenText()).trim() !== "", 10))) throw new Error("the fixture's shell showed no screen");
+    await sleep(400);
+    const typed = "\x15" + `printf 'READABLE-MARK 漢字 ✍️ %s\\n' "$(printf 'x%.0s' $(seq 1 180))"\r`;
+    const answer = await fetch(`${base}/api/term/input?sid=${encodeURIComponent(desk)}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: typed });
+    if (!answer.ok) throw new Error(`typing into the fixture failed: ${answer.status} ${(await answer.text()).trim()}`);
+    if (!(await until(async () => (await screenText()).includes("READABLE-MARK"), 15))) throw new Error("the fixture's mark never reached its screen");
+    if (!(await waitGrid(200, 50))) throw new Error(`the fixture's grid is not 200×50 after typing: ${JSON.stringify(await grid())}`);
+  };
+  const mountState = () =>
+    evaluate(`(() => {
+      const mount = document.querySelector(".lens-pane:not([hidden]) .term-mount");
+      if (!mount) return null;
+      return { keep: mount.classList.contains("keep"), scrollWidth: mount.scrollWidth, clientWidth: mount.clientWidth };
+    })()`);
+  const rowOf = (id) => `.menu .menu-item[data-item="${id}"]`;
+  const tools = async () => {
+    if (await present(".menu .menu-item")) return;
+    await tap(".tools-btn");
+    if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the tools menu did not open");
+    await sleep(150);
+  };
+  const closeMenu = async () => {
+    if (!(await present(".menu .menu-item"))) return;
+    await key("Escape", "Escape");
+    await until(async () => !(await present(".menu .menu-item")), 3);
+  };
+  const menuState = () =>
+    evaluate(`(() => {
+      const items = {};
+      for (const el of document.querySelectorAll(".menu .menu-item[data-item]")) items[el.dataset.item] = { hint: el.querySelector("small")?.textContent ?? "", checked: el.getAttribute("aria-checked") };
+      const order = [...document.querySelectorAll(".menu .menu-heading, .menu .menu-item[data-item]")].map((el) => (el.classList.contains("menu-heading") ? "H:" + el.textContent : "I:" + el.dataset.item));
+      return { items, headings: [...document.querySelectorAll(".menu .menu-heading")].map((h) => h.textContent), order };
+    })()`);
+  const readMenu = async () => {
+    await tools();
+    const rows = await menuState();
+    await closeMenu();
+    return rows;
+  };
+  const choose = async (id) => {
+    await tools();
+    const item = rowOf(id);
+    if (!(await until(() => present(item), 3))) throw new Error(`the tools menu has no ${id}: ${JSON.stringify(await evaluate('[...document.querySelectorAll(".menu .menu-item")].map((i) => i.dataset.item)'))}`);
+    await tap(item);
+    if (!(await until(async () => !(await present(".menu .menu-item")), 4))) throw new Error(`the ${id} row did not close the menu`);
+    await sleep(500);
+  };
+  // stepText picks a text-size row, which keeps the menu open for the next step; the menu is read in place and closed
+  const stepText = async (id) => {
+    await tools();
+    const item = rowOf(id);
+    if (!(await until(() => present(item), 3))) throw new Error(`the tools menu has no ${id}: ${JSON.stringify(await evaluate('[...document.querySelectorAll(".menu .menu-item")].map((i) => i.dataset.item)'))}`);
+    await tap(item);
+    await sleep(450);
+    const rows = await menuState();
+    await closeMenu();
+    return rows;
+  };
+  const viewport = async (w, h) => {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await sleep(450);
+    await fitCheck(w);
+  };
+
+  try {
+    await typeMark();
+    await screen("terminal-keep-readable", {
+      open: async () => {
+        await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(pane)}&lens=terminal` });
+        if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15))) throw new Error("the fixture's terminal did not come up");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .term-mount.keep"), 8))) throw new Error("keep mode did not mark the mount");
+        await sleep(900);
+        const mount = await mountState();
+        check(!!mount?.keep && mount.scrollWidth > mount.clientWidth + 1, `keep mode at the person's size does not scroll a 200-column grid sideways: ${JSON.stringify(mount)}`);
+        const menu = await readMenu();
+        check(menu.items["term-size-keep"]?.checked === "true", `keep is not the checked size row: ${JSON.stringify(menu.items["term-size-keep"])}`);
+        check(menu.items["term-larger"]?.hint === "12 px", `at 12 px on a 200-column grid the Larger text row hints ${JSON.stringify(menu.items["term-larger"]?.hint)}, not "12 px"`);
+        const shared = pass.lang === "ru" ? "Для всех, кто смотрит" : "For everyone watching";
+        const own = pass.lang === "ru" ? "Только этот экран" : "This view only";
+        const at = (label) => menu.order.indexOf(label);
+        check(at("H:" + shared) >= 0 && at("H:" + own) >= 0, `the View rows do not split shared from this-view choices in ${pass.lang}: ${JSON.stringify(menu.headings)}`);
+        check(
+          at("H:" + shared) < at("I:term-size-fit") && at("I:term-size-fit") < at("I:term-size-keep") && at("I:term-size-keep") < at("H:" + own) && at("H:" + own) < at("I:term-fit-lines") && at("I:term-fit-lines") < at("I:term-smaller") && at("I:term-smaller") < at("I:term-larger"),
+          `the View rows are out of order: ${JSON.stringify(menu.order)}`,
+        );
+        check(menu.items["term-size-fit"] && menu.items["term-size-keep"] && menu.items["term-fit-lines"] && menu.items["term-smaller"] && menu.items["term-larger"], "the terminal's View rows are missing");
+        check(sameGrid(await grid(), 200, 50), `opening the terminal in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        const bigger = await stepText("term-larger");
+        check(bigger.items["term-larger"]?.hint === "13 px", `Larger from 12 px hints ${JSON.stringify(bigger.items["term-larger"]?.hint)}, not "13 px"`);
+        check(bigger.items["term-fit-lines"]?.checked === "false", "Larger text turned Fit whole lines on");
+        check(sameGrid(await grid(), 200, 50), `Larger text in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        await choose("term-fit-lines");
+        const fitted = await readMenu();
+        check(fitted.items["term-fit-lines"]?.checked === "true", `Fit whole lines is not checked after picking it: ${JSON.stringify(fitted.items["term-fit-lines"])}`);
+        check(fitted.items["term-larger"]?.hint === "8 px", `with Fit whole lines on a 200-column grid the hint reads ${JSON.stringify(fitted.items["term-larger"]?.hint)}, not "8 px"`);
+        check(sameGrid(await grid(), 200, 50), `Fit whole lines in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        const stepped = await stepText("term-larger");
+        check(stepped.items["term-fit-lines"]?.checked === "false", "Larger text did not turn Fit whole lines off in keep");
+        check(stepped.items["term-larger"]?.hint === "9 px", `Larger from 8 px with Fit whole lines on hints ${JSON.stringify(stepped.items["term-larger"]?.hint)}, not "9 px"`);
+        check(sameGrid(await grid(), 200, 50), `stepping text from Fit whole lines changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        // a narrow fixture the desk resized: keep at the person's size leaves no sideways scroll
+        await sizeAsDesk(40, 20);
+        await sleep(900);
+        const narrow = await mountState();
+        check(!!narrow?.keep && narrow.scrollWidth <= narrow.clientWidth + 1, `a 40-column grid at keep does not fit the phone's width: ${JSON.stringify(narrow)}`);
+        const font = await evaluate(`JSON.parse(localStorage.getItem("remuda.termFont") ?? "null") ?? 12`);
+        const narrowMenu = await readMenu();
+        check(narrowMenu.items["term-larger"]?.hint === `${font} px`, `on the narrow fixture the hint reads ${JSON.stringify(narrowMenu.items["term-larger"]?.hint)}, not "${font} px"`);
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
+      close: async () => {
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-keep-find", {
+      open: async () => {
+        await tools();
+        const findRow = pass.lang === "ru" ? "в истории терминала" : "in the scrollback";
+        if (!(await pressMenuItem(findRow))) throw new Error("the tools menu offers no find in the scrollback");
+        if (!(await until(() => present(".find-row"), 4))) throw new Error("Find opened no row under the header");
+        await send("Input.insertText", { text: "READABLE" });
+        if (!(await until(() => evaluate(`/[1-9]/.test(document.querySelector(".find-count")?.textContent ?? "")`), 8)))
+          throw new Error(`the find counted no match in keep mode: ${JSON.stringify(await evaluate('document.querySelector(".find-count")?.textContent ?? ""'))}`);
+      },
+      expect: [".find-row .find-count"],
+      close: async () => {
+        await key("Escape", "Escape");
+        await until(async () => !(await present(".find-row")), 3);
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-fit-requested", {
+      open: async () => {
+        await sizeAsDesk(200, 50);
+        await choose("term-size-fit");
+        if (!(await until(async () => { const g = await grid(); return !!g && g.cols > 0 && g.cols < 200; }, 12)))
+          throw new Error(`picking fit did not resize the pane to the phone's grid: ${JSON.stringify(await grid())}`);
+        await sleep(400);
+        const menu = await readMenu();
+        check(menu.items["term-size-fit"]?.checked === "true" && menu.items["term-fit-lines"]?.checked === "false", "the View rows do not show fit chosen");
+        await choose("term-size-keep");
+        // the phone's fit viewer leaves and the desk's stays: the shared pane goes back to the desk's 200×50, and the
+        // phone's keep attach leaves it there
+        if (!(await waitGrid(200, 50))) throw new Error(`returning to keep did not leave the pane at the desk's grid: ${JSON.stringify(await grid())}`);
+        await sleep(2000);
+        check(sameGrid(await grid(), 200, 50), `after returning to keep the phone kept changing the pane's grid: ${JSON.stringify(await grid())}`);
+        check(await present(".lens-pane:not([hidden]) .xterm-screen"), "the terminal did not come back after returning to keep");
+        check(await present(".lens-pane:not([hidden]) .term-mount.keep"), "returning to keep did not put the mount back in keep");
+        check((await mountState())?.keep === true, "returning to keep left the mount unmarked");
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
+      close: async () => {
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-keybar", {
+      open: async () => {
+        for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932], [568, 320], [844, 390], [932, 430]]) {
+          await viewport(w, h);
+          const seen = await evaluate(`(() => {
+            const rows = [...document.querySelectorAll(".keybar .keybar-row")];
+            const keys = [...document.querySelectorAll(".keybar .key")];
+            const before = rows.map((row) => ({ scrolls: row.scrollWidth > row.clientWidth + 1, more: row.dataset.more ?? "" }));
+            const misses = [];
+            for (const key of keys) {
+              key.scrollIntoView({ block: "nearest", inline: "nearest" });
+              const r = key.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (!hit || !(hit === key || key.contains(hit))) misses.push(key.textContent.trim() || key.getAttribute("aria-label") || "?");
+            }
+            const bar = document.querySelector(".keybar")?.getBoundingClientRect();
+            return {
+              keys: keys.length,
+              groups: document.querySelectorAll('.keybar .keybar-group[role="group"][aria-label]').length,
+              before,
+              misses,
+              tops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
+              tall: bar ? Math.round(bar.height) : 0,
+              ctrlFirst: (rows[0]?.textContent ?? "").includes("^C"),
+            };
+          })()`);
+          check(seen.keys === 26, `at ${w}×${h} the key bar holds ${seen.keys} keys, not 26`);
+          check(seen.groups === 9, `at ${w}×${h} the key bar has ${seen.groups} named groups, not 9`);
+          check(seen.ctrlFirst, `at ${w}×${h} ^C is not in the first row`);
+          check(seen.misses.length === 0, `at ${w}×${h} keys are out of reach: ${JSON.stringify(seen.misses)}`);
+          check(seen.before.every((row) => !row.scrolls || row.more !== ""), `at ${w}×${h} a scrolling key row carries no edge cue: ${JSON.stringify(seen.before)}`);
+          check(seen.before.every((row) => row.scrolls || row.more === ""), `at ${w}×${h} a key row that fits carries an edge cue: ${JSON.stringify(seen.before)}`);
+          if (h <= 500) {
+            check(Math.abs(seen.tops[0] - seen.tops[1]) <= 2, `at ${w}×${h} the key bar's rows are not on one line: ${JSON.stringify(seen.tops)}`);
+            check(seen.tall <= 64, `at ${w}×${h} the key bar is ${seen.tall} px tall, not at most 64`);
+          }
+        }
+      },
+      expect: [".keybar"],
+      close: async () => {},
+    });
+
+    await screen("terminal-rotate", {
+      open: async () => {
+        const before = await grid();
+        for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
+          await viewport(w, h);
+          check(await present(".lens-pane:not([hidden]) .term-mount.keep"), `at ${w}×${h} the terminal left keep mode`);
+          const seen = await grid();
+          check(!!seen && !!before && seen.cols === before.cols && seen.rows === before.rows, `at ${w}×${h} rotating changed the pane's grid: ${JSON.stringify(before)} → ${JSON.stringify(seen)}`);
+        }
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep"],
+      close: async () => {},
+    });
+  } finally {
+    await closeMenu().catch(() => {});
+    await closeDesk();
+    await api("DELETE", `/api/sessions/${encodeURIComponent(ws.id)}?machine=local`).catch(() => {});
+    await evaluate(`(() => { for (const key of ["termFont", "fitLines", "sizeMode", "keybar", "minCols"]) { if (localStorage.getItem("remuda." + key) !== null) { localStorage.removeItem("remuda." + key); dispatchEvent(new StorageEvent("storage", { key: "remuda." + key })); } } })()`).catch(() => {});
+    await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true }).catch(() => {});
+    await sleep(250);
+    await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` }).catch(() => {});
+    await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15);
+    await sleep(400);
+  }
 }
 
 // ---- REM-46: separate the workspace navigation from the agent actions and reclaim the empty files rail ----
@@ -3880,6 +4161,17 @@ async function workspaceNavScreens() {
         check(await paneShown("viewer"), "a viewer link's Files button remounted the lens");
         await tap(".files-toggle");
         if (!(await until(async () => !(await present(".footprint")), 4))) failed("a viewer link's Files button did not close the rail");
+        // a viewer's Settings lists this device's sections alone, and the search finds none of the cockpit's
+        await palette("usage");
+        if (!(await until(() => present(".settings-dialog .settings-nav"), 6))) failed("a viewer's palette row for Usage opens no Settings");
+        check((await count(".settings-nav-group")) === 1, "a viewer's Settings does not list its one group");
+        check((await count('.settings-nav [role="tab"]')) === 3, "a viewer's Settings does not list the three device sections");
+        check(await evaluate(`[...document.querySelectorAll('.settings-nav [role="tab"]')].every((tab) => ["look", "sidebar", "general"].includes(tab.dataset.section))`), "a viewer's Settings lists a section beyond this device's");
+        await tap(".settings-find");
+        await send("Input.insertText", { text: "backups" });
+        if (!(await until(() => present(".settings-results-empty"), 3))) failed("a viewer's Settings does not say that no setting matches");
+        check((await count(".settings-hit")) === 0, "a viewer's search lists a cockpit setting");
+        await closeAll();
         // REM-60: a viewer sees the queue's reasons and opens a waiting row with nothing typed
         await sidebarOpen();
         if (!(await until(() => present(".needs-you .inbox-row .inbox-reason"), 6))) failed("a viewer link's Needs you row names no reason");
@@ -4689,14 +4981,160 @@ async function runPass() {
       close: async () => (i === 3 ? closeAll() : undefined),
     });
 
-  await screen("jira-list", { open: async () => palette("mode:jira"), expect: [".tasks-list .jira-row", ".jira-row .jira-key"] });
-  await screen("jira-detail", { open: async () => tap(".jira-row"), expect: [".jira-detail", ".jira-detail .md"], settle: 400 });
+  // ---- the Jira mode: the search first, the JQL behind Filter, the list's states, a long issue and the launch foot ----
+  const sessionsNow = async () => (await api("GET", "/api/roster")).machines.reduce((n, m) => n + (m.sessions?.length ?? 0), 0);
+  const sessionsBefore = await sessionsNow();
+  await setPref("jira.jql", "");
+  await setPref("jira.start", {});
+  // jiraField sets a controlled field the way typing does: its own value setter, then the input event React hears
+  const jiraField = (selector, text) =>
+    evaluate(`(() => { const field = document.querySelector(${JSON.stringify(selector)}); if (!field) return false; const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value").set.call(field, ${JSON.stringify(text)}); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const jiraRows = () => count(".tasks-list .jira-row:not(.is-skeleton)");
+  const jiraKeys = () => evaluate(`[...document.querySelectorAll(".tasks-list .jira-row .jira-key")].map((k) => k.textContent).join(",")`);
+  const jiraWords = () => evaluate(`(document.querySelector(".jira-filter-btn")?.textContent ?? "").trim()`);
+  const jiraEnter = async (jql) => {
+    await jiraField("#jira-filter textarea", jql);
+    await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+    await sleep(60);
+    await key("Enter", "Enter");
+  };
+  const jiraNotice = () => evaluate(`document.querySelector(".tasks-notice")?.textContent ?? ""`);
+  let jiraDefaultWords = "";
+
+  await screen("jira-list", {
+    open: async () => {
+      await tap('.rail-btn[aria-label="Jira"]');
+      if (!(await until(() => present(".jira-search input"), 8))) throw new Error("the Jira mode shows no search field");
+      if (!pass.phone) check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "the search field did not take the focus at a desk");
+      if (!(await until(async () => (await jiraRows()) === 3, 10))) throw new Error(`the Jira list shows ${await jiraRows()} rows, not 3`);
+      jiraDefaultWords = await jiraWords();
+      check((await evaluate(`document.querySelector(".jira-filter-btn")?.getAttribute("aria-expanded")`)) === "false", "the filter is open on entry");
+      check(!(await present(".jira-filter-dot")), "a custom filter shows though none is set");
+    },
+    expect: [".tasks-list .jira-row", ".jira-row .jira-row-meta", ".jira-filter-btn"],
+    close: async () => {},
+  });
+  await screen("jira-search-key", {
+    open: async () => {
+      await jiraField(".jira-search input", "rem-2");
+      if (!(await until(async () => (await jiraRows()) === 1 && (await jiraKeys()) === "REM-2", 8))) throw new Error(`searching rem-2 lists ${await jiraKeys()}`);
+      await tap(".jira-search .icon-btn");
+      if (!(await until(async () => (await jiraRows()) === 3, 8))) throw new Error(`clearing the search lists ${await jiraRows()} rows, not 3`);
+      check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "clearing the search left the focus away from it");
+    },
+    expect: [".tasks-list .jira-row"],
+    close: async () => {},
+  });
+  await screen("jira-search-text", {
+    open: async () => {
+      await jiraField(".jira-search input", "markdown parser");
+      if (!(await until(async () => (await jiraRows()) === 1 && (await jiraKeys()) === "REM-2", 8))) throw new Error(`searching the words lists ${await jiraKeys()}`);
+      await jiraField(".jira-search input", "zzzz-nothing");
+      if (!(await until(() => present(".tasks-list .empty-state"), 8))) throw new Error("a search with no match shows no empty state");
+      check(!(await present(".notice.error")), "a nothing-matches state shows under an error");
+      check((await jiraRows()) === 0, "rows stand beside the empty state");
+    },
+    expect: [".tasks-list .empty-state"],
+    settle: 400,
+    close: async () => {
+      await jiraField(".jira-search input", "");
+      await until(async () => (await jiraRows()) === 3, 8);
+    },
+  });
+  await screen("jira-filter", {
+    open: async () => {
+      await tap(".jira-filter-btn");
+      if (!(await until(() => present("#jira-filter textarea"), 4))) throw new Error("the Filter button opens no JQL field");
+      check(await evaluate(`document.activeElement === document.querySelector("#jira-filter textarea")`), "the JQL field did not take the focus");
+      check((await evaluate(`document.querySelector(".jira-filter-btn")?.getAttribute("aria-expanded")`)) === "true", "the Filter button does not say the filter is open");
+      await jiraEnter("project = REM ORDER BY key ASC");
+      if (!(await until(async () => (await present(".jira-filter-dot")) && (await jiraRows()) === 3, 8))) throw new Error("applying the JQL marks no custom filter");
+      check((await jiraWords()) !== jiraDefaultWords, `the Filter button still reads ${JSON.stringify(await jiraWords())} for a custom JQL`);
+      check((await count("#jira-filter .btn")) >= 1, "a custom JQL offers no Reset");
+    },
+    expect: ["#jira-filter textarea", ".jira-filter-dot"],
+    close: async () => {},
+  });
+  await screen("jira-invalid", {
+    open: async () => {
+      await jiraEnter("project = NOPE");
+      if (!(await until(() => present(".tasks-notice"), 8))) throw new Error("an invalid JQL shows no error");
+      check((await jiraNotice()).includes("NOPE"), `the error does not carry Jira's words: ${JSON.stringify(await jiraNotice())}`);
+      check((await count(".tasks-notice .jira-notice-actions .btn")) === 3, "the error notice does not offer Retry, Edit filter and Reset filter");
+      check((await jiraRows()) === 0, "rows stand under the error");
+      check(!(await present(".tasks-list .empty-state")), "a nothing-matches state shows under the error");
+    },
+    expect: [".tasks-notice.error"],
+    close: async () => {},
+  });
+  await screen("jira-down", {
+    open: async () => {
+      await jiraEnter("project = DOWN");
+      if (!(await until(async () => /503/.test(await jiraNotice()), 10))) throw new Error(`a down site shows no error naming 503: ${JSON.stringify(await jiraNotice())}`);
+      check(!(await present(".tasks-list .empty-state")), "a nothing-matches state shows under the error");
+    },
+    expect: [".tasks-notice.error"],
+    close: async () => {},
+  });
+  await screen("jira-reset", {
+    open: async () => {
+      // the notice's last button is Reset filter
+      await tap(".tasks-notice .jira-notice-actions .btn:last-child");
+      if (!(await until(async () => (await jiraRows()) === 3 && !(await present(".jira-filter-dot")), 8))) throw new Error("Reset filter did not return to the default list");
+      check((await jiraWords()) === jiraDefaultWords, `the Filter button still reads ${JSON.stringify(await jiraWords())} after Reset`);
+      check((await evaluate(`document.querySelector("#jira-filter textarea")?.value ?? ""`)) === "", "the JQL field still holds the old JQL after Reset");
+      // focus and leave the field: nothing old applies again
+      await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+      await evaluate(`document.querySelector("#jira-filter textarea")?.blur()`);
+      await sleep(400);
+      check((await jiraRows()) === 3 && !(await present(".jira-filter-dot")), "leaving the JQL field applied the old JQL again");
+      await tap(".jira-filter-btn");
+      if (!(await until(async () => !(await present("#jira-filter textarea")), 4))) throw new Error("the Filter button closes no disclosure");
+    },
+    expect: [".tasks-list .jira-row"],
+    close: async () => {},
+  });
+  await screen("jira-long", {
+    open: async () => {
+      await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].find((r) => r.querySelector(".jira-key")?.textContent === "REM-3")?.click()`);
+      if (!(await until(() => present(".jira-detail .md"), 8))) throw new Error("the long issue does not open");
+      await sleep(300);
+      check(await evaluate(`(() => { const d = document.querySelector(".jira-detail"); return !!d && d.scrollHeight > d.clientHeight + 1; })()`), "the long description does not overflow the panel");
+      const foot = await evaluate(`(() => { const b = document.querySelector(".jira-foot .btn.primary"); if (!b) return null; const r = b.getBoundingClientRect(); const d = document.querySelector(".jira-detail").getBoundingClientRect(); return { bottom: r.bottom, left: r.left, right: r.right, h: innerHeight, w: innerWidth, top: d.top, floor: d.bottom }; })()`);
+      check(foot && foot.bottom <= foot.h + 0.5 && foot.left >= 0 && foot.right <= foot.w + 0.5, `the launch button is not in the viewport: ${JSON.stringify(foot)}`);
+      if (pass.phone) check(foot && foot.top <= 0.5 && foot.floor >= foot.h - 0.5, `the phone's issue panel does not cover the screen: ${JSON.stringify(foot)}`);
+      check(await present(".jira-start-why"), "a missing repository pick shows no reason");
+      check(await evaluate(`document.querySelector(".jira-foot .btn.primary")?.disabled === true`), "Start agent is enabled with no repository chosen");
+      check(await evaluate(`document.querySelector(".jira-detail .tasks-detail-head .icon-btn:not(.tasks-close)")?.disabled === false`), "Open in Jira is disabled on a loaded issue");
+    },
+    expect: [".jira-detail .md", ".jira-foot"],
+    settle: 400,
+    close: async () => {},
+  });
+  await screen("jira-send-menu", {
+    open: async () => {
+      await tap(".jira-send");
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("Send to an agent opens no menu");
+      check((await count(".menu .menu-item")) === 2, `the Send menu offers ${await count(".menu .menu-item")} rows, not two`);
+      check(!(await present(".modal")), "the Send menu opened a dialog by itself");
+    },
+    expect: [".menu .menu-item"],
+    settle: 300,
+    close: async () => {
+      await key("Escape", "Escape");
+      await sleep(200);
+    },
+  });
   await screen("jira-start", {
     open: async () => {
+      // back to REM-1: the long issue above is open
+      await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].find((r) => r.querySelector(".jira-key")?.textContent === "REM-1")?.click()`);
+      if (!(await until(() => evaluate(`document.querySelector(".jira-detail .jira-title")?.textContent?.startsWith("Replace remuda's own task list") === true`), 6))) throw new Error("REM-1 does not open");
       // where the agent starts is the person's pick: nothing is preselected until one was saved for the issue's project
       await tap(".jira-place .sel");
       if (!(await until(() => present(".sel-pop .sel-opt"), 4))) failed("the Jira detail offers no repository to start in");
       await tap(".sel-pop .sel-opt");
+      if (!(await until(async () => !(await present(".jira-start-why")) && (await evaluate(`document.querySelector(".jira-foot .btn.primary")?.disabled === false`)), 4))) throw new Error("picking a repository leaves the reason up or Start agent disabled");
       // the checkout's fetch may leave an error toast over the actions (the seeded remote wants a login): it is put
       // away first, as a person would, so the press reaches the button under it
       await dismissNotice();
@@ -4713,8 +5151,13 @@ async function runPass() {
     },
     expect: [".modal"],
     settle: 600,
-    close: async () => {},
+    close: async () => {
+      // the dialog is closed without pressing Create
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal")), 4))) failed("Escape does not close the worktree dialog");
+    },
   });
+  check((await sessionsNow()) === sessionsBefore, `a Jira flow started a workspace: ${sessionsBefore} → ${await sessionsNow()}`);
   await screen("review", { open: async () => palette("mode:review"), expect: [".queue-head", ".queue-item .risk-chip.is-high", ".queue-item .collide-mark"] });
   await screen("code", { open: async () => palette("mode:code"), expect: [".code-mode"] });
 
@@ -4815,23 +5258,67 @@ async function runPass() {
       if (!(await until(() => present(".settings-pane .settings-section"), 6))) return failed("Settings shows no section");
       check((await count(".settings-nav [role=tab]")) === 12, "Settings does not list its twelve sections");
       check((await count('.settings-nav [role=tab][aria-selected="true"]')) === 1 && (await count(".settings-dialog .settings-section")) === 1, "Settings does not show one section, the one picked in its list");
+      check((await count(".settings-nav-group")) === 5, "Settings does not group its sections in five groups");
+      check(await evaluate(`[...document.querySelectorAll(".settings-nav-scope")].length === 5 && [...document.querySelectorAll(".settings-nav-scope")].every((el) => el.textContent.trim().length > 0)`), "Settings does not say each group's scope");
+      check(await evaluate(`document.querySelector(".settings-pane .settings-scope")?.textContent.trim().length > 0`), "Settings does not say the section's scope in its pane");
+      if (pass.phone) {
+        check(await evaluate(`(() => { const d = document.querySelector(".settings-dialog").getBoundingClientRect(); return d.width >= innerWidth - 1 && d.height >= innerHeight - 1; })()`), "Settings does not fill a phone's screen");
+        check(await present('.settings-body[data-view="section"]'), "a phone does not open Settings on a section");
+        check((await evaluate("document.activeElement?.id")) === "settings-pane", "a phone does not put the focus in the section it opened");
+      } else {
+        check(await evaluate(`document.activeElement?.getAttribute("role") === "tab" && document.activeElement?.getAttribute("aria-selected") === "true"`), "a desk does not put the focus on the section on screen");
+      }
     },
-    expect: [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
+    expect: pass.phone ? [".settings-pane .settings-section"] : [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
+    close: async () => {},
+  });
+  await screen("settings-preview", {
+    open: async () => {
+      await settingsSection("look");
+      if (!(await until(() => present(".theme-preview"), 3))) return failed("Settings › Look draws no sample of the theme");
+      const same = await evaluate(`(() => {
+        const el = document.querySelector(".theme-preview");
+        const want = getComputedStyle(document.documentElement).getPropertyValue("--ctp-mantle").trim();
+        const probe = document.createElement("span");
+        probe.style.background = want;
+        document.body.append(probe);
+        const wantRgb = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(el).backgroundColor === wantRgb;
+      })()`);
+      check(same, "the sample chat's ground is not the theme's mantle");
+    },
+    expect: [".theme-preview"],
     close: async () => {},
   });
   await screen("settings-themes", {
     open: async () => {
       await settingsSection("look");
-      await evaluate(`document.querySelector('.settings-dialog .settings-themes')?.scrollIntoView({ block: "start" })`);
-      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 21, "Settings › Look does not offer eleven dark and ten light themes");
-      const outside = await evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
-      check(outside.length === 0, `theme cards that do not fit the dialog: ${outside.join(", ")}`);
+      check((await count(".settings-dialog .theme-card")) === 0, "Settings › Look draws a theme gallery before its row is pressed");
+      check((await evaluate(`document.querySelector(".look-mode-switch [aria-checked='true']")?.dataset.mode`)) === pass.look.theme, `the look's mode switch does not show ${pass.look.theme}`);
+      const fit = () =>
+        evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
+      await tap('.look-pick[aria-controls="look-dark"]');
+      if (!(await until(async () => (await count(".settings-dialog #look-dark .theme-card")) === 11, 3))) return failed("the dark theme row does not open its eleven cards");
+      check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "true"`), "the dark theme row does not say it is open");
+      const darkOutside = await fit();
+      check(darkOutside.length === 0, `dark theme cards that do not fit the dialog: ${darkOutside.join(", ")}`);
+      await tap('.look-pick[aria-controls="look-light"]');
+      if (!(await until(async () => (await count(".settings-dialog #look-light .theme-card")) === 10, 3))) return failed("the light theme row does not open its ten cards");
+      check((await count(".settings-dialog #look-dark .theme-card")) === 0, "opening the light theme's gallery leaves the dark one open");
+      check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "false"`), "the dark theme row still says it is open");
+      const lightOutside = await fit();
+      check(lightOutside.length === 0, `light theme cards that do not fit the dialog: ${lightOutside.join(", ")}`);
+      if (pass.look.theme === "dark") await tap('.look-pick[aria-controls="look-dark"]');
       const picked = pass.look["theme.dark"] ?? pass.look["theme.light"];
       check(await present(`.theme-card.on[data-flavor="${picked}"][aria-checked="true"]`), `the ${picked} card is not the one picked`);
       const other = pass.look.theme === "dark" ? "dracula" : "github-light";
+      const before = await evaluate(`getComputedStyle(document.querySelector(".theme-preview")).backgroundColor`);
       await evaluate(`document.querySelector('.theme-card[data-flavor="${other}"]')?.scrollIntoView({ block: "center" })`);
       await tap(`.theme-card[data-flavor="${other}"]`);
       if (!(await until(async () => (await evaluate("document.documentElement.dataset.flavor")) === other, 3))) failed(`a tap on the ${other} card did not dress the page in it`);
+      const after = await evaluate(`getComputedStyle(document.querySelector(".theme-preview")).backgroundColor`);
+      check(after !== before, "the sample chat does not change with the theme");
       await evaluate(`document.querySelector('.theme-card[data-flavor="${picked}"]')?.scrollIntoView({ block: "center" })`);
       await tap(`.theme-card[data-flavor="${picked}"]`);
       if (!(await until(async () => (await evaluate("document.documentElement.dataset.flavor")) === picked, 3))) failed(`a tap on the ${picked} card did not dress the page back`);
@@ -4839,6 +5326,86 @@ async function runPass() {
     expect: [".settings-dialog .theme-card.on"],
     close: async () => {},
   });
+  await screen("settings-search", {
+    open: async () => {
+      if (pass.phone) {
+        check(await present('.settings-body[data-view="section"]'), "a phone does not open Settings on a section before the search");
+        await tap(".settings-find-btn");
+        if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) return failed("Find does not show the settings index");
+        check(await evaluate(`document.activeElement?.classList.contains("settings-find")`), "Find does not put the focus in the search field");
+      } else {
+        await tap(".settings-find");
+        if (!(await until(() => evaluate(`document.activeElement?.classList.contains("settings-find")`), 2))) return failed("the search field does not take the focus");
+      }
+      const word = pass.lang === "ru" ? "размер текста" : "text size";
+      const want = pass.lang === "ru" ? "Размер текста" : "Text size";
+      await send("Input.insertText", { text: word });
+      if (!(await until(async () => (await count('.settings-hit[data-section="look"]')) >= 1, 3))) return failed(`searching "${word}" finds no look setting`);
+      check(await evaluate(`document.querySelector(".settings-hit")?.dataset.section === "look" && document.querySelector(".settings-hit-name")?.textContent === ${JSON.stringify(want)}`), `the first result is not the ${want} setting`);
+      if (pass.phone) await tap(".settings-hit");
+      else await key("Enter", "Enter");
+      if (!(await until(() => evaluate(`!!document.querySelector(".settings-pane .is-found")`), 4))) return failed(`choosing the ${want} result does not mark its row`);
+      if (pass.phone && !(await until(() => present('.settings-body[data-view="section"]'), 3))) failed("choosing a result on a phone does not open its section");
+      check(await evaluate(`document.querySelector(".settings-pane .look-settings") !== null`), "choosing the text size result does not show the Look section");
+      const found = await evaluate(`(() => {
+        const el = document.querySelector(".settings-pane .is-found");
+        if (!el) return null;
+        const r = el.getBoundingClientRect(), p = document.querySelector(".settings-pane").getBoundingClientRect();
+        return { text: el.textContent ?? "", inside: r.top >= p.top - 1 && r.bottom <= p.bottom + 1, focused: document.activeElement === el || el.contains(document.activeElement) };
+      })()`);
+      check(!!found && found.text.includes(want), `the row the search marks does not read ${want}`);
+      check(!!found && found.inside, "the row the search marks is not inside the pane's visible part");
+      check(!!found && found.focused, "the row the search marks does not take the focus");
+      if (pass.lang === "ru") {
+        if (pass.phone) await tap(".settings-find-btn");
+        else await tap(".settings-find");
+        if (!(await until(() => evaluate(`document.activeElement?.classList.contains("settings-find")`), 3))) return failed("the search field does not take the focus again");
+        await send("Input.insertText", { text: "density" });
+        if (!(await until(async () => (await count('.settings-hit[data-section="look"]')) >= 1, 3))) failed('searching "density" in a Russian page finds no look setting');
+      }
+    },
+    expect: [".settings-dialog"],
+    close: async () => {},
+  });
+  await screen("settings-search-empty", {
+    open: async () => {
+      if (pass.phone && (await present('.settings-body[data-view="section"]'))) await tap(".settings-find-btn");
+      if (!(await until(() => present(".settings-find"), 3))) return failed("Settings shows no search field");
+      const value = () => evaluate(`document.querySelector(".settings-find")?.value ?? ""`);
+      if ((await value()) !== "") {
+        await evaluate(`document.querySelector(".settings-find").focus()`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => (await value()) === "", 2))) failed("Escape does not clear the search field");
+      }
+      check(await present(".settings-dialog"), "Escape on a search with words closed Settings");
+      await tap(".settings-find");
+      await send("Input.insertText", { text: "zzzzq" });
+      if (!(await until(() => present(".settings-results-empty"), 3))) return failed("a query nothing matches shows no word of it");
+      check((await count('.settings-results [role="option"], .settings-hit')) === 0, "a query nothing matches still lists results");
+      check(await evaluate(`document.querySelector(".settings-nav")?.hidden === true && !document.querySelector(".settings-nav")?.getBoundingClientRect().width`), "the groups stay drawn under a query nothing matches");
+      await key("Escape", "Escape");
+      if (!(await until(async () => (await value()) === "", 3))) failed("Escape does not clear a query that matches nothing");
+      check(await present(".settings-dialog"), "Escape on the empty result closed Settings");
+      check(await present(".settings-nav .settings-nav-group"), "clearing the query brings the groups back");
+    },
+    expect: [".settings-dialog"],
+    close: async () => {},
+  });
+  if (pass.phone)
+    await screen("settings-index", {
+      open: async () => {
+        await settingsSection("look");
+        await tap(".settings-back");
+        if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) return failed("Back does not show the settings index");
+        const shown = await evaluate(`document.querySelector(".settings-nav [role=tab][aria-selected='true']")?.id`);
+        check(!!shown && (await evaluate("document.activeElement?.id")) === shown, "Back does not put the focus on the current section's row");
+        check(await evaluate(`(() => { const side = document.querySelector(".settings-side"); return side.scrollWidth <= side.clientWidth + 1; })()`), "the settings index scrolls sideways");
+        const cut = await evaluate(`[...document.querySelectorAll(".settings-nav-label")].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`);
+        check(Array.isArray(cut) && cut.length === 0, `the settings index cuts the labels: ${(cut ?? []).join(", ")}`);
+      },
+      expect: [".settings-find", ".settings-nav-group", ".settings-nav-go"],
+      close: async () => {},
+    });
   const sections = (await evaluate(`[...document.querySelectorAll('.settings-nav [role=tab]')].map((tab) => tab.dataset.section)`)) ?? [];
   for (const id of sections)
     await screen(`settings-section-${id}`, {

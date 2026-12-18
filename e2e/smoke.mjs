@@ -174,6 +174,13 @@ try {
     return present(".jira-detail");
   }, 10);
   step("the Jira detail opens");
+  // the search first: a key finds its one issue
+  await evaluate(`(() => { const field = document.querySelector(".jira-search input"); if (!field) return false; field.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "rem-1"); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await until("the search narrows to the one issue asked for", async () => {
+    const rows = await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].map((r) => r.querySelector(".jira-key")?.textContent)`);
+    return Array.isArray(rows) && rows.length === 1 && rows[0] === "REM-1";
+  }, 10);
+  step("the Jira search finds an issue by its key");
 
   const closed = workspace.id;
   await api("DELETE", `/api/sessions/${encodeURIComponent(closed)}?machine=local`);
