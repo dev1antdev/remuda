@@ -1,5 +1,14 @@
 # web/src/features/chat
 
+- `web/src/features/chat/ChatStatus.tsx` (+ `statusWords.ts`, tested) — **what a screen
+  reader hears of the turn**: the chat's one hidden `role="status"` region,
+  empty at mount, saying on a change only the spinner's verb (kept across a
+  read that drops it; "Working…" when the screen names none), "The agent is
+  waiting for an answer." and "The agent finished." — never the time or
+  tokens. `ProgressLine` and `ShellsLine` show their clocks outside every live
+  region (the shells count alone is one), and the activity ribbon's `aria-live`
+  says only the stretch a press picked.
+
 - `web/src/features/chat/attachments.ts` — `useAttachments` (upload at
   once, chips with thumbnails; `restore` brings back a kept draft's
   uploaded files via `fileUrl`, flags a missing one through `fsStat`);

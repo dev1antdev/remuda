@@ -2051,7 +2051,10 @@ a new workspace, tab or worktree, a rename, the files
 rail, the panels. The liveliest agents come first, the current one is
 marked; ↑ ↓ move, ↵ runs, Esc closes. The last row searches every
 conversation for what you typed. **?** opens the keyboard sheet: every
-key the page answers, in groups. **Alt+N** goes to the next agent that
+key the page answers, in groups. On the header's lenses **← →**, **Home**
+and **End** move the focus and **↵** or **Space** opens the lens; a running
+turn, a question and the finish are announced without reading its ticking
+clock. **Alt+N** goes to the next agent that
 needs you — a question open, a watchdog note, a finish you have not
 looked at — round and round in the sidebar's order, the agent opening
 on its chat. **Alt+]** and

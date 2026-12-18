@@ -39,6 +39,8 @@ export const Ribbon = memo(function Ribbon({ turns, status, dir, unread, onJump,
   const model = useMemo(() => ribbon(turns, { now, live }), [turns, now, live]);
   const [hover, setHover] = useState<string | null>(null);
   const [held, setHeld] = useState<string | null>(null);
+  // spoken is the stretch a press picked or cleared: the live region says it once, never what the pointer rests on or the tick moved
+  const [spoken, setSpoken] = useState("");
   const svg = useRef<SVGSVGElement>(null);
   const shown = model.stretches.find((s) => s.key === (held ?? hover)) ?? null;
   const span = model.now - model.from || 1;
@@ -47,14 +49,18 @@ export const Ribbon = memo(function Ribbon({ turns, status, dir, unread, onJump,
     const box = svg.current?.getBoundingClientRect();
     return box && box.width > 0 ? stretchAt(model, (e.clientX - box.left) / box.width, box.width) : null;
   };
+  const hold = (s: Stretch | null) => {
+    setHeld(s?.key ?? null);
+    setSpoken(s ? [saysItself(s) ? "" : toneWords(s.tone), stretchWords(s, model.now, dir, unread)].filter(Boolean).join(" · ") : "");
+  };
   const onKey = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
-      setHeld(stepFrom(model, held, e.key === "ArrowRight" ? 1 : -1)?.key ?? null);
+      hold(stepFrom(model, held, e.key === "ArrowRight" ? 1 : -1));
     } else if (e.key === "Escape" && held) {
       e.stopPropagation();
-      setHeld(null);
+      hold(null);
     } else if (e.key === "Enter" && shown?.turn && onJump) onJump(shown.turn);
   };
   const base = model.stretches.filter((s) => !s.call);
@@ -76,7 +82,7 @@ export const Ribbon = memo(function Ribbon({ turns, status, dir, unread, onJump,
         className="ribbon-track"
         tabIndex={0}
         role="group"
-        aria-label={t("What the agent did in the last 30 minutes: {turn}. The arrow keys walk it.", { turn: turnWords(model.turn) })}
+        aria-label={t("What the agent did in the last 30 minutes. The arrow keys walk it.")}
         onKeyDown={onKey}
         onBlur={() => setHover(null)}
       >
@@ -88,7 +94,7 @@ export const Ribbon = memo(function Ribbon({ turns, status, dir, unread, onJump,
           onPointerLeave={() => setHover(null)}
           onClick={(e) => {
             const s = under(e);
-            setHeld(s && s.key !== held ? s.key : null);
+            hold(s && s.key !== held ? s : null);
           }}
         >
           <line className="ribbon-grid" x1={UNITS / 3} x2={UNITS / 3} y1={0} y2={10} vectorEffect="non-scaling-stroke" />
@@ -102,7 +108,10 @@ export const Ribbon = memo(function Ribbon({ turns, status, dir, unread, onJump,
             ))}
         </svg>
       </div>
-      <div className="ribbon-line" aria-live="polite">
+      <span className="sr-only" aria-live="polite">
+        {spoken}
+      </span>
+      <div className="ribbon-line">
         {shown ? (
           <span className={`ribbon-named is-${shown.tone}${shown.call ? " is-call" : ""}`}>
             <Icon name={TONE_ICONS[shown.tone]} size={12} />
