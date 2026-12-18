@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { drawnOn, legibleFor, legibleRules, lift, MIN_CONTRAST, mix, TINTED_ROWS, TOKEN_SLOTS } from "./legible";
-import { contrast, FLAVORS, swatches, type Flavor } from "./theme";
+import { drawnOn, INK_FLOOR, inkGrounds, inkRules, inks, legibleFor, legibleRules, lift, MIN_CONTRAST, mix, readable, TINTED_ROWS, TOKEN_SLOTS } from "./legible";
+import { ACCENTS, contrast, FLAVORS, swatches, themeOf, type Accent, type Flavor } from "./theme";
 
 const flavors = Object.keys(FLAVORS) as Flavor[];
 
@@ -35,5 +35,58 @@ describe("legible colours on tinted rows", () => {
     expect(rules).toMatch(/\.fv-diff \.add \.hl-\w+ \{ color: #[0-9a-f]{6}; \}/);
     expect(rules.split("\n").every((line) => /^[.\w -]+ \{ color: #[0-9a-f]{6};( opacity: 1;)? \}$/.test(line))).toBe(true);
     expect(legibleFor("latte")).toBe(legibleFor("latte"));
+  });
+});
+
+describe("the readable inks of a theme", () => {
+  it("gives every accent slot and the dim text an ink at 4.5:1 on every ground it sits on, in every theme", () => {
+    const short: string[] = [];
+    for (const flavor of flavors) {
+      const all = inks(flavor);
+      for (const slot of ACCENTS)
+        for (const ground of inkGrounds(flavor, slot)) {
+          const ratio = contrast(all[slot], ground);
+          if (ratio < INK_FLOOR) short.push(`${flavor} ${slot} on ${ground}: ${ratio.toFixed(2)}`);
+        }
+      for (const ground of inkGrounds(flavor)) {
+        const ratio = contrast(all.subtext0, ground);
+        if (ratio < INK_FLOOR) short.push(`${flavor} subtext0 on ${ground}: ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("never inks in pure black or white, and moves each one only as far as it must", () => {
+    for (const flavor of flavors) {
+      const c = swatches(flavor);
+      const all = inks(flavor);
+      const toward = themeOf(flavor) === "light" ? "#000000" : "#ffffff";
+      for (const slot of [...ACCENTS, "subtext0"] as const) {
+        expect(all[slot], `${flavor} ${slot}`).not.toMatch(/^#(000000|ffffff)$/);
+        const original = c[slot];
+        if (all[slot] === original) continue;
+        const target = slot === "subtext0" ? c.text : toward;
+        const steps = Array.from({ length: 21 }, (_, step) => mix(target, original, step / 20));
+        const at = steps.indexOf(all[slot]);
+        expect(at, `${flavor} ${slot}: ${all[slot]} is a twentieth step from ${original}`).toBeGreaterThan(0);
+        const grounds = inkGrounds(flavor, slot === "subtext0" ? undefined : slot);
+        expect(grounds.some((ground) => contrast(steps[at - 1]!, ground) < INK_FLOOR), `${flavor} ${slot}: a twentieth less of ${original} would have read`).toBe(true);
+      }
+    }
+  });
+
+  it("readable keeps a colour that reads, and lifts only far enough on several grounds", () => {
+    expect(readable("#ffffff", ["#000000"], "#000000")).toBe("#ffffff");
+    const lifted = readable("#555555", ["#000000", "#202020"], "#ffffff");
+    expect(contrast(lifted, "#000000")).toBeGreaterThanOrEqual(INK_FLOOR);
+    expect(contrast(lifted, "#202020")).toBeGreaterThanOrEqual(INK_FLOOR);
+    expect(lifted).not.toBe("#555555");
+  });
+
+  it("writes the theme's inks as one data-flavor rule, first in what the theme's style element carries", () => {
+    const rule = inkRules("latte");
+    expect(rule).toMatch(/^:root\[data-flavor="latte"\] \{( --ctp-[a-z0-9]+-ink: #[0-9a-f]{6};){15} \}$/);
+    for (const slot of [...ACCENTS, "subtext0"]) expect(rule).toContain(`--ctp-${slot}-ink: ${inks("latte")[slot as Accent | "subtext0"]};`);
+    expect(legibleFor("latte").split("\n")[0]).toBe(rule);
   });
 });
