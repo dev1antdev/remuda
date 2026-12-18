@@ -9,6 +9,7 @@ import { Icon, Notice } from "@/ui";
 import { fetchCommit, type OutCommit, type Outgoing, type ReviewFile } from "./api";
 import type { RowLook } from "./Diff";
 import { outgoingTitle } from "./scope";
+import { commitKey } from "./selection";
 
 export function OutgoingCommits({ machineId, dir, outgoing, fileRow }: {
   machineId: string;
@@ -58,7 +59,7 @@ function CommitFiles({ machineId, dir, commit, fileRow }: { machineId: string; d
       {view.files.map((changed) =>
         fileRow(
           { path: changed.path, added: changed.added, removed: changed.removed, fresh: false },
-          { key: `commit-${commit.sha}:${changed.path}`, stat: { added: changed.added, removed: changed.removed, binary: changed.binary }, letter: changed.status, from: { commit: commit.sha } },
+          { key: commitKey(commit.sha, changed.path), stat: { added: changed.added, removed: changed.removed, binary: changed.binary }, letter: changed.status },
         ),
       )}
     </div>

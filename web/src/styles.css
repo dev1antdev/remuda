@@ -1595,8 +1595,7 @@ input[type="checkbox"]:hover:not(:checked) {
 /* the segmented control: a well with one raised segment */
 .lens-switch,
 .fv-tabs,
-.tasks-view,
-.review-scope {
+.tasks-view {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1608,8 +1607,7 @@ input[type="checkbox"]:hover:not(:checked) {
 
 .lens-switch button,
 .fv-tabs button,
-.tasks-view button,
-.review-scope button {
+.tasks-view button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1628,15 +1626,13 @@ input[type="checkbox"]:hover:not(:checked) {
 
 .lens-switch button:hover,
 .fv-tabs button:hover,
-.tasks-view button:hover,
-.review-scope button:hover {
+.tasks-view button:hover {
   color: var(--fg);
 }
 
 .lens-switch button.on,
 .fv-tabs button.on,
-.tasks-view button.on,
-.review-scope button.on {
+.tasks-view button.on {
   background: var(--bg-active);
   color: var(--fg);
   box-shadow: var(--shadow-sm);
@@ -6376,61 +6372,322 @@ ul.pick-list {
   min-height: 0;
 }
 
+/* one row at every width: what it compares (or on a narrow lens the picker's count), the counts, the branch, the
+   keys on a wide lens, and the ··· menu of words */
 .review-head {
   container: review-head / inline-size;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: var(--sp-8);
+  min-width: 0;
+  padding: var(--sp-8) var(--sp-12);
   border-bottom: 1px solid var(--line);
   background: var(--bg-raised);
 }
 
-.review-title {
-  flex: 1 1 260px; /* narrower than this, the buttons go to a row of their own */
+.review-scope-pick,
+.review-picker-pick {
+  padding: 0 var(--sp-8);
+}
+
+.review-scope-pick {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.review-picker-pick {
+  flex: 0 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  overflow: hidden;
 }
 
 .review-branch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 600;
   font-family: var(--mono);
   font-size: var(--fs-13);
 }
 
+.review-branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-head .review-counts {
+  flex: 0 0 auto;
+  font-size: var(--fs-13);
+}
+
+.review-head .review-keys {
+  flex: 0 0 auto;
+}
+
+.review-head .review-more {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
 .review-sub {
+  display: block;
   color: var(--fg-dim);
   font-size: var(--fs-12);
 }
 
-.review-seen {
-  height: var(--ctl-sm);
+/* the lens's two halves: the list column beside the selected file on a wide lens, the detail alone on a narrow one */
+.review-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.review-nav {
+  flex: 0 0 300px;
+  width: 300px;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-12) var(--sp-24);
+  border-right: 1px solid var(--line);
+}
+
+.review-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* the possible-secret warning, the collisions and the second opinion stay above the diff and never scroll with it */
+.review-risks {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  min-width: 0;
+  min-height: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-8) var(--sp-12) 0;
+}
+
+.review-risks > * {
+  flex-shrink: 0;
+}
+
+.review-risk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-12);
+  min-width: 0;
+}
+
+.review-risk-toggle {
+  min-width: 0;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: var(--fs-13);
+  color: var(--fg);
+}
+
+.review-risk-toggle.is-collisions.is-lines {
+  color: var(--amber-ink);
+}
+
+.review-risk-toggle.is-opinion {
+  flex-wrap: nowrap;
+}
+
+.review-risk-opinion-title {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--blue-ink);
+}
+
+.review-risk-opinion-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+}
+
+.review-risk-toggle.is-opinion.running .review-risk-opinion-words {
+  animation: pulse 1.6s var(--ease) infinite;
+}
+
+/* a narrow lens keeps the collisions and the second opinion on one line: the reviewer's name and its count */
+.review.is-narrow .review-risk-row {
+  flex-wrap: nowrap;
+}
+
+.review.is-narrow .review-risk-toggle.is-opinion {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.review.is-narrow .review-risk-opinion-lead {
+  display: none;
+}
+
+.review.is-narrow .review-risk-toggle.is-collisions {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* a narrow lens trims the outer padding and gaps so the changed lines sit under the risk strip in view */
+.review.is-narrow .review-head {
+  padding-top: var(--sp-4);
+  padding-bottom: var(--sp-4);
+}
+
+.review.is-narrow .review-risks {
+  padding-top: var(--sp-4);
+}
+
+.review.is-narrow .review-detail {
+  gap: var(--sp-4);
+  padding-top: var(--sp-4);
+}
+
+.review-risk-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.review-risk-panel[hidden] {
+  display: none;
+}
+
+/* the Claude Code settings warning: a title and where, its remediation unfolded by How to fix */
+.review-secret {
+  padding: var(--sp-4) var(--sp-8);
+}
+
+.review-secret .review-secret-title {
+  display: block;
+  font-weight: 600;
+}
+
+.review-secret .review-secret-where {
+  display: block;
+  font-family: var(--mono);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.review-secret .review-secret-details {
+  display: block;
+  margin-top: var(--sp-4);
+  color: var(--fg);
+}
+
+.review-secret-fix {
+  margin-top: var(--sp-4);
+  padding-left: 0;
+  padding-right: 0;
+  white-space: nowrap;
+}
+
+/* the selected file beside the list: its head, the notes and its diff scroll together inside their own box, and a
+   long line scrolls sideways in the diff alone */
+.review-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12) var(--sp-24);
+}
+
+.review-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  min-width: 0;
+  min-height: var(--ctl);
+}
+
+.review-file-collision {
+  flex: 0 0 auto;
+  padding: var(--sp-4) var(--sp-8);
+  font-size: var(--fs-12);
+  line-height: 1.35;
+}
+
+.review-detail-path {
+  flex: 1 1 auto;
+  min-width: 8ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
   font-size: var(--fs-13);
 }
 
-.review-seen:disabled {
-  opacity: 0.4;
-  cursor: default;
-  filter: none;
+.review-detail-kind,
+.review-detail-head .review-counts,
+.review-viewed,
+.review-viewed-mark {
+  flex: 0 0 auto;
 }
 
-.review-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 14px 24px;
-  display: flex;
-  flex-direction: column;
+.review-viewed {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
+.review-viewed[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.review-viewed-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-dim);
+}
+
+/* on a narrow lens the head saves its room for the path, the Viewed toggle and the buttons: the side and the counts
+   stand in the file list behind the picker */
+.review.is-narrow .review-detail-kind,
+.review.is-narrow .review-detail-head .review-counts {
+  display: none;
+}
+
+.review-picker {
+  width: min(420px, calc(100vw - 16px));
+  gap: var(--sp-8);
+  padding: var(--sp-12);
+}
+
 /* a flex item with its own overflow has no minimum height: without this the files, turns and hits would be squeezed to fit the screen instead of scrolling */
-.review-body > *,
+.review-nav > *,
+.review-picker > *,
+.review-main > *,
+.review-detail > *,
 .chat-log > *,
 .search-list > *,
 .tasks-detail > * {
@@ -6491,14 +6748,18 @@ ul.pick-list {
 }
 
 .review-file {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-raised);
+  border-radius: var(--r-sm);
   overflow: hidden;
 }
 
-.review-file.open {
-  border-color: var(--line-strong);
+.review-file:hover {
+  background: var(--bg-hover);
+}
+
+.review-file.on,
+.review-file.on:hover {
+  background: var(--bg-input);
+  box-shadow: var(--shadow-sm);
 }
 
 .review-file-row {
@@ -6515,20 +6776,16 @@ ul.pick-list {
 .review-file-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-height: 34px;
-  padding: 0 10px 0 8px;
+  padding: 0 6px 0 8px;
   border: 0;
   background: none;
   color: var(--fg);
   text-align: left;
   font-size: var(--fs-13);
   transition: background var(--fast) var(--ease);
-}
-
-.review-file-head:hover {
-  background: var(--bg-hover);
 }
 
 .review-dot {
@@ -6568,7 +6825,7 @@ ul.pick-list {
 .review-tag {
   font-size: var(--fs-11);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 99px;
   background: var(--green-soft);
   color: var(--green-ink);
@@ -6828,8 +7085,6 @@ ul.pick-list {
 }
 
 .review-draft-bar {
-  position: sticky;
-  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6837,7 +7092,17 @@ ul.pick-list {
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--bg-raised);
-  box-shadow: var(--shadow-md);
+}
+
+.review-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctl-sm);
+  font-size: var(--fs-13);
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .review-draft-count {
@@ -11471,6 +11736,9 @@ body:has(.status-bar) .toasts {
     display: none;
   }
 }
+.review.is-narrow .review-keys {
+  display: none;
+}
 @media (pointer: coarse) {
   .review-keys {
     display: none;
@@ -15692,14 +15960,6 @@ button.pr-line:hover {
   color: var(--amber-ink);
 }
 
-.review-settings {
-  flex: 1 0 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 /* Triggers: a rule switched off, its fields side by side, the pattern in the monospace face, what a test matched */
 .trigger-row.is-off .trigger-row-text strong {
   color: var(--fg-dim);
@@ -15846,23 +16106,6 @@ button.pr-line:hover {
 
 /* ---- the Changes lens as a client of the repository (features/review/ChangeGroups, CommitBox, OutgoingCommits,
    ConflictView): the groups after better-changes, a row's counts giving way to its buttons, the tree, the commit box ---- */
-.review-title-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.review-scope {
-  padding: 2px;
-}
-
-.review-scope button {
-  height: 22px;
-  padding: 0 10px;
-  font-size: var(--fs-12);
-}
-
 .review-base-line {
   display: flex;
   align-items: center;
@@ -15931,7 +16174,7 @@ button.pr-line:hover {
 /* a tree row's depth: the head and a folder's row step in by it */
 .review-file-head,
 .review-folder {
-  padding-left: calc(8px + var(--depth, 0) * 16px);
+  padding-left: calc(8px + var(--depth, 0) * 12px);
 }
 
 .review-folder {
@@ -16014,7 +16257,7 @@ button.pr-line:hover {
 .review-letter {
   flex: 0 0 auto;
   min-width: 12px;
-  margin: 0 4px;
+  margin: 0 2px;
   font-family: var(--mono);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -16048,10 +16291,6 @@ button.pr-line:hover {
 
 .review-file.conflict .review-path {
   min-width: 6ch;
-}
-
-.review-file.conflict {
-  border-color: var(--red-ring);
 }
 
 /* the commit box, at the foot of the files: a message growing to eight rows, Commit | ▾, its reason or its hint */

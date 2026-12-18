@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffRow } from "./hunks";
-import { addressOf, adoptedText, asksPerson, byFile, headWords, offRows, onRow, openComments, placeComments, reviewerFor, subWords, unlisted, whereWords, type Opinion, type OpinionComment } from "./opinion";
+import { addressOf, adoptedText, asksPerson, byFile, headWords, offRows, onRow, openComments, placeComments, reviewerFor, unlisted, whereWords, type Opinion, type OpinionComment } from "./opinion";
 
 const comment = (id: number, path: string, line: number, more: Partial<OpinionComment> = {}): OpinionComment => ({ id, path, line, text: `note ${id}`, ...more });
 const row = (kind: DiffRow["kind"], oldLine: number | null, newLine: number | null): DiffRow => ({ kind, oldLine, newLine, text: `${kind === "add" ? "+" : kind === "del" ? "-" : " "}x` }) as DiffRow;
@@ -67,14 +67,6 @@ describe("the words", () => {
     expect(headWords(opinion(), "Codex")).toBe("Codex found nothing to comment on");
     expect(headWords(opinion({ comments: [comment(1, "a", 1), comment(2, "a", 2)] }), "Codex")).toBe("2 comments");
     expect(headWords(opinion({ comments: [comment(1, "a", 1, { dismissed: true })] }), "Codex")).toBe("every comment added or dismissed");
-  });
-  it("add to the line under the branch while an opinion stands", () => {
-    expect(subWords(null)).toBe("");
-    expect(subWords(opinion({ state: "running" }))).toBe("second opinion on its way");
-    expect(subWords(opinion({ comments: [comment(1, "a", 1), comment(2, "a", 2), comment(3, "a", 3, { dismissed: true })] }))).toBe("second opinion: 2 comments");
-    expect(subWords(opinion({ comments: [comment(1, "a", 1, { dismissed: true })] }))).toBe("");
-    expect(subWords(opinion({ state: "unreadable" }))).toBe("");
-    expect(subWords(opinion({ state: "stopped" }))).toBe("");
   });
   it("mark an adopted comment with its severity and its reviewer", () => {
     expect(adoptedText(comment(1, "a.go", 3, { severity: "high", text: "a race" }), "Codex")).toBe("[high] a race — second opinion of Codex");
