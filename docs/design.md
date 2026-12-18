@@ -204,9 +204,22 @@ that stands out.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help). A loading shape wears the one shimmer of `.git-loading-bar`, `.tree-skeleton` and
   `.issue-bone`.
-- `Dialog` is the only modal: one scrim, a head with icon, title, controls and ×, Escape, focus in and back out,
-  `#root` inert while open. `FormDialog` and `ConfirmDialog` build on it. A note in place is a `Notice` (tones error,
-  success, warn, info, hint); a passing word is a toast.
+- `Dialog` is the only modal: one scrim, a head with an optional lead control (the Back button on a phone), icon,
+  title, controls and ×, Escape, focus in and back out, `#root` inert while open. `FormDialog` and `ConfirmDialog`
+  build on it. A note in place is a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
+- **Settings** (`.settings-dialog`, `features/settings/SettingsDialog.tsx`) is two panes at a desk, up to 1000 px
+  wide: `.settings-side` holds `.settings-find`, the search field (a combobox over `.settings-results`, whose
+  `.settings-hit` rows name the setting and where it sits), and `.settings-nav`, the five groups — Interface (this
+  device) and Work, Integrations, Monitoring and System (all devices), each `.settings-nav-head` naming its scope
+  (`.settings-nav-scope`). The pane carries `.settings-scope` above the section's own heading; the row a search
+  opened is marked `.is-found` for a moment and takes the focus. On a phone (`COMPACT_QUERY`) the dialog fills the
+  screen and shows one view at a time (its `data-view` says which): the index (search and the groups as full rows
+  with `.settings-nav-go`) or a section whose head carries Back, Find and Close (`lead` and `controls` of `Dialog`).
+- **Settings › Look** shows the mode as `.look-mode-switch`, a System / Light / Dark radio group on the segmented
+  control's well, then `.theme-preview` — a still sample of a chat drawn only from the page's tokens, so it wears
+  every theme and accent — then the dark theme, the light theme and the accent as `.look-pick` rows with their
+  current choice (`.look-pick-value`) and a gallery (`#look-dark`, `#look-light`, `#look-accent`) opened on demand,
+  one at a time.
 - **The failed jobs dialog** of a GitLab merge request (`.modal.pr-pipeline`, `features/pr/Pipeline.tsx`) reuses the
   pull request panel's `.pr-group`, `.pr-check-row`, `.pr-check-name` and `.pr-log` rules: each pipeline a
   `.pr-group` with its `.pr-group-head` (its commit's short sha in `--mono`) and its `.pr-group-body`, each job a
@@ -275,7 +288,8 @@ that stands out.
   A tab row is one Tab stop, on its selected tab: ← → (round and round) and Home / End move the focus over the
   enabled tabs, each tab says which panel it controls, and a disabled tab is skipped. The `.lens-switch`
   opens a lens only on ↵ or Space (an opened lens attaches a terminal or reads the server); Settings' sections pick
-  as the focus moves. In the split both shown lenses read as selected.
+  as the focus moves at a desk, and on a phone the arrows move the selection in the index while ↵ or a press opens
+  the section. In the split both shown lenses read as selected.
 - A live region says only what changed, in words — never a clock or a ticking count. Elapsed time stays on screen,
   outside every live region; words only a reader needs wear `.sr-only`. The chat's one status region says the
   spinner's verb, that the agent is waiting and that it finished.

@@ -267,12 +267,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Usage, Automations, Repositories and the Server are sections of Settings,
   not places of their own. The sidebar's head keeps two buttons: + (a
   workspace, a PC) and ⋯ (message several agents, the order, the settings).
-  Settings is two panes: the sections down its left side — this device's
-  (Look, Sidebar, General) and this cockpit's (Usage, Automations,
-  Repositories, Sleep and resume, Jira, Backups, Timelapse, Devices, and
-  Server on a page host) — and the one you picked beside them; on a
-  phone the sections are a row of chips. It opens where you left it, and
-  the palette has a row for each ("Settings › Backups").
+  Settings is two panes at a desk, up to 1000 px wide: the sections down
+  its left side under a search field ("Find a setting") — grouped into
+  Interface (Look, Sidebar, General, this device's) and Work,
+  Integrations, Monitoring and System (the cockpit's: Automations,
+  Repositories, Sleep and resume, Jira, Usage, Timelapse, Server on a page
+  host, Backups, Devices) — and the one you picked beside them, saying
+  whether it is this device's or every device's. Typing a setting's name
+  in either language finds it and opens its section at the row; a query
+  nothing matches says so and Escape clears it. On a phone Settings fills
+  the screen and shows one view at a time: the section, with Back, Find
+  and Close in its head, or the index of the same groups with the search
+  field on top. It opens on the section you left it at (Look at first),
+  and the palette has a row for each ("Settings › Backups").
 - **The status bar** — a thin line along the foot of the page at a desk:
   the plan limits of the machine whose pane is on screen ("5h 38% · wk
   54%", amber from 80 %; a spend limit's month "mo 6%", or why an agent
@@ -292,10 +299,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Pine, One Dark, Kanagawa and remuda's own Remuda Graphite; Catppuccin Latte, Solarized Light, Gruvbox
   Light, Rosé Pine Dawn, Tokyo Night Day, GitHub Light, One Light,
   Everforest Light, Ayu Light and Flexoki Light. Settings › Look shows
-  each as a little card: pick a dark one and a light one, and the page
-  wears the dark one when your system is dark and the light one when it
-  is light — or always one of them ("Theme: …", "Dark theme: Nord",
-  "Light theme: …" in the palette, ⌘K). The accent — peach unless you
+  the mode as a System / Light / Dark switch, a sample of a chat in the
+  theme on screen, then the dark theme, the light theme and the accent as
+  rows that name the current choice and open their galleries on demand:
+  pick a dark one and a light one, and the page wears the dark one when
+  your system is dark and the light one when it is light — or always one
+  of them ("Theme: …", "Dark theme: Nord", "Light theme: …" in the
+  palette, ⌘K). The accent — peach unless you
   say — is any of the theme's fourteen colours, a swatch each. The
   terminal (in the theme's own terminal colours), a viewer's screens, a
   timelapse and its GIF, the diagrams and the Code editor all

@@ -1490,7 +1490,8 @@ async function sleepScreens() {
     open: async () => {
       await palette("settings:sleep");
       if (!(await until(() => present(".settings-dialog .sleep-settings input[type=checkbox]:not(:disabled)"), 6))) return failed("Settings shows no switches for sleep and resume");
-      check(await present('.settings-nav [data-section="sleep"][aria-selected="true"]'), "the palette's row for a section does not open Settings on it");
+      check(await evaluate(`!!document.querySelector('.settings-nav [data-section="sleep"][aria-selected="true"]')`), "the palette's row for a section does not open Settings on it");
+      if (pass.phone) check(await present('.settings-body[data-view="section"]'), "a phone's palette row for a section does not open it on screen");
       check((await count(".settings-dialog .sleep-settings input[type=checkbox]:checked")) === 0, "the sleep and resume switches do not start off");
     },
     expect: [".settings-dialog .sleep-settings"],
@@ -1681,11 +1682,17 @@ const tapUntil = async (selector, opened) => {
   await tap(selector);
   await until(() => present(opened), 3);
 };
-// settingsSection picks a section of the open Settings in its list: a column at a desk, a row of chips on a phone
+// settingsSection picks a section of the open Settings: a column at a desk; on a phone back to the index first, then
+// the section takes the screen
 const settingsSection = async (id) => {
   const tab = `.settings-nav [data-section="${id}"]`;
+  if (await present(".settings-back")) {
+    await tap(".settings-back");
+    if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) failed("Back does not show the settings index");
+  }
   await tap(tab);
-  if (!(await until(() => present(`${tab}[aria-selected="true"]`), 3))) failed(`Settings does not open its ${id} section`);
+  if (!(await until(() => evaluate(`!!document.querySelector(${JSON.stringify(`${tab}[aria-selected="true"]`)})`), 3))) failed(`Settings does not open its ${id} section`);
+  if (pass.phone && !(await until(() => present('.settings-body[data-view="section"]'), 3))) failed(`Settings does not show the ${id} section on a phone`);
 };
 // setPref writes a pref the way another tab of the page would, so every hook of it reads it again at once
 const setPref = (key, value) =>
@@ -3845,6 +3852,17 @@ async function workspaceNavScreens() {
         check(await paneShown("viewer"), "a viewer link's Files button remounted the lens");
         await tap(".files-toggle");
         if (!(await until(async () => !(await present(".footprint")), 4))) failed("a viewer link's Files button did not close the rail");
+        // a viewer's Settings lists this device's sections alone, and the search finds none of the cockpit's
+        await palette("usage");
+        if (!(await until(() => present(".settings-dialog .settings-nav"), 6))) failed("a viewer's palette row for Usage opens no Settings");
+        check((await count(".settings-nav-group")) === 1, "a viewer's Settings does not list its one group");
+        check((await count('.settings-nav [role="tab"]')) === 3, "a viewer's Settings does not list the three device sections");
+        check(await evaluate(`[...document.querySelectorAll('.settings-nav [role="tab"]')].every((tab) => ["look", "sidebar", "general"].includes(tab.dataset.section))`), "a viewer's Settings lists a section beyond this device's");
+        await tap(".settings-find");
+        await send("Input.insertText", { text: "backups" });
+        if (!(await until(() => present(".settings-results-empty"), 3))) failed("a viewer's Settings does not say that no setting matches");
+        check((await count(".settings-hit")) === 0, "a viewer's search lists a cockpit setting");
+        await closeAll();
       },
       expect: [".topbar .viewonly-badge", ".tabstrip .lens-switch", ".files-toggle"],
       close: async () => {
@@ -4648,23 +4666,67 @@ async function runPass() {
       if (!(await until(() => present(".settings-pane .settings-section"), 6))) return failed("Settings shows no section");
       check((await count(".settings-nav [role=tab]")) === 12, "Settings does not list its twelve sections");
       check((await count('.settings-nav [role=tab][aria-selected="true"]')) === 1 && (await count(".settings-dialog .settings-section")) === 1, "Settings does not show one section, the one picked in its list");
+      check((await count(".settings-nav-group")) === 5, "Settings does not group its sections in five groups");
+      check(await evaluate(`[...document.querySelectorAll(".settings-nav-scope")].length === 5 && [...document.querySelectorAll(".settings-nav-scope")].every((el) => el.textContent.trim().length > 0)`), "Settings does not say each group's scope");
+      check(await evaluate(`document.querySelector(".settings-pane .settings-scope")?.textContent.trim().length > 0`), "Settings does not say the section's scope in its pane");
+      if (pass.phone) {
+        check(await evaluate(`(() => { const d = document.querySelector(".settings-dialog").getBoundingClientRect(); return d.width >= innerWidth - 1 && d.height >= innerHeight - 1; })()`), "Settings does not fill a phone's screen");
+        check(await present('.settings-body[data-view="section"]'), "a phone does not open Settings on a section");
+        check((await evaluate("document.activeElement?.id")) === "settings-pane", "a phone does not put the focus in the section it opened");
+      } else {
+        check(await evaluate(`document.activeElement?.getAttribute("role") === "tab" && document.activeElement?.getAttribute("aria-selected") === "true"`), "a desk does not put the focus on the section on screen");
+      }
     },
-    expect: [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
+    expect: pass.phone ? [".settings-pane .settings-section"] : [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
+    close: async () => {},
+  });
+  await screen("settings-preview", {
+    open: async () => {
+      await settingsSection("look");
+      if (!(await until(() => present(".theme-preview"), 3))) return failed("Settings › Look draws no sample of the theme");
+      const same = await evaluate(`(() => {
+        const el = document.querySelector(".theme-preview");
+        const want = getComputedStyle(document.documentElement).getPropertyValue("--ctp-mantle").trim();
+        const probe = document.createElement("span");
+        probe.style.background = want;
+        document.body.append(probe);
+        const wantRgb = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(el).backgroundColor === wantRgb;
+      })()`);
+      check(same, "the sample chat's ground is not the theme's mantle");
+    },
+    expect: [".theme-preview"],
     close: async () => {},
   });
   await screen("settings-themes", {
     open: async () => {
       await settingsSection("look");
-      await evaluate(`document.querySelector('.settings-dialog .settings-themes')?.scrollIntoView({ block: "start" })`);
-      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 21, "Settings › Look does not offer eleven dark and ten light themes");
-      const outside = await evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
-      check(outside.length === 0, `theme cards that do not fit the dialog: ${outside.join(", ")}`);
+      check((await count(".settings-dialog .theme-card")) === 0, "Settings › Look draws a theme gallery before its row is pressed");
+      check((await evaluate(`document.querySelector(".look-mode-switch [aria-checked='true']")?.dataset.mode`)) === pass.look.theme, `the look's mode switch does not show ${pass.look.theme}`);
+      const fit = () =>
+        evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
+      await tap('.look-pick[aria-controls="look-dark"]');
+      if (!(await until(async () => (await count(".settings-dialog #look-dark .theme-card")) === 11, 3))) return failed("the dark theme row does not open its eleven cards");
+      check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "true"`), "the dark theme row does not say it is open");
+      const darkOutside = await fit();
+      check(darkOutside.length === 0, `dark theme cards that do not fit the dialog: ${darkOutside.join(", ")}`);
+      await tap('.look-pick[aria-controls="look-light"]');
+      if (!(await until(async () => (await count(".settings-dialog #look-light .theme-card")) === 10, 3))) return failed("the light theme row does not open its ten cards");
+      check((await count(".settings-dialog #look-dark .theme-card")) === 0, "opening the light theme's gallery leaves the dark one open");
+      check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "false"`), "the dark theme row still says it is open");
+      const lightOutside = await fit();
+      check(lightOutside.length === 0, `light theme cards that do not fit the dialog: ${lightOutside.join(", ")}`);
+      if (pass.look.theme === "dark") await tap('.look-pick[aria-controls="look-dark"]');
       const picked = pass.look["theme.dark"] ?? pass.look["theme.light"];
       check(await present(`.theme-card.on[data-flavor="${picked}"][aria-checked="true"]`), `the ${picked} card is not the one picked`);
       const other = pass.look.theme === "dark" ? "dracula" : "github-light";
+      const before = await evaluate(`getComputedStyle(document.querySelector(".theme-preview")).backgroundColor`);
       await evaluate(`document.querySelector('.theme-card[data-flavor="${other}"]')?.scrollIntoView({ block: "center" })`);
       await tap(`.theme-card[data-flavor="${other}"]`);
       if (!(await until(async () => (await evaluate("document.documentElement.dataset.flavor")) === other, 3))) failed(`a tap on the ${other} card did not dress the page in it`);
+      const after = await evaluate(`getComputedStyle(document.querySelector(".theme-preview")).backgroundColor`);
+      check(after !== before, "the sample chat does not change with the theme");
       await evaluate(`document.querySelector('.theme-card[data-flavor="${picked}"]')?.scrollIntoView({ block: "center" })`);
       await tap(`.theme-card[data-flavor="${picked}"]`);
       if (!(await until(async () => (await evaluate("document.documentElement.dataset.flavor")) === picked, 3))) failed(`a tap on the ${picked} card did not dress the page back`);
@@ -4672,6 +4734,86 @@ async function runPass() {
     expect: [".settings-dialog .theme-card.on"],
     close: async () => {},
   });
+  await screen("settings-search", {
+    open: async () => {
+      if (pass.phone) {
+        check(await present('.settings-body[data-view="section"]'), "a phone does not open Settings on a section before the search");
+        await tap(".settings-find-btn");
+        if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) return failed("Find does not show the settings index");
+        check(await evaluate(`document.activeElement?.classList.contains("settings-find")`), "Find does not put the focus in the search field");
+      } else {
+        await tap(".settings-find");
+        if (!(await until(() => evaluate(`document.activeElement?.classList.contains("settings-find")`), 2))) return failed("the search field does not take the focus");
+      }
+      const word = pass.lang === "ru" ? "размер текста" : "text size";
+      const want = pass.lang === "ru" ? "Размер текста" : "Text size";
+      await send("Input.insertText", { text: word });
+      if (!(await until(async () => (await count('.settings-hit[data-section="look"]')) >= 1, 3))) return failed(`searching "${word}" finds no look setting`);
+      check(await evaluate(`document.querySelector(".settings-hit")?.dataset.section === "look" && document.querySelector(".settings-hit-name")?.textContent === ${JSON.stringify(want)}`), `the first result is not the ${want} setting`);
+      if (pass.phone) await tap(".settings-hit");
+      else await key("Enter", "Enter");
+      if (!(await until(() => evaluate(`!!document.querySelector(".settings-pane .is-found")`), 4))) return failed(`choosing the ${want} result does not mark its row`);
+      if (pass.phone && !(await until(() => present('.settings-body[data-view="section"]'), 3))) failed("choosing a result on a phone does not open its section");
+      check(await evaluate(`document.querySelector(".settings-pane .look-settings") !== null`), "choosing the text size result does not show the Look section");
+      const found = await evaluate(`(() => {
+        const el = document.querySelector(".settings-pane .is-found");
+        if (!el) return null;
+        const r = el.getBoundingClientRect(), p = document.querySelector(".settings-pane").getBoundingClientRect();
+        return { text: el.textContent ?? "", inside: r.top >= p.top - 1 && r.bottom <= p.bottom + 1, focused: document.activeElement === el || el.contains(document.activeElement) };
+      })()`);
+      check(!!found && found.text.includes(want), `the row the search marks does not read ${want}`);
+      check(!!found && found.inside, "the row the search marks is not inside the pane's visible part");
+      check(!!found && found.focused, "the row the search marks does not take the focus");
+      if (pass.lang === "ru") {
+        if (pass.phone) await tap(".settings-find-btn");
+        else await tap(".settings-find");
+        if (!(await until(() => evaluate(`document.activeElement?.classList.contains("settings-find")`), 3))) return failed("the search field does not take the focus again");
+        await send("Input.insertText", { text: "density" });
+        if (!(await until(async () => (await count('.settings-hit[data-section="look"]')) >= 1, 3))) failed('searching "density" in a Russian page finds no look setting');
+      }
+    },
+    expect: [".settings-dialog"],
+    close: async () => {},
+  });
+  await screen("settings-search-empty", {
+    open: async () => {
+      if (pass.phone && (await present('.settings-body[data-view="section"]'))) await tap(".settings-find-btn");
+      if (!(await until(() => present(".settings-find"), 3))) return failed("Settings shows no search field");
+      const value = () => evaluate(`document.querySelector(".settings-find")?.value ?? ""`);
+      if ((await value()) !== "") {
+        await evaluate(`document.querySelector(".settings-find").focus()`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => (await value()) === "", 2))) failed("Escape does not clear the search field");
+      }
+      check(await present(".settings-dialog"), "Escape on a search with words closed Settings");
+      await tap(".settings-find");
+      await send("Input.insertText", { text: "zzzzq" });
+      if (!(await until(() => present(".settings-results-empty"), 3))) return failed("a query nothing matches shows no word of it");
+      check((await count('.settings-results [role="option"], .settings-hit')) === 0, "a query nothing matches still lists results");
+      check(await evaluate(`document.querySelector(".settings-nav")?.hidden === true && !document.querySelector(".settings-nav")?.getBoundingClientRect().width`), "the groups stay drawn under a query nothing matches");
+      await key("Escape", "Escape");
+      if (!(await until(async () => (await value()) === "", 3))) failed("Escape does not clear a query that matches nothing");
+      check(await present(".settings-dialog"), "Escape on the empty result closed Settings");
+      check(await present(".settings-nav .settings-nav-group"), "clearing the query brings the groups back");
+    },
+    expect: [".settings-dialog"],
+    close: async () => {},
+  });
+  if (pass.phone)
+    await screen("settings-index", {
+      open: async () => {
+        await settingsSection("look");
+        await tap(".settings-back");
+        if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) return failed("Back does not show the settings index");
+        const shown = await evaluate(`document.querySelector(".settings-nav [role=tab][aria-selected='true']")?.id`);
+        check(!!shown && (await evaluate("document.activeElement?.id")) === shown, "Back does not put the focus on the current section's row");
+        check(await evaluate(`(() => { const side = document.querySelector(".settings-side"); return side.scrollWidth <= side.clientWidth + 1; })()`), "the settings index scrolls sideways");
+        const cut = await evaluate(`[...document.querySelectorAll(".settings-nav-label")].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`);
+        check(Array.isArray(cut) && cut.length === 0, `the settings index cuts the labels: ${(cut ?? []).join(", ")}`);
+      },
+      expect: [".settings-find", ".settings-nav-group", ".settings-nav-go"],
+      close: async () => {},
+    });
   const sections = (await evaluate(`[...document.querySelectorAll('.settings-nav [role=tab]')].map((tab) => tab.dataset.section)`)) ?? [];
   for (const id of sections)
     await screen(`settings-section-${id}`, {
