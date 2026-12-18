@@ -81,7 +81,8 @@ export function dressDocument(doc: Document, flavor: Flavor, accent: Accent): vo
   dressLegible(doc, flavor);
 }
 
-// dressLegible puts the theme's lifted colours for tinted diff rows (lib/legible.ts) on the document, after its stylesheets
+// dressLegible puts the theme's readable inks and its lifted colours for tinted diff rows (lib/legible.ts) on the
+// document, after its stylesheets
 function dressLegible(doc: Document, flavor: Flavor): void {
   let sheet = doc.getElementById(LEGIBLE_ID);
   if (!sheet) {

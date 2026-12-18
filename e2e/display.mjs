@@ -3,9 +3,11 @@
 // through the API — a repository with a linked worktree, a second tab, a plain folder — and the browser's copy of
 // the roster is dressed with agents (Fetch interception, nothing changes on the server) so the cards and the plan limits
 // have something to draw. Each screen is opened the way a person opens it (the palette by its
-// row's id, a click, a key), screenshotted, and checked: no sideways scroll, every menu, popover, dialog, toast and
-// drawer inside the screen, no text squeezed to nothing, the content clear of the rail and the header, its landmarks
-// there, no console error. Every failure is collected and named by pass, screen and element; any one fails the run.
+// row's id, a click, a key), screenshotted, and checked: the words of the header, notices, code paths, badges,
+// metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, no sideways scroll, every
+// menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content clear of
+// the rail and the header, its landmarks there, no console error. Every failure is collected and named by pass,
+// screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -22,12 +24,13 @@ for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TO
 }
 
 // the desks first: once Chrome has emulated a touch screen, (pointer: coarse) keeps matching after it stops
-// each pass wears a theme other than Catppuccin's, so the display checks run on them: the desks a dark one, the phones a light one
+// the desks wear a dark theme other than Catppuccin's; the English phone wears Latte, the default light theme, and the
+// Russian one Rosé Pine Dawn
 // the Russian passes wear the largest text size — the desk the compact density too — so the longest words meet the biggest type
 const ALL_PASSES = [
   { name: "desk-en", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "nord" } },
   { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night", "text.size": "larger", density: "compact" } },
-  { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "solarized-light" } },
+  { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "latte" } },
   { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
 // E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those
@@ -165,10 +168,16 @@ async function tap(selector) {
   }
   await press(at);
 }
+const VIRTUAL_KEYS = { Escape: 27, Enter: 13, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, Backquote: 192 };
 const key = async (name, code, modifiers = 0) => {
-  const virtualKey = name === "Escape" ? 27 : name === "Enter" ? 13 : name === "`" ? 192 : name.length === 1 ? name.toUpperCase().charCodeAt(0) : undefined;
+  const virtualKey = VIRTUAL_KEYS[name] ?? VIRTUAL_KEYS[code] ?? (name.length === 1 ? name.toUpperCase().charCodeAt(0) : undefined);
   await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code, modifiers, windowsVirtualKeyCode: virtualKey });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, modifiers, windowsVirtualKeyCode: virtualKey });
+};
+// activate is the Enter the browser turns into the focused button's own click: a keyDown carrying the carriage return, then up
+const activate = async () => {
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: VIRTUAL_KEYS.Enter });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: VIRTUAL_KEYS.Enter });
 };
 const mac = await evaluate(`/mac/i.test(navigator.platform)`);
 const CMD = mac ? 4 : 2;
@@ -309,6 +318,115 @@ const CHECKS = `(() => {
   return problems;
 })()`;
 
+// the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
+const READABLE_SELECT =
+  ".topbar .usage-pill, .usage-pill-cost, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a";
+
+// the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
+// background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
+// message carries the tag, its first three classes, the two colours and the theme, never the words themselves
+const READABLE = `(() => {
+  const problems = [], seen = new Set();
+  const flavor = document.documentElement.dataset.flavor || "";
+  const hex = (c) => "#" + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const parse = (value) => {
+    const rgb = /^rgba?\\(([^)]+)\\)$/.exec(value);
+    if (rgb) {
+      const parts = rgb[1].split(/[\\s,/]+/).filter(Boolean).map(Number);
+      if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+      return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+    }
+    const srgb = /^color\\(srgb ([-\\d.eE+]+) ([-\\d.eE+]+) ([-\\d.eE+]+)(?: \\/ ([-\\d.eE+]+))?\\)$/.exec(value);
+    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
+    const hash = /^#([0-9a-f]{6})$/i.exec(value.trim());
+    if (hash) {
+      const n = parseInt(hash[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+    }
+    return null;
+  };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const luminance = (c) => {
+    const [r, g, b] = c.slice(0, 3).map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => {
+    const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const shown = (el) => {
+    if (!el.isConnected) return false;
+    const s = getComputedStyle(el);
+    if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
+    if (el.closest("[hidden], [inert]")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const name = (el) => {
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+    return el.tagName.toLowerCase() + (cls ? "." + cls : "");
+  };
+  const base = () => {
+    for (const node of [document.documentElement, document.body]) {
+      if (!node) continue;
+      const c = parse(getComputedStyle(node).backgroundColor);
+      if (c && c[3] === 1) return c;
+    }
+    return parse(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
+  };
+  const background = (el) => {
+    const layers = [];
+    let ground = null;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const s = getComputedStyle(node);
+      if (s.backgroundImage !== "none") return null;
+      const c = parse(s.backgroundColor) || [0, 0, 0, 0];
+      if (c[3] === 0) continue;
+      if (c[3] === 1) { ground = c; break; }
+      layers.push(c);
+    }
+    if (!ground) ground = base();
+    if (!ground) return null;
+    for (let i = layers.length - 1; i >= 0; i--) ground = over(layers[i], ground);
+    return ground;
+  };
+  for (const host of document.querySelectorAll(${JSON.stringify(READABLE_SELECT)})) {
+    const worn = getComputedStyle(host).color;
+    for (const el of [host, ...host.querySelectorAll("*")]) {
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
+      // a descendant coloured on its own is another component's word, not this one's
+      if (getComputedStyle(el).color !== worn) continue;
+      if (el.matches(":disabled") || el.closest("[aria-disabled='true'], .sr-only, [aria-hidden='true'], svg")) continue;
+      if (typeof el.className === "string" && el.className.split(/\\s+/).some((c) => /^hl-/.test(c))) continue;
+      if (!shown(el)) continue;
+      const s = getComputedStyle(el);
+      const fg = parse(s.color);
+      if (!fg) continue;
+      let opacity = 1;
+      for (let node = el; node && node.nodeType === 1; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity) || 1;
+      fg[3] *= Math.max(0, Math.min(1, opacity));
+      if (fg[3] === 0) continue;
+      const ground = background(el);
+      if (!ground) continue;
+      const drawn = over(fg, ground);
+      const size = parseFloat(s.fontSize);
+      const weight = Number(s.fontWeight) || (s.fontWeight === "bold" ? 700 : 400);
+      const floor = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
+      const ratio = contrast(drawn, ground);
+      if (ratio >= floor - 0.005) continue;
+      const problem = name(el) + " reads at " + ratio.toFixed(2) + ":1 (" + hex(drawn) + " on " + hex(ground) + ") in " + flavor;
+      if (!seen.has(problem)) {
+        seen.add(problem);
+        problems.push(problem);
+      }
+    }
+  }
+  return problems;
+})()`;
+
 let shots = 0;
 // screen opens one screen, waits for its landmarks, checks it, shoots it and closes it again; a failure is noted, never thrown
 async function screen(name, { open, expect = [], close = closeAll, settle = 350 }) {
@@ -320,6 +438,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
     for (const selector of expect) if (!(await until(() => present(selector), 6))) failed(`${selector} is not on the screen`);
     await sleep(settle);
     for (const problem of await evaluate(CHECKS)) failed(problem);
+    for (const problem of await evaluate(READABLE)) failed(problem);
     const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
     writeFileSync(`${out}/display/${pass.name}-${String(++shots).padStart(3, "0")}-${name}.jpg`, Buffer.from(shot.result.data, "base64"));
   } catch (error) {
@@ -3028,6 +3147,7 @@ async function runPass() {
       check(!(await present(".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .review")), "a shell pane shows a chat or the changes");
       check(await evaluate(`(() => { const nav = document.querySelector(".lens-switch"); return !!nav && nav.classList.contains("is-vacant") && getComputedStyle(nav).visibility === "hidden" && nav.getBoundingClientRect().width > 0; })()`), "a shell pane's lens switch is drawn, or gave up its room");
       if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("lens") === "terminal"`), 3))) failed(`a shell pane's address says lens=${await evaluate(`new URLSearchParams(location.search).get("lens")`)}`);
+      check((await count("[role=tabpanel]")) === 0, `a shell pane exposes ${await count("[role=tabpanel]")} tab panels`);
       await key("k", "KeyK", CMD);
       if (!(await until(() => present(".palette-row"), 4))) throw new Error("the palette did not open");
       check(!(await evaluate(`!!document.querySelector('.palette-row[data-entry="lens:chat"], .palette-row[data-entry="lens:changes"], .palette-row[data-entry="split"]')`)), "the palette offers a shell pane its chat, its changes or the split");
@@ -3125,6 +3245,23 @@ async function runPass() {
     expect: [".lens-pane:not([hidden]) .tool-card .tool-spin", ".lens-pane:not([hidden]) .part-sent .part-sent-mark", ".lens-pane:not([hidden]) .chat-progress"],
     close: async () => {},
   });
+  // the progress line's clock ticks outside every live region; the chat's one hidden status region stays quiet while
+  // the time changes and says what changed: the spinner's verb, the agent asking, the turn finished
+  {
+    const line = await evaluate(`(() => { const p = document.querySelector(".lens-pane:not([hidden]) .chat-progress"); return !!p && !p.hasAttribute("role") && !p.hasAttribute("aria-live") && !p.closest("[role=status], [aria-live]"); })()`);
+    check(line, "the progress line with its ticking clock is or lies inside a live region");
+    check((await count(".lens-pane:not([hidden]) .sr-only[role=status]")) === 1, `the shown chat has ${await count(".lens-pane:not([hidden]) .sr-only[role=status]")} hidden status regions, not one`);
+    check(
+      await evaluate(`(() => { const shells = document.querySelector(".lens-pane:not([hidden]) .chat-shells"); return !shells || (!shells.hasAttribute("role") && !!shells.querySelector(".chat-shells-count[role=status]")); })()`),
+      "the shells line is a live region, or its count is not",
+    );
+    const said = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .sr-only[role=status]")?.textContent ?? ""`);
+    const ticking = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-progress-words")?.textContent ?? ""`);
+    const [before, at] = [await said(), await ticking()];
+    check(before === "Refactoring…", `the chat's status region says ${JSON.stringify(before)}, not the spinner's verb`);
+    if (!(await until(async () => (await ticking()) !== at, 5))) failed("the progress line's time does not tick");
+    check((await said()) === before, `the ticking clock changed the chat's status region to ${JSON.stringify(await said())}`);
+  }
   await screen("chat-prompts", {
     open: async () => {
       promptsChat = true;
@@ -3145,9 +3282,77 @@ async function runPass() {
   if (pass.phone) await phoneWidthScreens();
   if (!pass.phone)
     await screen("split-view", {
-      open: async () => palette("split"),
+      open: async () => {
+        await palette("split");
+        check(await evaluate(`document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") === "true" && document.getElementById("lens-tab-terminal")?.getAttribute("aria-selected") === "true"`), "in the split both shown lenses are not read as selected");
+        check(await evaluate(`document.querySelector(".lens-switch")?.getAttribute("aria-multiselectable") === "true"`), "the split's lens switch does not say it holds more than one selected lens");
+      },
       expect: [".split-chat", ".split-terminal"],
-      close: async () => palette("split"),
+      close: async () => {
+        await palette("split");
+        check(await evaluate(`!document.querySelector(".lens-switch")?.hasAttribute("aria-multiselectable")`), "the lens switch still says multiselectable once the split is closed");
+        check((await count(".lens-switch [role=tab][aria-selected=true]")) === 1, "once the split is closed, not exactly one lens is selected");
+      },
+    });
+  // the header's lens switch with the keyboard: one Tab stop on the selected lens, ← → Home End walk the enabled lenses
+  // without opening one, ↵ opens the one in focus, and the keyboard sheet it opened gives the focus back to its tab
+  if (!pass.phone)
+    await screen("lens-keys", {
+      open: async () => {
+        await onAgents();
+        await palette("lens:chat");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .composer"), 10))) throw new Error("the agent's chat lens did not come up for its keys");
+        const focused = () => evaluate(`document.activeElement?.id ?? ""`);
+        const address = () => evaluate(`new URLSearchParams(location.search).get("lens")`);
+        await evaluate(`document.querySelector(".topbar .bell")?.focus()`);
+        await key("Tab", "Tab", 8);
+        if (!(await until(async () => (await focused()) === "lens-tab-chat", 3))) return failed(`Shift+Tab from the header's bell lands on ${JSON.stringify(await focused())}, not the selected Chat lens`);
+        await key("ArrowRight", "ArrowRight");
+        if (!(await until(async () => (await focused()) === "lens-tab-terminal", 3))) return failed(`→ from Chat focuses ${JSON.stringify(await focused())}, not Terminal`);
+        check(await present(".lens-pane:not([hidden]) .composer"), "→ alone left the chat lens");
+        check(!(await present(".lens-pane:not([hidden]) .xterm-screen")), "→ alone attached the terminal");
+        check((await address()) === "chat", `→ alone moved the address's lens to ${await address()}`);
+        await key("End", "End");
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`End focuses ${JSON.stringify(await focused())}, not Git`);
+        await key("Home", "Home");
+        if (!(await until(async () => (await focused()) === "lens-tab-chat", 3))) return failed(`Home focuses ${JSON.stringify(await focused())}, not Chat`);
+        await key("ArrowLeft", "ArrowLeft");
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`← from Chat wraps to ${JSON.stringify(await focused())}, not Git`);
+        await key("ArrowDown", "ArrowDown");
+        await sleep(150);
+        check((await focused()) === "lens-tab-git", `↓ on a lens tab moved the focus to ${JSON.stringify(await focused())}`);
+        check((await address()) === "chat", `↓ moved the address's lens to ${await address()}`);
+        check(
+          await evaluate(`(() => { const rings = [...document.querySelectorAll(".lens-switch :focus-visible")]; const el = rings[0]; return rings.length === 1 && el?.id === "lens-tab-git" && getComputedStyle(el).outlineStyle !== "none" && getComputedStyle(el).zIndex === "1"; })()`),
+          "the lens tab in focus does not wear the one visible ring, drawn over its neighbours",
+        );
+        await activate();
+        if (!(await until(() => evaluate(`!!document.getElementById("lens-panel-git") && !document.getElementById("lens-panel-git").hidden`), 8))) return failed("↵ on the Git lens tab did not open the Git lens");
+        check((await focused()) === "lens-tab-git", `after ↵ the focus is on ${JSON.stringify(await focused())}, not the Git lens tab`);
+        check(
+          await evaluate(`(() => { const tabs = [...document.querySelectorAll(".lens-switch [role=tab]")]; return tabs.length === 4 && tabs.every((b) => b.getAttribute("aria-selected") === String(b.id === "lens-tab-git") && b.tabIndex === (b.id === "lens-tab-git" ? 0 : -1)); })()`),
+          "after ↵ the lens tabs' selected and tab stop states do not match the Git lens",
+        );
+        const controls = await evaluate(`[...document.querySelectorAll(".lens-switch [role=tab]")].map((b) => b.id + ":" + b.getAttribute("aria-controls")).join(",")`);
+        check(controls === "lens-tab-chat:lens-panel-chat,lens-tab-terminal:lens-panel-terminal,lens-tab-changes:lens-panel-changes,lens-tab-git:lens-panel-git", `the lens tabs do not name their panels: ${controls}`);
+        check(
+          await evaluate(`(() => { const p = document.getElementById("lens-panel-git"); return !!p && p.getAttribute("role") === "tabpanel" && p.getAttribute("aria-labelledby") === "lens-tab-git" && !p.hidden; })()`),
+          "the shown Git panel is not a tabpanel labelled by its tab",
+        );
+        await key("Tab", "Tab");
+        await sleep(150);
+        check(await evaluate(`!document.activeElement?.closest?.(".lens-switch")`), "Tab from a lens tab stays inside the switch");
+        await key("Tab", "Tab", 8);
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 3))) return failed(`Shift+Tab back lands on ${JSON.stringify(await focused())}, not the selected Git lens`);
+        await key("?", "Slash", 8);
+        if (!(await until(() => present(".modal"), 4))) return failed("? on a lens tab did not open the keyboard sheet");
+        await key("Escape", "Escape");
+        if (!(await until(async () => (await focused()) === "lens-tab-git", 4))) return failed(`closing the keyboard sheet left the focus on ${JSON.stringify(await focused())}, not the Git lens tab`);
+      },
+      expect: [".lens-switch [role=tab]", "#lens-panel-git", ".lens-pane:not([hidden])"],
+      close: async () => {
+        await palette("lens:terminal");
+      },
     });
   await changesScreens();
   await gitScreens();

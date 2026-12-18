@@ -282,8 +282,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   terminal (in the theme's own terminal colours), a viewer's screens, a
   timelapse and its GIF, the diagrams and the Code editor all
   follow, and every theme is checked to read: text at 7:1 on its
-  background, the dimmer greys at 4.5:1 and 3:1, the ink on every accent
-  at 4.5:1.
+  background, the dim grey, the status words, links and the accent as
+  text at 4.5:1 on the surfaces they sit on, focus indicators at 3:1, the
+  ink on every accent at 4.5:1.
 - **English or Russian** — the page speaks the language of your browser,
   or the one you pick in Settings › General › Language ("Язык: Русский" in
   the palette); a change reloads the page. The agents' answers, the
@@ -2055,7 +2056,10 @@ a new workspace, tab or worktree, a rename, the files
 rail, the panels. The liveliest agents come first, the current one is
 marked; ↑ ↓ move, ↵ runs, Esc closes. The last row searches every
 conversation for what you typed. **?** opens the keyboard sheet: every
-key the page answers, in groups. **Alt+N** goes to the next agent that
+key the page answers, in groups. On the header's lenses **← →**, **Home**
+and **End** move the focus and **↵** or **Space** opens the lens; a running
+turn, a question and the finish are announced without reading its ticking
+clock. **Alt+N** goes to the next agent that
 needs you — a question open, a watchdog note, a finish you have not
 looked at — round and round in the sidebar's order, the agent opening
 on its chat. **Alt+]** and

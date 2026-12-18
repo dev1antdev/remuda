@@ -11,9 +11,11 @@ export function ShellsLine({ shells, onOpen }: { shells: Shell[]; onOpen?: (shel
   const running = runningShells(shells);
   if (running.length === 0) return null;
   return (
-    <div className="chat-shells" role="status">
+    <div className="chat-shells">
       <Icon name="square-terminal" size={14} />
-      <span className="chat-shells-count">{runningWords(running.length)}</span>
+      <span className="chat-shells-count" role="status">
+        {runningWords(running.length)}
+      </span>
       {running.map((shell) => (
         <RunningShell key={shell.toolId} shell={shell} onOpen={onOpen} />
       ))}
