@@ -4814,14 +4814,160 @@ async function runPass() {
       close: async () => (i === 3 ? closeAll() : undefined),
     });
 
-  await screen("jira-list", { open: async () => palette("mode:jira"), expect: [".tasks-list .jira-row", ".jira-row .jira-key"] });
-  await screen("jira-detail", { open: async () => tap(".jira-row"), expect: [".jira-detail", ".jira-detail .md"], settle: 400 });
+  // ---- the Jira mode: the search first, the JQL behind Filter, the list's states, a long issue and the launch foot ----
+  const sessionsNow = async () => (await api("GET", "/api/roster")).machines.reduce((n, m) => n + (m.sessions?.length ?? 0), 0);
+  const sessionsBefore = await sessionsNow();
+  await setPref("jira.jql", "");
+  await setPref("jira.start", {});
+  // jiraField sets a controlled field the way typing does: its own value setter, then the input event React hears
+  const jiraField = (selector, text) =>
+    evaluate(`(() => { const field = document.querySelector(${JSON.stringify(selector)}); if (!field) return false; const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value").set.call(field, ${JSON.stringify(text)}); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const jiraRows = () => count(".tasks-list .jira-row:not(.is-skeleton)");
+  const jiraKeys = () => evaluate(`[...document.querySelectorAll(".tasks-list .jira-row .jira-key")].map((k) => k.textContent).join(",")`);
+  const jiraWords = () => evaluate(`(document.querySelector(".jira-filter-btn")?.textContent ?? "").trim()`);
+  const jiraEnter = async (jql) => {
+    await jiraField("#jira-filter textarea", jql);
+    await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+    await sleep(60);
+    await key("Enter", "Enter");
+  };
+  const jiraNotice = () => evaluate(`document.querySelector(".tasks-notice")?.textContent ?? ""`);
+  let jiraDefaultWords = "";
+
+  await screen("jira-list", {
+    open: async () => {
+      await tap('.rail-btn[aria-label="Jira"]');
+      if (!(await until(() => present(".jira-search input"), 8))) throw new Error("the Jira mode shows no search field");
+      if (!pass.phone) check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "the search field did not take the focus at a desk");
+      if (!(await until(async () => (await jiraRows()) === 3, 10))) throw new Error(`the Jira list shows ${await jiraRows()} rows, not 3`);
+      jiraDefaultWords = await jiraWords();
+      check((await evaluate(`document.querySelector(".jira-filter-btn")?.getAttribute("aria-expanded")`)) === "false", "the filter is open on entry");
+      check(!(await present(".jira-filter-dot")), "a custom filter shows though none is set");
+    },
+    expect: [".tasks-list .jira-row", ".jira-row .jira-row-meta", ".jira-filter-btn"],
+    close: async () => {},
+  });
+  await screen("jira-search-key", {
+    open: async () => {
+      await jiraField(".jira-search input", "rem-2");
+      if (!(await until(async () => (await jiraRows()) === 1 && (await jiraKeys()) === "REM-2", 8))) throw new Error(`searching rem-2 lists ${await jiraKeys()}`);
+      await tap(".jira-search .icon-btn");
+      if (!(await until(async () => (await jiraRows()) === 3, 8))) throw new Error(`clearing the search lists ${await jiraRows()} rows, not 3`);
+      check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "clearing the search left the focus away from it");
+    },
+    expect: [".tasks-list .jira-row"],
+    close: async () => {},
+  });
+  await screen("jira-search-text", {
+    open: async () => {
+      await jiraField(".jira-search input", "markdown parser");
+      if (!(await until(async () => (await jiraRows()) === 1 && (await jiraKeys()) === "REM-2", 8))) throw new Error(`searching the words lists ${await jiraKeys()}`);
+      await jiraField(".jira-search input", "zzzz-nothing");
+      if (!(await until(() => present(".tasks-list .empty-state"), 8))) throw new Error("a search with no match shows no empty state");
+      check(!(await present(".notice.error")), "a nothing-matches state shows under an error");
+      check((await jiraRows()) === 0, "rows stand beside the empty state");
+    },
+    expect: [".tasks-list .empty-state"],
+    settle: 400,
+    close: async () => {
+      await jiraField(".jira-search input", "");
+      await until(async () => (await jiraRows()) === 3, 8);
+    },
+  });
+  await screen("jira-filter", {
+    open: async () => {
+      await tap(".jira-filter-btn");
+      if (!(await until(() => present("#jira-filter textarea"), 4))) throw new Error("the Filter button opens no JQL field");
+      check(await evaluate(`document.activeElement === document.querySelector("#jira-filter textarea")`), "the JQL field did not take the focus");
+      check((await evaluate(`document.querySelector(".jira-filter-btn")?.getAttribute("aria-expanded")`)) === "true", "the Filter button does not say the filter is open");
+      await jiraEnter("project = REM ORDER BY key ASC");
+      if (!(await until(async () => (await present(".jira-filter-dot")) && (await jiraRows()) === 3, 8))) throw new Error("applying the JQL marks no custom filter");
+      check((await jiraWords()) !== jiraDefaultWords, `the Filter button still reads ${JSON.stringify(await jiraWords())} for a custom JQL`);
+      check((await count("#jira-filter .btn")) >= 1, "a custom JQL offers no Reset");
+    },
+    expect: ["#jira-filter textarea", ".jira-filter-dot"],
+    close: async () => {},
+  });
+  await screen("jira-invalid", {
+    open: async () => {
+      await jiraEnter("project = NOPE");
+      if (!(await until(() => present(".tasks-notice"), 8))) throw new Error("an invalid JQL shows no error");
+      check((await jiraNotice()).includes("NOPE"), `the error does not carry Jira's words: ${JSON.stringify(await jiraNotice())}`);
+      check((await count(".tasks-notice .jira-notice-actions .btn")) === 3, "the error notice does not offer Retry, Edit filter and Reset filter");
+      check((await jiraRows()) === 0, "rows stand under the error");
+      check(!(await present(".tasks-list .empty-state")), "a nothing-matches state shows under the error");
+    },
+    expect: [".tasks-notice.error"],
+    close: async () => {},
+  });
+  await screen("jira-down", {
+    open: async () => {
+      await jiraEnter("project = DOWN");
+      if (!(await until(async () => /503/.test(await jiraNotice()), 10))) throw new Error(`a down site shows no error naming 503: ${JSON.stringify(await jiraNotice())}`);
+      check(!(await present(".tasks-list .empty-state")), "a nothing-matches state shows under the error");
+    },
+    expect: [".tasks-notice.error"],
+    close: async () => {},
+  });
+  await screen("jira-reset", {
+    open: async () => {
+      // the notice's last button is Reset filter
+      await tap(".tasks-notice .jira-notice-actions .btn:last-child");
+      if (!(await until(async () => (await jiraRows()) === 3 && !(await present(".jira-filter-dot")), 8))) throw new Error("Reset filter did not return to the default list");
+      check((await jiraWords()) === jiraDefaultWords, `the Filter button still reads ${JSON.stringify(await jiraWords())} after Reset`);
+      check((await evaluate(`document.querySelector("#jira-filter textarea")?.value ?? ""`)) === "", "the JQL field still holds the old JQL after Reset");
+      // focus and leave the field: nothing old applies again
+      await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+      await evaluate(`document.querySelector("#jira-filter textarea")?.blur()`);
+      await sleep(400);
+      check((await jiraRows()) === 3 && !(await present(".jira-filter-dot")), "leaving the JQL field applied the old JQL again");
+      await tap(".jira-filter-btn");
+      if (!(await until(async () => !(await present("#jira-filter textarea")), 4))) throw new Error("the Filter button closes no disclosure");
+    },
+    expect: [".tasks-list .jira-row"],
+    close: async () => {},
+  });
+  await screen("jira-long", {
+    open: async () => {
+      await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].find((r) => r.querySelector(".jira-key")?.textContent === "REM-3")?.click()`);
+      if (!(await until(() => present(".jira-detail .md"), 8))) throw new Error("the long issue does not open");
+      await sleep(300);
+      check(await evaluate(`(() => { const d = document.querySelector(".jira-detail"); return !!d && d.scrollHeight > d.clientHeight + 1; })()`), "the long description does not overflow the panel");
+      const foot = await evaluate(`(() => { const b = document.querySelector(".jira-foot .btn.primary"); if (!b) return null; const r = b.getBoundingClientRect(); const d = document.querySelector(".jira-detail").getBoundingClientRect(); return { bottom: r.bottom, left: r.left, right: r.right, h: innerHeight, w: innerWidth, top: d.top, floor: d.bottom }; })()`);
+      check(foot && foot.bottom <= foot.h + 0.5 && foot.left >= 0 && foot.right <= foot.w + 0.5, `the launch button is not in the viewport: ${JSON.stringify(foot)}`);
+      if (pass.phone) check(foot && foot.top <= 0.5 && foot.floor >= foot.h - 0.5, `the phone's issue panel does not cover the screen: ${JSON.stringify(foot)}`);
+      check(await present(".jira-start-why"), "a missing repository pick shows no reason");
+      check(await evaluate(`document.querySelector(".jira-foot .btn.primary")?.disabled === true`), "Start agent is enabled with no repository chosen");
+      check(await evaluate(`document.querySelector(".jira-detail .tasks-detail-head .icon-btn:not(.tasks-close)")?.disabled === false`), "Open in Jira is disabled on a loaded issue");
+    },
+    expect: [".jira-detail .md", ".jira-foot"],
+    settle: 400,
+    close: async () => {},
+  });
+  await screen("jira-send-menu", {
+    open: async () => {
+      await tap(".jira-send");
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("Send to an agent opens no menu");
+      check((await count(".menu .menu-item")) === 2, `the Send menu offers ${await count(".menu .menu-item")} rows, not two`);
+      check(!(await present(".modal")), "the Send menu opened a dialog by itself");
+    },
+    expect: [".menu .menu-item"],
+    settle: 300,
+    close: async () => {
+      await key("Escape", "Escape");
+      await sleep(200);
+    },
+  });
   await screen("jira-start", {
     open: async () => {
+      // back to REM-1: the long issue above is open
+      await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].find((r) => r.querySelector(".jira-key")?.textContent === "REM-1")?.click()`);
+      if (!(await until(() => evaluate(`document.querySelector(".jira-detail .jira-title")?.textContent?.startsWith("Replace remuda's own task list") === true`), 6))) throw new Error("REM-1 does not open");
       // where the agent starts is the person's pick: nothing is preselected until one was saved for the issue's project
       await tap(".jira-place .sel");
       if (!(await until(() => present(".sel-pop .sel-opt"), 4))) failed("the Jira detail offers no repository to start in");
       await tap(".sel-pop .sel-opt");
+      if (!(await until(async () => !(await present(".jira-start-why")) && (await evaluate(`document.querySelector(".jira-foot .btn.primary")?.disabled === false`)), 4))) throw new Error("picking a repository leaves the reason up or Start agent disabled");
       // the checkout's fetch may leave an error toast over the actions (the seeded remote wants a login): it is put
       // away first, as a person would, so the press reaches the button under it
       await dismissNotice();
@@ -4838,8 +4984,13 @@ async function runPass() {
     },
     expect: [".modal"],
     settle: 600,
-    close: async () => {},
+    close: async () => {
+      // the dialog is closed without pressing Create
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal")), 4))) failed("Escape does not close the worktree dialog");
+    },
   });
+  check((await sessionsNow()) === sessionsBefore, `a Jira flow started a workspace: ${sessionsBefore} → ${await sessionsNow()}`);
   await screen("review", { open: async () => palette("mode:review"), expect: [".queue-head", ".queue-item .risk-chip.is-high", ".queue-item .collide-mark"] });
   await screen("code", { open: async () => palette("mode:code"), expect: [".code-mode"] });
 
