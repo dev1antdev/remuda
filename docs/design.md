@@ -82,7 +82,7 @@ that stands out.
 - Controls: `--ctl-lg` 36, `--ctl` 32 (a button, a field, a Select), `--ctl-sm` 28, `--ctl-xs` 24. They grow with the
   text size and an eighth under a finger (`--ctl-touch`); never set a control's height in px.
 - Targets: `--ctl-tap` 44 and `--ctl-tap-min` 24, fixed CSS px (a finger's target is measured in CSS px). Under a
-  finger the composer's controls are `--ctl-tap` square (Stop to Send at least `--sp-8` apart); a control in the tab
+  finger the composer's controls are `--ctl-tap` square (Stop to Send at least `--sp-12` apart); a control in the tab
   strip reaches `--ctl-tap` tall through its hit area, never by growing the bar; an inline control's hit area is at
   least `--ctl-tap-min` square, never overlapping a neighbour's.
 - Space: `--sp-4`, `--sp-8`, `--sp-12`, `--sp-16`, `--sp-20`, `--sp-24`, `--sp-32`, `--sp-48`. A padding, a gap or a
@@ -157,6 +157,13 @@ that stands out.
   `.pr-group` with its `.pr-group-head` (its commit's short sha in `--mono`) and its `.pr-group-body`, each job a
   `.pr-check-name` that unfolds to its reason and the end of its log, its icons in the panel's tones (`.is-bad`,
   `.is-good`, `.is-warn`, `.is-dim`).
+- **In the chat**, a run of tool calls is one `.tool-card`; once two or more of its calls are settled they fold behind
+  one summary line (`.tool-fold`: chevron, count, tools, `.tool-recovered` for the failures a retry fixed, time),
+  while calls still running, failures no later identical call fixed and calls with no result stay visible under it.
+  Opening the line shows the run as it was, and the person's own choice wins; while the find bar is open every fold
+  is open so a search finds the rows. A message sent while the agent worked wears the person's bubble fill with its
+  caption, never a dashed outline; another agent's is violet. Calls the agent was denied without asking are one
+  `warn` `Notice` line (`.chat-denied-toggle` opens it: the reason, the calls, Open in the terminal).
 - An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
   (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
   with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers

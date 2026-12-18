@@ -12,17 +12,17 @@ import { spent, whenShort } from "@/lib/time";
 import { ErrorBoundary, Icon, Notice, Tip } from "@/ui";
 import { Markdown } from "@/ui/Markdown";
 import type { Part, Subagent, Turn } from "./api";
-import { callStats, callWords } from "./calls";
+import { callStats, callWords, recoveredCalls, recoveredWords } from "./calls";
 import { noteOf, type Note } from "./notes";
 import { sameSubagents, subagentsOf } from "./subagents";
 import { Folded, ToolCard } from "./ToolCard";
-import { pieces, type Piece } from "./toolRuns";
+import { callStateOf, pieces, type Piece } from "./toolRuns";
 import { sameShells, shellOfCall, type Shell } from "./shells";
 import { t } from "@/lib/i18n";
 
 // TurnView re-renders only when the turn's content changed, so a selection in the log survives the polls
 export const TurnView = memo(
-  function TurnView({ turn, machineId, onOpenFile, onForward, onLink, onPin, pinned, subagents, onOpenSubagent, diffs, undo, onUndo, live, shells }: {
+  function TurnView({ turn, machineId, onOpenFile, onForward, onLink, onPin, pinned, subagents, onOpenSubagent, diffs, undo, onUndo, live, shells, finding }: {
     turn: Turn;
     machineId?: string;
     onOpenFile: OpenFile;
@@ -37,8 +37,11 @@ export const TurnView = memo(
     onUndo?: (turn: string) => void;
     live?: boolean; // the turn under way: a call without its result is still running
     shells?: Shell[]; // the conversation's background shells, for the calls that started them
+    finding?: boolean; // the find bar is open: the run's folds show their rows
   }) {
     const mine = turn.role === "user";
+    const stateOf = (part: Turn["parts"][number]) => callStateOf(part, !!live, shellOfCall(shells, part.tool_id));
+    const recovered = recoveredCalls(turn.parts, stateOf);
     const drawn = pieces(turn.parts);
     // a text of the person's slot that is the harness's own is a note: drawn outside their bubble, never as their words
     const noted = (piece: Piece): Note | null => (mine && piece.kind === "part" && piece.item.part.type === "text" ? noteOf(piece.item.part.text ?? "") : null);
@@ -53,7 +56,7 @@ export const TurnView = memo(
       <ErrorBoundary resetKey={turn} fallback={(message) => <Notice tone="error">{t("This turn could not be drawn: {message}", { message })}</Notice>}>
         {own.map((piece) =>
           piece.kind === "card" ? (
-            <ToolCard key={piece.items[0]!.index} items={piece.items} machineId={machineId} onOpenFile={onOpenFile} subagents={subagents} onOpenSubagent={onOpenSubagent} diffs={diffs} live={live} shells={shells} />
+            <ToolCard key={piece.items[0]!.index} items={piece.items} machineId={machineId} onOpenFile={onOpenFile} subagents={subagents} onOpenSubagent={onOpenSubagent} diffs={diffs} live={live} shells={shells} recovered={recovered} finding={finding} />
           ) : (
             <PartView key={piece.item.index} part={piece.item.part} onOpenFile={onOpenFile} diffs={diffs} />
           ),
@@ -116,6 +119,7 @@ export const TurnView = memo(
     a.undo === b.undo &&
     a.onUndo === b.onUndo &&
     a.live === b.live &&
+    a.finding === b.finding &&
     sameShellsOf(a.turn, a.shells, b.shells) &&
     sameTurn(a.turn, b.turn) &&
     sameSubagents(subagentsOf(a.turn, a.subagents), subagentsOf(b.turn, b.subagents)),
@@ -140,17 +144,20 @@ export function sameTurn(a: Turn, b: Turn): boolean {
 }
 
 // Spent is the quiet foot of an answer: how long it took, the tokens it wrote (↓, as the CLI counts them) and used in all,
-// what it cost at API prices, and what went wrong among its calls — the failed ones, the ones repeating an earlier call
-// exactly. Nothing when there is nothing to say.
+// what it cost at API prices, and what went wrong among its calls — the unresolved failures and the ones repeating an
+// earlier call exactly, then the failures a later identical call fixed on retry. Nothing when there is nothing to say.
 function Spent({ turn }: { turn: Turn }) {
   const words = [turn.took ? spent(turn.took) : "", turn.output ? `↓ ${tokFine(turn.output)}` : "", turn.tokens ? t("{n} tokens", { n: tok(turn.tokens) }) : "", turn.cost ? usd(turn.cost) : ""].filter(Boolean);
-  const wrong = callWords(callStats(turn));
-  if (!words.length && !wrong) return null;
-  const title = `${turn.model ? `${turn.model} · ` : ""}${t("from your prompt to the end of this answer; ↓ the tokens it wrote, as the CLI counts them; the tokens of its API responses, cache included, at API prices — on a subscription a measure, not a bill")}${wrong ? t("; a repeated call is one whose tool and input match an earlier call of this answer exactly") : ""}`;
+  const stats = callStats(turn);
+  const wrong = callWords(stats);
+  const fixed = recoveredWords(stats.recovered);
+  if (!words.length && !wrong && !stats.recovered) return null;
+  const title = `${turn.model ? `${turn.model} · ` : ""}${t("from your prompt to the end of this answer; ↓ the tokens it wrote, as the CLI counts them; the tokens of its API responses, cache included, at API prices — on a subscription a measure, not a bill")}${wrong || stats.recovered ? t("; a repeated call is one whose tool and input match an earlier call of this answer exactly, and a failed call that passed when run again unchanged counts as fixed on retry") : ""}`;
   return (
     <span className="turn-spent" title={title}>
       {words.join(" · ")}
       {wrong && <span className="turn-wrong">{words.length ? ` · ${wrong}` : wrong}</span>}
+      {stats.recovered > 0 && <span className="turn-recovered">{words.length || wrong ? ` · ${fixed}` : fixed}</span>}
     </span>
   );
 }

@@ -300,6 +300,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
               undo={t.ids?.[0] ? undo.byAnswer.get(t.ids[0]) : undefined}
               onUndo={undo.onUndo}
               live={working && hidden + i === turns.length - 1}
+              finding={finding}
             />
           ))}
         </div>

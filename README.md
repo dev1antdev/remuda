@@ -323,6 +323,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the background" with its time ticking, then how it ended, and a line
   over the composer lists the ones still running; a click opens the
   file its output goes to.
+- **Quiet tool history** — finished tool calls fold into one summary
+  line per run ("4 calls · Read, Edit, Bash · 1 failure fixed on retry ·
+  6.4 s"); what still runs, failed without an identical retry passing,
+  or never answered stays in view under it, and opening the line shows
+  the run as it was, original output included. Calls Claude Code was
+  denied without asking are one line over the composer that opens to
+  the calls and the terminal.
 - **Subagents of a long session** — the chat lists the subagents of the
   calls on screen and the ones still at work, not every one the session
   ever spawned: a conversation with two hundred of them opens at once,
