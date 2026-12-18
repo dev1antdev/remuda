@@ -198,7 +198,22 @@
   typed word hits and orders them — the whole title, its start, a word's
   start, anywhere, a title's initials ("gt" → Go to Tasks); a title
   counts double, a shell half — panes before commands, ties in the given
-  order). The roster is read once for the
+  order. With nothing typed `arrange` lays the list out in sections, each
+  entry once: **Pinned** (the agents of the sidebar's `sidebar.pins`, in
+  pin order, read only — the palette pins nothing), **Recent** (the pref
+  `palette.recent`, per device and ids only, `MAX_RECENT` 8 kept and
+  `SHOWN_RECENT` 5 shown, written when an entry that is not `danger` and
+  not the search row is run from the palette; never the pane on screen or
+  a pinned entry), **Agents**, **This workspace** (`here()` in
+  `commands.tsx` marks the commands about the pane and workspace on screen
+  at their source; its heading names no workspace), **Commands**, then the
+  search row under no heading; a typed query keeps Agents then Commands
+  as `rank` orders them. Sections are `role="group"`s under their heading,
+  each row still `.palette-row[data-entry]`; an entry the live list lacks
+  is not shown and cannot run; `shortcut` draws a key cap (`.palette-kbd`,
+  hidden under a coarse pointer) rather than text in the hint; the
+  highlight is the entry's id (`selectedAt`), so a reorder of the roster
+  never moves what Enter runs). The roster is read once for the
   page: `features/roster/useRoster.tsx` (`RosterProvider`: `useQuery`
   with the ETag, reloaded on every `roster` event of the socket and
   polled every 15 s with it up, 3 s without; `stale` when the server is

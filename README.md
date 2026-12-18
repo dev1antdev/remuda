@@ -111,7 +111,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   what it asks read off its screen ("Bash command · rm -rf build") or the
   watchdog's note; a "?" marks a question and a "!" a blocked note, the ask
   wraps to two lines, and a click opens it, nothing is answered from there.
-  Under the sidebar's head, **Find an agent** opens the command palette. Under
+  Under the sidebar's head, **Find an agent** opens the command palette: with nothing typed it starts with your
+  pinned agents and what you ran from it lately, then every agent, the commands for the workspace on screen and the
+  rest; typing searches everything as before. Under
   the pointer an agent's age gives way to a pin (always there on a phone):
   pinned agents stand in their own group at the top, on every device, and
   stay pinned through a sleep, a restart or a reboot that brings them back
