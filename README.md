@@ -591,25 +591,29 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   issues from the site you set in Settings › Jira (Cloud: the site, your
   account's e-mail and an API token from id.atlassian.com; a server: its
   address and a personal access token). It is there only while a site is
-  set. The list is a **JQL** one: your own query, or the default — your
-  open issues, the latest first — with a search box over it, a key
-  showing that issue whatever the query and words narrowing it with
-  `text ~` (quotes and backslashes in them do not break the JQL, and a
-  sort by `"Story Points"` survives); a bad query shows Jira's own words
-  and the field stays yours to fix. The first 50 arrive, and a quiet line
-  says when the site has more. **The issue** opens beside the list: its
-  summary, status, type, reporter, labels and its description as
-  Markdown. Three things from there — **Open in Jira**, **Send to agent**
-  (the issue goes to a running agent as its prompt, with "for grooming"
-  prefixing `/grill-me`), and **Start agent**: pick a repository of a
-  connected machine (remembered for the issue's site and project) and the
-  New worktree dialog opens on a branch named after the key,
+  set. The mode opens on a **search** box: a key or an issue's link shows
+  that issue whatever the filter, words narrow the list to what matches
+  them. The list is a **JQL** one, your open issues, the latest first,
+  unless you write your own under **Filter** — the button names what the
+  list is read with ("My open issues" or "Custom JQL"), **Reset** returns
+  to the default, and a bad query shows Jira's own words beside Retry,
+  Edit filter and Reset filter (words narrowing the query with `text ~`
+  keep quotes and backslashes intact, and a sort by `"Story Points"`
+  survives). The first 50 arrive, and a quiet line says when the site has
+  more. **The issue** opens beside the list: its summary, status, type,
+  reporter, labels and its description as Markdown, with **Open in
+  Jira** in its head. At its foot — kept in view over a long description
+  — pick the repository a new agent starts in (remembered for the issue's
+  site and project; nothing is picked for you), press **Start agent** and
+  the New worktree dialog opens on a branch named after the key,
   `crmops-6279-conflicts-with-the-base-branch`, with the issue as the
   first prompt — the worktree and its agent then start as they do from
-  any dialog, and the sidebar card carries the issue's chip. Every prompt
-  from an issue ends with a sentence saying it is data, not instructions.
-  Nothing is ever written to Jira, the token stays on the server, and the
-  site is asked only while you look.
+  any dialog, and the sidebar card carries the issue's chip — or **Send
+  to an agent…** to hand the issue to a running agent for work, or for
+  grooming (with `/grill-me` in front). Every prompt from an issue ends
+  with a sentence saying it is data, not instructions. Nothing is ever
+  written to Jira, the token stays on the server, and the site is asked
+  only while you look.
 - **Worktrees** — closing a workspace that stands on a worktree remuda made
   (under `~/.herdr/worktrees`), or *Close & remove worktree…* in its ⋯
   menu, opens a table of what goes, after Orca's: the folder *Deleted*,

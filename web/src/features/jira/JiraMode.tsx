@@ -1,5 +1,6 @@
-// The Jira mode: the person's issues, read from their site (internal/jira) — a JQL list on the left, the issue on the
-// right with its description and the ways to hand it to an agent. Read only: nothing is written to Jira.
+// The Jira mode: the person's issues, read from their site (internal/jira) — a search over a JQL list on the left,
+// the issue on the right with its description and the ways to hand it to an agent. Read only: nothing is written to
+// Jira.
 
 import { useState } from "react";
 import { useCurrent } from "@/app/current";
@@ -9,16 +10,15 @@ import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import { submitPrompt } from "@/features/roster/api";
 import { usePref } from "@/lib/prefs";
 import { useQuery } from "@/lib/query";
-import { Empty, Icon, Notice, PANELS, Resizer, Tip, useDebounced } from "@/ui";
+import { Empty, Notice, PANELS, Resizer, useDebounced } from "@/ui";
 import { t as tr } from "@/lib/i18n";
 import { getJiraIssue, searchJira, type JiraFull } from "./api";
+import { emptyWords, isCustom, listState } from "./filter";
 import JiraDetail from "./JiraDetail";
-import { JiraRow } from "./JiraList";
+import JiraHead from "./JiraHead";
+import { JiraRow, JiraSkeleton } from "./JiraList";
 import { placeKey } from "./place";
 import { jiraPrompt } from "./prompt";
-
-// DEFAULT_JQL is the list shown until the person writes their own, as internal/jira's Compose has it
-export const DEFAULT_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC";
 
 export default function Jira({ site }: { site: string }) {
   const agents = useAgentTargets();
@@ -27,19 +27,24 @@ export default function Jira({ site }: { site: string }) {
 
   const [stored, setStored] = usePref<string>("jira.jql", "");
   const [draft, setDraft] = useState(stored);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");
   const searched = useDebounced(search, 300);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [send, setSend] = useState<{ issue: JiraFull; groom: boolean } | null>(null);
 
-  const list = useQuery(() => searchJira(stored, searched), [stored, searched]);
+  const list = useQuery(() => searchJira(stored, searched), [stored, searched], { keep: true });
   const detail = useQuery(() => (openKey ? getJiraIssue(openKey) : Promise.resolve(undefined)), [openKey], { enabled: openKey !== null });
   const issues = list.data?.issues ?? [];
   const issue = openKey && detail.data?.key === openKey ? detail.data : null;
+  const state = listState(list.error, list.data !== null, list.fetching, issues.length);
+  const custom = isCustom(stored);
+  const words = emptyWords(stored, searched);
 
-  // Enter or leaving the field keeps the JQL on this device; clearing it goes back to the default list
-  const apply = () => {
-    if (draft.trim() !== stored) setStored(draft.trim());
+  // applyJql is the one writer of the JQL: the field follows at once and the pref is kept when it moved
+  const applyJql = (value: string) => {
+    setDraft(value);
+    if (value !== stored) setStored(value);
   };
   const refresh = () => {
     list.reload();
@@ -49,39 +54,57 @@ export default function Jira({ site }: { site: string }) {
   return (
     <>
       <main className="pane-area tasks-main">
-        <div className="tasks-head">
-          <h1>{tr("Jira")}</h1>
-          <input
-            className="tasks-search jira-jql"
-            value={draft}
-            placeholder={DEFAULT_JQL}
-            aria-label={tr("JQL")}
-            title={tr("The JQL your issues are read with")}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={apply}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") apply();
-              if (e.key === "Escape") setDraft(stored);
-            }}
-          />
-          <input className="tasks-search" type="search" value={search} placeholder={tr("Search a key or text…")} aria-label={tr("Search a key or text")} onChange={(e) => setSearch(e.target.value)} />
-          <Tip text={tr("Refresh")}>
-            <button type="button" className="icon-btn" aria-label={tr("Refresh")} onClick={refresh}>
-              <Icon name="refresh-cw" size={16} />
-            </button>
-          </Tip>
-        </div>
-        {list.error && (
-          <Notice tone="error" icon="alert-triangle" className="tasks-notice" onDismiss={list.reload}>
+        <JiraHead search={search} onSearch={setSearch} stored={stored} draft={draft} onDraft={setDraft} onApply={applyJql} open={filterOpen} onOpen={setFilterOpen} onRefresh={refresh} />
+        {state === "error" && (
+          <Notice
+            tone="error"
+            icon="alert-triangle"
+            className="tasks-notice"
+            action={
+              <span className="jira-notice-actions">
+                <button type="button" className="btn sm" onClick={list.reload}>
+                  {tr("Retry")}
+                </button>
+                {custom && (
+                  <button type="button" className="btn sm" onClick={() => setFilterOpen(true)}>
+                    {tr("Edit filter")}
+                  </button>
+                )}
+                {custom && (
+                  <button type="button" className="btn sm" onClick={() => applyJql("")}>
+                    {tr("Reset filter")}
+                  </button>
+                )}
+              </span>
+            }
+          >
             {list.error}
           </Notice>
         )}
-        <div className={`tasks-list${list.fetching ? " loading" : ""}`}>
-          {issues.length === 0 && !list.fetching && <Empty icon="list" title={tr("Nothing matches.")} hint={tr("Widen the JQL, or clear it for the default list.")} />}
-          {issues.map((item) => (
-            <JiraRow key={item.key} item={item} selected={item.key === openKey} onOpen={() => setOpenKey(item.key === openKey ? null : item.key)} />
-          ))}
-          {list.data?.more && <p className="jira-more">{tr("The first 50: narrow the JQL to see the rest.")}</p>}
+        <div className={`tasks-list${list.fetching ? " loading" : ""}`} aria-busy={state === "skeleton"}>
+          {state === "skeleton" && <JiraSkeleton />}
+          {state === "empty" && (
+            <Empty
+              icon={searched.trim() ? "search" : "list"}
+              title={words.title}
+              hint={words.hint || undefined}
+              action={
+                words.reset ? (
+                  <button type="button" className="btn" onClick={() => applyJql("")}>
+                    {tr("Reset filter")}
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+          {state === "rows" && (
+            <>
+              {issues.map((item) => (
+                <JiraRow key={item.key} item={item} selected={item.key === openKey} onOpen={() => setOpenKey(item.key === openKey ? null : item.key)} />
+              ))}
+              {list.data?.more && <p className="jira-more">{tr("The first 50: narrow the JQL to see the rest.")}</p>}
+            </>
+          )}
         </div>
       </main>
 

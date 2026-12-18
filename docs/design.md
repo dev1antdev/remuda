@@ -192,6 +192,18 @@ that stands out.
   counts as viewed and aria-disabled for a file unchanged since the last look (its tip says so); a list row's head is
   a button with no chevron (choosing it selects the file; the diff is read in the detail, never unfolded in the row);
   the verdict buttons read "Reject…" and "Approve…" as they open their dialog.
+- **The Jira mode's** head puts the search first (`JiraHead.tsx`): `.jira-search` shares `.issue-search`'s rule (a
+  field of the design system's own with its icon, its clear button keeping its room while the search is empty), then
+  the Filter button (`.jira-filter-btn`: `.on` and `aria-expanded` while its disclosure is open, the scope in words —
+  "My open issues" or "Custom JQL" — and `.jira-filter-dot` for a custom JQL, never colour alone) and Refresh. The
+  JQL field (`.jira-filter`, a `.jira-jql` textarea) sits under the head while open, with Reset only for a custom
+  JQL; a failed read is one error `Notice` whose actions (`.jira-notice-actions`) are Retry, and Edit filter and
+  Reset filter for a custom JQL — never an empty state under it. A row is two lines: `.jira-row-main` (the key chip
+  and the summary) over `.jira-row-meta` (status, assignee or "unassigned", type), in every width; the first read is
+  `.issue-bone` skeleton rows. The issue panel's foot (`.jira-foot`) is sticky to its bottom, edge to edge, so the
+  launch actions stay in view over a long description: "Start in", then `.jira-start-why` as visible text when Start
+  agent cannot run (never a tooltip on a disabled button), then the one filled button Start agent (`.jira-start`)
+  and a quiet "Send to an agent…" `Menu` (`.jira-send`); Open in Jira is an icon button in the panel's head.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`, `--r-xs`) and state
   dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`. A dim-text badge, count or tag sits on the opaque
   `--bg-input` with an inset `--line`; an accent `.badge` on the accent mixed 18 % into `--bg-raised` — never a

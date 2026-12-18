@@ -6212,13 +6212,6 @@ ul.pick-list {
   white-space: nowrap;
 }
 
-.tasks-search {
-  width: 200px;
-  max-width: 40vw;
-  border-radius: 99px;
-  padding: 0 14px;
-}
-
 .tasks-list {
   flex: 1;
   overflow-y: auto;
@@ -8838,17 +8831,6 @@ rect.ribbon-s.is-shown {
     flex-basis: 100%;
   }
 
-  /* the search takes a row of its own with the head's icon buttons beside it, never a row each */
-  .tasks-head h1:has(+ .tasks-search) {
-    flex-basis: 100%;
-  }
-
-  .tasks-search {
-    flex: 1 1 calc(100% - 112px);
-    width: auto;
-    min-width: 0;
-    max-width: none;
-  }
 
   .board {
     padding: 0 12px 12px;
@@ -15822,11 +15804,73 @@ button.pr-line:hover {
   margin-top: 4px;
 }
 
-/* ---- the Jira mode (features/jira/Jira.tsx): the issues, the one open and the ways to hand it to an agent ---- */
+/* ---- the Jira mode (features/jira/JiraMode.tsx): the search first, the filter behind Filter, the issues, the one
+   open and the ways to hand it to an agent ---- */
+.jira-head h1 {
+  flex: 0 0 auto;
+}
+
+.jira-search {
+  flex: 1 1 320px;
+  max-width: 720px;
+}
+
+/* the clear button keeps its room while the search is empty */
+.jira-search:has(input:placeholder-shown) .icon-btn {
+  visibility: hidden;
+}
+
+.jira-filter-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* the dot beside the Filter button's words says the list is read with a custom JQL */
+.jira-filter-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: var(--accent-ink);
+}
+
+.jira-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: 0 20px 8px;
+}
+
+.jira-filter-row {
+  display: flex;
+  gap: var(--sp-8);
+}
+
 .jira-jql {
   flex: 1;
-  min-width: 120px;
+  min-width: 0;
   font-family: var(--mono);
+  resize: vertical;
+}
+
+.jira-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+}
+
+.jira-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.jira-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .jira-row .jira-chip {
@@ -15834,11 +15878,17 @@ button.pr-line:hover {
   flex-shrink: 0;
 }
 
-.jira-row-type,
-.jira-row-who {
-  font-size: var(--fs-11);
-  color: var(--fg-dim);
+.jira-row-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+.jira-row.is-skeleton {
+  cursor: default;
 }
 
 .jira-more {
@@ -15867,10 +15917,23 @@ button.pr-line:hover {
   gap: 8px;
 }
 
+/* the launch foot stays at the panel's bottom over the scrolling description, edge to edge and flush to the bottom:
+   the panel gives up its own bottom padding so the foot's background reaches the screen's foot */
+.jira-detail {
+  padding-bottom: 0;
+}
+
 .jira-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  margin-inline: -18px;
+  padding-inline: 18px;
+  padding-bottom: var(--sp-16);
+  background: var(--bg-raised);
 }
 
 .jira-place {
@@ -15881,8 +15944,58 @@ button.pr-line:hover {
   color: var(--fg-dim);
 }
 
+.jira-start-why {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
 .jira-actions {
   flex-wrap: wrap;
+}
+
+.jira-start {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.jira-send {
+  flex: 0 0 auto;
+}
+
+/* a phone: the title, the search, then the Filter button and Refresh on one row; the JQL field stacks above Reset;
+   the launch foot's own padding carries the safe area */
+@media (max-width: 768px) {
+  .jira-head h1 {
+    flex-basis: 100%;
+  }
+
+  .jira-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .jira-filter-btn {
+    flex: 1 1 auto;
+  }
+
+  .jira-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .jira-foot {
+    padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom));
+  }
+
+  /* the error's buttons take a line of their own under Jira's words */
+  .tasks-notice {
+    flex-wrap: wrap;
+  }
+
+  .jira-notice-actions {
+    flex: 1 1 100%;
+  }
 }
 
 /* ---- backups (features/settings/BackupSection.tsx): the cockpit's state copied to another machine ---- */
@@ -17777,7 +17890,8 @@ button.pr-line:hover {
 }
 
 /* the search is a field of the design system's own, its icon beside it as the palette's is */
-.issue-search {
+.issue-search,
+.jira-search {
   display: flex;
   flex: 1 1 240px;
   align-items: center;
@@ -17787,6 +17901,7 @@ button.pr-line:hover {
 }
 
 .issue-search input,
+.jira-search input,
 .issue-repos-filter input {
   flex: 1;
   min-width: 0;
