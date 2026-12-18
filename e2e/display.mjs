@@ -24,12 +24,13 @@ for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TO
 }
 
 // the desks first: once Chrome has emulated a touch screen, (pointer: coarse) keeps matching after it stops
-// the desks wear a dark theme other than Catppuccin's; the English phone wears Latte, the default light theme, and the
-// Russian one Rosé Pine Dawn
+// the desks wear a dark theme other than Catppuccin's — the third desk remuda's own Graphite; the English phone wears
+// Latte, the default light theme, and the Russian one Rosé Pine Dawn
 // the Russian passes wear the largest text size — the desk the compact density too — so the longest words meet the biggest type
 const ALL_PASSES = [
   { name: "desk-en", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "nord" } },
   { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night", "text.size": "larger", density: "compact" } },
+  { name: "desk-graphite", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "graphite" } },
   { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "latte" } },
   { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
@@ -3636,7 +3637,7 @@ async function runPass() {
     open: async () => {
       await settingsSection("look");
       await evaluate(`document.querySelector('.settings-dialog .settings-themes')?.scrollIntoView({ block: "start" })`);
-      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 20, "Settings › Look does not offer ten dark and ten light themes");
+      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 21, "Settings › Look does not offer eleven dark and ten light themes");
       const outside = await evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
       check(outside.length === 0, `theme cards that do not fit the dialog: ${outside.join(", ")}`);
       const picked = pass.look["theme.dark"] ?? pass.look["theme.light"];

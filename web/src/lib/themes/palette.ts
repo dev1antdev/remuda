@@ -1,5 +1,5 @@
 // What a theme is to the page: a name, its colours in Catppuccin's 26 named slots, and the terminal sixteen of its own
-// ports when it has them. lib/theme.ts reads the twenty of them (themes/dark.ts, themes/light.ts).
+// ports when it has them. lib/theme.ts reads the twenty-one of them (themes/dark.ts, themes/light.ts).
 
 export const ACCENTS = ["rosewater", "flamingo", "pink", "mauve", "red", "maroon", "peach", "yellow", "green", "teal", "sky", "sapphire", "blue", "lavender"] as const;
 export type Accent = (typeof ACCENTS)[number];

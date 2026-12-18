@@ -31,7 +31,7 @@ that stands out.
 
 ## Colour
 
-- Twenty themes, ten dark and ten light, each in Catppuccin's 26 named slots (`--ctp-base`, `--ctp-text`, …); Latte
+- Twenty-one themes, eleven dark (remuda's own Remuda Graphite among them) and ten light, each in Catppuccin's 26 named slots (`--ctp-base`, `--ctp-text`, …); Latte
   by day and Frappé by night unless the person picks others. One of fourteen named colours is the accent (peach
   unless picked).
 - **Write with the semantic tokens, never a slot or a literal colour:**

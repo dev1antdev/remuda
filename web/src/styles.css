@@ -1,7 +1,7 @@
-/* remuda — one design system in twenty themes' colours, each laid out in Catppuccin's named slots: a light theme by day and
+/* remuda — one design system in twenty-one themes' colours, each laid out in Catppuccin's named slots: a light theme by day and
    a dark one by night (Catppuccin Latte and Frappé unless picked), one of the fourteen named colours as the accent. Class
    names are the UI's vocabulary; the tokens below are the design, each colour read from the theme's own --ctp-* palette —
-   the twenty palettes and the accents follow this block, app/theme.ts puts data-theme, data-flavor and data-accent on the
+   the twenty-one palettes and the accents follow this block, app/theme.ts puts data-theme, data-flavor and data-accent on the
    root, lib/theme.ts types the same values out for the terminal and the screens. */
 
 :root {
@@ -600,6 +600,51 @@
   --ctp-crust: #16161d;
   --ctp-ink-dark: #16161d;
   --ctp-ink-light: #dcd7ba;
+  --ctp-on-rosewater: var(--ctp-ink-dark);
+  --ctp-on-flamingo: var(--ctp-ink-dark);
+  --ctp-on-pink: var(--ctp-ink-dark);
+  --ctp-on-mauve: var(--ctp-ink-dark);
+  --ctp-on-red: var(--ctp-ink-dark);
+  --ctp-on-maroon: var(--ctp-ink-dark);
+  --ctp-on-peach: var(--ctp-ink-dark);
+  --ctp-on-yellow: var(--ctp-ink-dark);
+  --ctp-on-green: var(--ctp-ink-dark);
+  --ctp-on-teal: var(--ctp-ink-dark);
+  --ctp-on-sky: var(--ctp-ink-dark);
+  --ctp-on-sapphire: var(--ctp-ink-dark);
+  --ctp-on-blue: var(--ctp-ink-dark);
+  --ctp-on-lavender: var(--ctp-ink-dark);
+}
+
+:root[data-flavor="graphite"] {
+  --ctp-rosewater: #f5d0c5;
+  --ctp-flamingo: #f2b8b5;
+  --ctp-pink: #f5a9d0;
+  --ctp-mauve: #c3a6f5;
+  --ctp-red: #ff9a94;
+  --ctp-maroon: #f0a3a8;
+  --ctp-peach: #ffac7c;
+  --ctp-yellow: #f6c486;
+  --ctp-green: #80d2ab;
+  --ctp-teal: #7fd1c7;
+  --ctp-sky: #8fd3ea;
+  --ctp-sapphire: #7cc3e8;
+  --ctp-blue: #93bafa;
+  --ctp-lavender: #b4b8f8;
+  --ctp-text: #eef0f5;
+  --ctp-subtext1: #c9cfda;
+  --ctp-subtext0: #a6afbf;
+  --ctp-overlay2: #8c94a3;
+  --ctp-overlay1: #737b8a;
+  --ctp-overlay0: #5a6170;
+  --ctp-surface2: #3a3f4b;
+  --ctp-surface1: #2b303a;
+  --ctp-surface0: #20232a;
+  --ctp-base: #181a1f;
+  --ctp-mantle: #13151a;
+  --ctp-crust: #101115;
+  --ctp-ink-dark: #101115;
+  --ctp-ink-light: #eef0f5;
   --ctp-on-rosewater: var(--ctp-ink-dark);
   --ctp-on-flamingo: var(--ctp-ink-dark);
   --ctp-on-pink: var(--ctp-ink-dark);
