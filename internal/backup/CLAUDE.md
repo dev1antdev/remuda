@@ -56,7 +56,7 @@
   `..` names, folders and regular files only), confirms, and `Restore`
   moves the dir aside as `<dir>.before-restore-<time>`, unpacks into a
   fresh 0700 one (every file 0600 or tighter) and carries the aside dir's
-  `backups/`, `timelapse/`, `undo/` and `skillshare/` over (`keptHere`: this machine's, not the
+  `backups/`, `timelapse/` and `undo/` over (`keptHere`: this machine's, not the
   cockpit's); a failure puts the old dir back. A copy holds the
   state dir alone: the machine's own `~/.ssh` (its key, the hosts it
   reaches) is not in it, which `restore` says when it is done. The page: Settings ›

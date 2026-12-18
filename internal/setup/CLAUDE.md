@@ -83,10 +83,7 @@
   failure ends setup, since a machine without its runtime is not set up and
   no service comes up to offer it again — CI's Windows job checks it really
   lands there, `live_windows_test.go`); the
-  vitals read `remuda_core` and, when the skillshare probe runs,
-  `skillshare` (its version), `skillshare_via` (`local` | `brew` | `other`,
-  non-empty whenever it is on PATH) and `skillshare_migrate` (a Windows
-  machine where `--version` was not run); Updates offers `what = core` ("Install
+  vitals read `remuda_core`; Updates offers `what = core` ("Install
   remuda-core" / "Update remuda-core") on every machine where it is
   missing or older and a build exists (a Mac or Linux
   on either CPU, Windows on x86-64: `AssetName` less Windows on arm),
@@ -102,26 +99,3 @@
   remuda release (`remoteOrder`), on the page's own host before it. An
   agent's update on a machine connected without its core moves no chat
   and stands done (`chatsMoved`: `Ready`'s `machines.NoCoreError`).
-  **skillshare** (`install-skillshare.sh`, `setup.SkillshareInstaller`,
-  `setup.SkillshareVersion = 0.37.1`): the one source that syncs skills,
-  agents, MCP servers and hooks into every coding agent (github.com/runkids/
-  skillshare, MIT, a Go binary remuda installs and drives, never forks).
-  Updates offers `what = skillshare` ("Install skillshare" / "Update
-  skillshare") where the vitals find no skillshare on PATH, or one written
-  by this installer (`~/.local/bin/skillshare`, not a link) and older than
-  the pin, on a machine with a build (the `AssetName` test, less Windows on
-  arm); one installed another way (brew, uv, pipx, nix) is refused with its
-  words, and so is a Windows machine with a pending migration
-  (`ss_pending`, the same `script.SkillsharePending`). The five builds'
-  sha256 are in the script (`SKILLSHARE_SHA256` for another version); it
-  writes nothing beside another install, holds a lock, checks the sum, runs
-  the fresh binary once with every folder of its own inside the temp folder,
-  and installs nothing else — `skillshare init`, `push`, `pull` and `sync`
-  are the person's in a terminal; remuda runs exactly one skillshare
-  command on a machine, `skillshare ui start` from Settings › skillshare
-  (`internal/skillshare`), at the person's press, with skillshare's own
-  cache, pid and log writes — and nothing else that writes (rev 3: where
-  `sync` writes is whatever each machine's config says, and `pull`
-  re-resolves its repository and syncs before returning).
-  Update everywhere carries it only as an update of this installer's own
-  (`pendingUpdate`), after `code`.
