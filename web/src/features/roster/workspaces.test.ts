@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Creation, Machine, Pane, Session, Tab } from "./api";
 import { DEFAULT_RADAR } from "./radar";
-import { agentWords, branchShown, cardTarget, cardWords, entries, entryItems, folderCounts, foldKey, itemTitle, limited, itemWords, leadOf, primaryOf, progressOf, repositoryOf, representative, shortAge, since, type WorkspaceItem } from "./workspaces";
+import { agentWords, branchShown, cardTarget, cardWords, entries, entryItems, folderCounts, foldKey, itemTitle, limited, itemWords, leadOf, primaryOf, progressOf, repositoryOf, representative, shortAge, since, stoppedOnLimit, type WorkspaceItem } from "./workspaces";
 
 const now = 1_000_000_000_000;
 const ago = (minutes: number) => now - minutes * 60_000;
@@ -253,6 +253,10 @@ describe("the line's words", () => {
     const going = item(session("c", [tab([pane({ title: "Fix it", radar: { state: "working" }, limit: { hit_at: "2026-11-02T03:00:00Z" } })])]));
     expect(itemWords(going, DEFAULT_RADAR)).toBe("Fix it");
     expect(limited(null)).toBe(false);
+    expect(stoppedOnLimit(pane({ radar: { state: "idle" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }))).toBe(true);
+    expect(stoppedOnLimit(pane({ radar: { state: "done" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }))).toBe(true);
+    expect(stoppedOnLimit(pane({ radar: { state: "working" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }))).toBe(false);
+    expect(stoppedOnLimit(pane({ radar: { state: "idle" } }))).toBe(false);
   });
 
   it("says what the lead agent does, how many run, or the shells' tabs", () => {

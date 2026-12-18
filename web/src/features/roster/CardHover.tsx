@@ -1,6 +1,7 @@
 // A workspace card's hover card, after Orca's: resting on the card opens its details beside it (ui/HoverCard.tsx), and
 // opening them asks gh on the machine for its pull requests again, so the open card shows the checks as they stand. A
-// touch screen has no hover: the card's ⋯ menu and a tap on its pull request open the same details as a popover.
+// touch screen has no hover and a keyboard has no pointer: the card's ⋯ menu offers Details on every device, and a tap
+// on its pull request opens the same details as a popover.
 
 import { useEffect, useMemo, type ReactNode } from "react";
 import { app } from "@/app/store";
@@ -17,7 +18,7 @@ export type CardHoverOf = {
   hoverable: boolean; // the card opens on a rest: the row then wears no title of its own
   trigger: ReturnType<typeof useHoverCard>["trigger"];
   node: ReactNode; // the card, placed inside the row
-  ask: () => void; // the details opened by hand, on a touch screen
+  ask: () => void; // the details opened by hand: the card's ⋯ menu on every device, a tap on the PR on a touch screen
 };
 
 // useCardHover is a workspace card's details and the hover card that shows them; tip is the row's own tooltip, whose

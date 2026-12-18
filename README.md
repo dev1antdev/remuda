@@ -99,14 +99,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   a line per agent, after the Orca and Better Sidebar mods for Herdr
   Desktop: its logo, its title, how long it has been in
   its state ("<1m", "8m", "3h") and its state as a shape that reads
-  without colour — a spinner while it works, a red **Needs you** while it
-  asks, a dot once it finished, a hollow ring at rest — each a click to
-  open; the subagents a Claude Code agent runs hang under its line on thin
-  tree lines, each a click to read its own conversation, and a chevron
-  folds them, the count left in sight. On top of the sidebar, **Needs
+  without colour — a blue spinner while it works, an amber **Waiting** pill
+  while it asks, a red `!` when a watchdog note or a plan limit blocks it, a
+  dot once it finished, a hollow ring at rest — each a click to open. The
+  selected agent's line carries the raised surface and accent edge, and its
+  title may take two lines. The subagents a Claude Code agent runs fold into
+  a "3 subagents" row under its line, folded until you open it (or by a saved
+  choice); open, they hang on thin tree lines, each a click to read its own
+  conversation. On top of the sidebar, **Needs
   you** lists every agent waiting on you, the longest wait first, with
   what it asks read off its screen ("Bash command · rm -rf build") or the
-  watchdog's note; a click opens it, nothing is answered from there. Under
+  watchdog's note; a "?" marks a question and a "!" a blocked note, the ask
+  wraps to two lines, and a click opens it, nothing is answered from there.
+  Under the sidebar's head, **Find an agent** opens the command palette. Under
   the pointer an agent's age gives way to a pin (always there on a phone):
   pinned agents stand in their own group at the top, on every device, and
   stay pinned through a sleep, a restart or a reboot that brings them back
@@ -142,7 +147,7 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   request closes, the live ports, and how fresh it all is ("Refreshing
   from GitHub…", "Updated 3 min ago", "Couldn't reach GitHub · from 5 min
   ago") — opening it asks gh on the machine for the checks again. On a
-  phone, Details in the card's ⋯ menu (or a tap on its pull request) shows
+  phone or from the keyboard, Details in the card's ⋯ menu (or a tap on its pull request) shows
   the same. **Notes**: "Note…" in a card's or a folder's ⋯ menu, or the
   palette, keeps a note on that checkout — whatever you want to remember
   about it — that outlives the workspace; save it empty to remove it.

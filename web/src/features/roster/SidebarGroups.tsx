@@ -5,13 +5,15 @@
 import type { KeyboardEvent } from "react";
 import { actions } from "@/app/store";
 import { Logo } from "@/ui";
-import { askWords, type Pinned, type Waiting } from "./sidebarAgents";
+import { askWords, inboxShape, type Pinned, type Waiting } from "./sidebarAgents";
 import { AgentLine, type LineProps } from "./AgentLines";
+import { AgentShape } from "./marks";
 import { folderOf, shortAge } from "./workspaces";
 import type { Sharing } from "./useSharing";
 import { t, tc } from "@/lib/i18n";
 
-// NeedsYou is the inbox: a row per waiting agent, the ask in the colour of a question, a note in the watchdog's
+// NeedsYou is the inbox: a row per waiting agent, the ask amber (red for a note) and wrapped to two lines, each row
+// wearing its agent's mark
 export function NeedsYou({ waiting, questions, share, now, selected }: { waiting: Waiting[]; questions: Map<string, string>; share: Sharing; now: number; selected: string | null }) {
   if (waiting.length === 0) return null;
   return (
@@ -32,7 +34,7 @@ function InboxRow({ waiting: w, asked, share, now, on }: { waiting: Waiting; ask
   const workspace = hidden ? share.folderName(w.machine.id, folderOf(w.session), w.session.name) : w.session.name;
   const machine = share.machineLabel(w.machine);
   const ask = hidden ? t("waiting for your answer") : askWords(w.pane, asked);
-  const note = w.pane.radar?.state !== "blocked";
+  const shape = inboxShape(w.pane);
   const open = () => actions.openPane(w.machine.id, w.pane.id);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
@@ -40,7 +42,7 @@ function InboxRow({ waiting: w, asked, share, now, on }: { waiting: Waiting; ask
     open();
   };
   return (
-    <div className={`inbox-row${on ? " on" : ""}${note ? " is-note" : ""}`} role="button" tabIndex={0} onClick={open} onKeyDown={onKey} title={`${workspace} · ${machine}\n${ask}`}>
+    <div className={`inbox-row${on ? " on" : ""}${shape === "note" ? " is-note" : ""}`} role="button" tabIndex={0} onClick={open} onKeyDown={onKey} title={`${workspace} · ${machine}\n${ask}`}>
       <Logo agent={w.pane.agent} />
       <span className="inbox-text">
         <span className="inbox-where">
@@ -49,6 +51,7 @@ function InboxRow({ waiting: w, asked, share, now, on }: { waiting: Waiting; ask
         </span>
         <span className="inbox-ask">{ask}</span>
       </span>
+      <AgentShape shape={shape} step={0} compact />
       <span className="ws-age">{shortAge(w.since, now)}</span>
     </div>
   );

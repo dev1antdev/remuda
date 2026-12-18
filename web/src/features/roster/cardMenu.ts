@@ -1,8 +1,7 @@
-// The card's rows in the workspace's and the folder's ⋯ menus: Note… on a checkout, and on a touch screen, which has no
-// hover, Details — the hover card's note, pull requests, issues and ports as a popover beside the card.
+// The card's rows in the workspace's and the folder's ⋯ menus: Note… on a checkout, and Details — the hover card's note,
+// pull requests, issues and ports as a popover beside the card — on every device, so a keyboard reaches it too.
 
 import { actions } from "@/app/store";
-import { isTouch } from "@/lib/prefs";
 import { t } from "@/lib/i18n";
 import type { MenuItem } from "@/ui";
 import type { Machine, Session } from "./api";
@@ -21,9 +20,9 @@ function noteRow(m: Machine, session: Session, name: string): MenuItem[] {
   return [{ label: t("Note…"), icon: "note", hint: text ? firstLine(text) : t("anything to remember about this checkout"), onSelect: () => actions.openDialog({ kind: "note", machineId: m.id, dir, name, text }) }];
 }
 
-// cardDetailsRows is a workspace card's Details on a touch screen, when its card has anything to show
+// cardDetailsRows is a workspace card's Details, when its card has anything to show
 export function cardDetailsRows(m: Machine, session: Session, masked: boolean, leadPaneId?: string): MenuItem[] {
-  if (masked || !isTouch || !detailsOf(session, leadPaneId, false).any) return [];
+  if (masked || !detailsOf(session, leadPaneId, false).any) return [];
   return [{ label: t("Details"), icon: "info", hint: t("its note, pull requests, issues and ports"), onSelect: () => askDetails(m.id, session.id) }];
 }
 

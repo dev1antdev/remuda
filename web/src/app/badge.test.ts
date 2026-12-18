@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Machine, Pane, Session } from "@/features/roster/api";
 import { DEFAULT_RADAR } from "@/features/roster/radar";
 import { stepAgent } from "@/features/roster/sidebarAgents";
-import { badgeOf, needingMe, needsMe, pressing, sameBadge, titleFor, toneOf } from "./badge";
+import { badgeOf, needOf, needingMe, needsMe, pressing, sameBadge, SHELL_TONE, titleFor } from "./badge";
 
 const NOW = 1_700_000_000_000;
 
@@ -58,49 +58,55 @@ describe("needingMe, as Alt+N walks it", () => {
   });
 });
 
-describe("toneOf", () => {
-  it("is red for a question, amber for a note, green for a finish, nothing otherwise", () => {
-    expect(toneOf(pane("a", "claude", { state: "blocked" }), DEFAULT_RADAR, NOW)).toBe("red");
-    expect(toneOf(pane("a", "claude", { state: "working", alert: "stuck" }), DEFAULT_RADAR, NOW)).toBe("amber");
-    expect(toneOf(pane("a", "claude", { state: "done" }), DEFAULT_RADAR, NOW)).toBe("green");
-    expect(toneOf(pane("a", "claude", { state: "working" }), DEFAULT_RADAR, NOW)).toBeNull();
-    expect(toneOf(pane("a", "claude", { state: "idle", last_active: NOW - 60_000 }), DEFAULT_RADAR, NOW)).toBeNull();
+describe("needOf", () => {
+  it("is a question for an open question, a note for any watchdog note, done for a finish, and nothing otherwise", () => {
+    expect(needOf(pane("a", "claude", { state: "blocked" }), DEFAULT_RADAR, NOW)).toBe("question");
+    expect(needOf(pane("a", "claude", { state: "working", alert: "stuck" }), DEFAULT_RADAR, NOW)).toBe("note");
+    expect(needOf(pane("a", "claude", { state: "done" }), DEFAULT_RADAR, NOW)).toBe("done");
+    expect(needOf(pane("a", "claude", { state: "working" }), DEFAULT_RADAR, NOW)).toBeNull();
+    expect(needOf(pane("a", "claude", { state: "idle", last_active: NOW - 60_000 }), DEFAULT_RADAR, NOW)).toBeNull();
   });
-  it("a question wins over a note on the same agent; a shell counts for nothing", () => {
-    expect(toneOf(pane("a", "claude", { state: "blocked", alert: "waiting" }), DEFAULT_RADAR, NOW)).toBe("red");
-    expect(toneOf(pane("sh", "", { state: "blocked" }), DEFAULT_RADAR, NOW)).toBeNull();
+  it("puts a note ahead of a question on the same agent; a shell counts for nothing", () => {
+    expect(needOf(pane("a", "claude", { state: "blocked", alert: "waiting" }), DEFAULT_RADAR, NOW)).toBe("note");
+    expect(needOf(pane("sh", "", { state: "blocked" }), DEFAULT_RADAR, NOW)).toBeNull();
+  });
+});
+
+describe("SHELL_TONE", () => {
+  it("keeps the Mac bridge's names: red for a question, amber for a note, green for a finish", () => {
+    expect(SHELL_TONE).toEqual({ question: "red", note: "amber", done: "green" });
   });
 });
 
 describe("pressing", () => {
-  it("keeps the more urgent tone", () => {
-    expect(pressing(null, "green")).toBe("green");
-    expect(pressing("green", null)).toBe("green");
-    expect(pressing("green", "amber")).toBe("amber");
-    expect(pressing("red", "amber")).toBe("red");
-    expect(pressing("amber", "red")).toBe("red");
+  it("keeps the more urgent need, a note ahead of a question ahead of a finish", () => {
+    expect(pressing(null, "done")).toBe("done");
+    expect(pressing("done", null)).toBe("done");
+    expect(pressing("done", "question")).toBe("question");
+    expect(pressing("question", "note")).toBe("note");
+    expect(pressing("note", "question")).toBe("note");
     expect(pressing(null, null)).toBeNull();
   });
 });
 
 describe("badgeOf", () => {
-  it("counts every agent that needs the person over connected machines and takes the most pressing tone", () => {
+  it("counts every agent that needs the person over connected machines and takes the most pressing need", () => {
     const machines = [
       machine("local", [pane("a", "claude", { state: "done" }), pane("b", "codex", { state: "working" }), pane("c", "claude", { state: "working", alert: "loop" })]),
       machine("gog", [pane("d", "claude", { state: "blocked" })]),
     ];
-    expect(badgeOf(machines, DEFAULT_RADAR, NOW)).toEqual({ count: 3, tone: "red" });
+    expect(badgeOf(machines, DEFAULT_RADAR, NOW)).toEqual({ count: 3, need: "note" });
   });
-  it("leaves out a machine that is not connected and reads zero with no tone when nobody needs anyone", () => {
-    expect(badgeOf([machine("gog", [pane("d", "claude", { state: "blocked" })], "error")], DEFAULT_RADAR, NOW)).toEqual({ count: 0, tone: null });
-    expect(badgeOf([machine("local", [pane("b", "codex", { state: "working" })])], DEFAULT_RADAR, NOW)).toEqual({ count: 0, tone: null });
+  it("leaves out a machine that is not connected and reads zero with no need when nobody needs anyone", () => {
+    expect(badgeOf([machine("gog", [pane("d", "claude", { state: "blocked" })], "error")], DEFAULT_RADAR, NOW)).toEqual({ count: 0, need: null });
+    expect(badgeOf([machine("local", [pane("b", "codex", { state: "working" })])], DEFAULT_RADAR, NOW)).toEqual({ count: 0, need: null });
   });
 });
 
 describe("sameBadge", () => {
-  it("compares the count and the tone", () => {
-    expect(sameBadge({ count: 1, tone: "red" }, { count: 1, tone: "red" })).toBe(true);
-    expect(sameBadge({ count: 1, tone: "red" }, { count: 2, tone: "red" })).toBe(false);
-    expect(sameBadge({ count: 1, tone: "red" }, { count: 1, tone: "amber" })).toBe(false);
+  it("compares the count and the need", () => {
+    expect(sameBadge({ count: 1, need: "question" }, { count: 1, need: "question" })).toBe(true);
+    expect(sameBadge({ count: 1, need: "question" }, { count: 2, need: "question" })).toBe(false);
+    expect(sameBadge({ count: 1, need: "question" }, { count: 1, need: "note" })).toBe(false);
   });
 });

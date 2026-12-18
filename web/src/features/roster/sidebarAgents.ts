@@ -5,22 +5,32 @@
 import { t, tn } from "@/lib/i18n";
 import type { Machine, Pane, Session, Tab, WorkingSubagent } from "./api";
 import type { AgentRow, Display } from "./radar";
-import { entries, entryItems } from "./workspaces";
+import { entries, entryItems, stoppedOnLimit } from "./workspaces";
 import type { RadarPrefs } from "./radar";
 
-// Shape is how an agent's line marks its state: working the spinner, asking a "Needs you" pill, a watchdog's note a "!"
-// square, done a filled dot, asleep a moon (an agent an idle sleep put to sleep), anything else a hollow ring with the
-// name muted
+// Shape is how an agent's line marks its state: working the spinner, asking a waiting pill, a watchdog note or a
+// plan-limit stop the blocked "!" square, done a filled dot, asleep a moon (an agent an idle sleep put to sleep),
+// anything else a hollow ring with the name muted
 export type Shape = "working" | "asking" | "note" | "done" | "idle" | "asleep";
 
 export function shapeOf(p: Pane, d: Display): Shape {
   if (!p.agent && p.asleep) return "asleep";
-  if (p.radar?.state === "blocked") return "asking";
   if (p.radar?.alert) return "note";
+  if (p.radar?.state === "blocked") return "asking";
+  if (stoppedOnLimit(p)) return "note";
   if (d === "working") return "working";
   if (d === "done") return "done";
   return "idle";
 }
+
+// subagentsFolded says whether an agent's subagents start folded, unless a saved choice says otherwise
+export const subagentsFolded = (folds: Record<string, boolean>, key: string): boolean => folds[key] ?? true;
+
+// toggledSubagents saves the opposite of an agent's current fold
+export const toggledSubagents = (folds: Record<string, boolean>, key: string): Record<string, boolean> => ({ ...folds, [key]: !subagentsFolded(folds, key) });
+
+// inboxShape is how a Needs-you row marks its agent: a watchdog note is blocked, else it waits
+export const inboxShape = (p: Pane): "asking" | "note" => (p.radar?.alert ? "note" : "asking");
 
 // needsYou says whether an agent waits on the person: a question open, or a watchdog's note on it
 export const needsYou = (p: Pane): boolean => !!p.agent && (p.radar?.state === "blocked" || !!p.radar?.alert);

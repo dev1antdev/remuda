@@ -2206,7 +2206,7 @@ body.is-resizing iframe {
 }
 
 .sidebar {
-  width: var(--sidebar-w, 268px);
+  width: var(--sidebar-w, 304px);
   flex-shrink: 0;
   border-right: 1px solid var(--line);
   background: var(--bg-raised);
@@ -2238,6 +2238,26 @@ body.is-resizing iframe {
   width: var(--ctl-xs);
   text-transform: none;
   letter-spacing: 0;
+}
+
+.sidebar-find {
+  display: flex;
+  width: calc(100% - 16px);
+  margin: 4px 8px 6px;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.sidebar-find-words {
+  flex: 1;
+  text-align: left;
+  color: var(--fg-dim);
+}
+
+.sidebar-find-key {
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- machines ---- */
@@ -2350,6 +2370,13 @@ body.is-resizing iframe {
   text-overflow: ellipsis;
 }
 
+.machine-offline {
+  color: var(--red-ink);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
 .machine-count {
   color: var(--fg-faint);
   font-size: var(--fs-11);
@@ -2449,6 +2476,16 @@ body.is-resizing iframe {
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--accent);
+}
+
+/* when one of the card's agent lines is selected, that line wears the raised surface and the accent edge instead */
+.ws-item.on:has(.ws-agent-line.on) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ws-item.on:has(.ws-agent-line.on)::before {
+  content: none;
 }
 
 .ws-main {
@@ -3014,6 +3051,7 @@ body.is-resizing iframe {
   font-size: var(--fs-12);
   cursor: pointer;
   transition: background var(--fast) var(--ease), opacity var(--base) var(--ease);
+  container-type: inline-size;
 }
 
 .ws-agent-line:hover {
@@ -3021,7 +3059,21 @@ body.is-resizing iframe {
 }
 
 .ws-agent-line.on {
+  position: relative;
+  align-items: flex-start;
   background: var(--bg-input);
+  box-shadow: var(--shadow-sm);
+}
+
+.ws-agent-line.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
 }
 
 .ws-agent-line .radar-mark {
@@ -3035,6 +3087,16 @@ body.is-resizing iframe {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ws-agent-line.on .ws-agent-words {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* an agent at rest is drawn muted, as Orca draws an idle one */
@@ -3084,24 +3146,24 @@ body.is-resizing iframe {
   display: none;
 }
 
-/* the chevron that folds an agent's subagents, folded the count in the colour of work */
-.subagents-fold.icon-btn.sm {
-  width: auto;
-  min-width: 20px;
-  height: 18px;
-  gap: 2px;
-  padding: 0 3px;
-  color: var(--fg-faint);
+/* the subagents at work fold into a worded row under their agent, folded unless a choice is saved */
+.subagents-row {
+  padding-left: 27px;
+}
+
+.subagents-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  color: var(--blue-ink);
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
-.subagents-fold.is-folded {
-  color: var(--accent-ink);
-}
-
-/* an agent's shape: four that read without colour — the spinner, the "Needs you" pill, a filled dot, a hollow ring —
-   and the watchdog's "!"; each in a box of its own width, so the line does not jump as the spinner turns */
+/* an agent's shape, read without colour: the spinner, the "Waiting" pill (a "?" square where compact), the watchdog's
+   or a plan-limit stop's "!" square, a filled dot, a hollow ring; each in a box of its own width, so the line does not
+   jump as the spinner turns */
 .agent-shape {
   display: inline-grid;
   place-items: center;
@@ -3115,7 +3177,7 @@ body.is-resizing iframe {
 }
 
 .agent-shape.is-working {
-  color: var(--accent-ink);
+  color: var(--blue-ink);
 }
 
 .agent-shape.is-done::before,
@@ -3165,13 +3227,13 @@ body.is-resizing iframe {
 }
 
 .agent-shape.is-asking-square {
-  background: var(--red-soft);
-  color: var(--red-ink);
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 
 .agent-shape.is-note {
-  background: var(--amber-soft);
-  color: var(--amber-ink);
+  background: var(--red-soft);
+  color: var(--red-ink);
 }
 
 .needs-pill,
@@ -3182,8 +3244,8 @@ body.is-resizing iframe {
   height: 18px;
   padding: 0 6px;
   border-radius: var(--r-xs);
-  background: var(--red-soft);
-  color: var(--red-ink);
+  background: var(--amber-soft);
+  color: var(--amber-ink);
   font-size: var(--fs-10);
   font-weight: 600;
   white-space: nowrap;
@@ -3241,7 +3303,7 @@ body.is-resizing iframe {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--accent-ink);
+  color: var(--blue-ink);
   white-space: nowrap;
 }
 
@@ -3321,11 +3383,12 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
-/* a state wears its colour on the mark, and on the words where they say why it needs you */
+/* a state wears its colour on the mark, and on the words where they say why it needs you: an open question waits in
+   amber, a watchdog note or a plan-limit stop blocks in red */
 .ws-item.is-blocked > .ws-main .radar-mark,
 .ws-item.is-blocked > .ws-main .ws-words,
 .radar-mark.blocked {
-  color: var(--red-ink);
+  color: var(--amber-ink);
 }
 
 .ws-item.is-done > .ws-main .radar-mark,
@@ -3357,7 +3420,7 @@ body.is-resizing iframe {
 
 .ws-item.is-alert > .ws-main .radar-mark,
 .ws-item.is-alert > .ws-main .ws-words {
-  color: var(--amber-ink);
+  color: var(--red-ink);
 }
 
 .ws-item.is-alert > .ws-main .radar-mark {
@@ -3365,9 +3428,9 @@ body.is-resizing iframe {
   animation: pulse 1.6s ease-in-out infinite;
 }
 
-/* an agent stopped on its plan limit says so in amber until it works again */
+/* an agent stopped on its plan limit says so in red until it works again */
 .ws-item.is-limit > .ws-main .ws-words {
-  color: var(--amber-ink);
+  color: var(--red-ink);
 }
 
 /* a worktree being made in the background (features/roster/CreatingRow.tsx): nothing to open; a failed one in red,
@@ -3421,21 +3484,21 @@ body.is-resizing iframe {
 }
 
 .sidebar-group-head.is-needs {
-  color: var(--red-ink);
+  color: var(--amber-ink);
 }
 
 .sidebar-group-head.is-needs .badge {
-  background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));
-  color: var(--red-ink);
+  background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));
+  color: var(--amber-ink);
 }
 
-/* the agents waiting for the person: one soft red block over the machines */
+/* the agents waiting for the person: one soft amber block over the machines */
 .sidebar-group.needs-you {
   margin-top: 6px;
   padding: 2px 2px 4px;
   border: 0;
   border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--red) 9%, transparent);
+  background: color-mix(in srgb, var(--amber) 9%, transparent);
 }
 
 .inbox-row {
@@ -3495,15 +3558,19 @@ body.is-resizing iframe {
 }
 
 .inbox-ask {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--red-ink);
+  overflow-wrap: anywhere;
+  color: var(--amber-ink);
   font-size: var(--fs-12);
 }
 
 .inbox-row.is-note .inbox-ask {
-  color: var(--amber-ink);
+  color: var(--red-ink);
 }
 
 /* the sidebar's foot: how many agents run and how many need you, the second part a way to the one that waited longest */
@@ -3585,7 +3652,7 @@ body.is-resizing iframe {
 }
 
 .ws-section.is-needs .ws-section-name {
-  color: var(--red-ink);
+  color: var(--amber-ink);
 }
 
 .ws-section.is-done .ws-section-name {
@@ -3593,7 +3660,7 @@ body.is-resizing iframe {
 }
 
 .ws-section.is-working .ws-section-name {
-  color: var(--accent-ink);
+  color: var(--blue-ink);
 }
 
 .ws-section-items {
@@ -3662,7 +3729,7 @@ body.is-resizing iframe {
 }
 
 .radar-mark.working {
-  color: var(--accent-ink);
+  color: var(--blue-ink);
 }
 
 /* a folder — a repository, or a folder outside git — as Orca shows a project: its icon, its name and how its agents
@@ -6959,6 +7026,12 @@ ul.pick-list {
   gap: 3px;
 }
 
+@container (max-width: 299px) {
+  .radar-cache-words {
+    display: none;
+  }
+}
+
 .radar-ctx.is-amber,
 .radar-cache.is-amber,
 .usage-pill.is-amber {
@@ -8603,9 +8676,8 @@ rect.ribbon-s.is-shown {
     transform: translate(-50%, -50%);
   }
 
-  .subagents-fold.icon-btn.sm {
-    min-width: var(--ctl-tap-min);
-    height: var(--ctl-tap-min);
+  .subagents-fold {
+    min-height: var(--ctl-tap-min);
   }
 
   .turn-actions .linkish {

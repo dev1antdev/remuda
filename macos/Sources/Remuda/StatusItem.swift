@@ -90,8 +90,8 @@ final class StatusItem: NSObject {
         let glyph: String
         let colour: NSColor
         switch row.tone {
-        case .red: (glyph, colour) = ("?", .systemRed)
-        case .amber: (glyph, colour) = ("!", .systemOrange)
+        case .red: (glyph, colour) = ("?", .systemOrange)
+        case .amber: (glyph, colour) = ("!", .systemRed)
         case .green: (glyph, colour) = ("✓", .systemGreen)
         case nil: (glyph, colour) = ("·", .secondaryLabelColor)
         }
@@ -142,8 +142,8 @@ enum StatusMark {
 
     static func colour(of tone: Tone) -> NSColor {
         switch tone {
-        case .red: return .systemRed
-        case .amber: return .systemOrange
+        case .red: return .systemOrange
+        case .amber: return .systemRed
         case .green: return .systemGreen
         }
     }
