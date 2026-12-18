@@ -300,8 +300,8 @@ const CHECKS = `(() => {
   }
   if (squeezed.length) problems.push("text squeezed to nothing: " + squeezed.slice(0, 4).join(", ") + (squeezed.length > 4 ? " and " + (squeezed.length - 4) + " more" : ""));
   // the selected control never leaves its scroll container's visible area: the tab on screen in its strip, the chosen
-  // split pane, the selected lens (REM-44)
-  for (const el of document.querySelectorAll('.tabs .tab.on, .split-panes .split-pane.on, .lens-switch > [aria-selected="true"]')) {
+  // split pane, the selected lens (REM-44), the picked commit of the Git graph (REM-53)
+  for (const el of document.querySelectorAll('.tabs .tab.on, .split-panes .split-pane.on, .lens-switch > [aria-selected="true"], .git-rows .git-row.on')) {
     if (!shown(el)) continue;
     const r = el.getBoundingClientRect();
     let l = 0, t = 0, rr = W, bb = H;
@@ -3357,6 +3357,12 @@ async function worktreeFlow() {
 // ---- the Git lens on the repository's real history ----
 
 const GIT = ".lens-pane:not([hidden]) .git-lens";
+// the fixture's long branch and tag, put on HEAD for the label and long-history screens and taken away after
+const LONG_BRANCH = "e2e/phone-labels-with-a-rather-long-name";
+const LONG_TAG = "v0.2.0-release-candidate-1";
+
+// gitRowOf is an expression for the graph's row drawing the commit whose subject is subject
+const gitRowOf = (subject) => `[...document.querySelectorAll('${GIT} .git-row[data-index]')].find((r) => r.querySelector(".git-subject")?.textContent === ${JSON.stringify(subject)})`;
 
 // menuOn opens the Git lens's menu for what is under a selector: a right-click at a desk, a tap on a label on a phone
 async function menuOn(selector) {
@@ -3371,21 +3377,125 @@ async function menuOn(selector) {
   if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error(`no menu opened on ${selector}`);
 }
 
+// closeGitDetails closes the picked commit's details with its × whenever one is picked, so the next screen starts with no row selected
+async function closeGitDetails() {
+  if (!(await evaluate(`!!document.querySelector('${GIT} .git-row.on')`))) return;
+  await tap(`${GIT} .git-details-head .icon-btn`);
+  if (!(await until(async () => !(await present(`${GIT} .git-details`)), 3))) throw new Error("the commit's × did not close its details");
+}
+
+// laneCheck holds every row on screen to the graph's geometry: 24 px high, its lanes SVG at its top and as tall, every
+// row's graph column in the same place and of the same width
+async function laneCheck() {
+  const problem = await evaluate(`(() => {
+    const box = document.querySelector('${GIT} .git-rows');
+    if (!box) return "no .git-rows";
+    const b = box.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('${GIT} .git-row[data-index]')].filter((r) => { const x = r.getBoundingClientRect(); return x.height > 0 && x.bottom > b.top && x.top < b.bottom; });
+    if (!rows.length) return "no rows in view";
+    let left = null;
+    let width = 0;
+    for (const r of rows) {
+      const x = r.getBoundingClientRect();
+      const at = r.dataset.index;
+      if (Math.round(x.height) !== 24) return "row " + at + " is " + x.height.toFixed(1) + " px high";
+      const svg = r.querySelector(".git-lanes")?.getBoundingClientRect();
+      if (!svg) return "row " + at + " draws no lanes";
+      if (Math.abs(svg.top - x.top) > 0.5 || Math.round(svg.height) !== 24) return "row " + at + "'s lanes stand at " + (svg.top - x.top).toFixed(1) + " px, " + svg.height.toFixed(1) + " px high";
+      const g = r.querySelector(".git-graph")?.getBoundingClientRect();
+      if (!g) return "row " + at + " has no graph cell";
+      if (left === null) { left = g.left; width = g.width; }
+      else if (Math.abs(g.left - left) > 0.5 || Math.abs(g.width - width) > 0.5) return "row " + at + "'s graph column is " + g.width.toFixed(1) + " px at " + g.left.toFixed(1) + ", not " + width.toFixed(1) + " at " + left.toFixed(1);
+    }
+    return "";
+  })()`);
+  if (problem) failed(problem);
+}
+
+// subjectRoom holds every row's labels to at most half the description, so the subject keeps the rest of it
+async function subjectRoom() {
+  const problem = await evaluate(`(() => {
+    const box = document.querySelector('${GIT} .git-rows');
+    if (!box) return "no .git-rows";
+    const b = box.getBoundingClientRect();
+    for (const r of document.querySelectorAll('${GIT} .git-row[data-index]')) {
+      const x = r.getBoundingClientRect();
+      if (!(x.height > 0 && x.bottom > b.top && x.top < b.bottom)) continue;
+      const refs = r.querySelector(".git-refs");
+      const desc = r.querySelector(".git-desc");
+      const subject = r.querySelector(".git-subject");
+      if (!refs || !desc || !subject) continue;
+      const at = r.dataset.index;
+      const refsW = refs.getBoundingClientRect().width;
+      if (refsW > desc.clientWidth / 2 + 1) return "row " + at + "'s labels take " + refsW.toFixed(1) + " px of " + desc.clientWidth + " px";
+      const room = Math.min(subject.scrollWidth, desc.clientWidth / 2 - 8);
+      if (subject.clientWidth < room) return "row " + at + "'s subject has " + subject.clientWidth + " px, not " + room.toFixed(1);
+    }
+    return "";
+  })()`);
+  if (problem) failed(problem);
+}
+
+// gitRefsFixture puts on the fixture repository an orphan branch of 320 commits older than its own, and on HEAD a
+// remote, a long branch and a tag: one commit with local, remote and tag labels and a history past one page; all of
+// it goes with gitRefsCleanup, so the rest of the suite sees the fixture as it was
+function gitRefsFixture() {
+  gitRefsCleanup(); // an earlier pass that failed
+  let stream = "";
+  for (let i = 1; i <= 320; i++) {
+    const message = `history step ${i}`;
+    stream += `commit refs/heads/e2e-history\nmark :${i}\ncommitter e2e <e2e@remuda.invalid> ${1577836800 + i * 3600} +0000\ndata ${message.length}\n${message}\n${i > 1 ? `from :${i - 1}\n` : ""}\n`;
+  }
+  execFileSync("git", ["fast-import", "--quiet"], { cwd: appDir, input: stream, env: gitEnv });
+  git(appDir, "update-ref", "refs/remotes/origin/feature-x", "HEAD"); // rides on feature-x
+  git(appDir, "update-ref", `refs/heads/${LONG_BRANCH}`, "HEAD");
+  git(appDir, "tag", LONG_TAG, "HEAD");
+}
+
+function gitRefsCleanup() {
+  git(appDir, "update-ref", "-d", "refs/heads/e2e-history");
+  git(appDir, "update-ref", "-d", "refs/remotes/origin/feature-x");
+  git(appDir, "update-ref", "-d", `refs/heads/${LONG_BRANCH}`);
+  try {
+    git(appDir, "tag", "-d", LONG_TAG);
+  } catch {
+    // no tag was there
+  }
+}
+
 // gitScreens draws the Git lens on every pass: the graph with its uncommitted row, labels and HEAD, a commit's details,
-// a file's diff with its words marked, a branch's menu and its delete asked and cancelled — nothing is written
+// a file's diff with its words marked, a branch's menu and its delete asked and cancelled, then a commit carrying
+// local, remote and tag labels and a history past one page — nothing is written through the page
 async function gitScreens() {
   await onAgents();
   const branchesBefore = git(appDir, "branch", "--format=%(refname:short)").toString();
+  const HEAD_ROW = gitRowOf("docs: name the app");
+  const INIT_ROW = gitRowOf("init");
+  // the labels of a row and its "+N" count: on a phone one label shows; a wide lens shows every label
+  const labelsOfRow = async (row) =>
+    evaluate(`(() => { const r = ${row}; if (!r) return null; const labels = [...r.querySelectorAll(".git-label")]; const shown = labels.filter((l) => l.getBoundingClientRect().width > 0 && getComputedStyle(l).display !== "none"); const more = r.querySelector(".git-refs-more"); return { total: labels.length, shown: shown.map((l) => l.className), more: more && more.getBoundingClientRect().width > 0 && getComputedStyle(more).display !== "none" ? more.textContent : "" }; })()`);
   await screen("git-lens", {
     open: async () => {
       await palette("lens:git");
       if (!(await until(async () => (await count(`${GIT} .git-row[data-index]`)) === 3, 10))) failed(`the graph draws ${await count(`${GIT} .git-row[data-index]`)} rows, not the uncommitted one and two commits`);
       check(await present(`${GIT} .git-row.is-uncommitted`), "no Uncommitted changes row over HEAD");
       check(await present(`${GIT} .git-row.is-head .git-label.is-current`), "HEAD's row does not carry the checked-out branch, filled");
-      check(await present(`${GIT} .git-label.is-tag`), "the tag v0.1.0 has no label");
       check(await present(`${GIT} .git-head .git-sync`), "the head offers no fetch, pull or push");
       check(/main/.test(await evaluate(`document.querySelector('${GIT} .git-where')?.textContent ?? ""`)), "the head's chip does not say main");
       check(await evaluate(`[...document.querySelectorAll('${GIT} .git-row[data-index]')].every((r) => Math.round(r.getBoundingClientRect().height) === 24)`), "a row of the graph is not 24 px high");
+      laneCheck();
+      subjectRoom();
+      if (pass.phone) {
+        // init carries origin/main and the tag v0.1.0: a phone shows the first label and counts the tag beside it
+        const init = await labelsOfRow(INIT_ROW);
+        check(!!init, "no init row on the graph");
+        check(init?.shown.length === 1, `init's row shows ${init?.shown.length} labels, not one on a phone`);
+        check(init?.more === "+1", `init's "+N" count reads ${JSON.stringify(init?.more)}, not "+1"`);
+        check((await count(`${GIT} .git-label.is-tag`)) === 1, "the tag v0.1.0 is not on the graph at all");
+      } else {
+        check(await present(`${GIT} .git-label.is-tag`), "the tag v0.1.0 has no visible label");
+        check(!(await present(`${GIT} .badge.git-refs-more`)), 'a wide lens shows a "+N" count of labels');
+      }
       // a phone widens its page to what overflows it, so the page's own width says whether the four lenses fit
       check(await evaluate(`innerWidth === ${pass.width} && document.querySelector('.lens-switch').getBoundingClientRect().right <= innerWidth + 1`), "the four lenses run past the screen");
     },
@@ -3394,7 +3504,7 @@ async function gitScreens() {
   });
   await screen("git-details", {
     open: async () => {
-      await tap(await mark(`[...document.querySelectorAll('${GIT} .git-row[data-index]')].find((r) => r.textContent.includes("docs: name the app"))?.querySelector('.git-subject')`, "git-commit"));
+      await tap(await mark(`${HEAD_ROW}?.querySelector('.git-subject')`, "git-commit"));
       if (!(await until(() => present(`${GIT} .git-details .git-file`), 6))) throw new Error("the commit's files did not come");
       check(/README\.md/.test(await evaluate(`document.querySelector('${GIT} .git-files')?.textContent ?? ""`)), "the commit's files do not name README.md");
     },
@@ -3416,7 +3526,15 @@ async function gitScreens() {
   });
   await screen("git-branch-menu", {
     open: async () => {
-      await menuOn(`${GIT} .git-label-part[data-ref-name="feature-x"]`);
+      if (pass.phone) {
+        // the row hides feature-x on a phone: its menu opens from the refs of the commit's details
+        if (!(await evaluate(`!!document.querySelector('${GIT} .git-row.is-head.on')`))) {
+          await tap(await mark(`${HEAD_ROW}?.querySelector('.git-subject')`, "git-commit"));
+          if (!(await until(() => present(`${GIT} .git-meta-refs`), 4))) throw new Error("the commit's refs did not come");
+        }
+        await tap(await mark(`document.querySelector('${GIT} .git-meta-ref[data-ref-name="feature-x"]')`, "git-ref"));
+        if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("no menu opened on the branch from the details");
+      } else await menuOn(`${GIT} .git-label-part[data-ref-name="feature-x"]`);
       const rows = await evaluate(`[...document.querySelectorAll('.menu .menu-item')].map((i) => i.textContent)`);
       check(rows.length >= 5, `the branch's menu has ${rows.length} rows`);
       check(!rows.some((r) => /push|pull|fetch/i.test(r)), "the branch's menu offers what reaches a remote");
@@ -3438,6 +3556,128 @@ async function gitScreens() {
       check(git(appDir, "branch", "--format=%(refname:short)").toString() === branchesBefore, "a cancelled delete changed the branches");
     },
   });
+  // HEAD now carries a local branch, a remote on it and a tag, and the history runs past one 300-commit page
+  gitRefsFixture();
+  await screen("git-labels", {
+    open: async () => {
+      await closeGitDetails();
+      const settled = await until(async () => (await count(`${GIT} .git-row[data-index]`)) > 300 && (await evaluate(`(${HEAD_ROW})?.querySelectorAll(".git-label").length === 4`)), 15);
+      if (!settled) throw new Error(`the graph holds ${await count(`${GIT} .git-row[data-index]`)} rows and ${await evaluate(`(${HEAD_ROW})?.querySelectorAll(".git-label").length ?? 0`)} labels on HEAD, not past one page with four`);
+      laneCheck();
+      subjectRoom();
+      const head = await labelsOfRow(HEAD_ROW);
+      check(head?.total === 4, `HEAD's row holds ${head?.total} labels, not four`);
+      if (pass.phone) {
+        check(head?.shown.length === 1 && /is-current/.test(head?.shown[0] ?? ""), `HEAD's row shows ${JSON.stringify(head?.shown)} on a phone, not the checked-out branch alone`);
+        check(head?.more === "+3", `HEAD's "+N" count reads ${JSON.stringify(head?.more)}, not "+3"`);
+      } else {
+        check(head?.shown.length === 4, `HEAD's row shows ${head?.shown.length} of its labels on a wide lens`);
+        check(head?.more === "", 'a wide lens shows a "+N" count of labels');
+      }
+    },
+    expect: [`${GIT} .git-head`, `${GIT} .git-lanes`],
+    close: async () => {},
+  });
+  await screen("git-refs-details", {
+    open: async () => {
+      if (!(await evaluate(`!!document.querySelector('${GIT} .git-row.is-head.on')`))) await tap(await mark(`${HEAD_ROW}?.querySelector('.git-subject')`, "git-commit"));
+      if (!(await until(() => present(`${GIT} .git-meta-refs`), 4))) throw new Error("the commit's refs did not come");
+      const detail = await evaluate(`(() => {
+        const row = document.querySelector('${GIT} .git-row.is-head');
+        const hash = document.querySelector('${GIT} .git-meta-hash');
+        return {
+          names: [...document.querySelectorAll('${GIT} .git-meta-refs .git-meta-ref')].map((r) => r.textContent.trim()),
+          selected: row?.classList.contains("on") && row?.getAttribute("aria-selected") === "true",
+          edge: getComputedStyle(row).boxShadow,
+          hash: hash?.textContent ?? "",
+          hashFits: !!hash && hash.scrollWidth <= hash.clientWidth + 1,
+        };
+      })()`);
+      for (const name of ["main", "feature-x", "origin/feature-x", LONG_BRANCH, LONG_TAG]) check(detail.names.includes(name), `the commit's refs do not name ${name} whole: ${JSON.stringify(detail.names)}`);
+      check(detail.selected, "the row of the commit whose details are open is not marked selected");
+      check(/3px/.test(detail.edge), `the selected row's edge is ${detail.edge}, not 3 px of the accent's ink`);
+      check(detail.hash.length === 40 && detail.hashFits, `the commit's hash (${detail.hash.length} characters) does not fit its cell`);
+      await tap(await mark(`document.querySelector('${GIT} .git-meta-ref[data-ref-name="${LONG_TAG}"]')`, "git-ref"));
+      if (!(await until(() => present(".menu .menu-item.danger"), 4))) throw new Error("no menu opened on the tag from the details");
+    },
+    expect: [".menu .menu-item.danger", `${GIT} .git-meta-refs`],
+    close: async () => {
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 3))) throw new Error("Esc did not close the tag's menu");
+      await closeGitDetails();
+      check(!(await present(`${GIT} .git-row.on`)), "closing the commit's details left a row selected");
+    },
+  });
+  await screen("git-long-history", {
+    open: async () => {
+      await closeGitDetails();
+      const scrolled = await evaluate(`(() => { const box = document.querySelector('${GIT} .git-rows'); if (!box) return null; box.scrollTop = box.scrollHeight; const out = { total: box.scrollHeight, shown: box.clientHeight, top: box.scrollTop }; if (!out.top) return null; return out; })()`);
+      check(!!scrolled && scrolled.total > scrolled.shown + 24, `the history does not scroll inside its box: ${JSON.stringify(scrolled)}`);
+      if (!(await until(() => present(`${GIT} .git-more button`), 4))) throw new Error("Load more is not at the end of the history");
+      laneCheck();
+      await tap(`${GIT} .git-more button`);
+      if (!(await until(async () => (await count(`${GIT} .git-row[data-index]`)) > 301, 6))) throw new Error(`Load 300 more left ${await count(`${GIT} .git-row[data-index]`)} rows, not past 301`);
+      laneCheck();
+      // the history has 322 commits: the second page was the last, so no button stands at its end any more
+      check(!(await present(`${GIT} .git-more`)), "Load 300 more left its button on a history now fully read");
+    },
+    expect: [`${GIT} .git-rows`, `${GIT} .git-lanes`],
+    close: async () => {},
+  });
+  if (!pass.phone)
+    await screen("git-keys", {
+      open: async () => {
+        await closeGitDetails();
+        await evaluate(`(() => { const box = document.querySelector('${GIT} .git-rows'); if (box) box.scrollTop = 0; })()`);
+        const stops = await evaluate(`[...document.querySelectorAll('${GIT} .git-row[tabindex="0"]')].map((r) => r.dataset.index)`);
+        check(stops.length === 1 && stops[0] === "1", `the grid's Tab stop is on rows ${JSON.stringify(stops)}, not the first commit (1)`);
+        const onRow = `document.querySelector('${GIT} .git-row.on')?.dataset.index ?? ""`;
+        const focusedRow = `document.activeElement?.dataset?.index ?? ""`;
+        await evaluate(`document.querySelector('${GIT} .git-row[tabindex="0"]')?.focus()`);
+        await key("ArrowDown", "ArrowDown");
+        if (!(await until(async () => (await evaluate(focusedRow)) === "2", 3))) return failed(`↓ from the first commit focuses ${JSON.stringify(await evaluate(`document.activeElement?.className ?? ""`))}, not row 2`);
+        if (!(await until(() => present(`${GIT} .git-meta-hash`), 3))) return failed("↓ did not open the commit's details");
+        const down = await evaluate(`(() => {
+          const r = document.querySelector('${GIT} .git-row.on');
+          const el = document.activeElement;
+          if (!r) return null;
+          return {
+            index: r.dataset.index,
+            selected: r.getAttribute("aria-selected"),
+            focus: r === el,
+            ring: !!el && el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none",
+            hash: r.querySelector(".git-hash")?.textContent ?? "",
+            meta: document.querySelector('${GIT} .git-meta-hash')?.textContent ?? "",
+          };
+        })()`);
+        check(down?.index === "2", `↓ selected row ${down?.index}, not 2`);
+        check(down?.selected === "true", "the selected row does not say aria-selected=true");
+        check(down?.focus === true, "the focus did not follow ↓ to the selected row");
+        check(down?.ring === true, "the row in focus draws no focus ring");
+        check(down?.hash !== "" && down?.meta.startsWith(down?.hash), `the details show ${down?.meta}, not the commit ${down?.hash} picked by ↓`);
+        await key("Home", "Home");
+        if (!(await until(async () => (await evaluate(onRow)) === "1", 3))) return failed(`Home selected row ${await evaluate(onRow)}, not the first commit (1)`);
+        await key("ArrowUp", "ArrowUp");
+        await sleep(150);
+        check((await evaluate(onRow)) === "1", `↑ at the first commit selected row ${await evaluate(onRow)}: the uncommitted row was picked`);
+        const last = String((await count(`${GIT} .git-row[data-index]`)) - 1);
+        await key("End", "End");
+        const atEnd = await until(async () => (await evaluate(onRow)) === last && (await evaluate(`(() => { const r = document.querySelector('${GIT} .git-row.on'); const box = document.querySelector('${GIT} .git-rows'); if (!r || !box) return false; const x = r.getBoundingClientRect(); const b = box.getBoundingClientRect(); return x.top >= b.top - 1 && x.bottom <= b.bottom + 1; })()`)), 3);
+        if (!atEnd) return failed(`End left the selection on row ${await evaluate(onRow)} of ${last}, or outside the scroller's view`);
+        check((await evaluate(focusedRow)) === last, "the focus did not follow End to the last commit");
+        await key("Enter", "Enter");
+        if (!(await until(async () => !(await present(`${GIT} .git-details`)), 3))) return failed("↵ on the picked commit did not close its details");
+        await key("Enter", "Enter");
+        if (!(await until(() => present(`${GIT} .git-details`), 4))) return failed("↵ again did not open the commit's details");
+        await key("Escape", "Escape");
+        if (!(await until(async () => !(await present(`${GIT} .git-details`)), 3))) return failed("Esc on the focused row did not close the commit's details");
+      },
+      expect: [`${GIT} .git-row[tabindex="0"]`, `${GIT} .git-lanes`],
+      close: async () => {},
+    });
+  gitRefsCleanup();
+  check(git(appDir, "branch", "--format=%(refname:short)").toString() === branchesBefore, "the fixture's refs were not taken away: the branches changed");
+  check(git(appDir, "tag").toString() === "v0.1.0\n", `the fixture's tag was not taken away: ${JSON.stringify(git(appDir, "tag").toString())}`);
   await palette("lens:terminal");
 }
 
@@ -4498,7 +4738,14 @@ async function runPass() {
       if (!(await until(() => present(".palette"), 4))) failed("the sidebar's Find an agent did not open the palette");
     },
     expect: [".palette"],
-    close: closeAll,
+    close: async () => {
+      if (!pass.phone) {
+        await key("Escape", "Escape");
+        await until(() => evaluate(`document.activeElement?.matches?.(".sidebar-find") === true`), 2);
+        check(await evaluate(`document.activeElement?.matches?.(".sidebar-find") === true`), "the palette did not give the focus back to Find an agent");
+      }
+      await closeAll();
+    },
   });
   let savedPaneB = DRESS[paneB];
   await screen("sidebar-blocked", {
@@ -5486,6 +5733,63 @@ async function runPass() {
   await screen("keys-sheet", { open: async () => palette("keys"), expect: [".modal"] });
 
   await onAgents();
+  let paletteSaved = null;
+  await screen("palette-sections", {
+    open: async () => {
+      paletteSaved = await evaluate(`JSON.stringify({ pins: localStorage.getItem("remuda.sidebar.pins"), recent: localStorage.getItem("remuda.palette.recent") })`);
+      await setPref("sidebar.pins", [`local|${paneA1}`]);
+      await setPref("palette.recent", ["keys", "close-workspace", "search"]);
+      await evaluate(`(() => { const el = document.activeElement; if (el instanceof HTMLIFrameElement || el?.closest?.(".xterm")) el.blur(); })()`);
+      await key("k", "KeyK", CMD);
+      if (!(await until(() => present(".palette-row"), 4))) throw new Error("the palette did not open");
+      const order = await evaluate(`[...document.querySelectorAll(".palette-list > [data-section]")].map((e) => e.dataset.section)`);
+      check(JSON.stringify(order) === JSON.stringify(["pinned", "recent", "agents", "here", "commands", "always"]), `the palette's empty-query sections are ${JSON.stringify(order)}`);
+      check(await evaluate(`!!document.querySelector('[data-section="pinned"] [data-entry=${JSON.stringify(`pane:local|${paneA1}`)}]')`), "the pinned agent is not in the palette's Pinned section");
+      check(await evaluate(`!!document.querySelector('[data-section="recent"] [data-entry="keys"]')`), "Keyboard shortcuts is not in the palette's Recent section");
+      check(await evaluate(`[...document.querySelectorAll('[data-section="recent"] [data-entry]')].every((e) => e.dataset.entry !== "close-workspace" && e.dataset.entry !== "search")`), "the palette's Recent section lists a danger command or the search row");
+      check(await evaluate(`!!document.querySelector('[data-section="here"] [data-entry="rename-workspace"]')`), "Rename workspace is not in the palette's This workspace section");
+      const dupes = await evaluate(`(() => { const ids = [...document.querySelectorAll(".palette-list [data-entry]")].map((e) => e.dataset.entry); return ids.filter((id, i) => ids.indexOf(id) !== i); })()`);
+      check(dupes.length === 0, `the palette lists ${JSON.stringify(dupes)} more than once`);
+      const groups = await evaluate(`[...document.querySelectorAll(".palette-list > [data-section]")].map((section) => { const head = section.querySelector(".palette-group"); const label = section.getAttribute("aria-labelledby"); return { role: section.getAttribute("role"), headed: !!head, label, text: label ? (document.getElementById(label)?.textContent?.trim() ?? "") : "" }; })`);
+      for (const group of groups) {
+        check(group.role === "group", "a palette section is not a role=group");
+        if (group.headed) check(!!group.label && group.text.length > 0, "a palette section heading is not a heading its group is labelled by");
+        else check(!group.label, "an unheaded palette section names a heading");
+      }
+      const cap = await evaluate(`(() => { const kbd = document.querySelector('[data-entry="keys"] .palette-kbd'); return kbd ? { text: kbd.textContent, width: kbd.getBoundingClientRect().width } : null; })()`);
+      check(!!cap && cap.text === "?", "the palette's Keyboard shortcuts row has no ? key cap");
+      if (cap) check(pass.phone ? cap.width === 0 : cap.width > 0, `the key cap is ${pass.phone ? "shown on a phone" : "hidden at a desk"}`);
+      await key("ArrowDown", "ArrowDown");
+      await sleep(120);
+      const moved = await evaluate(`(() => { const rows = [...document.querySelectorAll(".palette-list [data-entry]")]; return { picked: document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry, first: rows[0]?.dataset.entry, second: rows[1]?.dataset.entry }; })()`);
+      check(moved.picked === moved.second && moved.picked !== moved.first, `ArrowDown highlighted ${JSON.stringify(moved.picked)} instead of the second row ${JSON.stringify(moved.second)}`);
+      await send("Input.insertText", { text: "keyboard" });
+      if (!(await until(() => evaluate(`!!document.querySelector('[data-entry="keys"]')`), 3))) throw new Error("typing keyboard found no Keyboard shortcuts row");
+      await sleep(150);
+      const typed = await evaluate(`({ sections: [...document.querySelectorAll(".palette-list > [data-section]")].map((e) => e.dataset.section), pinned: !!document.querySelector('[data-section="pinned"]'), recent: !!document.querySelector('[data-section="recent"]'), here: !!document.querySelector('[data-section="here"]') })`);
+      check(!typed.pinned && !typed.recent && !typed.here, `a typed query kept the empty-query sections ${JSON.stringify(typed.sections)}`);
+      check(JSON.stringify(typed.sections) === JSON.stringify(["commands", "always"]), `typing keyboard laid the palette out as ${JSON.stringify(typed.sections)}`);
+      const rows = await evaluate(`document.querySelectorAll(".palette-list [data-entry]").length`);
+      for (let i = 0; i < rows + 1; i++) {
+        if (await evaluate(`document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry === "keys"`)) break;
+        await key("ArrowDown", "ArrowDown");
+        await sleep(80);
+      }
+      check(await evaluate(`document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry === "keys"`), "the Keyboard shortcuts row never took the highlight");
+      await key("Enter", "Enter");
+      if (!(await until(() => present(".keys-dialog"), 4))) throw new Error("Enter on the Keyboard shortcuts row opened no dialog");
+      const kept = await evaluate(`(() => { try { return JSON.parse(localStorage.getItem("remuda.palette.recent") ?? "[]")[0]; } catch { return null; } })()`);
+      check(kept === "keys", `the recent list did not put keys first: ${JSON.stringify(kept)}`);
+    },
+    expect: [".keys-dialog"],
+    close: async () => {
+      await closeAll();
+      if (paletteSaved) {
+        const saved = JSON.parse(paletteSaved);
+        await evaluate(`(() => { const put = (key, value) => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); dispatchEvent(new StorageEvent("storage", { key })); }; put("remuda.sidebar.pins", ${JSON.stringify(saved.pins)}); put("remuda.palette.recent", ${JSON.stringify(saved.recent)}); })()`);
+      }
+    },
+  });
   for (const [name, id, notice] of [
     ["new-workspace", "workspace:local", ".modal .retired-notice"],
     ["arena", "arena-new", ".arena-new .retired-notice"],

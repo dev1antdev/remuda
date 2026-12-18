@@ -3,7 +3,7 @@
 import type { Dictionary } from "../../i18n";
 
 export const shell: Dictionary = {
-  "? · every key the page answers": "? · все клавиши, на которые отвечает страница",
+  "every key the page answers": "все клавиши, на которые отвечает страница",
   branch: "ветка",
   Activity: "Активность",
   "rail|Activity": "События",
@@ -11,6 +11,8 @@ export const shell: Dictionary = {
   "rail|Automations": "Авто",
   "Add a PC…": "Добавить компьютер…",
   Agents: "Агенты",
+  Recent: "Недавние",
+  "This workspace": "Это пространство",
   "Alerts on this device": "Уведомления на этом устройстве",
   "Budgets…": "Бюджеты…",
   Chat: "Чат",

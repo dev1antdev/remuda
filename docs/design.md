@@ -169,6 +169,15 @@ that stands out.
   (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and
   the counts stay in the list behind the picker) and trims the outer padding and gaps so the changed lines sit under
   the risk strip.
+- **The Git lens** draws each commit as a 24 px row (`.git-row`): the graph's lanes, then the description, then the date
+  and — from 600 px of the lens — the author and the commit. The description (`.git-desc`) is a grid of the refs and the
+  subject: the labels (`.git-refs`) take at most half of it, a chip past that shrinking to an ellipsis
+  (`.git-label-text`), and the subject keeps the rest. Under 600 px of the lens a row shows only its first label and a
+  `.badge.quiet` count of the others (`.git-refs-more`), so the subject stays readable on a phone; every ref is listed
+  whole in the commit's details (`.git-meta-ref`), and for the person each opens the menu its label opens. The grid
+  takes one Tab stop (the picked commit, else the first), ↑ ↓ Home End pick a commit never the uncommitted row, ↵ or
+  Space is a click on the focused row, Esc closes the details, and the picked row stays in the scroller's view. The
+  focus ring of a row is drawn inside its edge (`outline-offset: -2px`), as a selected diff line's is.
 - Lenses stay mounted once shown; only the one on screen polls. The chat is one centred column of at most 880 px.
 
 ## Components
@@ -286,8 +295,11 @@ that stands out.
   ink; a segment of a switch `--bg-active` with `--shadow-sm`, and the selected lens an accent bar along its foot
   (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.ws-item.on` or selected `.ws-agent-line.on` `--bg-input`
   with `--shadow-sm` (the selected line, or the card when it has no selected line, with the accent along its edge); a
+  Git graph row (`.git-row.on`) `--bg-active` with a 3 px `--accent-ink` edge, a shape cue that reads without colour; a
   `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on it; the palette's picked row,
-  `aria-selected="true"`, `--bg-quiet-hover`.
+  `aria-selected="true"`, `--bg-quiet-hover`. The palette's sections are `.palette-section` (`role="group"`), each
+  under its `.palette-group` heading, and a row's shortcut is a `.palette-kbd` key cap in the shared kbd look at the
+  row's right, hidden under a coarse pointer.
 ## Icons and marks
 
 - UI icons are `ui/icons.tsx`: 24×24 stroke paths at 1.75, round caps and joins, `currentColor`. Size 12 in badges and

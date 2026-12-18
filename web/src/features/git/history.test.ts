@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Commit, GitLog } from "./api";
-import { historyOf, rowCommit, withPage, withUncommitted } from "./history";
+import { historyOf, rowCommit, stepRow, withPage, withUncommitted } from "./history";
 import { foldLanes } from "./lanes";
 
 const commit = (hash: string, parents: string[]): Commit => ({ hash, parents, author: "Ada", email: "a@x", time: 0, subject: hash });
@@ -32,5 +32,35 @@ describe("the history's pages", () => {
     expect(rowCommit(dirty, 1)?.hash).toBe("c");
     expect(rowCommit(clean, 0)?.hash).toBe("c");
     expect(historyOf({ ...log([], 0, false), head: "" }, true).uncommitted).toBe(false);
+  });
+});
+
+describe("stepRow", () => {
+  const dirty = historyOf(log(ALL, 0, false), true); // row 0 is the uncommitted changes, commits at 1..4
+  const clean = historyOf(log(ALL, 0, false), false); // commits at 0..3
+
+  it("walks the commits above and below and stops at the ends, never on the uncommitted row", () => {
+    expect(stepRow(dirty, 0, "ArrowDown")).toBe(1);
+    expect(stepRow(dirty, 1, "ArrowDown")).toBe(2);
+    expect(stepRow(dirty, 4, "ArrowDown")).toBe(4);
+    expect(stepRow(dirty, 1, "ArrowUp")).toBe(1);
+    expect(stepRow(dirty, 2, "ArrowUp")).toBe(1);
+    expect(stepRow(clean, 0, "ArrowUp")).toBe(0);
+    expect(stepRow(clean, 1, "ArrowUp")).toBe(0);
+    expect(stepRow(clean, 0, "ArrowDown")).toBe(1);
+  });
+
+  it("goes to the first and last commit read on Home and End", () => {
+    expect(stepRow(dirty, 3, "Home")).toBe(1);
+    expect(stepRow(dirty, 1, "End")).toBe(4);
+    expect(stepRow(clean, 2, "Home")).toBe(0);
+    expect(stepRow(clean, 0, "End")).toBe(3);
+  });
+
+  it("moves for no other key and in no history without commits", () => {
+    expect(stepRow(dirty, 2, "Enter")).toBeNull();
+    expect(stepRow(dirty, 2, "a")).toBeNull();
+    expect(stepRow(clean, 0, "PageDown")).toBeNull();
+    expect(stepRow(historyOf({ ...log([], 0, false), head: "" }, false), 0, "ArrowDown")).toBeNull();
   });
 });
