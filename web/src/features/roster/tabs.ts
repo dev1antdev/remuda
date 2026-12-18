@@ -3,9 +3,12 @@
 
 import { t, tn } from "@/lib/i18n";
 import { VENDOR_NAME } from "@/ui/brand";
-import type { Tab } from "./api";
+import type { Pane, Tab } from "./api";
 
 export type TabFace = { label: string; agent: string };
+
+// tabPane is the pane a click on a tab opens: its focused one, else its first
+export const tabPane = (tab: Tab): Pane | undefined => tab.panes.find((p) => p.focused) ?? tab.panes[0];
 
 // tabAgent is the agent a tab runs: its focused pane's, else the first agent pane's, "" for a tab of shells
 export function tabAgent(tab: Tab): string {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pane, Tab } from "./api";
-import { closeTabAsk, tabAgent, tabFaces } from "./tabs";
+import { closeTabAsk, tabAgent, tabFaces, tabPane } from "./tabs";
 
 const pane = (over: Partial<Pane> = {}): Pane => ({ id: "p", title: "", agent: "claude", cwd: "/x", focused: false, status: "idle", cols: 80, rows: 24, ...over }) as Pane;
 const tab = (id: string, number: number, panes: Pane[], over: Partial<Tab> = {}): Tab => ({ id, number, label: "", named: false, status: "idle", panes, ...over }) as unknown as Tab;
@@ -10,6 +10,16 @@ describe("tabAgent", () => {
     expect(tabAgent(tab("a", 1, [pane({ agent: "" }), pane({ agent: "codex" }), pane({ agent: "claude", focused: true })]))).toBe("claude");
     expect(tabAgent(tab("a", 1, [pane({ agent: "", focused: true }), pane({ agent: "codex" })]))).toBe("codex");
     expect(tabAgent(tab("a", 1, [pane({ agent: "" })]))).toBe("");
+  });
+});
+
+describe("tabPane", () => {
+  it("is the focused pane, else the first, none for a tab with no panes", () => {
+    const a = pane({ id: "a" });
+    const b = pane({ id: "b", focused: true });
+    expect(tabPane(tab("t", 1, [a, b]))).toBe(b);
+    expect(tabPane(tab("t", 1, [a, pane({ id: "c" })]))).toBe(a);
+    expect(tabPane(tab("t", 1, []))).toBeUndefined();
   });
 });
 

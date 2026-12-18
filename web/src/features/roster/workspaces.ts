@@ -222,3 +222,9 @@ export function representative(s: Session) {
   if (!tab) return null;
   return tab.panes.find((p) => p.focused) ?? tab.panes[0] ?? null;
 }
+
+// cardTarget is the pane a click on a workspace's card opens: its lead agent's, else the workspace's representative pane
+export function cardTarget(item: WorkspaceItem): string {
+  const lead = item.lead;
+  return lead?.pane.agent ? lead.pane.id : (representative(item.session)?.id ?? "");
+}

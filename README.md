@@ -826,6 +826,14 @@ conversation; if that fails, the panel says why and offers **Wake again**
 or **Open its shell**, and a notice over the shell offers **Wake**. Only
 Claude Code in this version, and only while remuda is running.
 
+**Closing the tab on screen lands beside it.** When the pane on screen
+goes — its tab or workspace closed here or anywhere else, its shell
+exited — the page shows the tab to its right, else the one to its left;
+when its workspace went with it, the workspace beside it in the same
+folder as the sidebar shows them (else the nearest card on the same
+machine). It never jumps to some other project just because that one
+comes first.
+
 **A tab closed by mistake comes back.** When a tab or a workspace with
 an agent in it closes — from remuda or anywhere else — remuda keeps the
 agent's session for a while (the last 20 per machine). Right after a

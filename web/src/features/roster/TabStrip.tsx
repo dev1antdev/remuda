@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, Logo, Menu, StatusDot, Tip } from "@/ui";
 import { VENDOR_NAME, brandColor } from "@/ui/brand";
 import type { Pane, Session, Status, Tab } from "./api";
-import { tabFaces } from "./tabs";
+import { tabFaces, tabPane } from "./tabs";
 import { t as tr } from "@/lib/i18n";
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -50,7 +50,7 @@ export default function TabStrip({ session, tab, pane, onSelect, onNewTab, onNew
       <div className="tabs-row">
         <div className="tabs" role="tablist" ref={strip}>
           {session.tabs.map((t) => {
-            const first = t.panes.find((p) => p.focused) ?? t.panes[0];
+            const first = tabPane(t);
             if (editing?.id === t.id) {
               return (
                 <div key={t.id} className="tab on editing">
