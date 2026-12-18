@@ -123,6 +123,7 @@ func help() {
   remuda core          remuda-core, the terminal runtime remuda moves to, here or -host H
   remuda mcp           what the agents are doing, for the coding agents, over MCP; mcp install registers it with each agent, here or -host H
   remuda statusline    Claude Code's plan limits for remuda; statusline install puts it before your status line, here or -host H
+  remuda limits        the machine's plan limits, read from Claude Code's, Codex's and OpenCode Go's providers, as JSON
   remuda backup        the cockpit's state copied to the machine Settings › Backups names: backup now, backup list
   remuda restore       a backup back into this machine's state dir, the service stopped first
   remuda uninstall     take remuda off this machine again (-all: herdr, remuda-core and your data too)

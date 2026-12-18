@@ -22,47 +22,24 @@ type Hold struct {
 }
 
 // Holding is why a new agent of the kind should not start on the machine now: one of its windows at HoldAt or past it,
-// or forecast to run out within RunAhead. The machine's own reading counts, else the freshest of another machine's —
-// one subscription is one account, whatever machine reads it.
+// or forecast to run out within RunAhead. Only the machine's own reading counts: each machine is its own account.
 func (s *Service) Holding(machine, agent string) (Hold, bool) {
 	now := s.now()
 	for _, w := range s.Windows(machine, agent) {
 		if why := holdWords(w, now); why != "" {
-			return Hold{Window: w, Why: why, Episode: alertKey(w)}, true
+			return Hold{Window: w, Why: why, Episode: alertKey(machine, w)}, true
 		}
 	}
 	return Hold{}, false
 }
 
-// Windows is the agent's open windows as the machine read them, else as the freshest reading of any machine says.
+// Windows is the agent's open windows on the machine, the plan's own alone: a window scoped to one model holds nothing.
 func (s *Service) Windows(machine, agent string) []Window {
-	own := agentWindows(s.Of(machine).Windows, agent)
-	if len(own) > 0 {
-		return own
-	}
-	s.mu.Lock()
-	ids := make([]string, 0, len(s.readings))
-	for id := range s.readings {
-		ids = append(ids, id)
-	}
-	s.mu.Unlock()
-	best := map[string]Window{}
-	for _, id := range ids {
-		for _, w := range agentWindows(s.Of(id).Windows, agent) {
-			if have, ok := best[w.Name]; !ok || w.At.After(have.At) {
-				best[w.Name] = w
-			}
-		}
-	}
 	var out []Window
-	for _, name := range []string{"5h", "week"} {
-		if w, ok := best[name]; ok {
+	for _, w := range agentWindows(s.Of(machine).Windows, agent) {
+		if w.Scope == "" {
 			out = append(out, w)
-			delete(best, name)
 		}
-	}
-	for _, w := range best {
-		out = append(out, w)
 	}
 	return out
 }
@@ -91,13 +68,15 @@ func holdWords(w Window, now time.Time) string {
 	return ""
 }
 
-// shortWindow is a window's length as a reason says it: "5 h", "weekly".
+// shortWindow is a window's length as a reason says it: "5 h", "weekly", "monthly".
 func shortWindow(name string) string {
 	switch name {
 	case "5h":
 		return "5 h"
 	case "week":
 		return "weekly"
+	case "month":
+		return "monthly"
 	}
 	return name
 }

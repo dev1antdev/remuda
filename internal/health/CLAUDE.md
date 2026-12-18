@@ -69,8 +69,6 @@
   itself** (GitHub releases) every 6 hours unless `-no-version-check` —
   the only outbound requests remuda makes by itself (a read on demand
   asks again when the last look is over 5 minutes old, `RefreshLatest`);
-  the skillshare release is fetched only when the person presses its
-  Updates row (`install-skillshare.sh`, below);
   the others are a site's favicon and a GitHub owner's avatar, fetched
   only when the person asks for them in the icon dialog (`internal/icons`).
   `release.go`: the newest release with its assets (`Collector.Release`).
@@ -78,8 +76,7 @@
   `Plan(what, report)` / `Offered(report, latest)` are the commands for the
   agents and remuda-core (`what = mcp`, "Connect the agents":
   `remuda mcp install` on every machine with a remuda, see
-  `internal/mcp/CLAUDE.md`; `what = statusline`, "Show Claude Code's plan limits":
-  `remuda statusline install`, see `internal/limits/CLAUDE.md`), `ReleaseUpdate(have, os, arch, rel, local)` offers
+  `internal/mcp/CLAUDE.md`), `ReleaseUpdate(have, os, arch, rel, local)` offers
   `what = remuda-release` ("Download & install remuda vX") when the
   release's x.y.z is newer than the machine's (a build past a tag,
   `v0.4.0-24-g…`, is 0.4.0) and it has `remuda-<os>-<arch>` for the

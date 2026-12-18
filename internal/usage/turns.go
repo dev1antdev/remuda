@@ -3,9 +3,11 @@ package usage
 import "github.com/dev1antdev/remuda/internal/transcript"
 
 // PriceTurns puts a cost and a model name on every assistant turn that carries its API responses, in a
-// copy of the slice; a response from a model the catalog does not know is counted in the tokens, not priced.
+// copy of the slice, never nil (an empty conversation is served as []); a response from a model the catalog
+// does not know is counted in the tokens, not priced.
 func PriceTurns(turns []transcript.Turn) []transcript.Turn {
-	out := append([]transcript.Turn(nil), turns...)
+	out := make([]transcript.Turn, len(turns))
+	copy(out, turns)
 	for i := range out {
 		t := &out[i]
 		if len(t.Responses) == 0 {

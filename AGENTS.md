@@ -74,11 +74,12 @@ not style.
   presses it, behind a confirm naming what stops — never from a schedule,
   a queue, a trigger, an agent's key, a viewer link (403) or a scratch
   instance.
-- **`~/.claude` is read-only.** Transcripts are parsed, never written; the
+- **`~/.claude` is read-only.** Transcripts are parsed, never written; its
+  `.credentials.json` is only read (never refreshed, moved or logged); the
   one write is `remuda statusline install`, which puts the wrapper before
-  the status line in `settings.json` only when the person runs it or
-  presses Run on its Updates row (a backup kept in remuda's state dir,
-  `internal/limits`), and a test of it runs in a temp HOME only.
+  the status line in `settings.json` only when the person runs it by hand
+  (a backup kept in remuda's state dir, `internal/limits`), and a test of
+  it runs in a temp HOME only.
   Input reaches an agent only through the core — the adapter's `AgentPrompt`
   (the core's `terminal.send`), for a message
   naming a picture with the Enter `sessions/settle.go` adds after it —
@@ -138,10 +139,19 @@ not style.
 - **Nothing phones home** but the version checks (npm registry, GitHub
   releases; off with `-no-version-check`), a site's favicon or a
   GitHub owner's avatar, each fetched once only when the person asks for
-  it in the icon dialog (`internal/icons`), and the person's own Jira site
+  it in the icon dialog (`internal/icons`), the person's own Jira site
   once they set it in Settings (`internal/jira`: the issues their work
   names **and the issues the Jira mode lists, at the person's look**, read
-  only while a page is open). No sudo anywhere. remuda writes into a project
+  only while a page is open), and each machine's plan limits (the person's
+  decision of 2026-12-18, `internal/limits`): `remuda limits` on that
+  machine asks `api.anthropic.com/api/oauth/usage` with Claude Code's own
+  sign-in (its Keychain item or `~/.claude/.credentials.json`),
+  `opencode.ai/zen/go/v1/usage` with the OpenCode Go key in opencode's
+  database, and Codex through `codex app-server`, which asks its own
+  backend — every 5 minutes a machine. The credentials are read on their
+  machine only, never written, refreshed, logged, put on a command line or
+  sent anywhere but their own provider. Only percentages, resets, a plan's
+  name and a spend limit's amounts leave the machine. No sudo anywhere. remuda writes into a project
   only at the person's word, in four ways: the uploads folder `<pane dir>/.remuda/uploads`; into a
   worktree remuda itself just made, the ignored files the repository's own
   `.worktreeinclude` lists, copied from its main checkout — never a tracked

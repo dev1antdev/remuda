@@ -155,7 +155,7 @@ const maxSamples = 200
 
 // notePaceLocked keeps a reading's windows among their recent readings and writes them at most every paceSaveEvery;
 // the caller holds mu.
-func (s *Service) notePaceLocked(r Reading, now time.Time) {
+func (s *Service) notePaceLocked(machine string, r Reading, now time.Time) {
 	for key := range s.paces {
 		if resets, ok := keyResets(key); ok && !resets.After(now) {
 			delete(s.paces, key)
@@ -171,7 +171,7 @@ func (s *Service) notePaceLocked(r Reading, now time.Time) {
 		if at.IsZero() {
 			at = now
 		}
-		key := alertKey(w)
+		key := alertKey(machine, w)
 		was := s.paces[key]
 		s.paces[key] = addSample(append([]Sample(nil), was...), Sample{At: at.UTC(), Used: w.Used}, length, now)
 		s.paceMoved = s.paceMoved || !slices.Equal(was, s.paces[key])

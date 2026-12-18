@@ -14,7 +14,7 @@ export function LimitNotice({ machineId, paneId, agent, limit, windows, viewOnly
   paneId: string;
   agent: string;
   limit?: PaneLimit;
-  windows: LimitWindow[]; // the account's windows, the freshest reading of each
+  windows: LimitWindow[]; // the pane's machine's windows
   viewOnly: boolean;
 }) {
   if (!limit?.hit_at && !limit?.continue_at) return null;
@@ -37,7 +37,7 @@ export function LimitNotice({ machineId, paneId, agent, limit, windows, viewOnly
         ? t("At {time} remuda says “continue” to it, as you booked.", { time: resetTime(booked, now) })
         : reset
           ? t("The limit resets {time}.", { time: resetTime(reset, now) })
-          : t("When the limit resets is not known here: Codex's come from its files, Claude Code's through its status line.")}
+          : t("When the limit resets is not known: remuda has no reading of this agent's limits on this machine.")}
     </Notice>
   );
 }

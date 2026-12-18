@@ -24,7 +24,8 @@
   several records sharing `message.id` with the same usage — `Accumulator`
   counts an id once (the records sit together; the last wins), holding the
   pending one until the next id; `PriceTurns` (turns.go) prices a
-  transcript's turns the same way for the chat. **Live meter**: `Tracker` keeps a sum per
+  transcript's turns the same way for the chat, in a copy that is never nil — an empty conversation is served as
+  `turns: []`. **Live meter**: `Tracker` keeps a sum per
   transcript file and, beside the live file a pane is bound to, the session it was resolved from;
   `Tracker.Answered(machine, pane, session)` answers the last response's model only when that
   session is still the pane's ("" otherwise) — the resume's model "as last used". It reads only its growth (`transcript.Reader.ReadFrom`: a

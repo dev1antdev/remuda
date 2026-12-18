@@ -31,7 +31,7 @@ import { LimitNotice } from "@/features/usage/LimitNotice";
 import { agentWakeKey } from "@/features/sleep/sleep";
 import { shellOpened, subscribeWakes, wakesVersion } from "@/features/sleep/wakeAgent";
 import { AsleepNotice, WakePanel } from "@/features/sleep/WakePanel";
-import { accountWindows } from "@/features/usage/limits";
+import { machineWindows } from "@/features/usage/limits";
 import { Empty, Icon, Notice, PANELS, Resizer } from "@/ui";
 import { WindowsPaths } from "@/ui/Markdown";
 import FollowPRLinks from "@/features/pr/FollowPRLinks";
@@ -250,7 +250,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
               active={shown("chat")}
               focused={lens === "chat"}
               viewOnly={viewOnly}
-              notice={<LimitNotice machineId={machine.id} paneId={pane.id} agent={pane.agent} limit={pane.limit} windows={accountWindows(machines, Date.now())} viewOnly={viewOnly} />}
+              notice={<LimitNotice machineId={machine.id} paneId={pane.id} agent={pane.agent} limit={pane.limit} windows={machineWindows(machine, Date.now())} viewOnly={viewOnly} />}
             />
           </div>
         )}

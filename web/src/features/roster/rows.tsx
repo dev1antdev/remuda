@@ -19,7 +19,7 @@ import { displayOf, stateWords, type Display, type RadarPrefs } from "./radar";
 import { hiddenWords } from "./sharing";
 import type { Sharing } from "./useSharing";
 import type { Section } from "./sections";
-import { branchShown, cardWords, entries, folderCounts, folderOf, itemTitle, limited, primaryOf, representative, shortAge, since, type Folder, type WorkspaceItem } from "./workspaces";
+import { branchShown, cardTarget, cardWords, entries, folderCounts, folderOf, itemTitle, limited, primaryOf, shortAge, since, type Folder, type WorkspaceItem } from "./workspaces";
 import { folderMenuItems, workspaceMenuItems } from "./WorkspaceMenu";
 import { AgentLines } from "./AgentLines";
 import { CreatingRow } from "./CreatingRow";
@@ -198,7 +198,7 @@ function WorkspaceView({ machine: m, item, group, primary, compact, current, pre
   const branch = hidden ? "" : branchShown(item, title);
   const words = s.asleep ? t("Asleep") : hidden ? (agents ? "" : hiddenWords()) : cardWords(item);
   const sync = selected && !hidden ? syncWords(s.sync) : "";
-  const target = agent && pane ? pane.id : (representative(s)?.id ?? "");
+  const target = cardTarget(item);
   const open = () => target && onSelect(m.id, target);
   const usage = !several ? pane?.usage : undefined;
   const fill = usage && usage.window > 0 ? usage.context / usage.window : 0;

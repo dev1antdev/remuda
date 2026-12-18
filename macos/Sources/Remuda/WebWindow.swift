@@ -118,8 +118,8 @@ final class WebWindow: NSObject {
         webView.callAsyncJavaScript(source, arguments: [:], in: nil, in: .page) { _ in done() }
     }
 
-    // received answers the page's own bridge only: a preview, the editor or a skillshare dashboard framed inside the
-    // page runs on another origin, and must not reach what the app does with the owner's token (its alert switches).
+    // received answers the page's own bridge only: a preview or the editor framed inside the page runs on another
+    // origin, and must not reach what the app does with the owner's token (its alert switches).
     fileprivate func received(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, isOurs(message.frameInfo.securityOrigin) else { return }
         guard let bridge = Bridge(message.body) else { return }

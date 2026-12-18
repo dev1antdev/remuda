@@ -27,7 +27,7 @@ func TestOnlyAnUpdateWithSomethingNewerIsAStepEverywhere(t *testing.T) {
 	latest := health.Latest{Claude: "2.1.300", Code: "4.140.0"}
 	for what, want := range map[string]bool{
 		"claude": false, "codex": false, "gemini": false, "code": true, "core": true,
-		"remuda-release": true, "mcp": false, "statusline": false, "restart-claude": false,
+		"remuda-release": true, "mcp": false, "restart-claude": false,
 	} {
 		if got := pendingUpdate(what, report, latest); got != want {
 			t.Errorf("pendingUpdate(%q) = %v, want %v", what, got, want)

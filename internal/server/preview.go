@@ -20,14 +20,11 @@ func (s *Server) previewRoutes(api *http.ServeMux) {
 }
 
 // PreviewSkip is the ports never offered: the cockpit's own, the door's usual one (on another port the door is its
-// sshd's, which preview.Parse leaves out), a remuda's usual one (a peer), the code-server's and skillshare's dashboard's
+// sshd's, which preview.Parse leaves out), a remuda's usual one (a peer), the code-server's
 func (s *Server) PreviewSkip() map[int]bool {
 	skip := map[int]bool{7317: true, machines.DoorPort: true}
 	if s.Code != nil {
 		skip[s.Code.Port] = true
-	}
-	if s.Skillshare != nil {
-		skip[s.Skillshare.Port] = true
 	}
 	if s.SelfPort != 0 {
 		skip[s.SelfPort] = true
@@ -142,8 +139,8 @@ func (s *Server) handlePreviewOpen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, p)
 }
 
-// previewAddress is the host the page was asked at, and the page's own address on that host, for a preview or a
-// skillshare dashboard opened for it.
+// previewAddress is the host the page was asked at, and the page's own address on that host, for a preview opened
+// for it.
 func previewAddress(r *http.Request) (host, signIn string) {
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil {

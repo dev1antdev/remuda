@@ -1,6 +1,7 @@
 package limits
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"strconv"
@@ -11,13 +12,18 @@ import (
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/push"
+	"github.com/dev1antdev/remuda/internal/script"
 	"github.com/dev1antdev/remuda/internal/shell"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/transcript"
+	"github.com/dev1antdev/remuda/internal/version"
 )
 
 // Every is how often a machine's limits are read again; a sweep never runs twice at once on one machine.
-var Every = 2 * time.Minute
+var Every = 5 * time.Minute
+
+// legacyMarker starts the answer of an older remuda on the machine, whose sources alone are then read.
+const legacyMarker = "legacy\n"
 
 // MaxAhead is how far ahead a booking to continue may be: a weekly window resets within a week.
 const MaxAhead = 8 * 24 * time.Hour
@@ -84,8 +90,9 @@ type Service struct {
 }
 
 type sweep struct {
-	at   time.Time
-	busy bool
+	at    time.Time
+	until time.Time // a provider's Retry-After: the machine is not read again before it
+	busy  bool
 }
 
 // kept is what outlives a restart: the warnings given, by window and level, the forecasts pushed, by window, the
@@ -129,7 +136,7 @@ func New(dir string) *Service {
 }
 
 // Of is a machine's last reading, less the windows that have reset since — a machine away keeps its reading for good —
-// each window with its forecast at the pace of every machine's recent readings of it.
+// each window with its forecast at the pace of the machine's own recent readings of it.
 func (s *Service) Of(machine string) Reading {
 	now := s.now()
 	s.mu.Lock()
@@ -138,7 +145,7 @@ func (s *Service) Of(machine string) Reading {
 	var open []Window
 	for _, w := range r.Windows {
 		if w.ResetsAt.After(now) {
-			if outlook, ok := Forecast(s.paces[alertKey(w)], w, now); ok {
+			if outlook, ok := Forecast(s.paces[alertKey(machine, w)], w, now); ok {
 				w.Forecast = &outlook
 			}
 			open = append(open, w)
@@ -170,15 +177,17 @@ func (s *Service) PaneOf(machine, pane string) *PaneLimit {
 	return out
 }
 
-// Refresh reads a machine's limits in the background, at most every Every, never two at once.
+// Refresh reads a machine's limits in the background, at most every Every, never two at once, and not before a
+// provider's asked wait has passed.
 func (s *Service) Refresh(host shell.Host, label string) {
 	s.mu.Lock()
+	now := s.now()
 	sw := s.sweeps[host.ID()]
-	if sw.busy || s.now().Sub(sw.at) < Every {
+	if sw.busy || now.Sub(sw.at) < Every || now.Before(sw.until) {
 		s.mu.Unlock()
 		return
 	}
-	s.sweeps[host.ID()] = sweep{at: s.now(), busy: true}
+	s.sweeps[host.ID()] = sweep{at: now, until: sw.until, busy: true}
 	s.mu.Unlock()
 	go func() {
 		defer func() {
@@ -192,29 +201,121 @@ func (s *Service) Refresh(host shell.Host, label string) {
 	}()
 }
 
-// Read reads a machine's limits now and warns of a window that crossed 80 % or its limit.
-func (s *Service) Read(host shell.Host, label string) {
+// script runs on the machine: its own remuda reads the providers when it is this very version; an older one answers
+// the legacy sources alone, marked so the caller parses them as before. The local machine takes the same path.
+func (s *Service) script(host shell.Host) string {
 	named := transcript.NamedRoots(transcript.RootsFor(host), host.Home(), transcript.Codex)
-	out, err := shell.Text(host, Script(named), 30*time.Second)
+	bin, guard := script.Remuda(host.Home(), version.Build)
+	return script.PATH + "\nif " + guard + "; then " + bin + " limits; else printf 'legacy\\n'; " + Script(named) + "\nfi"
+}
+
+// Read reads a machine's limits now, keeps them for the machine, and warns of a window that crossed 80 % or its limit.
+func (s *Service) Read(host shell.Host, label string) {
+	out, err := shell.Text(host, s.script(host), 45*time.Second)
 	if err != nil {
 		return
 	}
 	now := s.now()
-	reading := Parse(out, now)
+	reading, ok := decodeReading(out, now)
+	if !ok {
+		return
+	}
 	s.mu.Lock()
-	moved := fmt.Sprint(s.readings[host.ID()]) != fmt.Sprint(reading)
-	s.readings[host.ID()] = reading
-	s.notePaceLocked(reading, now)
+	prev := s.readings[host.ID()]
+	kept := carryOver(prev, reading, now)
+	var backoff time.Duration
+	for i := range kept.Accounts {
+		if d := time.Duration(kept.Accounts[i].RetryAfter) * time.Second; d > backoff {
+			backoff = d
+		}
+		kept.Accounts[i].RetryAfter = 0
+	}
+	if backoff > time.Hour {
+		backoff = time.Hour
+	}
+	sw := s.sweeps[host.ID()]
+	if backoff > Every {
+		sw.until = now.Add(backoff)
+	}
+	s.sweeps[host.ID()] = sw
+	moved := fmt.Sprint(prev) != fmt.Sprint(kept)
+	s.readings[host.ID()] = kept
+	s.notePaceLocked(host.ID(), kept, now)
 	s.mu.Unlock()
-	s.warn(label, s.Of(host.ID()))
+	s.warn(host.ID(), label, s.Of(host.ID()))
 	if moved {
 		s.changed()
 	}
 }
 
-// warn pushes once per window and level: at 80 % and at the limit; the same window read on two machines warns once.
-// A window forecast to run out ForecastAhead or more before its reset is pushed once too.
-func (s *Service) warn(label string, r Reading) {
+// decodeReading reads the script's answer: the legacy sources marked by legacyMarker, else our own JSON.
+func decodeReading(out string, now time.Time) (Reading, bool) {
+	if rest, ok := strings.CutPrefix(out, legacyMarker); ok {
+		return Parse(rest, now), true
+	}
+	var r Reading
+	if json.Unmarshal([]byte(out), &r) != nil {
+		return Reading{}, false
+	}
+	kept := r.Windows[:0]
+	for _, w := range r.Windows {
+		if w.ResetsAt.After(now) {
+			kept = append(kept, w)
+		}
+	}
+	r.Windows = kept
+	return r, true
+}
+
+// carryOver keeps what a failed agent last said (its plan, spend, last reading and the windows of its not yet reset)
+// beside the error; an agent absent from the new reading loses its windows.
+func carryOver(prev, next Reading, now time.Time) Reading {
+	if len(next.Accounts) == 0 {
+		return next
+	}
+	before := map[string]Account{}
+	for _, a := range prev.Accounts {
+		before[a.Agent] = a
+	}
+	for i := range next.Accounts {
+		a := &next.Accounts[i]
+		if a.Error == "" {
+			continue
+		}
+		old, ok := before[a.Agent]
+		if !ok {
+			continue
+		}
+		if a.Plan == "" {
+			a.Plan = old.Plan
+		}
+		if a.Spend == nil {
+			a.Spend = old.Spend
+		}
+		a.At = old.At
+		hasWindow := false
+		for _, w := range next.Windows {
+			if w.Agent == a.Agent {
+				hasWindow = true
+				break
+			}
+		}
+		if hasWindow {
+			continue
+		}
+		for _, w := range prev.Windows {
+			if w.Agent == a.Agent && w.ResetsAt.After(now) {
+				next.Windows = append(next.Windows, w)
+			}
+		}
+	}
+	sortWindows(next.Windows)
+	return next
+}
+
+// warn pushes once per window and level on the machine: at 80 % and at the limit. Scoped windows warn too; a spend
+// limit does not. Windows forecast to run out ForecastAhead or more before their reset are pushed once.
+func (s *Service) warn(machine, label string, r Reading) {
 	now := s.now()
 	var due []push.Payload
 	s.mu.Lock()
@@ -230,16 +331,16 @@ func (s *Service) warn(label string, r Reading) {
 	}
 	for _, w := range r.Windows {
 		level := Level(w.Used)
-		key := alertKey(w)
+		key := alertKey(machine, w)
 		if level < 100 && forecastEarly(w) >= ForecastAhead && !s.kept.Foreseen[key] {
 			s.kept.Foreseen[key] = true
-			due = append(due, ForecastWarning(w, label, now))
+			due = append(due, ForecastWarning(w, machine, label, now))
 		}
 		if level == 0 || s.kept.Alerted[key] >= level {
 			continue
 		}
 		s.kept.Alerted[key] = level
-		due = append(due, Warning(w, level, label, now))
+		due = append(due, Warning(w, level, machine, label, now))
 	}
 	if len(due) > 0 {
 		s.saveLocked()
@@ -261,8 +362,10 @@ func Level(used float64) int {
 	return 0
 }
 
-func alertKey(w Window) string {
-	return fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, w.ResetsAt.Unix()/60)
+// alertKey is a window's place on the machine: the machine, the agent, the window, the scope, and the reset minute
+// (the last field, which keyResets reads back).
+func alertKey(machine string, w Window) string {
+	return fmt.Sprintf("%s|%s|%s|%s|%d", machine, w.Agent, w.Name, w.Scope, w.ResetsAt.Unix()/60)
 }
 
 // keyResets is when the window a warning key names resets, read off the key's last field

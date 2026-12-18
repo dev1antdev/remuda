@@ -82,7 +82,9 @@
   driver and on a remote through `sqlite3`; a session is the pseudo-path `opencode<US><dir><US><id>`, listed from
   `session_v2.directory` and read from `session_message`/`session_part` (each assistant answer's `tokens`/`cost` is a
   `UsageRecord`; its lowercase tools map to the page's names, and `path`/`oldString`/`newString` gain
-  `file_path`/`old_string`/`new_string`), versioned by `time_updated`; `Reader.OpencodeUsage` and `OpencodeSince` give
+  `file_path`/`old_string`/`new_string`), versioned by `time_updated`; a turn always carries `parts` — `[]` for an
+  answer whose request failed (`content: []`, its `error` the provider's) or a prompt without words, never `null`,
+  which the page iterates; `Reader.OpencodeUsage` and `OpencodeSince` give
   the pane's meter and the usage report the session's own sums, and `resumeFlags` continues one with `--session`.
   Its `subagent` calls are rows too: the child sessions under `session_v2.parent_id` become `Subagent`s
   (`opencodeSpawns` reads each call's description and the `sessionID: ses_…` its output names), with the child's tools,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Creation, Machine, Pane, Session, Tab } from "./api";
 import { DEFAULT_RADAR } from "./radar";
-import { agentWords, branchShown, cardWords, entries, entryItems, folderCounts, foldKey, itemTitle, limited, itemWords, leadOf, primaryOf, progressOf, repositoryOf, representative, shortAge, since, type WorkspaceItem } from "./workspaces";
+import { agentWords, branchShown, cardTarget, cardWords, entries, entryItems, folderCounts, foldKey, itemTitle, limited, itemWords, leadOf, primaryOf, progressOf, repositoryOf, representative, shortAge, since, type WorkspaceItem } from "./workspaces";
 
 const now = 1_000_000_000_000;
 const ago = (minutes: number) => now - minutes * 60_000;
@@ -298,5 +298,18 @@ describe("representative", () => {
     expect(representative(session("s", [first, active], { active_tab_id: active.id }))).toBe(b);
     expect(representative(session("s", [tab([a])]))).toBe(a);
     expect(representative(session("s", []))).toBeNull();
+  });
+});
+
+describe("cardTarget", () => {
+  it("is the lead agent's pane, else the workspace's representative pane, none without tabs", () => {
+    const [item] = entries(machine([session("s", [tab([pane({ id: "p1" }), pane({ id: "p2", agent: "" })])])]), DEFAULT_RADAR).flatMap(entryItems);
+    expect(cardTarget(item!)).toBe("p1");
+    const shells = machine([session("s", [tab([pane({ id: "p3", agent: "" }), pane({ id: "p4", agent: "", focused: true })])])]);
+    const [shellItem] = entries(shells, DEFAULT_RADAR).flatMap(entryItems);
+    expect(cardTarget(shellItem!)).toBe("p4");
+    const empty = machine([session("s", [])]);
+    const [emptyItem] = entries(empty, DEFAULT_RADAR).flatMap(entryItems);
+    expect(cardTarget(emptyItem!)).toBe("");
   });
 });

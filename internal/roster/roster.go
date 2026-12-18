@@ -420,7 +420,7 @@ func (s Sources) Body(viewer, restricted bool) ([]byte, string) {
 			entry.Retiring = s.Retire.On(mc.ID())
 		}
 		if s.Limits != nil {
-			if reading := s.Limits.Of(mc.ID()); len(reading.Windows) > 0 || reading.Wrapped {
+			if reading := s.Limits.Of(mc.ID()); len(reading.Windows) > 0 || len(reading.Accounts) > 0 {
 				entry.Limits = &reading
 			}
 		}

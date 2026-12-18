@@ -8,7 +8,8 @@ import { folderOf } from "@/features/roster/workspaces";
 import { useSharing } from "@/features/roster/useSharing";
 import { budgetTone, budgetWords, budgetsFor, graver, ratio, tightest, toneClass, type BudgetTone } from "@/features/usage/budgets";
 import { fillClass, tokFine, usd } from "@/features/usage/format";
-import { accountWindows, gravest, limitLine, type AccountWindow } from "@/features/usage/limits";
+import { gravest, limitLine, machineWindows } from "@/features/usage/limits";
+import type { LimitWindow } from "@/features/roster/api";
 import { gitLensTip, isCheckout } from "@/features/git/checkout";
 import { FolderIcon, Icon, Tip } from "@/ui";
 import type { Located } from "./current";
@@ -63,7 +64,7 @@ export default function Header({ current }: { current: Located | null }) {
       <SharingChip />
       {mode === "herdr" && current && !viewer && (
         <div className="lenses">
-          {current.pane.usage && current.pane.usage.window > 0 && <UsagePill usage={current.pane.usage} budget={tightest(budgetsFor(budgets, current.machine.id, current.session.dir || current.pane.cwd))} limits={accountWindows(machines, Date.now())} />}
+          {current.pane.usage && current.pane.usage.window > 0 && <UsagePill usage={current.pane.usage} budget={tightest(budgetsFor(budgets, current.machine.id, current.session.dir || current.pane.cwd))} limits={machineWindows(current.machine, Date.now())} />}
           <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />
         </div>
       )}
@@ -83,7 +84,7 @@ export default function Header({ current }: { current: Located | null }) {
 
 // UsagePill: the context's fill and the session's cost; the budget furthest along and the fullest plan limit lend
 // their tone when that is graver, and their lines join the tooltip — the pill's width never changes with them.
-function UsagePill({ usage, budget, limits }: { usage: NonNullable<Located["pane"]["usage"]>; budget: ReturnType<typeof tightest>; limits: AccountWindow[] }) {
+function UsagePill({ usage, budget, limits }: { usage: NonNullable<Located["pane"]["usage"]>; budget: ReturnType<typeof tightest>; limits: LimitWindow[] }) {
   const fill = usage.context / usage.window;
   const percent = Math.round(100 * fill);
   const contextTone: BudgetTone = fill >= 0.9 ? "red" : fill >= 0.7 ? "amber" : "";

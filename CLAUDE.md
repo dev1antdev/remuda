@@ -46,7 +46,6 @@ The folders, in the order this file lists them; what lives in each and why is in
 - `internal/awake` — The machine stays awake while its agents work
 - `internal/setup` — Installing and uninstalling need no checkout
 - `internal/restart` — Chats follow an agent update
-- `internal/skillshare` — skillshare's own web dashboard
 - `internal/sleep` — a workspace put to sleep and woken
 - `internal/tsnetx` — `-tailscale` joins the tailnet as a tsnet node (userspace, no tailscaled) named
 - `web` — The build's version is injected into the bundle
@@ -291,14 +290,6 @@ The folders, in the order this file lists them; what lives in each and why is in
   way in, drops a `Set-Cookie` of remuda's name and `Clear-Site-Data` on
   the way out (cookies are kept by host, not by port), opens only a port
   found listening, only at the person's Open, and closes when idle.
-  A skillshare dashboard (`internal/skillshare`) is one more preview of a
-  machine's own: a cockpit port kept for that machine in the user's
-  ledger, shared by every cockpit of this user on the host (7330–7379,
-  never a generic preview's, never moved or handed back),
-  `Guard.SignedIn` only, `frame-ancestors` of the
-  remuda page origins that opened it, no `Service-Worker-Allowed`, and the
-  page CSP's `frame-src` widened to the page's own host on any port
-  (`pageCSP`).
   `decode` caps a JSON body at 1 MB, `HandleLogin` the unsigned sign-in
   form at 4 KB under a 10 s read deadline (`loginReadTimeout`), and the tailnet's :80 redirect has a header and an idle
   timeout; the `-addr` server has header and
@@ -375,6 +366,10 @@ The folders, in the order this file lists them; what lives in each and why is in
   so another site's link cannot start a glab read on a machine, even over
   plain http; their hooks are bounded as they stream (16 MiB detail,
   8 MiB diffs, 64 KiB stderr, trap-cleaned temp files).
+  The plan limits' credentials (`internal/limits`: Claude Code's OAuth
+  token and the OpenCode Go key) never leave their machine, and
+  `remuda limits`'s output carries none — only percentages, resets, a
+  plan's name and a spend limit's amounts are served.
 
 ## Testing
 

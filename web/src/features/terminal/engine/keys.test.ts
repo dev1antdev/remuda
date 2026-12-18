@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyModifier, bracketed, isFindKey } from "./keys";
+import { altArrowAsWord, applyModifier, bracketed, isFindKey } from "./keys";
 
 describe("applyModifier", () => {
   it("leaves everything alone without a modifier", () => {
@@ -18,6 +18,27 @@ describe("applyModifier", () => {
   it("passes anything else through", () => {
     expect(applyModifier("ctrl", "\r")).toBe("\r");
     expect(applyModifier("alt", "ab")).toBe("ab");
+  });
+});
+
+describe("altArrowAsWord", () => {
+  it("sends Alt+Left/Right as ESC b / ESC f on a Mac, Ctrl+Left/Right elsewhere", () => {
+    expect(altArrowAsWord("\x1b[1;3D", true)).toBe("\x1bb");
+    expect(altArrowAsWord("\x1b[1;3C", true)).toBe("\x1bf");
+    expect(altArrowAsWord("\x1b[1;3D", false)).toBe("\x1b[1;5D");
+    expect(altArrowAsWord("\x1b[1;3C", false)).toBe("\x1b[1;5C");
+  });
+
+  it("covers the key bar's Alt with an arrow, in normal and application-cursor mode", () => {
+    expect(altArrowAsWord(applyModifier("alt", "\x1b[D"), true)).toBe("\x1bb");
+    expect(altArrowAsWord(applyModifier("alt", "\x1bOC"), true)).toBe("\x1bf");
+    expect(altArrowAsWord(applyModifier("alt", "\x1b[D"), false)).toBe("\x1b[1;5D");
+    expect(altArrowAsWord(applyModifier("ctrl", "\x1b[D"), true)).toBe("\x1b[1;5D");
+  });
+
+  it("passes every other sequence through unchanged, on a Mac and elsewhere", () => {
+    const others = ["\x1b[1;3A", "\x1b[1;3B", "\x1b[1;4D", "\x1b[1;5D", "\x1b[1;7C", "\x1b[D", "\x1bOC", "\x1bb", "", "x\x1b[1;3D", "\x1b[1;3Dx"];
+    for (const mac of [true, false]) for (const seq of others) expect(altArrowAsWord(seq, mac)).toBe(seq);
   });
 });
 
