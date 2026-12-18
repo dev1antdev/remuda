@@ -366,6 +366,10 @@ The folders, in the order this file lists them; what lives in each and why is in
   so another site's link cannot start a glab read on a machine, even over
   plain http; their hooks are bounded as they stream (16 MiB detail,
   8 MiB diffs, 64 KiB stderr, trap-cleaned temp files).
+  The plan limits' credentials (`internal/limits`: Claude Code's OAuth
+  token and the OpenCode Go key) never leave their machine, and
+  `remuda limits`'s output carries none — only percentages, resets, a
+  plan's name and a spend limit's amounts are served.
 
 ## Testing
 

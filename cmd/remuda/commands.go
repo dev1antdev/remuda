@@ -1,16 +1,20 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"net/url"
 	"os"
+	"os/user"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/auth"
 	"github.com/dev1antdev/remuda/internal/code"
+	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/rpath"
 	"github.com/dev1antdev/remuda/internal/search"
 	"github.com/dev1antdev/remuda/internal/setup"
@@ -45,8 +49,8 @@ func rootsFor(home string, extra transcript.Roots) transcript.Roots {
 	return roots
 }
 
-// commands are the subcommands beside the server: setup, uninstall and code for people, search and usage for a remuda on a
-// remote machine, and mcp for the coding agents to see what the others are doing.
+// commands are the subcommands beside the server: setup, uninstall and code for people, search, usage and limits for
+// a remuda on a remote machine, and mcp for the coding agents to see what the others are doing.
 var commands = map[string]func(args []string){
 	"setup":      setupCmd,
 	"uninstall":  uninstallCmd,
@@ -54,10 +58,26 @@ var commands = map[string]func(args []string){
 	"core":       coreCmd,
 	"search":     searchCmd,
 	"usage":      usageCmd,
+	"limits":     limitsCmd,
 	"mcp":        mcpCmd,
 	"statusline": statuslineCmd,
 	"backup":     backupCmd,
 	"restore":    restoreCmd,
+}
+
+// limitsCmd is the plan-limits reader a machine runs for the cockpit: it asks Claude Code's, Codex's and OpenCode Go's
+// providers here and prints what they say as JSON. It never prints a credential, nor anything it read to stderr.
+func limitsCmd(args []string) {
+	_ = args
+	home, _ := os.UserHomeDir()
+	name := os.Getenv("USER")
+	if name == "" {
+		if u, err := user.Current(); err == nil {
+			name = u.Username
+		}
+	}
+	reading := limits.ReadHere(context.Background(), limits.Here{Home: home, GOOS: runtime.GOOS, User: name, Now: time.Now})
+	_ = json.NewEncoder(os.Stdout).Encode(reading)
 }
 
 // searchCmd is the scanner a remote machine's remuda runs for the search lens.

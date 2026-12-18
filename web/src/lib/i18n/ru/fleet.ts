@@ -30,7 +30,6 @@ export const fleet: Dictionary = {
   "Global instructions": "Общие инструкции",
   "{agent}: installed with": "{agent}: установлен через",
   "Tasks for {agent} (MCP)": "Задачи для {agent} (MCP)",
-  "Plan limits in the status line": "Лимиты плана в строке статуса",
   "Default model": "Модель по умолчанию",
   "Fast mode": "Быстрый режим",
   "Behind its upstream": "Отстаёт от upstream",
@@ -42,8 +41,6 @@ export const fleet: Dictionary = {
   "The code-server the Code mode opens on each machine.": "code-server, который режим «Код» открывает на каждой машине.",
   "Whether remuda's MCP server — what the agents are doing, for the agents — is registered in {agent}'s own config there.":
     "Зарегистрирован ли MCP-сервер remuda — ваш список задач для агентов — в собственной конфигурации {agent} там.",
-  "Whether Claude Code's status line goes through remuda there, which keeps its plan limits for the meter.":
-    "Идёт ли строка статуса Claude Code там через remuda, которая сохраняет лимиты плана для счётчика.",
   "The default model Claude Code's user settings keep there, in ~/.claude/settings.json.": "Модель по умолчанию в пользовательских настройках Claude Code там, в ~/.claude/settings.json.",
   "Whether fast mode is saved on in Claude Code's user settings there.": "Сохранён ли быстрый режим включённым в пользовательских настройках Claude Code там.",
   "{file}: what {agent} reads in every session there, compared by a hash of its content.": "{file}: то, что {agent} читает там в каждой сессии; сравнивается по хешу содержимого.",
@@ -89,8 +86,6 @@ export const fleet: Dictionary = {
   "Run remuda code install on {machines}.": "Запустите remuda code install на {machines}.",
   "Run remuda core install on {machines}.": "Запустите remuda core install на {machines}.",
   "Run remuda mcp install on {machines}.": "Запустите remuda mcp install на {machines}.",
-  "Run remuda statusline install on {machines}, or remuda statusline uninstall where it is not wanted.":
-    "Запустите remuda statusline install на {machines} или remuda statusline uninstall там, где она не нужна.",
   "Set Claude Code's default model on {machines} by hand: /model in Claude Code there saves the pick, or edit ~/.claude/settings.json. remuda never writes the agents' settings.":
     "Задайте модель по умолчанию Claude Code на {machines} вручную: /model в Claude Code там сохранит выбор, или поправьте ~/.claude/settings.json. remuda никогда не пишет в настройки агентов.",
   "Fast mode is set otherwise on {machines}: switch it in Claude Code there, or in ~/.claude/settings.json. remuda never writes the agents' settings.":

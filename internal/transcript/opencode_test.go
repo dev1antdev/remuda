@@ -263,3 +263,15 @@ func TestAnOpencodeSessionReadAtAVersionLeavesLaterMessagesOut(t *testing.T) {
 		t.Fatalf("a message written after the version was read: %+v", turns)
 	}
 }
+
+func TestOpencodeDBHereReadsXdgDataHomeElseTheHome(t *testing.T) {
+	home := "/home/me"
+	t.Setenv("XDG_DATA_HOME", "")
+	if got, want := OpencodeDBHere(home), filepath.Join(home, ".local", "share", "opencode", "opencode.db"); got != want {
+		t.Fatalf("with no XDG_DATA_HOME: %q, want %q", got, want)
+	}
+	t.Setenv("XDG_DATA_HOME", "/data/me")
+	if got, want := OpencodeDBHere(home), filepath.Join("/data/me", "opencode", "opencode.db"); got != want {
+		t.Fatalf("with XDG_DATA_HOME: %q, want %q", got, want)
+	}
+}

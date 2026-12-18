@@ -91,9 +91,6 @@ func remudaSection(machines []Machine) Section {
 			},
 			action: func(Machine, string) string { return "mcp" }})
 	}
-	specs = append(specs, spec{id: "statusline", kind: "flag", better: yes,
-		cell:   reported(func(r *health.Report) (string, bool) { return flag(r.Statusline), r.Claude != "" }),
-		action: func(Machine, string) string { return "statusline" }})
 	return Section{ID: "remuda", Rows: rows(machines, specs)}
 }
 

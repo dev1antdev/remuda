@@ -46,15 +46,26 @@ export type ServeOffer = { port: number; url?: string; label?: string; by?: stri
 // PaneLimit is when the agent stopped on a plan limit and the harness's words, and the moment a booking continues it
 export type PaneLimit = { hit_at?: string; text?: string; continue_at?: string };
 
-// LimitWindow is one of an agent's subscription windows as it last reported it: claude | codex, 5h | week; its forecast
-// is when it runs out at the pace of its recent readings, or that it lasts to its reset, when the readings say a pace
-export type LimitWindow = { agent: string; name: string; used: number; resets_at: string; at: string; forecast?: LimitForecast };
+// LimitWindow is one of an agent's subscription windows as it last reported it: claude | codex | opencode-go, 5h | week |
+// month; scope names the model a weekly window is limited to; its forecast is when it runs out at the pace of its recent
+// readings, or that it lasts to its reset, when the readings say a pace
+export type LimitWindow = { agent: string; name: string; scope?: string; used: number; resets_at: string; at: string; forecast?: LimitForecast };
 
 // LimitForecast: runs_out_at before the reset, or lasts; pace is percent of the window an hour
 export type LimitForecast = { runs_out_at?: string; lasts?: boolean; pace: number };
 
-// MachineLimits is what a machine says of the plan limits: the windows read there, and whether Claude Code's status line is wrapped to report them
-export type MachineLimits = { windows?: LimitWindow[]; wrapped?: boolean };
+// LimitError is why an agent's limits could not be read: an expired or locked sign-in, no sign-in, the provider's refusal,
+// no plan, the provider asking to wait, or anything else
+export type LimitError = "expired" | "locked" | "signed_out" | "refused" | "no_subscription" | "rate_limited" | "failed";
+
+// LimitSpend is a monthly spend limit: what is used of it, in the currency's own units
+export type LimitSpend = { used: number; limit: number; percent: number; currency: string };
+
+// LimitAccount is one agent's subscription on a machine besides its windows: its plan, spend limit, why it failed and when it was last read
+export type LimitAccount = { agent: string; plan?: string; spend?: LimitSpend; error?: LimitError; detail?: string; at?: string };
+
+// MachineLimits is what a machine says of the plan limits: the windows read there and each agent's account
+export type MachineLimits = { windows?: LimitWindow[]; accounts?: LimitAccount[] };
 
 // PullRequest is the request the agent named and, for a GitHub one gh on the machine could read, how it stands; reading
 // while gh reads it again, error why the last read failed (a status from before stands beside it)

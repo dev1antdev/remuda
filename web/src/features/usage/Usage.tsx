@@ -115,7 +115,7 @@ export default function Usage({ machines, onClose, onOpenSession, embedded = fal
         {t("What the agents' transcripts say they cost, at Claude Code's own API prices — on a subscription a measure of where the work went, not a bill. Each machine reads its own history.")}
       </Notice>
       {error && <Notice tone="error">{error}</Notice>}
-      <PlanLimits machines={machines} viewOnly={viewOnly} />
+      <PlanLimits machines={machines} machine={machine} viewOnly={viewOnly} />
       <Budgets budgets={budgets ?? []} machines={machines} editable={!viewOnly} />
       {sum.perMachine
         .filter((m) => m.error)
