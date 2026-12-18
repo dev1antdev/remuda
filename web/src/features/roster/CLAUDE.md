@@ -26,7 +26,8 @@
   `othersNeedYou`; `STATUS_WORDS` there names a status in words for both); `PaneArea` covers a hidden folder's lenses and files rail with
   `SharingVeil` (the lenses `inert` underneath, the focus taken out) until
   "Show this pane", which holds until another pane is on screen — a
-  transcript on its own the same; the sidebar card shows no Jira chip, the machine's ⓘ, ⋯ and + say its
+  transcript on its own the same; the sidebar card shows no Jira chip, the Needs-you rows' ask and
+  tooltip go through `redact` and a hidden folder's row says Reason unknown, the machine's ⓘ, ⋯ and + say its
   neutral name and a stopped chat by its pane, the floating terminal's
   machine picker the neutral names; the palette's pane rows go by agent
   and neutral names (`paneEntries(…, masked)`), every command's words

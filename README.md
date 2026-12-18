@@ -2154,9 +2154,10 @@ Git lens **↑ ↓** and **Home** / **End** pick a commit and its details
 follow, **↵** or **Space** opens or closes them, **Esc** closes them. A running
 turn, a question and the finish are announced without reading its ticking
 clock. **Alt+N** goes to the next agent that
-needs you — a question open, a watchdog note, a finish you have not
-looked at — round and round in the sidebar's order, the agent opening
-on its chat. **Alt+]** and
+needs you — the waiting ones first, the longest wait first, as Needs you
+lists them, then a finish you have not looked at — round and round, the agent opening
+on its chat. Needs you names why each of them waits — Permission, Question,
+Stuck, or Reason unknown — and opening one never answers it. **Alt+]** and
 **Alt+[** step through every agent, one after another as the sidebar
 draws them, the pinned ones first. The browser
 tab counts them too: its title reads "(2) remuda" and the favicon wears
