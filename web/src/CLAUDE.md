@@ -50,11 +50,14 @@
   26: as quiet on a raised surface as on the base), peach as the
   accent with `--on-accent` ink, every colour with a `-soft` fill and a
   `-ring` mixed from it (`color-mix`), shadows and sheen as inks the
-  theme picks, a radius scale (`--r-xs` 5 … `--r-xl` 18: 5 / 7 / 10 / 13 /
-  18 — never a px radius),
-  a type scale as tokens (`--fs-10` … `--fs-20`: 11 / 12 / 13 / 13.5
-  body / 15 / 18 / 20, each `calc(Npx * var(--text-scale))` — never a
-  literal px size; **Settings › Text size** puts `data-text` on the root,
+  theme picks, a radius scale (`--r-xs` 5 … `--r-xl` 16: 5 / 8 / 8 / 12 /
+  16 — never a px radius), a space scale (`--sp-4` … `--sp-48`: 4 / 8 / 12 / 16 / 20 /
+  24 / 32 / 48, the padding, gap and margin between blocks),
+  a type scale as tokens (`--fs-10` … `--fs-20`: 10 / 11 / 12 / 13 / 13.5
+  body / 14 / 15 / 16 / 18 / 20, each `calc(Npx * var(--text-scale))` — never a
+  literal px size — and six roles over the steps: `--fs-title` 20, `--fs-section` 16,
+  `--fs-chat` 15, 16 under a coarse pointer, `--fs-control` 14, `--fs-meta` 12,
+  `--fs-code` 13; **Settings › Text size** puts `data-text` on the root,
   small 0.92 / large 1.1 / larger 1.2, and the control heights
   `--ctl-lg`/`--ctl`/`--ctl-sm`/`--ctl-xs` scale a little with it through
   `--ctl-scale`, and are an eighth taller under a finger, `--ctl-touch`

@@ -56,11 +56,17 @@ that stands out.
 ## Type
 
 - The system UI font, no web fonts; numbers are tabular everywhere, so counters and columns never jump.
-- Sizes only from the scale, never a literal px: `--fs-10`, `--fs-11` (badges, rail labels), `--fs-12` (rows,
-  metadata — the most used), `--fs-13` (controls, fields, menu items), `--fs-13-5` (body), `--fs-15` (a dialog's or a
-  panel's title), `--fs-18` (a place's title), `--fs-20` (rare big numbers). Each is multiplied by the person's text
-  size (`--text-scale`), so a literal size would not follow it.
-- Headings weigh 600 with `letter-spacing: -0.01em`; body is 1.45, an agent's Markdown (`.md`) 1.55.
+- Sizes only from the scale, never a literal px nor a calc of pixels: `--fs-10`, `--fs-11` (badges, rail labels),
+  `--fs-12` (rows, metadata — the most used), `--fs-13`, `--fs-13-5` (body), `--fs-14`, `--fs-15`, `--fs-16`,
+  `--fs-18`, `--fs-20`. Each is multiplied by the person's text size (`--text-scale`), so a literal size would not
+  follow it.
+- What a size is for is a role over the steps — write the role where one fits, a step otherwise: `--fs-title` 20
+  (a place's title: a Settings section, the Jira list, an issue), `--fs-section` 16 (a dialog's or a panel's title),
+  `--fs-chat` 15, 16 under a finger (the conversation's text and the composer), `--fs-control` 14 (buttons, fields,
+  menu items, segmented switches), `--fs-meta` 12 (hints, tips, a turn's foot), `--fs-code` 13 (code blocks, diffs,
+  inline code).
+- Headings weigh 600 with `letter-spacing: -0.01em`; body is 1.45, an agent's Markdown (`.md`) 1.55. In Markdown h1
+  is 18, h2 16 and h3 to h6 the text's own size.
 - Code, commands, paths and hashes wear `--mono`: the system's monospace or the one the person picked, the same stack
   the terminal gets.
 
@@ -68,11 +74,16 @@ that stands out.
 
 - Controls: `--ctl-lg` 36, `--ctl` 32 (a button, a field, a Select), `--ctl-sm` 28, `--ctl-xs` 24. They grow with the
   text size and an eighth under a finger (`--ctl-touch`); never set a control's height in px.
+- Space: `--sp-4`, `--sp-8`, `--sp-12`, `--sp-16`, `--sp-20`, `--sp-24`, `--sp-32`, `--sp-48`. A padding, a gap or a
+  margin between blocks takes a step; a control's own gap between an icon and its word and the 1–3 px offsets stay
+  literal. The steps do not follow the text size — density has its own knobs — and an off-scale value goes to the
+  nearest step: a tie rounds up inside a surface (a dialog, a toast, a tip, a notice, an empty state) and down inside
+  a control, a row, a menu or a bar. A radius nested in a padded container is the container's minus the padding.
 - Density: `--row-h`, `--row-pad-y`, `--tab-h`, `--task-row-h`, `--gap-row`. Compact tightens them, with
-  a mouse on a screen wider than 920 px only. There is no spacing scale: take a neighbour's padding rather than invent
-  one.
-- Radii only from the scale: `--r-xs` 5 (badges, keys), `--r-sm` 7 (menu items, rows), `--r-md` 10 (buttons, fields —
-  the default), `--r-lg` 13 (cards, menus, popovers, the composer), `--r-xl` 18 (dialogs).
+  a mouse on a screen wider than 920 px only.
+- Radii only from the scale: `--r-xs` 5 (badges, counts, keys, a segment of a switch), `--r-sm` 8 (rows, menu
+  items), `--r-md` 8 (buttons, fields, tabs — the default), `--r-lg` 12 (cards, menus, popovers, toasts), `--r-xl` 16
+  (dialogs, the composer, a message bubble).
 - Depth: `--shadow-sm` (a filled button), `--shadow-md` (anything floating), `--shadow-lg` (dialogs, drawers);
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
   `--z-dialog` < `--z-menu` < `--z-select`.
@@ -107,10 +118,10 @@ that stands out.
   row of icons; a row carrying a mark is a checkbox item, its state read aloud. A panel behind a button is a `Popover`
   (`.popover`), a tooltip a `Tip` (`.tip`).
 - **Fields** share one rule — every input, textarea and `.sel`, with `.sm` and `.bare`: the `--bg-field` well, a
-  `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-13`; focus is an `--accent` border and a 3 px `--accent-soft`
+  `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
-- Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`), state dots
-  `.dot.dot-<status>` and `.dot.machine-state.is-<state>`.
+- Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`, `--r-xs`) and state
+  dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`.
 - **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
   (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
   row's read/unread button sits beside it, visible without hover.
@@ -131,6 +142,22 @@ that stands out.
   **Wake**. Nothing wakes it again by itself.
 
 - Reuse a rule before writing one.
+
+## Surfaces and states
+
+- One surface per group: a group of rows or controls sits on one surface — the page's `--bg`, `--bg-raised`, or
+  `--bg-input` for a well — never a card inside a card or a bordered box inside a bordered box.
+- Borders are hairlines: `--line` between rows and inside a surface, `--line-strong` around a field, a dialog or
+  anything floating, `--line-hover` under the pointer. A quiet button has no border — its fill is `--bg-quiet`.
+- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card, `--shadow-md`
+  on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top` is the sheen
+  on a filled button, `--inset-well` a recessed well.
+- Focus is always visible: `:focus-visible` draws a 2 px `--accent-ring` outline two px off; a field and the
+  composer instead turn their border `--accent` with a 3 px `--accent-soft` ring.
+- Selected wears `.on`: a quiet `.btn.on` takes the `--accent-soft` fill, an `--accent-ring` border and `--accent`
+  ink; a segment of a switch `--bg-active` with `--shadow-sm`; a `.tab.on` and the chosen `.ws-item.on`
+  `--bg-input` with `--shadow-sm` (the card with the accent along its edge); a `.rail-btn.on` the `--accent-soft`
+  pill under its icon and `--accent` on it; the palette's picked row, `aria-selected="true"`, `--bg-quiet-hover`.
 
 ## Icons and marks
 
