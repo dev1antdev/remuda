@@ -117,10 +117,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   a "3 subagents" row under its line, folded until you open it (or by a saved
   choice); open, they hang on thin tree lines, each a click to read its own
   conversation. On top of the sidebar, **Needs
-  you** lists every agent waiting on you, the longest wait first, with
-  what it asks read off its screen ("Bash command · rm -rf build") or the
-  watchdog's note; a "?" marks a question and a "!" a blocked note, the ask
-  wraps to two lines, and a click opens it, nothing is answered from there.
+  you** lists every agent waiting on you, the longest wait first: where and
+  how long (the machine named while there is more than one), the "?" or "!"
+  mark with the reason in words (Permission, Question, Stuck, or Reason
+  unknown), and on a line of its own the ask read off its screen — a known
+  shell command in code type ("go build ./...", with the dialog's head "Bash
+  command" beside the reason) or the watchdog's note, in words otherwise —
+  wrapped to two lines; a click opens it, nothing is answered from there.
+  A workspace's card keeps its name, its collision mark and its mute on the
+  first line (the age shows only on a card with no agent lines under it)
+  and the branch, counters, issue and the agent's words in quieter metadata
+  below.
   Under the sidebar's head, **Find an agent** opens the command palette: with nothing typed it starts with your
   pinned agents and what you ran from it lately, then every agent, the commands for the workspace on screen and the
   rest; typing searches everything as before. Under
@@ -129,7 +136,8 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   stay pinned through a sleep, a restart or a reboot that brings them back
   in the same pane. A
   folded folder or machine still says "2 need you · 1 working", so
-  folding never hides a question, a folder's icon wears a still ring
+  folding never hides a question (an open folder head does not repeat its
+  agents' counts), a folder's icon wears a still ring
   while its agents work, and the foot says "5 agents · 2 need you", the
   second part a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
   agent in the sidebar's order. Each agent wears its vendor's logo and hue
@@ -141,7 +149,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   shell as "terminal" — and + opens a terminal in the workspace's folder
   at once, or an agent.
 - **The card's badges and hover card**, after Orca and munza's
-  better-sidebar — at the right of a card's second line: a note icon, a
+  better-sidebar — at the right of a card's second line, first how many
+  unreviewed files changed since you last looked and the context chip from
+  half full on a one-agent card, then a note icon, a
   plug while its checkout serves ports, and its pull request as one icon
   and `#212` in its state's colour — green open, `#88 ✓` ready to merge,
   grey draft, violet merged, red closed, failing or in conflict, amber
@@ -150,8 +160,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   review handed to the agent). While an agent works, the card's second
   line says its own progress update ("Reproduced the bug; running
   regression tests." — its agent may publish one through the remuda MCP
-  tool `progress_update`), and once the session ends the update is marked
-  outdated. Rest the pointer on a card and its hover
+  tool `progress_update`; while the line's right end holds a note, a port,
+  a request or a review count, the hover card and Details show it instead),
+  and once the session ends the update is marked outdated. Rest the pointer on a card and its hover
   card comes beside it: the note in full, the agents' progress updates
   with the agent and when each was published (outdated ones dimmed and
   tagged), each pull request with its

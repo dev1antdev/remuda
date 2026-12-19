@@ -2695,7 +2695,7 @@ body.is-resizing iframe {
   min-width: 0;
   min-height: 1.35em;
   padding-left: 0;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   font-size: var(--fs-12);
   line-height: 1.35;
   white-space: nowrap;
@@ -2740,7 +2740,8 @@ body.is-resizing iframe {
   color: var(--fg-faint);
 }
 
-/* the workspace's menu takes the age's place under the pointer */
+/* the workspace's menu takes the age's place under the pointer; a card with no age keeps its room, unseen, so the
+   name beside it never gives way or comes back as the pointer crosses */
 .ws-main .ws-menu-btn {
   display: none;
   width: 20px;
@@ -2748,10 +2749,16 @@ body.is-resizing iframe {
   margin: -2px -2px -2px 0;
 }
 
+.ws-main:where(:not(:has(> .ws-line > .ws-age))) .ws-menu-btn {
+  display: inline-grid;
+  visibility: hidden;
+}
+
 /* an open menu keeps its button where it is: the menu hangs from it */
 .ws-main:hover .ws-menu-btn,
 .ws-main:focus-within .ws-menu-btn,
 .ws-main .ws-menu-btn[aria-expanded="true"] {
+  visibility: visible;
   display: inline-grid;
 }
 
@@ -2783,13 +2790,19 @@ body.is-resizing iframe {
 
 /* ---- the card's badges and its hover card, after Orca (CardBadges.tsx, CardDetails.tsx) ---- */
 
-/* the right end of the second line: the note, a plug while ports listen, the pull request; the words before them give way */
+/* the right end of the second line: the unreviewed-files count and the context chip, the note, a plug while ports
+   listen, the pull request; the words before them give way */
 .ws-tail {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
   margin-left: auto;
+}
+
+.ws-tail .ws-badge,
+.ws-tail .radar-ctx {
+  margin-left: 0;
 }
 
 /* a line with badges at its right gives the room first from its words, then from the Jira chip, whose status words go
@@ -3272,7 +3285,7 @@ body.is-resizing iframe {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   font-size: var(--fs-11);
 }
 
@@ -3536,10 +3549,9 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
-/* a state wears its colour on the mark, and on the words where they say why it needs you: an open question waits in
-   amber, a watchdog note or a plan-limit stop blocks in red */
+/* a state wears its colour on the mark: an open question waits in amber, a watchdog note or a plan-limit stop blocks
+   in red */
 .ws-item.is-blocked > .ws-main .radar-mark,
-.ws-item.is-blocked > .ws-main .ws-words,
 .radar-mark.blocked {
   color: var(--amber-ink);
 }
@@ -3571,8 +3583,7 @@ body.is-resizing iframe {
   color: var(--ctp-lavender);
 }
 
-.ws-item.is-alert > .ws-main .radar-mark,
-.ws-item.is-alert > .ws-main .ws-words {
+.ws-item.is-alert > .ws-main .radar-mark {
   color: var(--red-ink);
 }
 
@@ -3654,9 +3665,12 @@ body.is-resizing iframe {
   background: color-mix(in srgb, var(--amber) 9%, transparent);
 }
 
+/* a waiting row is three lines: where and when, the mark with its reason in words, and what it asks on its own line
+   at the full width of the text column (a known command in code type); under the pointer the row clears the block to
+   the sidebar's own surface, --bg-raised, on which every ink of the row reads at 4.5:1 in every theme */
 .inbox-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-height: 40px;
   padding: 3px 6px;
@@ -3666,7 +3680,7 @@ body.is-resizing iframe {
 }
 
 .inbox-row:hover {
-  background: var(--bg-hover);
+  background: var(--bg-raised);
 }
 
 .inbox-row.on {
@@ -3706,8 +3720,40 @@ body.is-resizing iframe {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   font-size: var(--fs-11);
+}
+
+.inbox-where .ws-age {
+  margin-left: auto;
+}
+
+.inbox-why {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--amber-ink);
+  font-size: var(--fs-12);
+  line-height: 1.35;
+}
+
+.inbox-reason {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.inbox-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+
+.inbox-head::before {
+  content: "·";
+  margin-right: var(--sp-4);
 }
 
 .inbox-ask {
@@ -3718,15 +3764,21 @@ body.is-resizing iframe {
   line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  color: var(--amber-ink);
+  color: var(--fg);
   font-size: var(--fs-12);
+  line-height: 1.35;
 }
 
-.inbox-reason {
-  font-weight: 600;
+/* a command the dialog names is drawn as code: readable at the code size, with nothing around it */
+.inbox-ask.is-command {
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+  background: none;
+  padding: 0;
+  border: 0;
 }
 
-.inbox-row.is-note .inbox-ask {
+.inbox-row.is-note .inbox-why {
   color: var(--red-ink);
 }
 

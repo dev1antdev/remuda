@@ -362,9 +362,20 @@ that stands out.
 - An agent's state mark is `AgentShape`, read without colour: working a spinner in `--blue-ink` (the vendor's hue
   stays on its logo); an open question amber, a "Waiting" pill (`.needs-pill`) or a compact "?" square
   (`.agent-shape.is-asking-square`, `aria-label` "Waiting"); a watchdog note or a plan-limit stop a red "!" square
-  (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. The
-  Needs-you rows repeat the compact "?" or "!" mark and lead their ask with their reason in words
-  (`.inbox-reason`: Permission, Question, Stuck, Reason unknown), in the ask's own ink.
+  (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. A
+  Needs-you row is three lines: where and when (`.inbox-where`: workspace, the machine named only while the roster has
+  more than one, age), the compact "?" or "!" mark with its reason in words (`.inbox-why`, `.inbox-reason`:
+  Permission, Question, Stuck, Reason unknown, amber or red), and what it asks on a line of its own at the full width
+  of the text column (`.inbox-ask`, `--fg`, up to two lines): a command the dialog itself names (Claude Code's "Bash
+  command" or opencode's "Permission required" `$` line, `.inbox-ask.is-command` in `--mono` `--fs-code`) with the
+  dialog's head (`.inbox-head`, "Bash command") after the reason, anything else in words. Under the pointer a row
+  clears the amber block to `--bg-raised`; the selected row is `--bg-input` with `--shadow-sm`.
+- A workspace card in the sidebar has two lines: the first the `.ws-name` with its critical marks and its ⋯, the age
+  only on a card with no agent lines under it; the second (`.ws-sub`, `--fg-dim`, also `.agent-line-where` and
+  `.inbox-machine`) the metadata — branch, the primary tag, the distance from upstream, the Jira chip, the agent's
+  words — with the `.ws-tail` at the right first for the unreviewed-files `.ws-badge`, the context `.radar-ctx` while
+  it is half full, the note, the plug and the pull request. An open folder head draws no counts; folded, its
+  `.head-summary` says who needs you, who works and who finished.
 - An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
   (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
   beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that

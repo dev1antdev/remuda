@@ -1,7 +1,8 @@
 // The two groups over the machines, after Orchi's and munza's sidebars: "Needs you" — every agent waiting on the person,
-// the oldest wait first, each with its reason in words, what it asks (read off its screen) or the watchdog's note, a
-// click opening it and nothing answered from here — and the agents the person pinned, in pin order. Neither is drawn
-// when it holds nobody.
+// the oldest wait first, three lines to a row: where and when, the mark with its reason in words, and what it asks on
+// its own line (a known command in code type, the watchdog's note or the screen's words otherwise), a click opening it
+// and nothing answered from here — and the agents the person pinned, in pin order. Neither is drawn when it holds
+// nobody.
 
 import type { KeyboardEvent } from "react";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, openLensOf, type OpenLens } from "@/app/openLens";
@@ -9,7 +10,7 @@ import { actions } from "@/app/store";
 import { usePref } from "@/lib/prefs";
 import { Logo } from "@/ui";
 import { VENDOR_NAME } from "@/ui/brand";
-import { askWords, inboxShape, opensWords, reasonOf, reasonWords, type Pinned, type Waiting } from "./sidebarAgents";
+import { inboxAsk, inboxShape, opensWords, reasonWords, type Pinned, type Waiting } from "./sidebarAgents";
 import type { Asked } from "./questions";
 import { AgentLine, type LineProps } from "./AgentLines";
 import { AgentShape } from "./marks";
@@ -17,9 +18,10 @@ import { folderOf, shortAge } from "./workspaces";
 import type { Sharing } from "./useSharing";
 import { t, tc } from "@/lib/i18n";
 
-// NeedsYou is the inbox: a row per waiting agent, its reason and ask amber (red for a note) and wrapped to two lines,
-// each row wearing its agent's mark
-export function NeedsYou({ waiting, questions, share, now, selected }: { waiting: Waiting[]; questions: Map<string, Asked>; share: Sharing; now: number; selected: string | null }) {
+// NeedsYou is the inbox: a row per waiting agent — where and when, its mark with its reason in words (red for a
+// note), and what it asks on a line of its own, a known command in code type — the machine named beside the workspace
+// only when there is more than one machine to tell apart
+export function NeedsYou({ waiting, questions, share, now, selected, several }: { waiting: Waiting[]; questions: Map<string, Asked>; share: Sharing; now: number; selected: string | null; several: boolean }) {
   const [openPref] = usePref<OpenLens>(OPEN_LENS_KEY, DEFAULT_OPEN_LENS);
   if (waiting.length === 0) return null;
   const opens = opensWords(openLensOf(openPref));
@@ -30,20 +32,21 @@ export function NeedsYou({ waiting, questions, share, now, selected }: { waiting
         <span className="badge">{waiting.length}</span>
       </div>
       {waiting.map((w) => (
-        <InboxRow key={w.key} waiting={w} asked={questions.get(w.key)} share={share} now={now} on={selected === w.key} opens={opens} />
+        <InboxRow key={w.key} waiting={w} asked={questions.get(w.key)} share={share} now={now} on={selected === w.key} opens={opens} several={several} />
       ))}
     </section>
   );
 }
 
-function InboxRow({ waiting: w, asked, share, now, on, opens }: { waiting: Waiting; asked: Asked | undefined; share: Sharing; now: number; on: boolean; opens: string }) {
+function InboxRow({ waiting: w, asked, share, now, on, opens, several }: { waiting: Waiting; asked: Asked | undefined; share: Sharing; now: number; on: boolean; opens: string; several: boolean }) {
   const hidden = share.sessionHidden(w.machine.id, w.session);
   const workspace = hidden ? share.folderName(w.machine.id, folderOf(w.session), w.session.name) : w.session.name;
   const machine = share.machineLabel(w.machine);
-  const read = hidden ? undefined : asked;
-  const reason = hidden ? "unknown" : reasonOf(w.pane, read?.kind);
-  const reasonText = reasonWords(reason);
-  const ask = hidden ? t("waiting for your answer") : share.redact(askWords(w.pane, read?.line));
+  const say = inboxAsk(w.pane, asked, hidden);
+  const reasonText = reasonWords(say.reason);
+  const head = hidden ? "" : share.redact(say.head);
+  const ask = hidden ? say.ask : share.redact(say.ask);
+  const age = shortAge(w.since, now);
   const agent = VENDOR_NAME[w.pane.agent] ?? w.pane.agent;
   const shape = inboxShape(w.pane);
   const open = () => actions.openPane(w.machine.id, w.pane.id);
@@ -52,19 +55,24 @@ function InboxRow({ waiting: w, asked, share, now, on, opens }: { waiting: Waiti
     e.preventDefault();
     open();
   };
-  const label = [reasonText, agent, workspace, machine, shortAge(w.since, now), ask].filter(Boolean).join(" · ");
+  const why = head ? `${reasonText} · ${head}` : reasonText;
+  const label = [reasonText, head, agent, workspace, machine, age, ask].filter(Boolean).join(" · ");
   return (
-    <div className={`inbox-row${on ? " on" : ""}${shape === "note" ? " is-note" : ""}`} role="button" tabIndex={0} onClick={open} onKeyDown={onKey} aria-label={label} title={`${workspace} · ${machine}\n${reasonText}: ${ask}\n${opens}`}>
+    <div className={`inbox-row${on ? " on" : ""}${shape === "note" ? " is-note" : ""}`} role="button" tabIndex={0} onClick={open} onKeyDown={onKey} aria-label={label} title={`${workspace} · ${machine}\n${why}: ${ask}\n${opens}`}>
       <Logo agent={w.pane.agent} />
       <span className="inbox-text">
         <span className="inbox-where">
           <span className="inbox-workspace">{workspace}</span>
-          <span className="inbox-machine">{machine}</span>
+          {several && <span className="inbox-machine">{machine}</span>}
+          <span className="ws-age">{age}</span>
         </span>
-        <span className="inbox-ask"><span className="inbox-reason">{reasonText}</span> {ask}</span>
+        <span className="inbox-why">
+          <AgentShape shape={shape} step={0} compact />
+          <span className="inbox-reason">{reasonText}</span>
+          {head && <span className="inbox-head">{head}</span>}
+        </span>
+        {say.code ? <code className="inbox-ask is-command">{ask}</code> : <span className="inbox-ask">{ask}</span>}
       </span>
-      <AgentShape shape={shape} step={0} compact />
-      <span className="ws-age">{shortAge(w.since, now)}</span>
     </div>
   );
 }

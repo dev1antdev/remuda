@@ -1,6 +1,6 @@
 // What the agents ask the person, read off their panes' screens (`GET /api/question`): the dialog's head and the first
-// line of its detail, which the sidebar's "Needs you" quotes, and what kind of dialog it is; how often and for how many
-// panes the readings go. Pure; useQuestions.ts is the hook it reads through.
+// line of its detail, which the sidebar's "Needs you" quotes, what kind of dialog it is and the shell command its own
+// words name; how often and for how many panes the readings go. Pure; useQuestions.ts is the hook it reads through.
 
 import type { Question } from "@/features/chat/api";
 import { questionLines } from "@/features/chat/question";
@@ -26,11 +26,31 @@ export function questionLine(question: Question | null | undefined): string {
   return cut(text.trim(), ASK_MAX);
 }
 
+// commandOf is the shell command a dialog asks to run, in the dialog's own words: Claude Code's "Bash command" with
+// the command on the first line of its detail, or opencode's "Permission required" with a "$ " line under it; head is
+// what the row shows before it ("Bash command", or "" for opencode); both empty when the dialog names no command
+export function commandOf(question: Question | null | undefined): { command: string; head: string } {
+  if (!question?.text) return { command: "", head: "" };
+  const { head, detail } = questionLines(question.text);
+  if (head.trim() === "Bash command") {
+    const first = (detail.split("\n")[0] ?? "").trim();
+    return first ? { command: cut(first, ASK_MAX), head: "Bash command" } : { command: "", head: "" };
+  }
+  if (question.text.includes("Permission required")) {
+    for (const line of question.text.split("\n").slice(1)) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("$ ")) return { command: cut(trimmed.slice(2).trim(), ASK_MAX), head: "" };
+    }
+  }
+  return { command: "", head: "" };
+}
+
 // DialogKind is the kind of dialog a pane shows: a permission request, the agent's own question, or one not recognised
 export type DialogKind = "permission" | "question" | "unknown";
 
-// Asked is what the sidebar keeps of a pane's dialog: the line it quotes and the kind of dialog it is
-export type Asked = { line: string; kind: DialogKind };
+// Asked is what the sidebar keeps of a pane's dialog: the line it quotes, the kind of dialog it is and the command it
+// asks to run, when the dialog's own words name one
+export type Asked = { line: string; kind: DialogKind; command: string; head: string };
 
 // a choice's tick box, as Claude Code's multi-select draws it on every row
 const tickBox = /^\[[ ✔√×]\]\s*/;
@@ -53,7 +73,7 @@ export function sameQuestions(a: Map<string, Asked>, b: Map<string, Asked>): boo
   if (a.size !== b.size) return false;
   for (const [key, asked] of a) {
     const other = b.get(key);
-    if (!other || other.line !== asked.line || other.kind !== asked.kind) return false;
+    if (!other || other.line !== asked.line || other.kind !== asked.kind || other.command !== asked.command || other.head !== asked.head) return false;
   }
   return true;
 }
