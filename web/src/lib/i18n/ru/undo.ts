@@ -1,4 +1,4 @@
-// The Russian words of undoing an agent's turn: the dialog, the Changes lens's button and an answer's foot in the chat.
+// The Russian words of undoing an agent's turn: the dialog, the Changes lens's button and an answer's ⋯ menu in the chat.
 
 import type { Dictionary } from "../../i18n";
 
@@ -6,9 +6,9 @@ export const undo: Dictionary = {
   "Undo a turn": "Отменить ход",
   "Undo a turn…": "Отменить ход…",
   "Undo this turn": "Отменить этот ход",
+  "Undo this turn…": "Отменить этот ход…",
   "Undoing…": "Отменяю…",
   "Put the files back as they were before an agent's turn: the last one, or one you pick": "Вернуть файлы к тому, какими они были до хода агента: последнего или выбранного вами",
-  "Put the files back as they were before this turn; you see what changes first": "Вернуть файлы к тому, какими они были до этого хода; сначала вы увидите, что изменится",
   "Puts the files back as they were when the agent's turn began. A commit it made is reverted with a new commit, so nothing is lost. The agent is told nothing.":
     "Файлы вернутся к тому, какими были в начале хода агента. Сделанный им коммит отменяется новым коммитом, так что ничего не теряется. Агенту ничего не сообщается.",
   Turn: "Ход",

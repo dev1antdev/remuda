@@ -11,7 +11,7 @@ import { usePref } from "@/lib/prefs";
 import { errMsg } from "@/lib/text";
 import { Icon, Menu, Notice } from "@/ui";
 import { commitWork, fetchLastCommit, type Outgoing } from "./api";
-import { boxRows, commitAnywayAsk, commitHint, commitLabel, committedWords, leaveAmend, loadAmend, whyNotCommit, type CommitMode } from "./commit";
+import { boxRows, commitAnywayAsk, commitFilled, commitHint, commitLabel, committedWords, leaveAmend, loadAmend, whyNotCommit, type CommitMode } from "./commit";
 import { commitAllPaths, type ChangeRow, type GroupId } from "./groups";
 import type { SecretFinding } from "./secrets";
 import { heldBack } from "./secrets";
@@ -53,6 +53,7 @@ export function CommitBox({ machineId, dir, groups, busy, reading, guard, outgoi
   useEffect(() => () => ask(null), [ask]);
   const checked = whyNot ? "off" : stateFor(check, "commit");
   const held = heldBack(checked);
+  const filled = commitFilled(mode, whyNot, held);
   const checking = checked === "checking";
   const amendPushed = !!(mode === "amend" && amend.head && outgoing?.upstream && !outgoing.commits.some((commit) => commit.sha === amend.head));
   const hint = commitHint(state, amendPushed, subfolder);
@@ -120,14 +121,14 @@ export function CommitBox({ machineId, dir, groups, busy, reading, guard, outgoi
       />
       <div className="commit-actions">
         <span className="commit-split">
-          <button type="button" className={`btn${mode === "amend" ? "" : " primary"} commit-go`} disabled={!!whyNot || working || checking || held} onClick={() => void commit(false)}>
+          <button type="button" className={`btn${filled ? " primary" : ""} commit-go`} disabled={!!whyNot || working || checking || held} onClick={() => void commit(false)}>
             <Icon name={mode === "amend" ? "edit" : "git-commit"} size={14} /> {label}
           </button>
           <Menu
             tip={t("Commit or amend")}
             label={t("Commit or amend")}
             trigger={
-              <button type="button" className={`btn${mode === "amend" ? "" : " primary"} commit-mode`} aria-label={t("Commit or amend")} disabled={working}>
+              <button type="button" className={`btn${filled ? " primary" : ""} commit-mode`} aria-label={t("Commit or amend")} disabled={working}>
                 <Icon name="chevron-down" size={14} />
               </button>
             }

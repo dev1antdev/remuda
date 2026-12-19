@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxRows, commitAnywayAsk, commitHint, commitLabel, committedWords, leaveAmend, loadAmend, whyNotCommit, type CommitState } from "./commit";
+import { boxRows, commitAnywayAsk, commitFilled, commitHint, commitLabel, committedWords, leaveAmend, loadAmend, whyNotCommit, type CommitState } from "./commit";
 
 const state = (more: Partial<CommitState> = {}): CommitState => ({ message: "Say hello", mode: "commit", staged: 1, toStage: 2, conflicts: 0, busy: "", reading: false, amendHead: null, loadingAmend: false, working: false, noVerify: false, ...more });
 
@@ -32,6 +32,14 @@ describe("the commit box", () => {
     expect(whyNotCommit(state({ busy: "Codex", reading: true }))).toBe("Codex is working here: commit once it rests.");
     expect(whyNotCommit(state({ mode: "amend", staged: 0, toStage: 0, amendHead: "a".repeat(40) }))).toBe(""); // a message alone may be amended
     expect(whyNotCommit(state({ mode: "amend", loadingAmend: true }))).toBe("Loading the latest commit…");
+  });
+
+  it("is filled only while it can commit, quiet for a reason, an amend or findings held back", () => {
+    expect(commitFilled("commit", "", false)).toBe(true);
+    expect(commitFilled("commit", "Codex is working here: commit once it rests.", false)).toBe(false);
+    expect(commitFilled("commit", "", true)).toBe(false);
+    expect(commitFilled("amend", "", false)).toBe(false);
+    expect(commitFilled("amend", "Loading the latest commit…", false)).toBe(false);
   });
 
   it("loads the last message into an empty box only, and takes it back unless it was edited", () => {

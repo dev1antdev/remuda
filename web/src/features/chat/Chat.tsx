@@ -296,6 +296,8 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
               onUndo={undo.onUndo}
               live={working && hidden + i === turns.length - 1}
               finding={finding}
+              agent={agent}
+              dir={dir}
             />
           ))}
         </div>

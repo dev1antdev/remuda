@@ -2,8 +2,9 @@
 // open it — a note per collision on its lines, and its diff: a conflict's blocks, or the hunks read for the side
 // compared. A file picked from the list settles its first change into view. An empty state when nothing is selected.
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { usePeerName } from "@/features/roster/CollisionMark";
+import { orderWords } from "@/features/roster/collide";
 import { t } from "@/lib/i18n";
 import { basename, dirname } from "@/lib/text";
 import { Empty, FileIcon, Icon, Notice, Tip } from "@/ui";
@@ -15,7 +16,7 @@ import { groupTitle } from "./groups";
 import type { DiffRow } from "./hunks";
 import type { NewComment } from "./Hunk";
 import type { OpinionComment } from "./opinion";
-import { fileCollisionWords, type FileCollision } from "./risks";
+import { fileCollisionLine, type FileCollision } from "./risks";
 import type { SecretFinding } from "./secrets";
 import type { Shown } from "./selection";
 import { useFirstChange } from "./useFirstChange";
@@ -36,6 +37,26 @@ function countsOf(shown: Shown): ReactNode {
       +{stat.added} −{stat.removed}
     </span>
   ) : null;
+}
+
+// FileCollisionNote is one collision on the selected file, above its diff: one line naming the base's lines and the
+// peer, and a disclosure that reads which workspace lands first
+function FileCollisionNote({ item, peer }: { item: FileCollision; peer: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <Notice tone={item.overlap.lines ? "warn" : "info"} icon="zap" className="review-file-collision">
+      <span className="review-file-collision-row">
+        <span className="review-file-collision-line">{fileCollisionLine(item, peer)}</span>
+        <button type="button" className="linkish review-file-collision-why" aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
+          {t("Who lands first")}
+        </button>
+      </span>
+      <span id={id} className="review-file-collision-order" hidden={!open}>
+        {orderWords(item.collision, peer)}
+      </span>
+    </Notice>
+  );
 }
 
 export function Detail({ shown, empty, machineId, dir, split, settle, short, editor, load, loadSource, onLoaded, canComment, draft, onComment, onRemove, opinion, reviewer, onAdopt, onDismissOpinion, secrets, collisions, viewed, onViewed, onOpen, onCode }: {
@@ -108,9 +129,7 @@ export function Detail({ shown, empty, machineId, dir, split, settle, short, edi
         )}
       </div>
       {collisions.map((item) => (
-        <Notice key={`${item.collision.with.machine}|${item.collision.with.workspace}|${item.overlap.path}`} tone={item.overlap.lines ? "warn" : "info"} icon="zap" className="review-file-collision">
-          {fileCollisionWords(item, peerName(item.collision, machineId).full)}
-        </Notice>
+        <FileCollisionNote key={`${item.collision.with.machine}|${item.collision.with.workspace}|${item.overlap.path}`} item={item} peer={peerName(item.collision, machineId).full} />
       ))}
       {conflict ? (
         <ConflictView machineId={machineId} dir={dir} path={path} split={split} />

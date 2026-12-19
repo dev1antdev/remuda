@@ -21,12 +21,13 @@ import { EDIT_TOOLS, imagePath, toolLabel } from "./footprint";
 import { PLAN_TOOLS, planCallWords } from "./plan";
 import { PLAN_MARK } from "./PlanBar";
 import { SubagentRow } from "./SubagentRow";
-import { callStateOf, foldRun, type CallState, type Indexed, type RunFold } from "./toolRuns";
+import { callStateOf, foldRun, retryTagged, type CallState, type Indexed, type RunFold } from "./toolRuns";
 import { shellOfCall, shellSeconds, type Shell, type ShellStatus } from "./shells";
 
 export type CallsProps = {
   machineId?: string;
   onOpenFile: OpenFile;
+  dir?: string; // the pane's folder: a call's file is shown relative to it
   subagents?: Subagent[];
   onOpenSubagent?: (s: Subagent) => void;
   diffs?: boolean; // an Edit's change under its line
@@ -51,6 +52,7 @@ const SHELL_WORDS: Record<ShellStatus, () => string> = {
 export function ToolCard({ items, ...props }: CallsProps & { items: Indexed[] }) {
   const stateOf = (part: Part) => callStateOf(part, props.live ?? false, shellOfCall(props.shells, part.tool_id));
   const fold = foldRun(items, stateOf, props.recovered ?? NO_RECOVERED);
+  const tagged = retryTagged(items, fold, props.recovered ?? NO_RECOVERED);
   const row = (index: number, item: Part) =>
     item.type === "thinking" ? (
       <Folded
@@ -72,7 +74,7 @@ export function ToolCard({ items, ...props }: CallsProps & { items: Indexed[] })
     ) : PLAN_TOOLS.has(item.tool_name ?? "") ? (
       <PlanLine key={index} part={item} />
     ) : (
-      <CallLine key={index} part={item} {...props} />
+      <CallLine key={index} part={item} fixed={tagged.has(index)} {...props} />
     );
   if (!fold) return <div className="tool-card">{items.map(({ part: p, index }) => row(index, p))}</div>;
   return (
@@ -133,8 +135,8 @@ function PlanLine({ part }: { part: Part }) {
   );
 }
 
-function CallLine({ part, machineId, onOpenFile, subagents, onOpenSubagent, diffs, live = false, shells }: CallsProps & { part: Part }) {
-  const { name, hint, file } = toolLabel(part);
+function CallLine({ part, fixed = false, machineId, onOpenFile, dir, subagents, onOpenSubagent, diffs, live = false, shells }: CallsProps & { part: Part; fixed?: boolean }) {
+  const { name, hint, file } = toolLabel(part, dir);
   const shell = shellOfCall(shells, part.tool_id);
   const state = callStateOf(part, live, shell);
   const picture = machineId ? imagePath(part) : null;
@@ -167,6 +169,7 @@ function CallLine({ part, machineId, onOpenFile, subagents, onOpenSubagent, diff
               </span>
             )}
             {everywhere && <span className="tool-every">{t("· every occurrence")}</span>}
+            {fixed && state === "failed" && <span className="tool-fixed">{t("fixed on retry")}</span>}
             {shell && (
               <span className={`tool-shell is-${shell.status}`} title={shell.summary || undefined}>
                 {SHELL_WORDS[shell.status]()}

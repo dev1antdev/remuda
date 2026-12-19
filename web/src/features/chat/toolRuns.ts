@@ -80,3 +80,14 @@ export function foldRun(items: Indexed[], stateOf: (part: Part) => CallState, re
   }
   return fold.calls < 2 ? null : fold;
 }
+
+const NO_RETRIES: ReadonlySet<number> = new Set();
+
+// retryTagged is the indices of the recovered failures whose own call line names "fixed on retry": none inside a fold,
+// whose summary already says how many failures a retry fixed
+export function retryTagged(items: Indexed[], fold: RunFold | null, recovered: ReadonlySet<number>): ReadonlySet<number> {
+  if (fold || recovered.size === 0) return NO_RETRIES;
+  const out = new Set<number>();
+  for (const item of items) if (recovered.has(item.index)) out.add(item.index);
+  return out;
+}
