@@ -77,9 +77,10 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   const rootRef = useRef<HTMLDivElement>(null);
   const [actionError, setActionError] = useState("");
   const [chosen, setChosen] = useState<string | null>(null); // the file the person picked, by its list key
+  const [picked, setPicked] = useState<{ key: string; look: number } | null>(null); // the row the person picked in the list, at which look
   const [picking, setPicking] = useState(false); // the narrow lens's file picker is open
   const [look, setLook] = useState(0); // a new look re-reads the summaries and the selected diff
-  const { narrow, measure } = useNarrow();
+  const { narrow, short, measure } = useNarrow();
   const root = useCallback(
     (node: HTMLDivElement | null) => {
       rootRef.current = node;
@@ -137,7 +138,10 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
     root: rootRef,
     files: candidates,
     selected,
-    setSelected: setChosen,
+    setSelected: (key) => {
+      setChosen(key);
+      setPicked(null);
+    },
     onOpen: (key, line) => onOpenFile(joinPath(dir, key.slice(key.indexOf(":") + 1)), line),
     toggleSplit: () => setSplit((on) => !on),
     narrow,
@@ -169,6 +173,7 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   const progress = files.length > 0 ? { viewed: view.viewed, total: view.total } : null;
   const select = (key: string) => {
     setChosen(key);
+    setPicked({ key, look });
     setPicking(false);
   };
   const fileRow = (file: ReviewFile, rowLook: RowLook) => {
@@ -228,12 +233,12 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   );
 
   return (
-    <div className={`review${narrow ? " is-narrow" : ""}`} ref={root}>
+    <div className={`review${narrow ? " is-narrow" : ""}${short ? " is-short" : ""}`} ref={root}>
       <ReviewHead
         review={review}
         base={base ?? null}
         scope={scope}
-        onScope={(next) => (setScope(next), setChosen(null))}
+        onScope={(next) => (setScope(next), setChosen(null), setPicked(null))}
         narrow={narrow}
         picking={picking}
         onPicking={setPicking}
@@ -280,6 +285,8 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
             machineId={machineId}
             dir={dir}
             split={columns}
+            settle={picked !== null && picked.key === selected && picked.look === look}
+            short={short}
             editor={editor}
             load={loadDiff}
             loadSource={loadSource}

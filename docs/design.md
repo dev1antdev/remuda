@@ -201,7 +201,13 @@ that stands out.
 - **The Changes lens** lays its file list beside the selected file's diff on any lens at least 720 px wide — the
   `.review-nav` column at a fixed 300 px with its own scroll, the `.review-detail` beside it scrolling on its own —
   and on a narrower lens shows one column only, the list behind the head's file picker (`Popover`, `.review-picker`,
-  under `.review-picker-pick`) and never two columns there whatever `review.split` holds. The head (`.review-head`)
+  under `.review-picker-pick`) and never two columns there whatever `review.split` holds. A file picked from the list
+  settles its first change into view: the `.review-detail` alone scrolls the least that shows the first removed and
+  added lines whole (`firstChange.ts`, 8 px to spare), nothing focused and the page still, and again as the detail or
+  the diff change size until the person touches the detail (`useFirstChange.ts`). A short lens — under 340 px of the
+  lens's own height, a phone on its side — wears `.is-short` as well as `.is-narrow`: one column with the picker, and
+  the lens itself scrolls as one — head, risk strip, file head and diff, foot — the one place the risk strip scrolls
+  with the diff. The head (`.review-head`)
   is one row at every width: what the lens compares — a `Menu` behind `.review-scope-pick` on a wide lens, the
   picker on a narrow one — the counts, the branch, the key hints on a wide lens, and a `⋯` `Menu` (`.review-more`)
   of words for the switches and the folder's actions. The risk strip (`.review-risks`) stands above the diff and

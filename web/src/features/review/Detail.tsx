@@ -1,6 +1,6 @@
 // The selected file beside the list: its head — the side it shows, its counts, the Viewed toggle and the buttons that
 // open it — a note per collision on its lines, and its diff: a conflict's blocks, or the hunks read for the side
-// compared. An empty state when nothing is selected.
+// compared. A file picked from the list settles its first change into view. An empty state when nothing is selected.
 
 import { useEffect, type ReactNode } from "react";
 import { usePeerName } from "@/features/roster/CollisionMark";
@@ -18,6 +18,7 @@ import type { OpinionComment } from "./opinion";
 import { fileCollisionWords, type FileCollision } from "./risks";
 import type { SecretFinding } from "./secrets";
 import type { Shown } from "./selection";
+import { useFirstChange } from "./useFirstChange";
 import type { ViewedState } from "./viewed";
 
 // fileOf is the file a shown item stands for, its own one for a commit's path
@@ -37,12 +38,14 @@ function countsOf(shown: Shown): ReactNode {
   ) : null;
 }
 
-export function Detail({ shown, empty, machineId, dir, split, editor, load, loadSource, onLoaded, canComment, draft, onComment, onRemove, opinion, reviewer, onAdopt, onDismissOpinion, secrets, collisions, viewed, onViewed, onOpen, onCode }: {
+export function Detail({ shown, empty, machineId, dir, split, settle, short, editor, load, loadSource, onLoaded, canComment, draft, onComment, onRemove, opinion, reviewer, onAdopt, onDismissOpinion, secrets, collisions, viewed, onViewed, onOpen, onCode }: {
   shown: Shown | null;
   empty: string; // what to say when nothing is selected, "" for nothing
   machineId: string;
   dir: string;
   split: boolean; // one column or two
+  settle: boolean; // picked from the list: its first change is brought into view
+  short: boolean; // the lens scrolls as one: nothing is brought into view
   editor: boolean; // the machine has code-server for the per-file button
   load: (path: string, from: DiffFrom) => Promise<DiffRead>;
   loadSource: (path: string) => Promise<SourceRead>;
@@ -63,6 +66,7 @@ export function Detail({ shown, empty, machineId, dir, split, editor, load, load
   onCode?: () => void;
 }) {
   const peerName = usePeerName();
+  const first = useFirstChange(settle, short);
   const conflict = shown?.kind === "work" && shown.row.group === "conflict";
   const key = shown?.key;
   useEffect(() => {
@@ -74,7 +78,7 @@ export function Detail({ shown, empty, machineId, dir, split, editor, load, load
   const kind = shown.kind === "work" ? groupTitle(shown.row.group) : shown.kind === "base" ? t("vs base") : shown.sha.slice(0, 7);
   const marked = viewed === "baseline" || viewed === "marked";
   return (
-    <div className="review-detail">
+    <div className="review-detail" ref={first.ref}>
       <div className="review-detail-head">
         <FileIcon path={path} size={14} />
         <span className="review-detail-path" title={path}>
@@ -114,7 +118,10 @@ export function Detail({ shown, empty, machineId, dir, split, editor, load, load
         <FileDiff
           path={path}
           from={from}
-          onLoaded={() => onLoaded(shown.key)}
+          onLoaded={() => {
+            onLoaded(shown.key);
+            first.drawn();
+          }}
           load={load}
           loadSource={loadSource}
           split={split}

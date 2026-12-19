@@ -183,7 +183,15 @@
   files rail count) and on touch, the line under the branch wrapping
   rather than cut; the hook listens only while the lens is on screen
   (`active`) and never over a field, an open menu, a dialog or the file
-  viewer;
+  viewer; `firstChange.ts` the geometry behind a picked file's first
+  change (`firstPair` the first removed row with the added row after it in
+  its hunk, `scrollShowing` the least scroll, `EDGE` 8 px, tested) and
+  `useFirstChange.ts` the detail's own scroll once its diff is drawn —
+  again on a resize until the person touches the detail, never the page,
+  never the focus, never on a short lens; `useNarrow.ts` measures the
+  height as well: a short lens, under `SHORT_BELOW` (340 px), is forced
+  narrow and scrolls as one, its height held while a field in it is typed
+  in;
   `VerdictDialog.tsx`, `draft.ts` the comments and the messages they
   become): commits, files (fresh first), hunks with a comment box whose
   text goes to the pane's agent through `/api/submit` as

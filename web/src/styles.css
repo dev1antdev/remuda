@@ -6722,6 +6722,32 @@ ul.pick-list {
   padding-top: var(--sp-4);
 }
 
+/* a short lens (useNarrow: under SHORT_BELOW of its own height, a phone on its side) is one column that scrolls as
+   one — the head, the risk strip, the file's head and diff, the foot — nothing held in place */
+.review.is-short {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.review.is-short > * {
+  flex: 0 0 auto;
+}
+
+.review.is-short .review-split,
+.review.is-short .review-main,
+.review.is-short .review-risks,
+.review.is-short .review-detail {
+  min-height: auto;
+}
+
+.review.is-short .review-risks,
+.review.is-short .review-detail {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+}
+
 .review-risk-panel {
   flex: 0 1 auto;
   min-height: 0;

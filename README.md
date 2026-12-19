@@ -1789,7 +1789,11 @@ work, and the second opinion's one line; each opens its details on
 demand. A file with colliding lines has a note above its diff naming the
 lines of the base branch, the other workspace and which of the two lands
 first. The list and the diff scroll on their own and the foot never covers
-a line.
+a line. On a phone, a file you pick opens at its first change — the
+detail alone scrolls the least that shows the first removed and added
+lines, the warning stays in sight, and your own scroll is never moved
+again; on a phone on its side the whole lens scrolls as one, the file
+list behind the picker.
 **Approve…** on the foot opens the dialog; approving tells the agent the work is reviewed and it can carry on (a
 task it works on can move along) — pick *and ask the agent to commit* and
 it is **Approve & commit**: the agent commits the reviewed work and says
