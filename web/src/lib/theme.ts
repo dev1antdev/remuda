@@ -122,17 +122,25 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
-// contrast is WCAG's contrast ratio between two six-digit hex colours, 1 to 21
-export function contrast(a: string, b: string): number {
+// Channels is a colour as sRGB channels 0–255, unrounded where a translucent layer was composed over another
+export type Channels = readonly [number, number, number];
+
+// contrast is WCAG's contrast ratio between two colours, each a six-digit hex or unrounded channels, 1 to 21
+export function contrast(a: string | Channels, b: string | Channels): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
 }
 
-function luminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+function luminance(colour: string | Channels): number {
+  const channels = typeof colour === "string" ? rgbOf(colour) : colour;
+  const [r, g, b] = [channels[0], channels[1], channels[2]].map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+const rgbOf = (hex: string): Channels => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};

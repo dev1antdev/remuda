@@ -80,7 +80,8 @@
   `ansiPalette` (the theme's own sixteen, else Catppuccin's mapping from
   the slots; the page's text and base as ink and paper) / `terminalTheme`
   (its own cursor, else rosewater) / `pageColor`, `contrast` (WCAG's
-  ratio); its test reads `styles.css` so the `--ctp-*` blocks never drift
+  ratio, of two six-digit hex colours or unrounded channels — a
+  translucent layer composed over another); its test reads `styles.css` so the `--ctp-*` blocks never drift
   from the swatches and holds **every theme to the bar**: text at 7:1 on
   the base and the mantle, subtext0 at 4.5:1 and overlay1 at 3:1 on the
   base, the ink on every accent at 4.5:1),
@@ -140,10 +141,13 @@
   backticks remember what they found (a 150 KB yaml flow sequence took
   five seconds) — and a text past
   `MAX_HIGHLIGHT` (200 KB) comes back plain; the colours are
-  `.hl-<kind>` at the end of styles.css over the flavour's `--ctp-*`,
-  Catppuccin's own mapping: keywords mauve, strings green, numbers and
+  `.hl-<kind>` at the end of styles.css, each kind wearing its slot's
+  code ink (`--ctp-<slot>-code`, `legible.ts`) with the flavour's
+  `--ctp-*` as fallback, Catppuccin's own mapping: keywords mauve,
+  strings green, numbers and
   constants peach, comments overlay, functions and tags blue, types and
-  attributes yellow, builtins red, operators sky, keys lavender).
+  attributes yellow, builtins red, operators sky, keys lavender,
+  punctuation overlay2).
 
 - `web/src/lib/legible.ts` — **legible colours**, worked out once per
   theme and put on every document of the page as
@@ -159,15 +163,28 @@
   `inks` returns the fifteen values and `inkGrounds` the grounds, which
   mirror the shares of `styles.css` (`lib/contrast.test.ts` reads the
   sheet so they cannot drift, and checks every component's ink on its
-  real composited grounds). After it, the **colours on tinted rows**,
-  after gitview: a syntax colour, or a tinted row's own, under
-  `MIN_CONTRAST` 3.5 against what is really behind it — the row's
-  tint (`TINTED_ROWS`: a diff's added and removed rows over the base or
-  the raised surface, an edit's, a conflict's two sides) and the changed
-  words' mark over it — is lifted toward the theme's text in twentieths,
-  just enough (`lift`); `legibleRules(flavor)` is a rule for each colour
-  it had to lift and none for one that reads, `legibleFor` keeps each
-  theme's.
+  real composited grounds). Its second line is the theme's **code
+  inks** (`codeRules(flavor)`): `--ctp-<slot>-code` for every slot a
+  token kind wears (`TOKEN_SLOTS`, which lists every `TokenKind` but
+  `plain`), each moved in twentieths toward black on a light theme and
+  white on a dark one until it reads at `CODE_TARGET` — `INK_FLOOR` plus
+  a hundredth, room for the browser's own rounding of a composed layer —
+  on `codeSurfaces` (the base, the mantle, the overlay: white on a light
+  theme, the mantle on a dark one); `.hl-<kind>` wears it with the bare
+  slot as fallback, and the sheet declares no code ink itself. After it,
+  `legibleRules(flavor)` is the **colours on tinted code rows**:
+  `CODE_ROWS` (a diff's added and removed rows, a secret-flagged row and
+  its added form, a jump-to-line row, the file viewer's added and changed
+  lines), each with its tint and share, its own ink and its mark's
+  colour; `rowGrounds` composes the tint over every code surface with
+  `layer` (unrounded, as the browser draws a translucent layer),
+  `markGrounds` the mark over that at `MARK_SHARE` (28 % dark, 50 %
+  light, `--ctp-diff-mark`), and the row's ink, every token kind and
+  both again inside the changed words' mark are moved by `readable` to
+  `CODE_TARGET` toward black or white. A rule is written for every row,
+  level and kind, moved or not, so a row nested in another (a secret
+  added line inside an added one) outweighs the outer row's; `legibleFor`
+  keeps each theme's.
 
 - `web/src/lib/paths.ts` — `findPaths` / `findUrls`, shared by the terminal link
   provider (`terminal/engine/links.ts`, which reads its row cell by cell — a

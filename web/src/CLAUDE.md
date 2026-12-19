@@ -22,7 +22,11 @@
   (the dim text toward `text`) until it reads at 4.5:1 on the base, the
   raised surface, the field's well, a hover tint and its own soft fill,
   as `--ctp-<slot>-ink` in the injected `<style id="remuda-legible">`;
-  the tokens fall back to the bare slot without it. Every `color:` of a
+  the tokens fall back to the bare slot without it. The syntax colours
+  are the code inks of the same sheet (`--ctp-<slot>-code`, up to 4.5:1
+  on the base, the raised surface and the overlay), and the changed-word
+  mark's fill is `--ctp-diff-mark` (28 % on a dark theme, 50 % on a light
+  one) of the diff row's colour. Every `color:` of a
   status or the accent wears the ink, and focus indicators the accent's;
   every rule a light theme changes keys on `data-theme="light"`,
   never on one theme, and every token reads

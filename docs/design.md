@@ -56,9 +56,15 @@ that stands out.
   `--ctp-<slot>-ink` and put on the page before the first render, moved toward black on a light theme and white on a
   dark one until the word reads at 4.5:1 on `--bg`, `--bg-raised`, the field's well, a hover tint and its own soft
   fill. Every `color:` of a status or the accent uses the ink; the bare colour is for fills, rings, bars, borders and
-  icons. A diff's tinted rows keep the bare colour (`legible.ts` lifts them itself).
-- A slot is used directly only where the colour is the meaning: code highlighting, the timeline's event kinds, the
-  accent picker. A vendor's hue (`ui/brand.ts`) is never green or red — those mean done and blocked.
+  icons.
+- **Code wears the theme's code inks:** `--ctp-<slot>-code` is each syntax slot moved toward black on a light theme
+  and white on a dark one until it reads at 4.5:1 on `--bg`, `--bg-raised` and `--bg-overlay` (`lib/legible.ts`,
+  put on the page before the first render; the bare slot is the fallback). A tinted code row's own ink, its tokens
+  and the changed words are lifted the same way to 4.5:1 on what is really behind them; the changed words' mark is
+  `--ctp-diff-mark` of the row's colour, 28 % on a dark theme and 50 % on a light one. Line numbers and git's sign
+  column stay faint.
+- A slot is used directly only where the colour is the meaning: the timeline's event kinds, the accent picker. A
+  vendor's hue (`ui/brand.ts`) is never green or red — those mean done and blocked.
 - A rule a light theme changes keys on `data-theme="light"`, never on one theme.
 
 ## Type
