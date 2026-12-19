@@ -47,7 +47,13 @@ func (a *Adapter) AgentStartWith(paneID, kind, name string, args []string, timeo
 	line := commandLine(programName(t.Foreground.Name), append([]string{program}, args...))
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	if _, err := a.client.Send(ctx, paneID, line); err != nil {
+	// the shell at its prompt is named as the program the start is for: one that took the terminal between the look
+	// and the paste has the start refused, nothing typed into it
+	front := 0
+	if hello, err := a.client.Hello(ctx); err == nil && hello.Has("send_foreground") {
+		front = t.Foreground.Pid
+	}
+	if _, err := a.client.Send(ctx, paneID, line, front); err != nil {
 		return a.inputRefusal(err, "agent_pane_busy", "agent_pane_busy")
 	}
 	return a.waitForStart(ctx, paneID, kind)
@@ -140,64 +146,98 @@ func (a *Adapter) AgentPrompt(target, text string) error {
 // in front — not ready yet, asking something, at work — so even a delivery no try reached is bound from its first
 // sight of the agent. asMessage is the person's own message, which a turn started meanwhile takes as a message.
 func (a *Adapter) StagePrompt(target, text string, front int, asMessage bool) (int, func() error, error) {
+	l, err := a.look(target, front, asMessage)
+	if err != nil {
+		return l.pid, nil, err
+	}
+	return l.pid, func() error { return a.sendTo(l.call, target, text, l.agent, l.now, asMessage) }, nil
+}
+
+// AgentExit asks the agent at rest in the pane to leave with one exit, sent once and nothing else: the look
+// AgentPrompt makes, then a single terminal.send, never a second send after a status_mismatch and under the deadline
+// within — a send the core holds for a person's fresh draft is withdrawn by it. No keys are pressed.
+func (a *Adapter) AgentExit(target, text string, within time.Duration) error {
+	l, err := a.look(target, 0, false)
+	if err != nil {
+		return err
+	}
+	err = sendAs(l.call, target, text, &l.now, false, within)
+	return a.inputRefusal(err, "agent_not_ready", "agent_blocked")
+}
+
+// promptLook is what a prompt's look found: the agent in front and its pid, the core's terminal as read right before
+// the send, and the one caller of the connection it was read on.
+type promptLook struct {
+	pid   int
+	agent string
+	now   Terminal
+	call  caller
+}
+
+// look is the look StagePrompt and AgentExit share: the agent in front (bound to front when set), its status at rest,
+// then the core's own view of the terminal read right before the send.
+func (a *Adapter) look(target string, front int, asMessage bool) (promptLook, error) {
+	l := promptLook{}
 	t, err := a.terminal(target)
 	if err != nil {
-		return 0, nil, err
+		return l, err
 	}
-	pid := pidIn(&t)
-	if front != 0 && pid != 0 && pid != front {
-		return 0, nil, agentLeft(target)
+	l.pid = pidIn(&t)
+	if front != 0 && l.pid != 0 && l.pid != front {
+		return promptLook{}, agentLeft(target)
 	}
 	agent, err := agentIn(&t, target)
 	if err != nil {
-		return 0, nil, err
+		return promptLook{}, err
 	}
+	l.agent = agent
 	if front == 0 {
-		front = pid // the agent this look first saw is the one it is for, to the end of the look
+		front = l.pid // the agent this look first saw is the one it is for, to the end of the look
 	}
 	if !readyForPrompt(&t) {
-		return pid, nil, &coreapi.Error{Code: "agent_not_ready", Message: "the agent in " + target + " has reported no status yet (one that never does takes no prompt on remuda-core)"}
+		return l, &coreapi.Error{Code: "agent_not_ready", Message: "the agent in " + target + " has reported no status yet (one that never does takes no prompt on remuda-core)"}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callWithin)
 	defer cancel()
 	cn, err := a.client.connection(ctx)
 	if err != nil {
-		return pid, nil, a.refusal(err, "agent_not_found")
+		return l, a.refusal(err, "agent_not_found")
 	}
 	if promptsNeed != "" && !cn.hello.Has(promptsNeed) {
-		return pid, nil, &coreapi.Error{Code: "invalid_request", Message: "a prompt to an agent waits for a remuda-core that checks, as it types, that the agent is still in front (Core 33)"}
+		return l, &coreapi.Error{Code: "invalid_request", Message: "a prompt to an agent waits for a remuda-core that checks, as it types, that the agent is still in front (Core 33)"}
 	}
 	var now Terminal
 	if err := cn.call(ctx, "terminal.get", map[string]any{"terminal": target}, &now, nil); err != nil {
-		return pid, nil, a.refusal(err, "agent_not_found")
+		return l, a.refusal(err, "agent_not_found")
 	}
 	if pidIn(&now) != 0 {
-		pid = pidIn(&now)
+		l.pid = pidIn(&now)
 	}
-	if front != 0 && pid != 0 && pid != front {
-		return 0, nil, agentLeft(target)
+	if front != 0 && l.pid != 0 && l.pid != front {
+		return promptLook{}, agentLeft(target)
 	}
 	if agentOf(&now) != agent {
-		return pid, nil, &coreapi.Error{Code: "agent_not_found", Message: "the agent in " + target + " has left"}
+		return l, &coreapi.Error{Code: "agent_not_found", Message: "the agent in " + target + " has left"}
 	}
 	if now.Status == nil {
-		return pid, nil, &coreapi.Error{Code: "agent_not_ready", Message: "the agent in " + target + " cleared its status, as one leaving does: nothing was sent"}
+		return l, &coreapi.Error{Code: "agent_not_ready", Message: "the agent in " + target + " cleared its status, as one leaving does: nothing was sent"}
 	}
 	if now.Foreground == nil {
-		return pid, nil, &coreapi.Error{Code: "agent_not_ready", Message: "remuda-core has not seen what runs in front of " + target + " yet"}
+		return l, &coreapi.Error{Code: "agent_not_ready", Message: "remuda-core has not seen what runs in front of " + target + " yet"}
 	}
 	switch statusOf(&now) {
 	case coreapi.StatusBlocked:
-		return pid, nil, &coreapi.Error{Code: "agent_blocked", Message: "the agent in " + target + " asks something: answer it first, nothing was sent"}
+		return l, &coreapi.Error{Code: "agent_blocked", Message: "the agent in " + target + " asks something: answer it first, nothing was sent"}
 	case coreapi.StatusWorking:
 		if !asMessage {
-			return pid, nil, agentWorking(target)
+			return l, agentWorking(target)
 		}
 	}
-	call := func(ctx context.Context, method string, params, result any) error {
+	l.now = now
+	l.call = func(ctx context.Context, method string, params, result any) error {
 		return cn.call(ctx, method, params, result, nil)
 	}
-	return pid, func() error { return a.sendTo(call, target, text, agent, now, asMessage) }, nil
+	return l, nil
 }
 
 // caller is one call to the core, the connection the look was made on.
@@ -208,7 +248,7 @@ type caller func(ctx context.Context, method string, params, result any) error
 // one more send as it stands now — at rest again after a short turn, or, asMessage, a turn the person's own draft
 // started, which takes it as a message; anything else is agent_left. A turn started meanwhile refuses everyone else's.
 func (a *Adapter) sendTo(call caller, target, text, agent string, now Terminal, asMessage bool) error {
-	err := sendAs(call, target, text, &now, asMessage)
+	err := sendAs(call, target, text, &now, asMessage, sendWithin)
 	if IsKind(err, "status_mismatch") {
 		again, left := a.stillThere(call, target, agent, now.Foreground.Pid)
 		if left != nil {
@@ -217,7 +257,7 @@ func (a *Adapter) sendTo(call caller, target, text, agent string, now Terminal, 
 		if !asMessage && statusOf(&again) == coreapi.StatusWorking {
 			return agentWorking(target)
 		}
-		err = sendAs(call, target, text, &again, asMessage)
+		err = sendAs(call, target, text, &again, asMessage, sendWithin)
 	}
 	return a.inputRefusal(err, "agent_not_ready", "agent_blocked")
 }
@@ -229,26 +269,27 @@ func (a *Adapter) sendTo(call caller, target, text, agent string, now Terminal, 
 // 41's send_if_any_status) refuses any other word before it types (invalid_params): the person's message then goes
 // without it, and a prompt for the agent at rest — done, say — is refused, since nothing would keep it out of a turn a
 // person's draft started.
-func sendAs(call caller, target, text string, now *Terminal, asMessage bool) error {
+func sendAs(call caller, target, text string, now *Terminal, asMessage bool, within time.Duration) error {
 	state := now.Status.State
 	named := state != "" && statusOf(now) != coreapi.StatusWorking
-	err := sendPrompt(call, target, text, now, named)
+	err := sendPrompt(call, target, text, now, named, within)
 	if named && state != coreapi.StatusIdle && IsKind(err, "invalid_params") {
 		if !asMessage {
 			return &coreapi.Error{Code: "invalid_request", Message: "this remuda-core holds a prompt only for an agent idle or at work, not " + state + ": nothing was sent to " + target}
 		}
-		err = sendPrompt(call, target, text, now, false)
+		err = sendPrompt(call, target, text, now, false, within)
 	}
 	return err
 }
 
-// sendPrompt is terminal.send to the agent in front under its pid, naming its status as `if` when named.
-func sendPrompt(call caller, target, text string, now *Terminal, named bool) error {
+// sendPrompt is terminal.send to the agent in front under its pid, naming its status as `if` when named, under the
+// deadline within (sendWithin for a prompt; a short one withdraws a send the core holds for a draft).
+func sendPrompt(call caller, target, text string, now *Terminal, named bool, within time.Duration) error {
 	params := map[string]any{"terminal": target, "text": text, "foreground": now.Foreground.Pid}
 	if named {
 		params["if"] = now.Status.State
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sendWithin)
+	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	return call(ctx, "terminal.send", params, nil)
 }

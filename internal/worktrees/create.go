@@ -169,12 +169,19 @@ type Created struct {
 	Notes []string
 }
 
-// Create carries the plan out in the repository through herdr: the fetch first, the checkout, then its upstream and links.
-func Create(host shell.Shell, h Maker, root, workspaceID string, plan Plan, label, folder string) (Created, error) {
+// Create carries the plan out in the repository through herdr: the fetch first, the checkout, then its upstream and
+// links. step, when given, is told the step it is on before the fetch and before the checkout.
+func Create(host shell.Shell, h Maker, root, workspaceID string, plan Plan, label, folder string, step func(string)) (Created, error) {
 	if plan.Fetch != "" {
+		if step != nil {
+			step(StepFetch)
+		}
 		if out, err := shell.Text(host, fetchScript(root, plan), FetchTimeout); err != nil {
 			return Created{}, fmt.Errorf("git fetch: %s", text.LastLine(out, err.Error()))
 		}
+	}
+	if step != nil {
+		step(StepCheckout)
 	}
 	var (
 		res *coreapi.WorktreeCreateResult

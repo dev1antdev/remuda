@@ -24,7 +24,7 @@ func TestHandoverRefusesBadRequests(t *testing.T) {
 		"unclosed argument": {`{"pane":"w1:p1","agent":"codex","args":"--flag 'x"}`, "quote"},
 	}
 	for name, c := range cases {
-		code, out := taskCall(mux, "POST", "/api/handover", "", c.body)
+		code, out := jsonCall(mux, "POST", "/api/handover", "", c.body)
 		msg, _ := out["error"].(string)
 		if code != 400 || !strings.Contains(msg, c.want) {
 			t.Errorf("%s: %d %q, want 400 with %q", name, code, msg, c.want)
@@ -44,8 +44,5 @@ func TestHandoverWords(t *testing.T) {
 	}
 	if got := handoverWords("Codex", 50, 40, 2000); got != "from Codex · the recap and the last 10 exchanges · 2 KB" {
 		t.Errorf("more than a handover carries: %q", got)
-	}
-	if agentLabel("codex") != "Codex" || agentLabel("odd") != "odd" {
-		t.Errorf("agentLabel: %q %q", agentLabel("codex"), agentLabel("odd"))
 	}
 }

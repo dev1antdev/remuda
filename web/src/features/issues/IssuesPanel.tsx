@@ -123,10 +123,6 @@ export default function IssuesPanel({ onClose }: { onClose: () => void }) {
       assign: (item, me) => void rowWrite(item, () => assignIssue(machineId, repo, item.number, me, item.id)),
       close: (item, reason) => void rowWrite(item, () => closeIssue(machineId, repo, item.number, reason, "", item.id), () => actions.setIssueClosed({ machineId, repo, number: item.number, id: item.id, reason })),
       reopen: (item) => void rowWrite(item, () => reopenIssue(machineId, repo, item.number, "", item.id)),
-      task: (item) => {
-        onClose();
-        actions.openDialog({ kind: "import-issue", url: item.url, machineId });
-      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machineId, repo, entry, machine],

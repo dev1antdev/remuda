@@ -16,7 +16,7 @@
 set -eu
 
 ACTION="${1:-install}"
-VERSION="${CORE_VERSION:-0.3.1}"
+VERSION="${CORE_VERSION:-0.4.1}"
 BIN="$HOME/.local/bin"
 EXE="remuda-core"
 EXT="tar.gz"
@@ -24,14 +24,14 @@ EXT="tar.gz"
 # checksums of the release assets this script knows (sha256, as the release's
 # checksums.txt lists them); another version needs CORE_SHA256 set by hand
 case "$(uname -s)-$(uname -m)" in
-MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64) TARGET="windows-x86_64"; EXE="remuda-core.exe"; EXT="zip"; KNOWN="2cd7da86167a4fb0ca8540c426c96576686c666eaa718d1b34a95686427eb101" ;;
-Darwin-arm64) TARGET="macos-aarch64"; KNOWN="01624c1b48f713920e8598960dc9fa734190e28f100bc66fa85d1ba85168bde6" ;;
-Darwin-x86_64) TARGET="macos-x86_64"; KNOWN="7118674365d26768f8fccb0d1f49a430ae98e7b538070788ab072fb79cf24d20" ;;
-Linux-aarch64 | Linux-arm64) TARGET="linux-aarch64"; KNOWN="7827b757ff1df3662b24d8df84d606f46cc55b34351aa8549688d3f138fbf08e" ;;
-Linux-x86_64) TARGET="linux-x86_64"; KNOWN="f80feb7e26ca3a8d6c2ce55d151a4c9bb24ca38e44004803bf8c02d384925676" ;;
+MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64) TARGET="windows-x86_64"; EXE="remuda-core.exe"; EXT="zip"; KNOWN="1da3c4e3715e28a7dc23c6de84921452faf87e8ab5e5416e0a4e7c459a0058ad" ;;
+Darwin-arm64) TARGET="macos-aarch64"; KNOWN="39b926679cda27065a3006543963e960c1bd0b06c1f88ad3b1079b8c941242c5" ;;
+Darwin-x86_64) TARGET="macos-x86_64"; KNOWN="d1c7edcea1dd6dce57a12195098175582c01b458a676e9ff92e4276616adfe60" ;;
+Linux-aarch64 | Linux-arm64) TARGET="linux-aarch64"; KNOWN="33824e05960bbc369b7d7dcea4ced8f5294caf387a152187155e163b9ef1d976" ;;
+Linux-x86_64) TARGET="linux-x86_64"; KNOWN="21e9bee9c4dccadd97a0b10707b3156d2ec11a0cad6a94124e0e929dbcfe1e60" ;;
 *) echo "remuda-core has no build for $(uname -s) $(uname -m)"; exit 1 ;;
 esac
-[ "$VERSION" = "0.3.1" ] || KNOWN=""
+[ "$VERSION" = "0.4.1" ] || KNOWN=""
 SHA="${CORE_SHA256:-$KNOWN}"
 CORE="$BIN/$EXE"
 

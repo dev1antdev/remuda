@@ -5,6 +5,7 @@
 package chat
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -33,17 +34,8 @@ type Service struct {
 	tails tailCache
 }
 
-// Pane is a pane from the watcher's cache with its snapshot; the pane is nil when unknown, both when the machine has no snapshot.
-func (c *Service) Pane(machineID, paneID string) (*coreapi.PaneInfo, *coreapi.Snapshot) {
-	snap, _ := c.Watch.Snapshot(machineID)
-	if snap == nil {
-		return nil, nil
-	}
-	return snap.Pane(paneID), snap
-}
-
-// SessionFile is the file a pane's conversation lives in now, with the machine it is on.
-func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
+// namedFile is the session file the pane's agent names, as named, without following compactions.
+func (c *Service) namedFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
 	if pane.AgentSession == nil {
 		return nil, "", false
 	}
@@ -55,7 +47,35 @@ func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machin
 	if err != nil {
 		return nil, "", false
 	}
+	return mc, path, true
+}
+
+// SessionFile is the file a pane's conversation lives in now, with the machine it is on.
+func (c *Service) SessionFile(machineID string, pane *coreapi.PaneInfo) (*machines.Machine, string, bool) {
+	mc, path, ok := c.namedFile(machineID, pane)
+	if !ok {
+		return nil, "", false
+	}
 	return mc, mc.Transcripts.Live(path), true
+}
+
+// LiveConversation is the id of the file the pane's own conversation began in, the same through Claude Code
+// compactions: the pane's named session walked back through its continued-in records alone; "" when the pane names
+// none or a step could not be read.
+func (c *Service) LiveConversation(machineID, paneID string) (string, error) {
+	pane, _ := c.Watch.Pane(machineID, paneID)
+	if pane == nil {
+		return "", &NotFoundError{fmt.Errorf("pane %s not found", paneID)}
+	}
+	mc, path, ok := c.namedFile(machineID, pane)
+	if !ok {
+		return "", nil
+	}
+	origin, ok := mc.Transcripts.Origin(path)
+	if !ok {
+		return "", nil
+	}
+	return transcript.SessionID(origin), nil
 }
 
 // LastWrite is when the pane's session file was last written.
@@ -79,7 +99,7 @@ func (c *Service) LastWriteOf(machineID string, pane *coreapi.PaneInfo) time.Tim
 
 // SessionVersion is the version of the pane's session file, for a reader that skips an unchanged file.
 func (c *Service) SessionVersion(machineID, paneID string) (string, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return "", false
 	}
@@ -96,7 +116,7 @@ func (c *Service) SessionVersion(machineID, paneID string) (string, bool) {
 
 // ConversationVersion is what the chat's ETag follows — the live file's version and its subagents' stamp — false without a session file.
 func (c *Service) ConversationVersion(machineID, paneID string) (string, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return "", false
 	}
@@ -118,7 +138,7 @@ func (c *Service) ConversationVersion(machineID, paneID string) (string, bool) {
 // RecentSubagents: the ones silent past QuietAfter are not read), and the id of the file they belong to, which the
 // transcript viewer opens a subagent of; none when the pane has no session file.
 func (c *Service) RecentSubagents(machineID, paneID string, now time.Time) (string, []transcript.Subagent, error) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return "", nil, nil
 	}
@@ -130,9 +150,71 @@ func (c *Service) RecentSubagents(machineID, paneID string, now time.Time) (stri
 	return strings.TrimSuffix(rpath.For(mc.Home()).Base(path), ".jsonl"), list, err
 }
 
+// Background is what the pane's agent has running off its own loop: background calls (run_in_background) not
+// reported back and subagents working or quiet, in a few words; "" when none. An error says the look could not be
+// sure — no session file, a transcript read only in part (remote over remoteTailCap), a conversation that continues
+// an earlier one, a read that failed — so the idle sleep never takes it for nothing running.
+func (c *Service) Background(machineID, paneID string, now time.Time) (string, error) {
+	pane, _ := c.Watch.Pane(machineID, paneID)
+	if pane == nil {
+		return "", errors.New("no such pane")
+	}
+	mc, path, ok := c.SessionFile(machineID, pane)
+	if !ok {
+		return "", errors.New("its conversation could not be read")
+	}
+	version, err := mc.Transcripts.Version(path)
+	if err != nil {
+		return "", err
+	}
+	if !mc.Transcripts.Whole(version) {
+		return "", errors.New("its conversation is too long to read whole")
+	}
+	earlier, err := mc.Transcripts.PredecessorOf(path)
+	if err != nil {
+		return "", err
+	}
+	if earlier != "" {
+		return "", errors.New("it continues an earlier conversation")
+	}
+	turns, err := mc.Transcripts.Turns(path, version)
+	if err != nil {
+		return "", err
+	}
+	running, known := transcript.BackgroundTasks(turns)
+	if !known {
+		return "", errors.New("it continues an earlier conversation")
+	}
+	_, subagents, err := c.RecentSubagents(machineID, paneID, now)
+	if err != nil {
+		return "", err
+	}
+	notDone := 0
+	for _, s := range subagents {
+		if s.Status == transcript.SubagentWorking || s.Status == transcript.SubagentQuiet {
+			notDone++
+		}
+	}
+	var words []string
+	if n := len(running); n > 0 {
+		words = append(words, fmt.Sprintf("%d background %s running", n, plural(n, "task", "tasks")))
+	}
+	if notDone > 0 {
+		words = append(words, fmt.Sprintf("%d %s not done", notDone, plural(notDone, "subagent", "subagents")))
+	}
+	return strings.Join(words, ", "), nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
 // LastWriteOfPane is LastWrite by pane id, for the watchdog.
 func (c *Service) LastWriteOfPane(machineID, paneID string) (time.Time, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return time.Time{}, false
 	}
@@ -151,7 +233,7 @@ func (c *Service) LastTurn(machineID, paneID string) (transcript.Turn, bool) {
 
 // paneTurns parses a pane's live conversation whole; false when the pane or its file is unknown.
 func (c *Service) paneTurns(machineID, paneID string) ([]transcript.Turn, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return nil, false
 	}
@@ -214,7 +296,7 @@ func (c *Service) LastToolCalls(machineID, paneID string, n int) []string {
 // RateLimited says whether the pane's conversation ends in the harness's note that a subscription limit stopped the
 // agent, read off the last 64 KB of its live file, with when it was written and its words.
 func (c *Service) RateLimited(machineID, paneID string) (time.Time, string, bool) {
-	pane, _ := c.Pane(machineID, paneID)
+	pane, _ := c.Watch.Pane(machineID, paneID)
 	if pane == nil {
 		return time.Time{}, "", false
 	}
@@ -257,6 +339,7 @@ type Conversation struct {
 	ID       string
 	Path     string // "" when the pane has no conversation yet
 	Dir      string
+	Own      bool // the session asked for by id or the pane's own agent session: never the folder's newest fallback
 	Version  transcript.Version
 	Sessions []transcript.SessionInfo
 
@@ -441,8 +524,9 @@ func (c *Service) open(mc *machines.Machine, paneID, sessionID, dir string, tail
 			return conv, &NotFoundError{fmt.Errorf("session %s: %w", sessionID, err)}
 		}
 		conv.Dir, conv.Path = dir, path
+		conv.Own = true
 	} else {
-		pane, _ := c.Pane(mc.ID(), paneID)
+		pane, _ := c.Watch.Pane(mc.ID(), paneID)
 		if pane == nil {
 			return conv, &NotFoundError{fmt.Errorf("pane %s not found", paneID)}
 		}
@@ -459,10 +543,12 @@ func (c *Service) open(mc *machines.Machine, paneID, sessionID, dir string, tail
 			} else if path, err := mc.Transcripts.ResolveSession(pane.Agent, conv.Dir, "id", sessionID); err == nil && mc.Transcripts.OwnsSession(format, conv.Dir, path) {
 				conv.Path = path
 			}
+			conv.Own = conv.Path != ""
 		}
 		// a session asked for by id is never swapped for the pane's current one: an empty chat says it is gone
 		if conv.Path == "" && sessionID == "" && pane.AgentSession != nil {
 			conv.Path, _ = mc.Transcripts.ResolveSession(pane.AgentSession.Agent, conv.Dir, pane.AgentSession.Kind, pane.AgentSession.Value)
+			conv.Own = conv.Path != ""
 		}
 		if conv.Path == "" && sessionID == "" && (mc.Local() || format == transcript.Opencode) && newest {
 			if conv.Sessions == nil {

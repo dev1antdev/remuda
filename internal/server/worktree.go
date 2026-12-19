@@ -1,24 +1,23 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
-	"github.com/dev1antdev/remuda/internal/coreapi"
-	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/repos"
-	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
 // The New worktree dialog's routes, after Orca's: what a repository offers a new worktree (its branches and
 // checkouts, origin's issues and pull requests through gh on its machine, a number looked up), a fetch from origin at
 // the person's press, and the create itself — herdr's worktree.create around git's fetch and upstream, the setup script,
-// the agent. The person's only: neither a viewer link nor an agent's key reaches them.
+// the agent — carried out in the background once accepted, with a failed one retried or dismissed. The person's only:
+// neither a viewer link nor an agent's key reaches them.
 
 func (s *Server) worktreeRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/worktrees/source", s.handleWorktreeSource)
@@ -27,6 +26,8 @@ func (s *Server) worktreeRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/worktrees/fetch", s.handleWorktreeFetch)
 	api.HandleFunc("GET /api/worktrees/{id}/removal", s.handleWorktreeRemoval)
 	api.HandleFunc("POST /api/worktrees/{id}/remove", s.handleWorktreeRemoveAsShown)
+	api.HandleFunc("POST /api/worktrees/creations/{id}/retry", s.handleCreationRetry)
+	api.HandleFunc("DELETE /api/worktrees/creations/{id}", s.handleCreationDismiss)
 }
 
 // handleWorktreeSource is GET /api/worktrees/source?machine&dir: the repository the folder is in, read on its machine,
@@ -126,20 +127,12 @@ func (s *Server) handleWorktreeFetch(w http.ResponseWriter, r *http.Request) {
 }
 
 // busyIn says, as the start of a sentence, why git must not write in the folder now: an agent there works or asks, or
-// its turn is still ending; "" when nothing stands in the way.
+// its turn is still ending, or the machine has not said what its agents do yet; "" when nothing stands in the way.
 func (s *Server) busyIn(machineID, folder string) string {
-	if s.Undo == nil || folder == "" {
+	if s.Undo == nil || folder == "" || s.Undo.Working == nil {
 		return ""
 	}
-	if s.Undo.Working != nil {
-		if agent := s.Undo.Working(machineID, folder); agent != "" {
-			return agent + " works or asks there"
-		}
-	}
-	if s.Undo.Tracker != nil && s.Undo.Tracker.Going(machineID, folder) {
-		return "an agent's turn is still ending there"
-	}
-	return ""
+	return s.Undo.Working(machineID, folder).BusyWords()
 }
 
 // newWorktreeReq is the New worktree dialog's Create: the branch and what it was picked from, the repository, whether
@@ -151,8 +144,8 @@ type newWorktreeReq struct {
 	Setup string         `json:"setup"` // run | skip; "" leaves it to the project's settings
 }
 
-// handleNewWorktree is POST /api/worktrees: with a pick, the dialog's create (newWorktree); without one, the plain
-// worktree.create of a branch on a base, as the API has always taken it.
+// handleNewWorktree is POST /api/worktrees: with a pick, the dialog's create (worktrees.Service.Start); without one,
+// the plain worktree.create of a branch on a base, as the API has always taken it.
 func (s *Server) handleNewWorktree(w http.ResponseWriter, r *http.Request) {
 	var req newWorktreeReq
 	if !decode(w, r, &req) {
@@ -165,11 +158,20 @@ func (s *Server) handleNewWorktree(w http.ResponseWriter, r *http.Request) {
 	s.newWorktree(w, r, &req)
 }
 
-func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWorktreeReq) {
-	if !sessions.KnownAgent(req.Agent) {
-		httpErr(w, 400, fmt.Errorf("unknown agent %q", req.Agent))
-		return
+// worktrees is the create's service over the server's own parts; it holds no state, so a call may build one.
+func (s *Server) worktrees() *worktrees.Service {
+	var notify func(push.Payload)
+	if s.Push != nil {
+		notify = s.Push.Notify
 	}
+	return &worktrees.Service{
+		Repos: s.Repos, Watch: s.Watch, Input: s.Input, Creations: s.Creations, Notify: notify, FirstPrompt: s.firstPrompt,
+	}
+}
+
+// newWorktree is the dialog's create: the request as worktrees.Service takes it, and its refusals as the API gives
+// them. A creation carried out in the background is answered 202 with its id.
+func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWorktreeReq) {
 	start, err := req.start()
 	if err != nil {
 		httpErr(w, 400, err)
@@ -179,98 +181,83 @@ func (s *Server) newWorktree(w http.ResponseWriter, r *http.Request, req *newWor
 	if !ok {
 		return
 	}
-	if req.Workspace == "" {
-		httpErr(w, 400, errors.New("a workspace of the repository is needed to branch off"))
+	if s.Creations == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("worktree creations are not kept here"))
 		return
 	}
-	src, err := repos.Read(mc, req.Root)
+	answer, err := s.worktrees().Start(mc, client, worktrees.Request{
+		Root: req.Root, Workspace: req.Workspace, Name: req.Name, Branch: req.Branch, Base: req.Base,
+		Setup: req.Setup, Agent: req.Agent, Prompt: req.Prompt, Pick: req.Pick, Start: start,
+	})
 	if err != nil {
-		httpErr(w, http.StatusBadGateway, err)
+		writeWorktreeErr(w, err)
 		return
 	}
-	settings := s.repoSettings(mc.ID(), req.Root)
-	base := strings.TrimSpace(req.Base)
-	if base == "" {
-		base = settings.Base
-	}
-	plan, err := worktrees.MakePlan(src, req.Branch, base, req.Pick)
-	if err != nil {
-		httpErr(w, 400, err)
+	if answer.Creation != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(answer)
 		return
 	}
-	setup := worktrees.SetupScript(teamScript(src), settings.Setup)
-	runSetup, setupNote, err := worktrees.SetupChoice(setup, req.Setup, settings.SetupWhen, plan.Action == "open", mc.Windows())
-	if err != nil {
-		httpErr(w, 400, err)
-		return
-	}
-	answerOpened := func(ws *coreapi.WorkspaceInfo, pane string) {
-		if name := strings.TrimSpace(req.Name); name != "" && name != ws.Label {
-			_ = client.WorkspaceRename(ws.WorkspaceID, name)
-		}
-		s.Watch.Refresh(mc)
-		writeJSON(w, map[string]any{"id": ws.WorkspaceID, "pane": pane, "opened": true, "path": plan.Path, "branch": plan.Branch})
-	}
-	if plan.Action == "open" {
-		if ws := standingOn(s, mc, plan.Path); ws != nil {
-			answerOpened(ws, firstPaneOf(s, mc, ws.WorkspaceID))
-			return
-		}
-	}
-	made, err := worktrees.Create(mc, client, src.Root, req.Workspace, plan, strings.TrimSpace(req.Name), worktrees.FolderFor(settings.Location, plan.Branch))
-	if err != nil {
-		rpcErr(w, err)
-		return
-	}
-	if made.AlreadyOpen { // a workspace herdr has open on the checkout that the snapshot did not show yet: its panes are the person's
-		answerOpened(&made.Workspace, made.RootPane.PaneID)
-		return
-	}
-	path := made.Worktree.Path
-	if path == "" && made.Workspace.Worktree != nil {
-		path = made.Workspace.Worktree.CheckoutPath
-	}
-	pane := made.RootPane.PaneID
-	resp := map[string]any{"id": made.Workspace.WorkspaceID, "pane": pane, "path": path, "branch": plan.Branch, "action": plan.Action}
-	if len(made.Notes) > 0 {
-		resp["notes"] = made.Notes
-	}
-	if plan.Action != "open" {
-		if included, err := worktrees.Include(mc, path); err != nil {
-			resp["include_error"] = err.Error()
-		} else if included.Listed {
-			resp["included"] = included
-		}
-	}
-	if setupNote != "" {
-		resp["setup_error"] = setupNote
-	}
-	agent := req.Agent != "" && req.Agent != "shell"
-	prompt := strings.TrimSpace(req.Prompt)
-	ref := events.PaneRef{Machine: mc.ID(), Pane: pane}
-	firstSetup := runSetup && (settings.SetupWait || !agent)
-	switch {
-	case firstSetup:
-		resp["setup"] = "first"
-		go s.setupThenAgent(mc, client, ref, setup, src.Root, path, plan.Branch, req.Agent, start, prompt)
-	case agent:
-		if err := sessions.StartAgentWith(client, pane, req.Agent, start); err != nil {
-			resp["agent_error"] = err.Error()
-		} else if prompt != "" {
-			go s.firstPrompt(client, ref, prompt, plan.Branch)
-		}
-	}
-	if runSetup && !firstSetup {
-		resp["setup"] = "tab"
-		go s.setupInTab(mc, client, made.Workspace.WorkspaceID, setup, src.Root, path, plan.Branch)
-	}
-	s.Watch.Refresh(mc)
-	writeJSON(w, resp)
+	writeJSON(w, answer)
 }
 
-func teamScript(src repos.Source) string {
-	if src.Team == nil {
-		return ""
+// writeWorktreeErr gives a worktree create's refusals their HTTP codes: the request's own 400, one already going or
+// failed 409, one not there 404, a repository not read 502, and the core's answer as rpcErr gives it.
+func writeWorktreeErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, worktrees.ErrInvalid):
+		httpErr(w, 400, err)
+	case errors.Is(err, worktrees.ErrBusy):
+		httpErr(w, http.StatusConflict, err)
+	case errors.Is(err, worktrees.ErrNotFound):
+		httpErr(w, http.StatusNotFound, err)
+	case errors.Is(err, worktrees.ErrUnreachable):
+		httpErr(w, http.StatusBadGateway, err)
+	default: // herdr's own refusal of the create: its code, as rpcErr gives it
+		rpcErr(w, err)
 	}
-	return src.Team.Script
+}
+
+// handleCreationRetry is POST /api/worktrees/creations/{id}/retry {machine}: a failed background create repeated as
+// Create would be made again with the same request, from a fresh read of the repository.
+func (s *Server) handleCreationRetry(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Machine string `json:"machine"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	mc, client, _, ok := s.ready(w, r, req.Machine)
+	if !ok {
+		return
+	}
+	if s.Creations == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("worktree creations are not kept here"))
+		return
+	}
+	if err := s.worktrees().Retry(mc, client, r.PathValue("id")); err != nil {
+		writeWorktreeErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// handleCreationDismiss is DELETE /api/worktrees/creations/{id}?machine=: a failed background create forgotten; nothing
+// on the machine is touched.
+func (s *Server) handleCreationDismiss(w http.ResponseWriter, r *http.Request) {
+	mc, err := s.machineFor(r, "")
+	if err != nil {
+		httpErr(w, http.StatusNotFound, err)
+		return
+	}
+	if s.Creations == nil {
+		httpErr(w, http.StatusServiceUnavailable, errors.New("worktree creations are not kept here"))
+		return
+	}
+	if err := s.Creations.Dismiss(mc.ID(), r.PathValue("id")); err != nil {
+		writeWorktreeErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
 }

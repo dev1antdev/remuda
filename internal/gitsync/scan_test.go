@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dev1antdev/remuda/internal/coreapi"
-	"github.com/dev1antdev/remuda/internal/rpath"
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
@@ -55,38 +53,6 @@ func TestTheScansAreKept(t *testing.T) {
 	OpenScans(dir).Forget("gog")
 	if _, ok := OpenScans(dir).Of("gog"); ok {
 		t.Fatal("a removed machine's scan stayed")
-	}
-}
-
-func TestAPullWaitsOnlyForAnAgentInThatCheckout(t *testing.T) {
-	snap := &coreapi.Snapshot{
-		Workspaces: []coreapi.WorkspaceInfo{
-			{WorkspaceID: "w1", Worktree: &coreapi.WorktreeInfo{CheckoutPath: "/code/app", RepoRoot: "/code/app"}},
-			{WorkspaceID: "w2", Worktree: &coreapi.WorktreeInfo{CheckoutPath: "/code/app/.claude/worktrees/x", IsLinkedWorktree: true, RepoRoot: "/code/app"}},
-			{WorkspaceID: "w3"},
-		},
-		Panes: []coreapi.PaneInfo{
-			{PaneID: "w1:p1", WorkspaceID: "w1", Agent: "claude", AgentStatus: coreapi.StatusIdle, CWD: "/code/app"},
-			{PaneID: "w2:p1", WorkspaceID: "w2", Agent: "codex", AgentStatus: coreapi.StatusWorking, CWD: "/code/app/.claude/worktrees/x"},
-			{PaneID: "w3:p1", WorkspaceID: "w3", Agent: "gemini", AgentStatus: coreapi.StatusBlocked, CWD: "/code/web/src"},
-		},
-	}
-	style := rpath.Style{}
-	if agent, _ := AgentIn(snap, style, "/code/app", nil); agent != "" {
-		t.Fatalf("an agent in a linked worktree held its repository's main folder back: %q", agent)
-	}
-	if agent, doing := AgentIn(snap, style, "/code/web", nil); agent != "gemini" || doing != DoingAsk {
-		t.Fatalf("an agent asking in a folder of the checkout: %q %q", agent, doing)
-	}
-	if agent, doing := AgentIn(snap, style, "/code/app/.claude/worktrees/x", nil); agent != "codex" || doing != DoingWork {
-		t.Fatalf("an agent at work in the worktree: %q %q", agent, doing)
-	}
-	going := func(dir string) bool { return dir == "/code/app" }
-	if agent, doing := AgentIn(snap, style, "/code/app", going); agent != "claude" || doing != DoingEnding {
-		t.Fatalf("a turn still ending: %q %q", agent, doing)
-	}
-	if agent, doing := AgentIn(nil, style, "/code/app", going); agent == "" || doing != DoingUnknown {
-		t.Fatalf("a machine that has not said yet: %q %q", agent, doing)
 	}
 }
 

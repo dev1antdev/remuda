@@ -38,7 +38,11 @@ var ErrNotWeb = errors.New("the address must be an http or https web page")
 // Client is the one the favicon fetch uses: ten seconds in all, at most MaxRedirects redirects. Redirects and dials
 // stay on public addresses only, so a pasted or redirected address cannot reach loopback, link-local or private hosts.
 // It is a variable so tests serving icons from localhost can replace it with a plain client.
-var Client = func() *http.Client {
+var Client = safeClient
+
+// safeClient stays on the site the person named: a dial refuses loopback, link-local, private and metadata hosts, and
+// a redirect may go nowhere but the address the fetch started from, or https on the same host.
+func safeClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -66,12 +70,27 @@ var Client = func() *http.Client {
 			if len(via) >= MaxRedirects {
 				return fmt.Errorf("more than %d redirects", MaxRedirects)
 			}
-			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-				return fmt.Errorf("refused: not a web address")
+			start, dest := via[0].URL, req.URL
+			sameHost := strings.EqualFold(dest.Hostname(), start.Hostname())
+			same := dest.Scheme == start.Scheme && sameHost && sitePort(dest) == sitePort(start)
+			upgrade := start.Scheme == "http" && dest.Scheme == "https" && sameHost
+			if !same && !upgrade {
+				return fmt.Errorf("refused: the redirect leaves %s, where the icon was asked for", start.Host)
 			}
 			return nil
 		},
 	}
+}
+
+// sitePort is the port an address reaches, its scheme's own when it names none.
+func sitePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 // SiteURL reads the address the person typed: a bare host is taken as https, anything but http and https refused.

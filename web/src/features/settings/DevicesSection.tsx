@@ -1,12 +1,13 @@
 // The signed-in devices, a section of Settings: each with a name of its own (a click on it edits), what it is and when
 // it was last seen, a Revoke behind a confirm; under the list, every other device signed out at once, then the
-// agents' keys (AgentKeys.tsx).
+// pairing code (PairDevice.tsx), the agents' keys (AgentKeys.tsx) and the viewer links (ViewerKeys.tsx).
 
 import { useState, type KeyboardEvent } from "react";
 import { actions } from "@/app/store";
 import { useQuery } from "@/lib/query";
 import { errMsg } from "@/lib/text";
 import AgentKeys from "./AgentKeys";
+import PairDevice from "./PairDevice";
 import ViewerKeys from "./ViewerKeys";
 import { fetchDevices, renameDevice, revokeDevice, revokeOtherDevices, type Device } from "./api";
 import { deviceLine, revokeOthersQuestion, revokeQuestion, signedOutWords } from "./devices";
@@ -88,6 +89,7 @@ export default function DevicesSection() {
           </button>
         </div>
       )}
+      <PairDevice onPaired={reload} />
       <AgentKeys />
       <ViewerKeys />
     </section>

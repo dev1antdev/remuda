@@ -266,7 +266,7 @@ func restartPlan(kind string, snap *coreapi.Snapshot) (Update, int) {
 // restartCommand is what a restart types into a pane of the kind, for showing: the agent's own in-place restart
 // when it has one, with the exit and resume it falls back to, else the exit and resume alone.
 func restartCommand(kind, session string) string {
-	leave := restart.Resume(kind, session) + "   (after its own " + restart.Exit(kind) + ")"
+	leave := restart.Resume(kind, session) + " <with the model and the arguments it ran with>   (after its own " + restart.Exit(kind) + ")"
 	if in := restart.InPlace(kind); in != "" {
 		return in + "   (restarts in place, the session kept; without the command: " + leave + ")"
 	}
@@ -295,7 +295,8 @@ func (s *Service) restartHooks(mc *machines.Machine, what string) (first func(sa
 		out := map[string]string{}
 		if rep := s.Health.Report(mc.ID()); rep != nil {
 			for _, k := range kinds {
-				out[k] = agentVersion(rep, k)
+				v, _ := rep.Agent(k)
+				out[k] = v
 			}
 		}
 		return out
@@ -349,20 +350,6 @@ func chatsMoved(err error, say func(string)) error {
 		return nil
 	}
 	return err
-}
-
-func agentVersion(r *health.Report, kind string) string {
-	switch kind {
-	case "claude":
-		return r.Claude
-	case "codex":
-		return r.Codex
-	case "gemini":
-		return r.Gemini
-	case "kimi":
-		return r.Kimi
-	}
-	return ""
 }
 
 func firstNonEmpty(ss ...string) string {

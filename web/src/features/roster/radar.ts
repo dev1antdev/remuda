@@ -24,9 +24,10 @@ export type RadarPrefs = {
   freshMinutes: number;
   staleMinutes: number;
   shells: boolean;
+  cacheCountdown: boolean;
 };
 
-export const DEFAULT_RADAR: RadarPrefs = { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false };
+export const DEFAULT_RADAR: RadarPrefs = { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false, cacheCountdown: true };
 
 // Idle cools with the time since the last turn; no stamp reads as plain idle.
 export function tier(lastActive: number | undefined, prefs: RadarPrefs, now: number): Tier {
@@ -115,8 +116,8 @@ export function agentRows(s: Session, prefs: RadarPrefs): AgentRow[] {
   for (const tab of s.tabs) {
     let first = true;
     for (const pane of tab.panes) {
-      if (!pane.agent && !prefs.shells) continue;
-      const last = pane.radar?.state === "working" ? Number.MAX_SAFE_INTEGER : (pane.radar?.last_active ?? 0);
+      if (!pane.agent && !pane.asleep && !prefs.shells) continue;
+      const last = pane.asleep ? Date.parse(pane.asleep.at) || 0 : pane.radar?.state === "working" ? Number.MAX_SAFE_INTEGER : (pane.radar?.last_active ?? 0);
       out.push({ session: s, tab, pane, last, head: first, index: out.length });
       first = false;
     }

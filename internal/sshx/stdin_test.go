@@ -73,8 +73,9 @@ func TestALongScriptTravelsOnStdin(t *testing.T) {
 	if string(out) != "it's|a b|heredoc $HOME\nstdin ended\n" {
 		t.Fatalf("the long script said %q", out)
 	}
-	if got := lengths(t, lines); len(got) != 1 || got[0] != strconv.Itoa(len(readScript)) {
-		t.Fatalf("command lines of %v bytes, want one of %d", got, len(readScript))
+	deadlineLine, _ := Remote("", 10*time.Second)
+	if got := lengths(t, lines); len(got) != 1 || got[0] != strconv.Itoa(len(deadlineLine)) {
+		t.Fatalf("command lines of %v bytes, want one of %d", got, len(deadlineLine))
 	}
 	_, err = c.Run(longScript(3), 10*time.Second)
 	var exit *shell.ExitError
@@ -111,12 +112,13 @@ func TestEveryScriptTravelsOnStdin(t *testing.T) {
 	if out, err := c.RunWithInput(withInput, []byte("k-1\nrest\n"), 10*time.Second); err != nil || string(out) != "got k-1\nrest\n" {
 		t.Fatalf("the script with input: %q, %v", out, err)
 	}
-	withLine, _ := RemoteWithInput(withInput, strings.NewReader(""))
-	if got := lengths(t, lines); len(got) != 2 || got[0] != strconv.Itoa(len(readScript)) || got[1] != strconv.Itoa(len(withLine)) {
+	withLine, _ := RemoteWithInput(withInput, strings.NewReader(""), 10*time.Second)
+	deadlineLine, _ := Remote("", 10*time.Second)
+	if got := lengths(t, lines); len(got) != 2 || got[0] != strconv.Itoa(len(deadlineLine)) || got[1] != strconv.Itoa(len(withLine)) {
 		t.Fatalf("command lines of %v bytes", got)
 	}
-	for _, line := range []string{readScript, withLine} {
-		if strings.ContainsAny(line, "\\\n") || strings.Count(line, "'") != 2 {
+	for line, quotes := range map[string]int{readScript: 2, withLine: 4} {
+		if strings.ContainsAny(line, "\\\n") || strings.Count(line, "'") != quotes {
 			t.Errorf("a login shell may read %q otherwise", line)
 		}
 	}

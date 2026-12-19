@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, Pane } from "@/features/roster/api";
-import { baseChoices, baseWords, busyAgent, isSubfolder, outgoingTitle, pullWords, summaryMark, whyNotWrite, writeRefusal } from "./scope";
+import { baseChoices, baseWords, busyAgent, emptyWords, isSubfolder, lastLookWords, outgoingTitle, pullWords, summaryMark, whyNotWrite, writeRefusal } from "./scope";
 
 const pane = (agent: string, state: "working" | "blocked" | "idle"): Pane => ({ id: "w1:p1", title: "", agent, cwd: "", focused: false, status: "idle", cols: 80, rows: 24, radar: { state } });
 const machine = (dir: string, panes: Pane[]): Machine => ({ id: "local", label: "Mac", state: "connected", sessions: [{ id: "w1", name: "app", status: "idle", active_tab_id: "t1", dir, tabs: [{ id: "t1", label: "", number: 1, named: false, status: "idle", panes }] }] });
@@ -19,6 +19,21 @@ describe("the scope", () => {
     expect(baseWords({ base: "", detected: "", ahead: 0, refs: [], files: [] })).toBe("No branch to compare with");
     expect(baseWords({ base: "origin/main", detected: "origin/main", merge_base: "0123456789abcdef", ahead: 1, refs: [], files: [] })).toBe("vs origin/main · 1 commit ahead · since 0123456");
     expect(baseChoices({ base: "main", detected: "feature", ahead: 2, refs: ["main", "feature"], files: [] }).map((choice) => choice.value)).toEqual(["", "main", "feature"]);
+  });
+
+  it("says how the last look stands and what the detail says with nothing selected", () => {
+    const at = new Date("2026-11-29T10:00:00Z");
+    const review = (baseline?: import("./api").Review["baseline"]) => ({ baseline }) as import("./api").Review;
+    expect(lastLookWords(null, null)).toBe("not reviewed yet");
+    expect(lastLookWords(review(), null)).toBe("not reviewed yet");
+    expect(lastLookWords(review({ head: "h", at: at.toISOString(), verdict: "approved" }), at)).toMatch(/^approved /);
+    expect(lastLookWords(review({ head: "h", at: at.toISOString(), verdict: "changes", ready: "now" }), at)).toMatch(/^rejected .* · ready again$/);
+    expect(lastLookWords(review({ head: "h", at: at.toISOString() }), at)).toMatch(/^since you looked /);
+    expect(emptyWords("uncommitted", 0, 2, false, 0)).toBe("Everything here is committed.");
+    expect(emptyWords("uncommitted", 4, 0, true, 0)).toBe("Nothing has changed here since you looked.");
+    expect(emptyWords("uncommitted", 4, 0, false, 0)).toBe("Nothing is uncommitted here.");
+    expect(emptyWords("base", 0, 0, false, 5)).toBe("Pick a file to see its changes.");
+    expect(emptyWords("base", 0, 0, false, 0)).toBe("");
   });
 
   it("tells a folder inside the repository from its top, a real path and all", () => {

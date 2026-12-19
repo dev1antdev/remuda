@@ -67,6 +67,20 @@ func queuedOf(raw json.RawMessage) (text, from string, ok bool) {
 	return userText(text), from, true
 }
 
+// taskNotificationOf reads a background task's ending handed to the model while a turn ran — an attachment of
+// another origin than the person's or a peer's: its text, false for any other attachment.
+func taskNotificationOf(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 {
+		return "", false
+	}
+	var q queuedCommand
+	if json.Unmarshal(raw, &q) != nil || q.Type != "queued_command" || q.Origin.Kind != "task-notification" {
+		return "", false
+	}
+	text := strings.TrimSpace(promptText(q.Prompt))
+	return text, text != ""
+}
+
 // promptText is a queued prompt as text: a string, or content blocks with a picture as "[image]".
 func promptText(raw json.RawMessage) string {
 	if s := stringContent(raw); s != "" {
@@ -87,7 +101,7 @@ func promptText(raw json.RawMessage) string {
 // sentMidTurn files a message sent while the agent worked into the turn it was typed into, the last one, as a part of
 // its own with its record; before any turn it opens one of the person's.
 func sentMidTurn(turns []Turn, rec record, text, from string) []Turn {
-	part := Part{Type: "queued", Text: text, At: rec.Timestamp, From: from}
+	part := Part{Type: "queued", Text: text, At: rec.Timestamp, From: from, Record: rec.UUID}
 	n := len(turns)
 	if n == 0 {
 		return append(turns, Turn{Role: "user", Ts: rec.Timestamp, IDs: []string{rec.UUID}, Parts: []Part{part}, ended: rec.Timestamp})

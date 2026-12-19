@@ -188,7 +188,7 @@ func (b *builder) file(p, project, session string) {
 		if b.days[day] == nil {
 			b.days[day] = &Totals{}
 		}
-		b.days[day].add(t)
+		b.days[day].Add(t)
 		mk := r.Model
 		if m, ok := Lookup(r.Model); ok {
 			mk = m.ID
@@ -202,7 +202,7 @@ func (b *builder) file(p, project, session string) {
 		if b.modelsT[mk] == nil {
 			b.modelsT[mk] = &Totals{}
 		}
-		b.modelsT[mk].add(t)
+		b.modelsT[mk].Add(t)
 		if b.sessModels[session] == nil {
 			b.sessModels[session] = map[string]int{}
 		}
@@ -246,7 +246,7 @@ func (b *builder) file(p, project, session string) {
 		b.projs[project] = &ProjectTotals{Project: project, Dir: dir}
 		b.projSessions[project] = map[string]bool{}
 	}
-	b.projs[project].add(acc.Totals)
+	b.projs[project].Add(acc.Totals)
 	if b.projs[project].Dir == "" {
 		b.projs[project].Dir = dir
 	}
@@ -256,7 +256,7 @@ func (b *builder) file(p, project, session string) {
 		st = &SessionTotals{Session: session, Project: project, Dir: dir}
 		b.sessions[session] = st
 	}
-	st.add(acc.Totals)
+	st.Add(acc.Totals)
 	if st.Dir == "" {
 		st.Dir = dir
 	}
@@ -266,7 +266,7 @@ func (b *builder) file(p, project, session string) {
 	if l := last.UTC().Format(time.RFC3339); l > st.Last {
 		st.Last = l
 	}
-	b.rep.Total.add(acc.Totals)
+	b.rep.Total.Add(acc.Totals)
 }
 
 func (b *builder) report() Report {

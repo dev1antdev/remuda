@@ -125,11 +125,13 @@ export function stats(pr: Detail): Stat[] {
   const decision: Record<string, [Tone, string]> = { CHANGES_REQUESTED: ["bad", t("Changes requested")], REVIEW_REQUIRED: ["warn", t("Review required")], APPROVED: ["good", t("Approved")] };
   const [reviewTone, reviewDetail] = decision[pr.review_decision] ?? ["none", t("No review needed")];
   const out: Stat[] = [
-    { key: "checks", label: t("Checks"), value: counted ? `${counts.success}/${counted}` : "–", tone: !counted ? "none" : counts.failure ? "bad" : running ? "warn" : "good", detail: detail || t("No checks reported"), section: "checks" },
+    ...(pr.gitlab
+      ? []
+      : ([{ key: "checks", label: t("Checks"), value: counted ? `${counts.success}/${counted}` : "–", tone: !counted ? "none" : counts.failure ? "bad" : running ? "warn" : "good", detail: detail || t("No checks reported"), section: "checks" }] as Stat[])),
     { key: "reviews", label: t("Reviews"), value: asked.length ? `${approved}/${asked.length}` : "–", tone: reviewTone, detail: reviewDetail, section: "overview" },
     { key: "unresolved", label: t("Unresolved"), value: String(open), tone: open ? "bad" : "none", detail: open ? tn(open, "{n} unresolved thread", "{n} unresolved threads") : t("No unresolved threads"), section: "comments" },
   ];
-  const merge = mergeStat(pr);
+  const merge = pr.gitlab ? mergeStatGitlab(pr) : mergeStat(pr);
   return merge ? [...out, merge] : out;
 }
 
@@ -140,6 +142,17 @@ function mergeStat(pr: Detail): Stat | null {
   if (pr.mergeable === "CONFLICTING") return stat(t("Conflicts"), "bad", t("Conflicts with {base}", { base: pr.base }));
   if (pr.merge_state === "BEHIND") return stat(t("Behind"), "warn", t("Behind {base}", { base: pr.base }));
   return blockers(pr).length ? null : stat(t("Ready"), "good", t("Ready to merge"));
+}
+
+// mergeStatGitlab is the merge's own word for a merge request: GitLab's detailed_merge_status has no pipeline in view,
+// so Ready is only its CLEAN (mergeable)
+function mergeStatGitlab(pr: Detail): Stat | null {
+  const stat = (value: string, tone: Tone, detail: string): Stat => ({ key: "merge", label: t("Merge"), value, tone, detail });
+  if (pr.auto_merge) return stat(t("Auto"), "warn", t("Merging by itself once it is ready"));
+  if (pr.draft) return stat(t("Draft"), "warn", t("Still a draft"));
+  if (pr.mergeable === "CONFLICTING") return stat(t("Conflicts"), "bad", t("Conflicts with {base}", { base: pr.base }));
+  if (pr.merge_state === "CLEAN") return stat(t("Ready"), "good", t("Ready to merge"));
+  return null;
 }
 
 export type Action = "merge" | "squash" | "rebase" | "auto" | "cancel-auto" | "close" | "reopen";
@@ -216,7 +229,17 @@ export function splitMessage(text: string): { subject: string; body: string } {
 
 // problemWords is a gh that cannot be used on the machine, in one sentence
 export function problemWords(p: Problem): string {
+  if (p.tool === "glab") return p.kind === "missing" ? t("The GitLab CLI is not installed on {machine}", { machine: p.machine }) : t("The GitLab CLI is not signed in on {machine}", { machine: p.machine });
   return p.kind === "missing" ? t("The GitHub CLI is not installed on {machine}", { machine: p.machine }) : t("The GitHub CLI is not signed in on {machine}", { machine: p.machine });
+}
+
+// filesShort says a merge request's file list is shorter than GitLab's own changes_count (or its capped "1000+"):
+// null for GitHub, for a complete list, and before GitLab has counted
+export function filesShort(pr: Pick<Detail, "gitlab" | "changed_files" | "changed_more">, read: number): { read: number; total: number; more: boolean } | null {
+  if (!pr.gitlab) return null;
+  if (pr.changed_more) return { read, total: pr.changed_files, more: true };
+  if (read < pr.changed_files) return { read, total: pr.changed_files, more: false };
+  return null;
 }
 
 // searchText is what the Repo list sends: three characters at least, or a number, any length; "" sends nothing new

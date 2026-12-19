@@ -1,31 +1,32 @@
-// PromptsList is the conversation prompt by prompt, newest first (prompts.ts): a column beside the log at a desk, a sheet
-// over it on a phone. A card says when the prompt went, the messages sent while the agent worked, what the turn came to and
-// the gist of the reply; opened in place it shows the prompt whole, those messages, the reply as Markdown and the files it
-// changed, and the log jumps to its turn. ↑ ↓ walk the cards, Enter opens, Esc closes. After Over9k's Timeline.
+// PromptsList is the conversation prompt by prompt, newest first (prompts.ts), drawn into the inspector's Prompts tab
+// by the chat that owns the conversation: a desk column beside the log, the bottom sheet on a phone. A card says
+// when the prompt went, the messages sent while the agent worked, what the turn came to and the gist of the reply;
+// opened in place it shows the prompt whole, those messages, the reply as Markdown and the files it changed, and the
+// log jumps to its turn. ↑ ↓ walk the cards, Enter opens, Esc closes. After Over9k's Timeline.
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { actions } from "@/app/store";
+import { actions, app } from "@/app/store";
 import type { OpenFile } from "@/features/files/target";
 import type { PaneUsage } from "@/features/roster/api";
 import { tokFine } from "@/features/usage/format";
 import { t, tn } from "@/lib/i18n";
 import { useNow } from "@/lib/clock";
-import { usePref } from "@/lib/prefs";
+import { NARROW_QUERY, useMedia } from "@/lib/media";
 import { whenShort } from "@/lib/time";
-import { Icon, Tip } from "@/ui";
 import { Markdown } from "@/ui/Markdown";
 import type { Turn } from "./api";
 import { shownPath } from "./footprint";
 import { spinnerSeconds, type LiveRead } from "./progress";
 import { alsoWords, facts, gist, plainText, promptCards, totalOutput, walk, type PromptCard, type Walk } from "./prompts";
 
-export const PROMPTS_PREF = "chat.prompts";
+// usePromptsShown says whether the inspector shows the prompts list, and opens it on them or closes it
+export function usePromptsShown(): [boolean, () => void] {
+  const narrow = useMedia(NARROW_QUERY);
+  const shown = app.use((s) => (narrow ? s.sheet : s.footprint) && s.inspectorTab === "prompts");
+  return [shown, () => actions.togglePrompts(narrow)];
+}
 
-// usePromptsShown is the per-device switch, off until the person opens the list
-export const usePromptsShown = () => usePref<boolean>(PROMPTS_PREF, false);
-
-
-export function PromptsList({ turns, loading, live, usage, machineId, paneId, session, dir, onOpenFile, sheet }: {
+export function PromptsList({ turns, loading, live, usage, machineId, paneId, session, dir, onOpenFile }: {
   turns: Turn[];
   loading: boolean; // the conversation is not read yet
   live: LiveRead | null; // the agent works: the newest card is the turn under way
@@ -35,9 +36,7 @@ export function PromptsList({ turns, loading, live, usage, machineId, paneId, se
   session?: string;
   dir: string;
   onOpenFile: OpenFile;
-  sheet: boolean; // a phone: over the log, from the bottom
 }) {
-  const [, setShown] = usePromptsShown();
   const oldest = useMemo(() => promptCards(turns), [turns]);
   const cards = useMemo(() => oldest.slice().reverse(), [oldest]);
   // the pick and the open card by their numbers, which a new prompt at the top leaves where they are
@@ -63,44 +62,34 @@ export function PromptsList({ turns, loading, live, usage, machineId, paneId, se
   };
   const liveTokens = live?.progress?.tokens;
   const output = totalOutput(oldest, live ? { seconds: null, tokens: liveTokens } : null);
-  const close = () => setShown(false);
   return (
-    <>
-      {sheet && <div className="prompts-scrim" aria-hidden onClick={close} />}
-      <aside className={`prompts${sheet ? " is-sheet" : ""}`} aria-label={t("Prompts")}>
-        <div className="prompts-head">
-          <span className="prompts-title">{t("Prompts")}</span>
-          {cards.length > 0 && <span className="badge quiet">{tn(cards.length, "{n} prompt", "{n} prompts")}</span>}
-          <span className="prompts-meta">{[output ? `↓ ${tokFine(output)}` : "", usage?.context ? t("context {n}", { n: tokFine(usage.context) }) : ""].filter(Boolean).join(" · ")}</span>
-          <Tip text={t("Close the prompts list")}>
-            <button type="button" className="icon-btn sm" aria-label={t("Close the prompts list")} onClick={close}>
-              <Icon name="x" size={14} />
-            </button>
-          </Tip>
-        </div>
-        {cards.length === 0 ? (
-          <div className="empty prompts-empty">{loading ? t("Loading…") : t("No prompts yet.")}</div>
-        ) : (
-          <ol className="prompts-list" onKeyDown={onKey}>
-            {cards.map((card, i) => (
-              <Card
-                key={card.id || card.n}
-                card={card}
-                live={i === 0 ? live : null}
-                picked={i === at}
-                open={walked.open === i}
-                first={i === 0}
-                last={i === cards.length - 1}
-                dir={dir}
-                onOpenFile={onOpenFile}
-                headRef={(el) => (heads.current[i] = el)}
-                onPick={() => choose({ at: i, open: walked.open === i ? null : i })}
-              />
-            ))}
-          </ol>
-        )}
-      </aside>
-    </>
+    <div className="prompts">
+      <div className="prompts-head">
+        {cards.length > 0 && <span className="badge quiet">{tn(cards.length, "{n} prompt", "{n} prompts")}</span>}
+        <span className="prompts-meta">{[output ? `↓ ${tokFine(output)}` : "", usage?.context ? t("context {n}", { n: tokFine(usage.context) }) : ""].filter(Boolean).join(" · ")}</span>
+      </div>
+      {cards.length === 0 ? (
+        <div className="empty prompts-empty">{loading ? t("Loading…") : t("No prompts yet.")}</div>
+      ) : (
+        <ol className="prompts-list" onKeyDown={onKey}>
+          {cards.map((card, i) => (
+            <Card
+              key={card.id || card.n}
+              card={card}
+              live={i === 0 ? live : null}
+              picked={i === at}
+              open={walked.open === i}
+              first={i === 0}
+              last={i === cards.length - 1}
+              dir={dir}
+              onOpenFile={onOpenFile}
+              headRef={(el) => (heads.current[i] = el)}
+              onPick={() => choose({ at: i, open: walked.open === i ? null : i })}
+            />
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -190,4 +179,3 @@ function Opened({ card, live, dir, onOpenFile }: { card: PromptCard; live: boole
     </div>
   );
 }
-

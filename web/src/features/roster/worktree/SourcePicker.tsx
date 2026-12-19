@@ -4,7 +4,7 @@
 import type { KeyboardEvent, RefObject } from "react";
 import { Icon, Select, Tip, type IconName } from "@/ui";
 import { t, tc } from "@/lib/i18n";
-import { MODES, type Item, type Mode } from "./sources";
+import { MODES, type EmptyList, type Item, type Mode } from "./sources";
 
 const MODE_WORDS: Record<Mode, { label: string; icon: IconName; hint: string }> = {
   branch: { label: "Branch", icon: "git-branch", hint: "Filter branches, including ones only on origin" },
@@ -48,14 +48,15 @@ export function SourceTabs({ mode, onMode, bases, base, onBase, showBase, fetchi
   );
 }
 
-export function SourceList({ mode, query, onQuery, rows, at, onPick, empty, field, onKey }: {
+export function SourceList({ mode, query, onQuery, rows, at, onPick, empty, onEmptyAction, field, onKey }: {
   mode: Mode;
   query: string;
   onQuery: (q: string) => void;
   rows: Item[];
   at: number;
   onPick: (i: number) => void;
-  empty: string;
+  empty: EmptyList;
+  onEmptyAction: (action: "clear" | "new") => void;
   field: RefObject<HTMLInputElement | null>;
   onKey: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
@@ -88,7 +89,16 @@ export function SourceList({ mode, query, onQuery, rows, at, onPick, empty, fiel
             <span className={`nw-tag tone-${row.tag.toLowerCase()}`}>{tc("worktree-tag", row.tag)}</span>
           </button>
         ))}
-        {rows.length === 0 && <p className="nw-empty">{empty}</p>}
+        {rows.length === 0 && (
+          <div className="nw-empty">
+            <p>{empty.words}</p>
+            {empty.action && (
+              <button type="button" className="linkish" onClick={() => onEmptyAction(empty.action!)}>
+                {empty.action === "clear" ? t("Clear the search") : t("Start a new branch instead")}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

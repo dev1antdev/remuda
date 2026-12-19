@@ -36,9 +36,19 @@ type Service struct {
 	// Typed hears what a sleep types into a pane — an agent's exit, or an Esc as a key — for the activity; nil hears none.
 	// The agents leave side by side, so it is called from several goroutines at once.
 	Typed func(machineID, paneID, text string, keys bool)
+	// Answered is the model of the last response the meter read of the pane's conversation; nil reads as none.
+	Answered func(machineID, paneID, session string) string
+	// Note records what a wake left out, in the activity; nil logs only.
+	Note func(machineID, title, body string)
 
-	mu    sync.Mutex
-	doing map[string]string // machine|workspace → "sleep" | "wake" while one runs
+	// Idle is what the sweep that puts idle agents to sleep reads, wired in internal/app; every field is required.
+	Idle Idle
+
+	mu         sync.Mutex
+	doing      map[string]string    // machine|workspace → "sleep" | "wake" while one runs
+	viewed     map[string]time.Time // machine|pane → when a viewer kept it awake
+	sweeping   bool
+	idleWarned bool
 }
 
 // ErrNotAsleep is a wake of a workspace that is awake.
@@ -103,8 +113,9 @@ func (s *Service) release(machineID, workspaceID string) {
 }
 
 // Plan is what a sleep of the workspace would record: every agent remuda can bring back on a session, with the ones
-// still at work or asking; the agents with no session to resume are left running, named in left.
-func Plan(snap *coreapi.Snapshot, workspaceID string) (w Workspace, busy []Busy, left []string, err error) {
+// still at work or asking; the agents with no session to resume are left running, named in left. answered is the
+// meter's model of the pane's conversation, nil for none.
+func Plan(snap *coreapi.Snapshot, workspaceID string, answered func(paneID, session string) string) (w Workspace, busy []Busy, left []string, err error) {
 	ws := snap.Workspace(workspaceID)
 	if ws == nil {
 		return Workspace{}, nil, nil, ErrNoWorkspace
@@ -124,22 +135,34 @@ func Plan(snap *coreapi.Snapshot, workspaceID string) (w Workspace, busy []Busy,
 			left = append(left, fmt.Sprintf("%s in %s", restart.Title(p.Agent), p.PaneID))
 			continue
 		}
-		tab := tabs[p.TabID]
-		name := ""
-		if tab.Label != "" && tab.Label != strconv.Itoa(tab.Number) {
-			name = tab.Label
+		a := planAgent(tabs, p, w.Dir)
+		ans := ""
+		if answered != nil {
+			ans = answered(p.PaneID, session)
 		}
-		dir := p.Dir()
-		if dir == "" {
-			dir = w.Dir
-		}
-		w.Agents = append(w.Agents, Agent{Pane: p.PaneID, Tab: p.TabID, TabName: name, Kind: p.Agent, Session: session, Dir: dir, Title: p.DisplayTitle()})
+		a.Launch = restart.LaunchOf(p, ans)
+		w.Agents = append(w.Agents, a)
 		if p.AgentStatus == coreapi.StatusWorking || p.AgentStatus == coreapi.StatusBlocked {
 			busy = append(busy, Busy{Pane: p.PaneID, Agent: p.Agent, Status: p.AgentStatus})
 		}
 	}
 	sort.Slice(w.Agents, func(i, j int) bool { return w.Agents[i].Pane < w.Agents[j].Pane })
 	return w, busy, left, nil
+}
+
+// planAgent is the record of one agent pane of a workspace: its kind and session, its tab (by its own name when the
+// person gave it one), its folder (its own, else the workspace's) and its title.
+func planAgent(tabs map[string]coreapi.TabInfo, p *coreapi.PaneInfo, wsDir string) Agent {
+	tab := tabs[p.TabID]
+	name := ""
+	if tab.Label != "" && tab.Label != strconv.Itoa(tab.Number) {
+		name = tab.Label
+	}
+	dir := p.Dir()
+	if dir == "" {
+		dir = wsDir
+	}
+	return Agent{Pane: p.PaneID, Tab: p.TabID, TabName: name, Kind: p.Agent, Session: restart.SessionOf(p), Dir: dir, Title: p.DisplayTitle()}
 }
 
 // Sleep puts a workspace of the machine to sleep: its agents recorded at once, so the roster says asleep, then each
@@ -156,7 +179,13 @@ func (s *Service) Sleep(mc *machines.Machine, workspaceID string, anyway bool) (
 	if err != nil {
 		return Started{}, err
 	}
-	w, busy, left, err := Plan(snap, workspaceID)
+	answered := func(paneID, session string) string {
+		if s.Answered == nil {
+			return ""
+		}
+		return s.Answered(mc.ID(), paneID, session)
+	}
+	w, busy, left, err := Plan(snap, workspaceID, answered)
 	if err != nil {
 		return Started{}, err
 	}
@@ -179,7 +208,10 @@ func (s *Service) Sleep(mc *machines.Machine, workspaceID string, anyway bool) (
 	}
 	var lines []string
 	for _, a := range w.Agents {
-		lines = append(lines, fmt.Sprintf("%s in %s   (%s)", restart.Title(a.Kind), a.Pane, restart.Resume(a.Kind, a.Session)))
+		lines = append(lines, fmt.Sprintf("%s in %s   (%s)", restart.Title(a.Kind), a.Pane, restart.ResumeLine(a.Kind, a.Session, a.Launch)))
+		if nc := restart.NotCarried(a.Kind, a.Launch); nc != "" {
+			lines = append(lines, "  ! "+nc)
+		}
 	}
 	command := "# on " + mc.Label() + ", through remuda-core: each agent asked to leave with its own exit, its shell, pane and tab kept\n" + strings.Join(lines, "\n")
 	job := s.Jobs.Run(mc, "Sleep "+w.Name, command, func(say func(string)) error {

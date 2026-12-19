@@ -44,6 +44,12 @@ describe("shellRows", () => {
     expect(feed.rows).toHaveLength(MAX_ROWS);
     expect(feed.rows.every((r) => r.machine === "local")).toBe(true);
   });
+  it("sends a question with a watchdog note as an amber note whose words are the note", () => {
+    const blocked = pane("n", "claude", { state: "blocked", alert: "waiting for your answer for 15 min" });
+    const feed = shellRows([machine("local", [blocked])], DEFAULT_RADAR, NOW);
+    expect(feed.rows.map((r) => [r.pane, r.tone, r.said, r.state])).toEqual([["n", "amber", "waiting for your answer for 15 min", "blocked"]]);
+  });
+
   it("is empty on a quiet roster", () => {
     expect(shellRows([machine("local", [pane("w", "claude", { state: "working" })])], DEFAULT_RADAR, NOW)).toEqual({ rows: [], working: 1, idle: 0 });
   });

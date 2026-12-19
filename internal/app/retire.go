@@ -9,22 +9,17 @@ import (
 	"github.com/dev1antdev/remuda/internal/retire"
 	"github.com/dev1antdev/remuda/internal/schedule"
 	"github.com/dev1antdev/remuda/internal/signin"
-	"github.com/dev1antdev/remuda/internal/tasks"
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
 )
 
 // retirements is what the roster says is set to a model or mode being retired, with its view of the world: the
-// recipes, the agent schedules and the projects' agents, every agent pane's meter, and Claude Code's defaults on each
+// recipes, the agent schedules, every agent pane's meter, and Claude Code's defaults on each
 // machine of the fleet as its vitals read them.
-func retirements(cookbook *recipes.Store, schedules *schedule.Store, store *tasks.Store, fleet *machines.Manager, watcher *watch.Watcher, meter *usage.Tracker, vitals *health.Collector) *retire.Service {
+func retirements(cookbook *recipes.Store, schedules *schedule.Store, fleet *machines.Manager, watcher *watch.Watcher, meter *usage.Tracker, vitals *health.Collector) *retire.Service {
 	return &retire.Service{
 		Settings: func() []retire.Setting {
-			settings := append(retire.Recipes(cookbook.List()), retire.Schedules(schedules.List())...)
-			if projects, err := store.Projects(); err == nil {
-				settings = append(settings, retire.Projects(projects)...)
-			}
-			return settings
+			return append(retire.Recipes(cookbook.List()), retire.Schedules(schedules.List())...)
 		},
 		Panes: func() []retire.Pane {
 			var panes []retire.Pane

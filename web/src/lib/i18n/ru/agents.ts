@@ -47,6 +47,8 @@ export const agents: Dictionary = {
   "Hide workspaces": "Скрыть пространства",
   Home: "Домой",
   "List shell panes too": "Показывать и панели с shell",
+  "Show the prompt cache countdown": "Показывать отсчёт кэша промптов",
+  "An estimate of when an idle Claude agent's prompt cache runs out: a prompt after that costs more": "Оценка того, когда у простаивающего агента Claude истечёт кэш промптов: промпт после этого обойдётся дороже",
   Load: "Нагрузка",
   "Loading…": "Загрузка…",
   Machine: "Машина",

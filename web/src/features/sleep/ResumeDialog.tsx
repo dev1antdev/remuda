@@ -51,7 +51,7 @@ export default function ResumeDialog({ machineId, onClose }: { machineId: string
   const flipAuto = async (on: boolean) => {
     setFailure("");
     try {
-      const saved = await saveSleepSettings({ ...(settings.data ?? { wake_on_open: false, resume_automatically: false }), resume_automatically: on });
+      const saved = await saveSleepSettings({ ...(settings.data ?? { wake_on_open: false, resume_automatically: false, idle_minutes: 0 }), resume_automatically: on });
       settings.mutate(() => saved);
     } catch (e) {
       setFailure(errMsg(e));
@@ -85,12 +85,13 @@ export default function ResumeDialog({ machineId, onClose }: { machineId: string
                     <code className="resume-command">{commandLine(chat, !!hidden)}</code>
                   </span>
                 </label>
+                {chat.warning && <Notice tone="warn">{chat.warning}</Notice>}
               </li>
             );
           })}
         </ul>
       )}
-      <p className="modal-hint">{t("Each agent comes back with its own resume command; a model or arguments it was started with are not carried over, since the core does not keep them.")}</p>
+      <p className="modal-hint">{t("Each agent comes back with the model and the arguments it ran with, as far as remuda knows them to be safe; what it leaves out is named under the chat.")}</p>
       <label className="check-row resume-auto">
         <input type="checkbox" checked={!!settings.data?.resume_automatically} disabled={!settings.data} onChange={(e) => void flipAuto(e.target.checked)} />
         <span>{t("Resume automatically next time")}</span>

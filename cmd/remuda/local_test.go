@@ -17,6 +17,8 @@ func TestOpenScriptKeepsTheAddressAString(t *testing.T) {
 		`http://x/?token=a"b`:                `open location "http://x/?token=a\"b"` + "\n",
 		`http://x/" & (do shell script "x")`: `open location "http://x/\" & (do shell script \"x\")"` + "\n",
 		`http://x/\`:                         `open location "http://x/\\"` + "\n",
+		"http://x/a\nb\r\tc":                 `open location "http://x/a\nb\r\tc"` + "\n",
+		"http://x/a\x01b":                    `open location "http://x/ab"` + "\n",
 	} {
 		if got := openScript(page); got != want {
 			t.Errorf("openScript(%q) = %q, want %q", page, got, want)

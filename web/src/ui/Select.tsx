@@ -21,12 +21,13 @@ const MIN_WIDTH = 180;
 const MAX_HEIGHT = 320;
 const EDGE = 8; // the list stays this far from the viewport's edge
 
-export default function Select<T extends string | number>({ value, options, onChange, className, placeholder }: {
+export default function Select<T extends string | number>({ value, options, onChange, className, placeholder, label }: {
   value: T;
   options: Option<T>[];
   onChange: (v: T) => void;
   className?: string;
   placeholder?: string;
+  label?: string; // what the control is for, spoken with the chosen option as its accessible name
 }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number; w: number; up: boolean; maxH: number } | null>(null);
@@ -109,6 +110,7 @@ export default function Select<T extends string | number>({ value, options, onCh
         ref={btn}
         type="button"
         className={`sel${open ? " open" : ""}${className ? ` ${className}` : ""}`}
+        aria-label={label ? `${label}: ${chosen ? chosen.label : (placeholder ?? "—")}` : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}

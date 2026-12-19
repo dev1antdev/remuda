@@ -3,9 +3,10 @@
 remuda is a Go server with an embedded React SPA: a browser and phone
 cockpit for the AI coding agents that **remuda-core** runs on the user's
 machines. This file is *how to work here*, for any agent. `CLAUDE.md` is
-the record of *what lives where and why* — every package, every
-invariant — read its bullet before touching a package and change the
-bullet when you change the behaviour. `README.md` is the user story.
+the record of *what lives where and why*: the root has the map and the
+invariants; each folder's `CLAUDE.md` has what lives there and why — read
+it before touching the folder and change it when you change the
+behaviour. `README.md` is the user story.
 
 ## Build and check
 
@@ -18,12 +19,12 @@ once after cloning and after every change under `web/`.
 | Build the SPA (before any Go compile) | `make web` |
 | One binary with the SPA inside | `make build` → `bin/remuda` |
 | Develop | `make server` (API on :7317) and `make dev` (Vite on :5173, proxies `/api` and `/ws`) |
-| Go checks | `gofmt -l ./cmd ./internal` (must print nothing), `go vet ./...`, `GOOS=windows GOARCH=amd64 go vet ./...` (remuda.exe, the helper on a Windows PC), `go test ./...` |
+| Go checks | `gofmt -l ./cmd ./internal` (must print nothing), `go vet ./...`, `GOOS=windows GOARCH=amd64 go vet ./...` (remuda.exe, the helper on a Windows PC), `go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...` and `go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./...` (both must print nothing), `go test ./...` |
 | TypeScript check | `make typecheck` (`tsc --noEmit` + `go vet`) |
 | The page's unit tests (Vitest on the pure modules) | `make webtest` (`npm test` in `web/`; `make test` runs it too) |
 | Everything, as CI does (`.github/workflows/ci.yml`) | `make test && make typecheck`, or `docker build --target test .` |
 | The dialling guard: a stub `remuda-core` first on PATH logs every call and fails; a non-empty log must fail the run | `stub=$(mktemp -d) && printf '#!/bin/sh\necho "$*" >> "%s/calls"\nexit 1\n' "$stub" > "$stub/remuda-core" && chmod +x "$stub/remuda-core" && RC_BIN=$(command -v remuda-core) PATH=$stub:$PATH go test ./internal/machines/ ./internal/server/ ./internal/watch/ ./internal/app/ ./internal/restart/ ./internal/sleep/ ./internal/code/ ./internal/updates/ ./internal/triggers/ ./internal/core/ && test ! -s "$stub/calls"` — a package that dials a core belongs on that list, and the last check is what CI does |
-| The end-to-end smoke and the display checks: a throwaway remuda-core, a remuda of its own, headless Chrome, every screen at a desk's and a phone's width in English and Russian (`scripts/e2e.sh`, `e2e/smoke.mjs`, `e2e/display.mjs`) | `make e2e` (needs remuda-core, node and Chrome; nothing of yours is touched; `E2E_DISPLAY_PASSES=desk-en` for one pass, `E2E_SMOKE_ONLY=1` for the smoke alone) |
+| The end-to-end smoke and the display checks: a throwaway remuda-core, a remuda of its own, headless Chrome, every screen at a desk's and a phone's width in English and Russian, and the words of the header, notices, code paths and badges at 4.5:1 on what is really behind them (`scripts/e2e.sh`, `e2e/smoke.mjs`, `e2e/display.mjs`) | `make e2e` (needs remuda-core, node and Chrome; nothing of yours is touched; `E2E_DISPLAY_PASSES=desk-en` for one pass, `E2E_SMOKE_ONLY=1` for the smoke alone) |
 | A pull request | against `release`: `gh pr create --base release` |
 | A release | `git checkout main && git merge --ff-only release && git tag -a vX.Y.Z -m 'remuda X.Y.Z' && make publish` — the Release workflow builds and publishes it |
 | Binaries for every host | `make release`; `make deploy HOST=<ssh host>` |
@@ -54,7 +55,7 @@ side runs Vitest on its pure modules, a `*.test.ts` beside each (`lib/`,
 nothing under test touches the DOM, and a piece that would is split so
 the logic sits in a module without React.
 
-**Done means**: gofmt clean, `go vet`, `go test`, `tsc` and `npm test` all pass, and
+**Done means**: gofmt clean, `go vet`, staticcheck and deadcode silent, `go test`, `tsc` and `npm test` all pass, and
 for anything a person sees, `make build && ./bin/remuda` and a look in
 the browser. Nothing is done on compile alone. In Claude Code, `/verify`
 runs the whole list.
@@ -73,29 +74,26 @@ not style.
   presses it, behind a confirm naming what stops — never from a schedule,
   a queue, a trigger, an agent's key, a viewer link (403) or a scratch
   instance.
-- **`~/.claude` is read-only.** Transcripts are parsed, never written; the
+- **`~/.claude` is read-only.** Transcripts are parsed, never written; its
+  `.credentials.json` is only read (never refreshed, moved or logged); the
   one write is `remuda statusline install`, which puts the wrapper before
-  the status line in `settings.json` only when the person runs it or
-  presses Run on its Updates row (a backup kept in remuda's state dir,
-  `internal/limits`), and a test of it runs in a temp HOME only.
+  the status line in `settings.json` only when the person runs it by hand
+  (a backup kept in remuda's state dir, `internal/limits`), and a test of
+  it runs in a temp HOME only.
   Input reaches an agent only through the core — the adapter's `AgentPrompt`
   (the core's `terminal.send`), for a message
   naming a picture with the Enter `sessions/settle.go` adds after it —
   serialized per pane by `sessions.Input`. What is
   written for an agent is never typed into a pane without one. Never queue, retry or auto-send what a person typed. The
-  exceptions are the restart after an update the person ran (CLAUDE.md,
-  `internal/restart`), the "continue" a person booked for after a plan
-  limit's reset (`internal/limits`), and a project's queue and pipeline
-  once the person switched them on (`internal/tasks`: queue.go,
-  pipeline.go) — prompts the person configured, like an agent schedule's,
-  for cards the person put in the Queued column; an agent's key can
-  neither queue a card, start an agent on one, rewrite the title,
-  description or fields of a card in the Queued column or a running
-  pipeline, move such a card to another project, delete a card, nor change or delete a project, its columns,
-  its fields or its agents, and no task lands in the Queued column by
-  itself; and, on remuda-core, a send the core refused untyped
-  (`status_mismatch`) goes once more in the same request, only to the
-  same agent under the same pid (`core.Adapter.sendTo`).
+  exceptions are the restart after an update the person ran (`internal/restart/CLAUDE.md`), the "continue" a person booked for after a plan
+  limit's reset (`internal/limits`), an agent schedule's prompt the person
+  configured (`internal/schedule`), and, on remuda-core, a send the core
+  refused untyped (`status_mismatch`) goes once more in the same request,
+  only to the same agent under the same pid (`core.Adapter.sendTo`). One more:
+  an idle Claude Code's own `/exit`, one attempt under a 10 s deadline and
+  nothing else, once the person chose **Put an idle agent to sleep after**,
+  only when it finished, nobody attends it and nothing is pending or running
+  for it (`internal/sleep/idle.go`).
 - **Never `--takeover`.** herdr allows one attached client per terminal;
   stealing the slot is the person's call only, never remuda's.
 - **A test never stops the person's runtime, herdr or core.** A `Server`
@@ -141,9 +139,19 @@ not style.
 - **Nothing phones home** but the version checks (npm registry, GitHub
   releases; off with `-no-version-check`), a site's favicon or a
   GitHub owner's avatar, each fetched once only when the person asks for
-  it in the icon dialog (`internal/icons`), and the person's own Jira site
+  it in the icon dialog (`internal/icons`), the person's own Jira site
   once they set it in Settings (`internal/jira`: the issues their work
-  names, read only while a page is open). No sudo anywhere. remuda writes into a project
+  names **and the issues the Jira mode lists, at the person's look**, read
+  only while a page is open), and each machine's plan limits (the person's
+  decision of 2026-12-18, `internal/limits`): `remuda limits` on that
+  machine asks `api.anthropic.com/api/oauth/usage` with Claude Code's own
+  sign-in (its Keychain item or `~/.claude/.credentials.json`),
+  `opencode.ai/zen/go/v1/usage` with the OpenCode Go key in opencode's
+  database, and Codex through `codex app-server`, which asks its own
+  backend — every 5 minutes a machine. The credentials are read on their
+  machine only, never written, refreshed, logged, put on a command line or
+  sent anywhere but their own provider. Only percentages, resets, a plan's
+  name and a spend limit's amounts leave the machine. No sudo anywhere. remuda writes into a project
   only at the person's word, in four ways: the uploads folder `<pane dir>/.remuda/uploads`; into a
   worktree remuda itself just made, the ignored files the repository's own
   `.worktreeinclude` lists, copied from its main checkout — never a tracked
@@ -210,8 +218,12 @@ not style.
 
 - **Go 1.27, standard library first.** `net/http` method patterns
   (`"GET /api/x"`), no framework. Errors go out through `httpErr` /
-  `rpcErr`, JSON through `decode` / `writeJSON`. `go vet` is the linter,
-  gofmt the formatter (a hook runs it in Claude Code). Tabs.
+  `rpcErr`, JSON through `decode` / `writeJSON`. `go vet` and staticcheck are
+  the linters (`staticcheck.conf`: ST1005 off — errors are shown to the person
+  as they are and begin with proper nouns); `deadcode -test ./...` prints
+  nothing. A finding is fixed, and suppressed only through `//lint:ignore
+  CHECK reason`, as `internal/timelapse/store.go` does for SA2001. gofmt the
+  formatter (a hook runs it in Claude Code). Tabs.
 - **TypeScript, React 19 function components**, 2-space indent, double
   quotes, semicolons. Dependencies are react, react-dom, xterm with its
   search addon (`@xterm/addon-search`, the find over the terminal's
@@ -244,7 +256,7 @@ not style.
 - **Contexts, one port, one adapter.** `internal/server` is the HTTP
   adapter and holds no logic: a handler reads the request, asks one
   service and writes the answer; the use case lives in its context
-  package (`sessions`, `chat`, `review`, `updates`, `tasks`, …). A package
+  package (`sessions`, `chat`, `review`, `updates`, `jira`, …). A package
   that only runs scripts on a machine takes a `shell.Host`, never a
   `*machines.Machine`, and builds its scripts with `internal/script`. A
   package that asks a machine takes the `coreapi.API` and `coreapi.Terminals`
@@ -259,16 +271,23 @@ not style.
   `features/<name>/` (one folder per lens or panel: its server calls in
   its own `api.ts`, its pure logic in modules with tests beside them, its
   screen in pieces), `app/` (the shell: the store, the URL, the header,
-  the pane area, the overlays). A dependency points down that list; a
-  feature never imports another feature's screens; `app/` is the only
-  place that composes them. The terminal is an engine outside React
-  (`features/terminal/engine/`) with `Terminal.tsx` as its mount.
+  the pane area, the overlays). The layers point one way: `lib/` takes
+  nothing from above; `ui/` takes `lib/`, `ui/` and `features/files/target`;
+  a feature takes `lib/`, `ui/`, its own files, other features' pure
+  modules, the page state from `app/` (`store`, `act`, `current`, `theme`,
+  `lang`, `openLens`, `nextKey`, `escape`) and the feature components
+  `web/src/app/layers.test.ts` lists with a reason; `app/` and
+  `features/settings/` compose screens. That test fails on an import
+  outside the rule and on a listed piece no longer used. The terminal is
+  an engine outside React (`features/terminal/engine/`) with
+  `Terminal.tsx` as its mount.
 - **Commit messages are one plain sentence** about what changed for the
   person, not a list of files: *"Chats follow an agent update: restarted
   with their sessions resumed"*, *"Machines can be renamed, the local one
   too"*.
-- **Docs move with the code.** A behaviour change edits the matching
-  bullet in `CLAUDE.md` in the same commit; a user-facing one touches
+- **Docs move with the code.** A behaviour change edits the folder's
+  `CLAUDE.md` in the same commit (a new package gets one, and a line in
+  the root map); a user-facing one touches
   `README.md` too; one that changes how the page looks or speaks — a
   token, a component family, a rule of words or layout — edits
   `docs/design.md` (`web/src/lib/designDoc.test.ts` fails on a token or
@@ -294,7 +313,7 @@ not style.
 | The terminal lens: keys, selection, mouse | `web/src/features/terminal/engine/` (the terminal outside React), `Terminal.tsx`, `KeyBar.tsx` |
 | The Changes lens (review) | `internal/review/`, `web/src/features/review/` |
 | The Git lens: the commit graph, git's writes at the person's press | `internal/gitgraph/`, `internal/gitops/`, `web/src/features/git/` |
-| Tasks mode | `internal/tasks/` (`start.go` starts an agent on a task), `web/src/features/tasks/` |
+| The Jira mode (read-only issues, an agent started on one) | `internal/jira/`, `internal/server/jira.go`, `web/src/features/jira/` |
 | Updates and the restarts after them | `internal/updates/`, `internal/health/`, `internal/jobs/`, `internal/restart/`, `web/src/features/updates/Updates.tsx` |
 | Installing and uninstalling: the installer, setup, the service, code-server | `internal/setup/` (the scripts in `scripts/`, embedded), `cmd/remuda/main.go` for the commands |
 | The look | `docs/design.md` (the rules), `web/src/styles.css`, `web/src/ui/` |

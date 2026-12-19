@@ -35,12 +35,13 @@ import (
 	"github.com/dev1antdev/remuda/internal/limits"
 	"github.com/dev1antdev/remuda/internal/live"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/notequeue"
 	"github.com/dev1antdev/remuda/internal/notes"
 	"github.com/dev1antdev/remuda/internal/opinion"
-	"github.com/dev1antdev/remuda/internal/placement"
 	"github.com/dev1antdev/remuda/internal/ports"
 	"github.com/dev1antdev/remuda/internal/prefs"
 	"github.com/dev1antdev/remuda/internal/preview"
+	"github.com/dev1antdev/remuda/internal/progress"
 	"github.com/dev1antdev/remuda/internal/prstatus"
 	"github.com/dev1antdev/remuda/internal/push"
 	"github.com/dev1antdev/remuda/internal/quick"
@@ -51,20 +52,20 @@ import (
 	"github.com/dev1antdev/remuda/internal/resources"
 	"github.com/dev1antdev/remuda/internal/restart"
 	"github.com/dev1antdev/remuda/internal/review"
+	"github.com/dev1antdev/remuda/internal/roster"
 	"github.com/dev1antdev/remuda/internal/said"
 	"github.com/dev1antdev/remuda/internal/schedule"
-	"github.com/dev1antdev/remuda/internal/scorecard"
 	"github.com/dev1antdev/remuda/internal/scratch"
+	"github.com/dev1antdev/remuda/internal/search"
 	"github.com/dev1antdev/remuda/internal/sent"
 	"github.com/dev1antdev/remuda/internal/server"
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/setup"
 	"github.com/dev1antdev/remuda/internal/shell"
 	"github.com/dev1antdev/remuda/internal/signin"
-	"github.com/dev1antdev/remuda/internal/skillshare"
+	"github.com/dev1antdev/remuda/internal/sleep"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/subagents"
-	"github.com/dev1antdev/remuda/internal/tasks"
 	"github.com/dev1antdev/remuda/internal/timelapse"
 	"github.com/dev1antdev/remuda/internal/transcript"
 	"github.com/dev1antdev/remuda/internal/triggers"
@@ -73,6 +74,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/usage"
 	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/watchdog"
+	"github.com/dev1antdev/remuda/internal/worktrees"
 	"github.com/dev1antdev/remuda/web"
 )
 
@@ -99,11 +101,6 @@ type Options struct {
 
 // Run builds remuda and serves until ctx ends.
 func Run(ctx context.Context, o Options) error {
-	// a cockpit on a port skillshare's dashboards are opened on would share that origin with a dashboard: the browser
-	// keeps a cookie by host, not by port, and a worker by origin (internal/skillshare)
-	if skillshare.CockpitPortInRange(o.Addr) {
-		return fmt.Errorf("this cockpit cannot listen on %s: the ports of %d–%d are kept for skillshare's dashboards", o.Addr, skillshare.CockpitPorts()[0], skillshare.CockpitPorts()[len(skillshare.CockpitPorts())-1])
-	}
 	if o.Server {
 		log.Print("serving the page only (-server): this machine is none of the cockpit's; its remuda-core is neither asked nor kept")
 	} else {
@@ -120,20 +117,22 @@ func Run(ctx context.Context, o Options) error {
 	} else {
 		defer release()
 	}
+	// the person's tasks live in Jira now: the list this remuda kept is removed, once, before anything reads the dir
+	dropTaskList(o.Dir)
 
 	bus := events.NewBus()
 	keys, err := auth.OpenKeys(o.Dir)
 	if err != nil {
 		return err
 	}
-	// the door: every machine's agents reach the task list here with a tasks-only key, the machine's own when it still passes
+	// the door: every machine's agents read the roster and a recap here with an agent's key, the machine's own when it still passes
 	var door *machines.Door
 	if o.Door {
-		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(name, have string) (string, error) {
-			if _, ok := keys.Check(have); ok {
+		door = &machines.Door{LocalPort: auth.PortOf(o.Addr), Key: func(machine, name, have string) (string, error) {
+			if rec, ok := keys.Check(have); ok && rec.Machine == machine {
 				return have, nil
 			}
-			key, _, err := keys.Mint(name)
+			key, _, err := keys.Mint(machine, name)
 			return key, err
 		}}
 	} else {
@@ -144,7 +143,7 @@ func Run(ctx context.Context, o Options) error {
 	fleet.SetServer(o.Server)
 	defer fleet.Close()
 	if local, err := fleet.Get(machines.LocalID); err == nil && o.Door && !o.Server {
-		if err := auth.EnsureDoor(o.Dir, keys, local.Label(), auth.LoopbackURL(o.Addr)); err != nil {
+		if err := auth.EnsureDoor(o.Dir, keys, local.ID(), local.Label(), auth.LoopbackURL(o.Addr)); err != nil {
 			log.Printf("WARNING: %v; the agents on this machine cannot reach the tasks", err)
 		}
 	}
@@ -157,29 +156,49 @@ func Run(ctx context.Context, o Options) error {
 		return err
 	}
 	activity := feed.New(o.Dir)
-	taskStore, err := tasks.Open(o.Dir)
-	if err != nil {
-		return fmt.Errorf("tasks: %w", err)
-	}
-	defer taskStore.Close()
-
 	watcher := watch.New(fleet, bus)
 	shells := scratch.Open(o.Dir) // the floating terminal's shell on each machine
 	ownWorkspace := func(machineID, workspaceID string) bool {
 		return shells.Is(machineID, workspaceID) || shells.Ended(machineID, workspaceID)
 	}
 	ownMark := func(machineID, paneID string) *bool { // nil for a pane the last snapshot does not know
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return nil
-		}
-		pane := snap.Pane(paneID)
+		pane, _ := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return nil
 		}
 		return new(ownWorkspace(machineID, pane.WorkspaceID))
 	}
 	activity.Own = ownMark
+	// what the last snapshot says of a request's pane: the page's hint alone, never a deletion
+	activity.Standing = func(machineID, paneID string) feed.Standing {
+		mc, err := fleet.Get(machineID)
+		if err != nil {
+			return feed.Standing{}
+		}
+		if state, _ := mc.State(); state != machines.StateConnected {
+			return feed.Standing{InFleet: true}
+		}
+		snap, err := watcher.Snapshot(machineID)
+		if snap == nil || err != nil {
+			return feed.Standing{InFleet: true}
+		}
+		pane := snap.Pane(paneID)
+		if pane == nil {
+			return feed.Standing{InFleet: true, Seen: true}
+		}
+		return feed.Standing{InFleet: true, Seen: true, Open: true, Asking: pane.AgentStatus == coreapi.StatusBlocked, Unknown: pane.Agent != "" && pane.AgentStatus == coreapi.StatusUnknown}
+	}
+	// asked of the core itself before a request is cleared: the mirror a snapshot is built from may lag
+	activity.StillAsks = func(machineID, paneID string) bool {
+		if _, err := fleet.Get(machineID); err != nil {
+			return false
+		}
+		_, client, _, err := fleet.Ready(machineID)
+		if err != nil {
+			return true
+		}
+		return feed.StillAsksOf(client.AgentNow(paneID))
+	}
 	chats := &chat.Service{Machines: fleet, Watch: watcher}
 	var srv *server.Server // named here: the live hub fingerprints the roster as the server serves it
 	hub := live.New(live.Inputs{
@@ -187,6 +206,8 @@ func Run(ctx context.Context, o Options) error {
 		Version:     chats.ConversationVersion,
 		Remote:      func(id string) bool { mc, err := fleet.Get(id); return err == nil && !mc.Local() },
 	})
+	noteQueue := notequeue.Open(o.Dir)
+	noteQueue.OnChange = hub.QueueChanged
 	defer hub.Close()
 	defer pushSvc.Sockets.Close() // the Mac app's alert stream ends with "remuda is stopping", as the page's events do
 	pushSvc.OnAlert = func(p push.Payload) {
@@ -195,11 +216,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	// a muted workspace: the pane's folder from the watcher's last snapshot, for the push service's silence check
 	pushSvc.Folder = func(machineID, paneID string) string {
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return ""
-		}
-		pane := snap.Pane(paneID)
+		pane, snap := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return ""
 		}
@@ -211,11 +228,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	// a question push carries the dialog's choices as buttons, read off the pane's screen as the push goes out
 	pushSvc.Question = func(machineID, paneID string) (push.Asked, bool) {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return push.Asked{}, false
-		}
-		client, _, err := mc.Ready()
+		_, client, _, err := fleet.Ready(machineID)
 		if err != nil {
 			return push.Asked{}, false
 		}
@@ -266,11 +279,7 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.MachineRemoved) { githubIssues.Forget(e.Machine) })
 	// how many subagents each Claude Code pane's live conversation runs, read while a page reads the roster, for the sidebar's tree
 	subagentCounts := subagents.New(chats.RecentSubagents, func(machineID string) bool {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return false
-		}
-		_, _, err = mc.Ready()
+		_, _, _, err := fleet.Ready(machineID)
 		return err == nil
 	})
 	subagentCounts.OnChange = hub.RosterChanged
@@ -279,11 +288,7 @@ func Run(ctx context.Context, o Options) error {
 	// turn written once it ends; the turns still going are written as stopped when remuda stops
 	recorder := timelapse.Open(o.Dir, timelapse.Inputs{
 		Screen: func(machineID, paneID string) (string, error) {
-			mc, err := fleet.Get(machineID)
-			if err != nil {
-				return "", err
-			}
-			client, _, err := mc.Ready()
+			_, client, _, err := fleet.Ready(machineID)
 			if err != nil {
 				return "", err
 			}
@@ -291,7 +296,7 @@ func Run(ctx context.Context, o Options) error {
 			return screen.Text, err
 		},
 		Folder: func(machineID, dir string, ws *coreapi.WorkspaceInfo) string {
-			return server.FolderOf(ws.Worktree, reviews.Root(machineID, dir), dir)
+			return roster.FolderOf(ws.Worktree, reviews.Root(machineID, dir), dir)
 		},
 		Own: ownWorkspace,
 	})
@@ -320,11 +325,7 @@ func Run(ctx context.Context, o Options) error {
 		return opinion.Request(mc, mc.Transcripts, op)
 	}
 	opinions.Close = func(machineID, tabID, paneID string) error {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return err
-		}
-		client, _, err := mc.Ready()
+		mc, client, _, err := fleet.Ready(machineID)
 		if err != nil {
 			return err
 		}
@@ -342,11 +343,7 @@ func Run(ctx context.Context, o Options) error {
 		if opinions.Reviewer(machineID, paneID) {
 			return
 		}
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return
-		}
-		pane := snap.Pane(paneID)
+		pane, snap := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return
 		}
@@ -373,7 +370,6 @@ func Run(ctx context.Context, o Options) error {
 	input := sessions.NewInput(fleet, watcher)
 	health.PinnedCode = setup.CodeVersion
 	health.PinnedCore = setup.CoreVersion
-	health.PinnedSkillshare = setup.SkillshareVersion
 	vitals := health.New(o.Dir, fleet, o.Version, o.VersionCheck)
 	events.Subscribe(bus, func(e events.MachineRemoved) { vitals.Forget(e.Machine) })
 	// Claude Code's sign-in on each machine, read with the vitals: warned of three days before it ends, a day before, once ended
@@ -390,24 +386,21 @@ func Run(ctx context.Context, o Options) error {
 	// the chats a reboot stops: remembered here, offered back as one Resume, noted in the activity when they return
 	restarter.Memory = restart.OpenMemory(o.Dir)
 	restarter.Memory.Core = fleet.Core // a chat remembered in herdr, on a fleet moved to remuda-core, is offered to carry on there
+	answered := meter.Answered         // the model "as last used", by the session the meter read
+	restarter.Answered = answered
+	restarter.Memory.Answered = answered
 	restarter.Memory.Note = func(machineID, title, body string) {
 		activity.Add(feed.Entry{Kind: "recover", Machine: machineID, Title: title, Body: body})
 		hub.RosterChanged()
 	}
 	// what the restarts type by themselves is a quiet activity row too, like anything a device sends
 	restarter.Typed = func(machineID, paneID, text string) {
-		workspace := ""
-		if snap, err := watcher.Snapshot(machineID); err == nil && snap != nil {
-			if pane := snap.Pane(paneID); pane != nil {
-				workspace = snap.WorkspaceLabel(pane.WorkspaceID)
-			}
-		}
-		activity.Add(sent.Entry(sent.Remuda, text, false, machineID, paneID, workspace))
+		activity.Add(sent.Entry(sent.Remuda, text, false, machineID, paneID, watcher.WorkspaceLabel(machineID, paneID)))
 	}
 	// the sleep record and the restart memory's word of it are set before anything observes a snapshot: a pane's sleep
 	// state read while it is still nil would be taken for awake
 	updater := &updates.Service{Health: vitals, Jobs: runner, Restart: restarter, Watch: watcher, Machines: fleet, Scratch: o.Scratch}
-	sleeps := sleeper(o.Dir, bus, fleet, watcher, runner, input, restarter, updater, activity, hub.RosterChanged)
+	sleeps := sleeper(o.Dir, bus, fleet, watcher, runner, input, restarter, updater, activity, answered, hub.RosterChanged)
 	// the agents' subscription windows: read off every machine, warned of at 80 % and the limit, the agents stopped on
 	// one noted, and the person's bookings to continue them said when due
 	planLimits := limits.New(o.Dir)
@@ -418,11 +411,7 @@ func Run(ctx context.Context, o Options) error {
 		return limits.Hit{At: at, Text: text}, ok
 	}
 	planLimits.Pane = func(machineID, paneID string) (limits.Place, bool) {
-		snap, _ := watcher.Snapshot(machineID)
-		if snap == nil {
-			return limits.Place{}, false
-		}
-		pane := snap.Pane(paneID)
+		pane, snap := watcher.Pane(machineID, paneID)
 		if pane == nil {
 			return limits.Place{}, false
 		}
@@ -433,11 +422,7 @@ func Run(ctx context.Context, o Options) error {
 		return place, true
 	}
 	planLimits.Submit = func(machineID, paneID, text string) error {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return err
-		}
-		client, _, err := mc.Ready()
+		_, client, _, err := fleet.Ready(machineID)
 		if err != nil {
 			return err
 		}
@@ -472,7 +457,7 @@ func Run(ctx context.Context, o Options) error {
 			}
 			return mc, nil // a file written here needs no herdr
 		}
-		if _, _, err := mc.Ready(); err != nil {
+		if _, _, _, err := fleet.Ready(id); err != nil {
 			return nil, fmt.Errorf("%s is not connected: %w", mc.Label(), err)
 		}
 		return mc, nil
@@ -483,20 +468,33 @@ func Run(ctx context.Context, o Options) error {
 	recaps := &recap.Service{Chat: chats}
 	schedules := schedule.New(o.Dir, input.SubmitToFolder, pushSvc.Broadcast)
 	cookbook := recipes.New(o.Dir)
-	retiring := retirements(cookbook, schedules, taskStore, fleet, watcher, meter, vitals)
+	retiring := retirements(cookbook, schedules, fleet, watcher, meter, vitals)
 	scouts := &sessions.Launcher{Machines: fleet, Watch: watcher, Input: input, Notify: pushSvc.Broadcast}
 	// a start the plan window holds is offered on the other vendor, and run once when the person takes it
-	offers := &planOffers{limits: planLimits, vitals: vitals, recipes: cookbook, schedules: schedules}
-	planLimits.Run = offers.Run
-	// a project whose queue may use any machine: the one with room among those holding a checkout of its repository
-	placer := &fleetPlacer{fleet: fleet, watcher: watcher, vitals: vitals, limits: planLimits, budgets: budgets, remotes: placement.OpenRemotes(o.Dir)}
+	// a start the plan window holds is offered on the other vendor, and run once when the person takes it
+	planLimits.Lacks = func(machine, agent string) bool {
+		r := vitals.Report(machine)
+		return r != nil && !r.Has(agent)
+	}
+	planLimits.ModelFor = cookbook.ModelFor
+	planLimits.Run = func(off limits.Offer) (string, error) {
+		switch off.Kind {
+		case limits.OfferSchedule:
+			ran, err := schedules.RunAs(off.Schedule, schedule.Swap{Agent: off.To, Model: off.Model})
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("“%s” %s", ran.Label, ran.LastResult), nil
+		}
+		return "", errors.New("an offer of no known kind")
+	}
 	schedules.Agents = schedule.Agents{
-		Start: func(s schedule.Schedule) (schedule.Started, error) {
+		Start: func(s schedule.Schedule, delivered func(error)) (schedule.Started, error) {
 			start, err := s.Start()
 			if err != nil {
 				return schedule.Started{}, err
 			}
-			place, err := scouts.StartInFolder(s.Machine, s.Dir, s.Label, s.Agent, start, s.Prompt)
+			place, err := scouts.StartInFolder(s.Machine, s.Dir, s.Label, s.Agent, start, s.Prompt, delivered)
 			if err != nil && place.Tab != "" {
 				// the tab made for an agent that did not start is taken down with it: a schedule every ten minutes
 				// would leave a tab each time
@@ -516,10 +514,17 @@ func Run(ctx context.Context, o Options) error {
 			return answer
 		},
 		Denied: func(machine, pane string) transcript.Denials { return chats.Denied(machine, pane, "") },
-		Hold:   offers.Hold,
-		Offer:  offers.Schedule,
+		Spent:  chats.RunSpent,
+		Windows: func(machine string) bool {
+			mc, err := fleet.Get(machine)
+			return err == nil && mc.Windows()
+		},
+		Hold: func(s schedule.Schedule) string { return planLimits.HeldWhy(s.Machine, s.Agent) },
+		Offer: func(s schedule.Schedule, why string) {
+			planLimits.OfferInstead(limits.Offer{Kind: limits.OfferSchedule, Schedule: s.ID, Title: s.Label, Machine: s.Machine}, s.Agent, s.Machine, s.Dir, why)
+		},
 		Status: func(machine, pane string) string {
-			info, snap := chats.Pane(machine, pane)
+			info, snap := watcher.Pane(machine, pane)
 			switch {
 			case snap == nil:
 				return ""
@@ -529,6 +534,11 @@ func Run(ctx context.Context, o Options) error {
 			return info.AgentStatus
 		},
 	}
+
+	// the sweep that puts an idle Claude Code to sleep by itself, its workspace left awake
+	idleSleep(sleeps, fleet, watcher, tracker, chats, planLimits, schedules)
+
+	progressStore := progress.Open(o.Dir)
 
 	// who hears what
 	events.Subscribe(bus, func(e events.Snapshot) { tracker.Observe(e.Machine, e.Snap, e.At) })
@@ -552,15 +562,16 @@ func Run(ctx context.Context, o Options) error {
 	})
 	events.Subscribe(bus, restarter.Observe)
 	events.Subscribe(bus, restarter.OnSnapshot)
+	events.Subscribe(bus, func(e events.Snapshot) { progressStore.Observe(e.Machine, e.Snap, e.First) })
 	events.Subscribe(bus, func(e events.Snapshot) { hub.RosterChanged() })
 	events.Subscribe(bus, func(e events.MachineRemoved) {
 		tracker.Forget(e.Machine)
 		sayings.Forget(e.Machine)
+		progressStore.Forget(e.Machine)
 		hub.RosterChanged()
 		requests.Forget(e.Machine)
 		restarter.Memory.Forget(e.Machine)
 		planLimits.Forget(e.Machine)
-		placer.remotes.Forget(e.Machine)
 		opinions.ForgetMachine(e.Machine)
 		subagentCounts.Forget(e.Machine)
 		signins.Forget(e.Machine)
@@ -586,7 +597,7 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.Snapshot) { keepAwake.Observe(e.Machine, awake.Working(e.Snap)) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { keepAwake.Forget(e.Machine) })
 	events.Subscribe(bus, func(e events.MachineRemoved) { shells.Forget(e.Machine) })
-	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, meter, shells, pushSvc.Notify, activity)
+	sceneSet := sceneRunner(o.Dir, cookbook, fleet, watcher, input, tracker, turns.Tracker, meter, shells, sleeps.Store.HoldsPane, pushSvc.Notify, activity)
 	schedules.Scenes = sceneSchedules(sceneSet)
 
 	// a remote that stays unreachable, and one that answers again: the machines publish every move, the tracker says when it matters
@@ -618,21 +629,10 @@ func Run(ctx context.Context, o Options) error {
 		activity.Add(feed.Entry{Kind: "trigger", Machine: machineID, Pane: paneID, Title: title, Body: body})
 		hub.RosterChanged()
 	}
-	paneTriggers.MoveTask = func(machineID, paneID, column, why string) (string, bool, error) {
-		moved, err := taskStore.OnTrigger(machineID, paneID, column, why)
-		if err != nil || moved == nil {
-			return "", false, err
-		}
-		return "Task " + moved.Task.Identifier + " → " + moved.To.Title, true, nil
-	}
 	// someone looking at a pane's terminal through this remuda sees its tests fail: no push for it
 	paneTriggers.Viewed = func(machineID, paneID string) bool {
-		mc, err := fleet.Get(machineID)
-		if err != nil {
-			return false
-		}
-		_, attach, err := mc.Ready()
-		pane, _ := chats.Pane(machineID, paneID)
+		_, _, attach, err := fleet.Ready(machineID)
+		pane, _ := watcher.Pane(machineID, paneID)
 		return err == nil && pane != nil && attach.Viewers(pane.TerminalID) > 0
 	}
 	// a dev server is offered only once the previews find its port listening; srv is set before any match comes
@@ -653,7 +653,7 @@ func Run(ctx context.Context, o Options) error {
 	go watchdog.New(watchdog.Inputs{
 		Episodes: tracker.Episodes,
 		Pane: func(machineID, paneID string) (watchdog.PaneInfo, bool) {
-			pane, snap := chats.Pane(machineID, paneID)
+			pane, snap := watcher.Pane(machineID, paneID)
 			if pane == nil {
 				return watchdog.PaneInfo{}, false
 			}
@@ -664,49 +664,8 @@ func Run(ctx context.Context, o Options) error {
 		Note:      tracker.SetAlert,
 		Notify:    pushSvc.Notify,
 	}).Run(time.Minute)
-	runWatch := &tasks.RunWatch{
-		Store: taskStore,
-		PaneState: func(machineID, paneID string) (string, time.Time, bool) {
-			display, ok := taskPane(chats, tracker, machineID, paneID, !fleet.Gone(machineID))
-			return display.State, time.UnixMilli(display.Since), ok
-		},
-		LastAnswer: chats.LastAnswer,
-		Denied:     chats.Denied,
-		Usage: func(machineID, paneID string) (float64, int64, string, bool) {
-			d, ok := meter.Display(machineID, paneID)
-			if !ok {
-				return 0, 0, "", false
-			}
-			tokens := d.Tokens
-			return d.Cost, tokens.Input + tokens.Output + tokens.CacheRead + tokens.CacheWrite5m + tokens.CacheWrite1h, d.Name, true
-		},
-		Notify:  pushSvc.Notify,
-		PRTouch: requests.TouchPane,
-	}
-	launcher := &tasks.Launcher{Store: taskStore, Input: input, Watch: watcher, Machines: fleet, Notify: pushSvc.Notify}
-	// a pipeline's next stage: its agent in a new tab of the worktree, through the launcher on the run's machine
-	runWatch.Advance = func(prev tasks.Run, index int, stage tasks.Stage, prompt string) error {
-		mc, err := fleet.Get(prev.Machine)
-		if err != nil {
-			return err
-		}
-		client, _, err := mc.Ready()
-		if err != nil {
-			return err
-		}
-		_, err = launcher.StartStage(mc, client, prev, index, stage, prompt)
-		return err
-	}
-	runWatch.Redeliver = launcher.Redeliver
-	runWatch.ResumeStarting() // a start the restart cut short hands its prompt over again, before the sweep's window
-	go runWatch.Loop(15 * time.Second)
-	offers.queue = taskQueue(taskStore, fleet, watcher, launcher, tracker, chats, planLimits, budgets, placer, offers, pushSvc.Notify)
-	go offers.queue.Loop(30 * time.Second)
-	events.Subscribe(bus, func(e events.PullRequestNamed) { runWatch.OnPullRequest(e.Pane.Machine, e.Pane.Pane, e.URL, e.Label) })
-	events.Subscribe(bus, func(e events.PullRequestState) {
-		runWatch.OnPullRequestState(e.Pane.Machine, e.Pane.Pane, e.URL, e.State)
-	})
 	go schedules.Loop()
+	go sleeps.IdleLoop(sleep.IdleEvery, ctx.Done())
 	go hub.Run(ctx)
 	go budgets.Loop(5 * time.Minute)
 	go planLimits.Loop(30*time.Second, ctx.Done())
@@ -727,11 +686,15 @@ func Run(ctx context.Context, o Options) error {
 	events.Subscribe(bus, func(e events.MachineRemoved) { fleetSetup.Forget(e.Machine) })
 	projectSettings := repos.Open(o.Dir) // each repository's worktree defaults, setup script and run actions
 	events.Subscribe(bus, func(e events.MachineRemoved) { projectSettings.Forget(e.Machine) })
-	repoSync := repositories(o.Dir, fleet, watcher, reviews, turns.Tracker, ownWorkspace)
-	gitOps, stage := gitWrites(watcher, turns.Tracker), stageWrites(fleet, watcher, turns)
-	holdCheckoutWrites(gitOps, stage, repoSync, turns, herdrStillThere(fleet))
+	creations := worktrees.NewCreations() // the worktrees made in the background, shown on the roster until done
+	creations.OnChange = hub.RosterChanged
+	events.Subscribe(bus, func(e events.MachineRemoved) { creations.Forget(e.Machine) })
+	herdr := herdrStillThere(fleet)
+	holding := holderOf(fleet, watcher, turns.Tracker, herdr)
+	repoSync := repositories(o.Dir, fleet, watcher, reviews, holding, ownWorkspace)
+	gitOps, stage := gitWrites(holding), stageWrites(holding, holderSeen(fleet, watcher, turns.Tracker))
 	events.Subscribe(bus, func(e events.MachineRemoved) { repoSync.Forget(e.Machine, true) })
-	arenas := &arena.Service{Store: arena.Open(o.Dir), Machines: fleet, Watch: watcher, Input: input, Tasks: taskStore, Notify: pushSvc.Notify, Dir: o.Dir,
+	arenas := &arena.Service{Store: arena.Open(o.Dir), Machines: fleet, Watch: watcher, Input: input, Notify: pushSvc.Notify, Dir: o.Dir,
 		ModelOf: func(machineID, paneID string) string {
 			d, _ := meter.Display(machineID, paneID)
 			return d.Name
@@ -742,8 +705,6 @@ func Run(ctx context.Context, o Options) error {
 		Input:       input,
 		Chat:        chats,
 		Updates:     updater,
-		Tasks:       taskStore,
-		Launcher:    launcher,
 		Push:        pushSvc,
 		Feed:        activity,
 		Said:        sayings,
@@ -754,7 +715,7 @@ func Run(ctx context.Context, o Options) error {
 		UsageDays:   usageDays,
 		Budgets:     budgets,
 		Health:      vitals,
-		HerdrMayRun: herdrStillThere(fleet),
+		HerdrMayRun: herdr,
 		Review:      reviews,
 		Schedules:   schedules,
 		Quick:       quick.New(o.Dir),
@@ -770,15 +731,17 @@ func Run(ctx context.Context, o Options) error {
 		Awake:       keepAwake,
 		Icons:       icons.New(o.Dir),
 		Notes:       notes.Open(o.Dir),
+		NoteQueue:   noteQueue,
+		Progress:    progressStore,
 		Arena:       arenas,
 		Limits:      planLimits,
 		Scratch:     shells,
 		Jira:        issues,
 		Backup:      backups,
 		SelfPort:    auth.PortOf(o.Addr),
+		SearchIndex: searchIndex(o.Dir, o.Scratch),
 		Opinions:    opinions,
 		Subagents:   subagentCounts,
-		Scorecard:   &scorecard.Service{Tasks: taskStore, Review: reviews, Arenas: arenas.Store},
 		Timelapse:   recorder,
 		Triggers:    paneTriggers,
 		Drift:       fleetSetup,
@@ -789,28 +752,16 @@ func Run(ctx context.Context, o Options) error {
 		Stage:      stage,
 		Scenes:     sceneSet,
 		Repos:      projectSettings,
+		Creations:  creations,
 		Sleep:      sleeps,
 		Issues:     githubIssues,
 		Sync:       repoSync,
 		HerdrStops: o.HerdrStops,
 	}
 	previews := &preview.Service{Allow: srv.Guard.SignedIn, IdleAfter: 30 * time.Minute, Listen: preview.LoopbackListen(o.Addr)}
-	previews.Reserved = skillshare.Reserved()
 	srv.Previews = previews
 	defer previews.Shutdown()
 	events.Subscribe(bus, func(e events.MachineRemoved) { previews.CloseMachine(e.Machine) })
-	// skillshare's own dashboard: started at the person's press, opened as a preview on a cockpit port kept for the
-	// machine, framed only by this page (internal/skillshare)
-	srv.Skillshare = &skillshare.Service{
-		Port:    skillshare.DefaultPort,
-		Ports:   skillshare.CockpitPorts(),
-		Ledger:  skillshare.LedgerPath(),
-		PerHost: !o.Tailscale,
-		Allow:   srv.Guard.SignedIn,
-		Listen:  func(port int, host string) (net.Listener, string, error) { return previews.Listen(port, host) },
-	}
-	defer srv.Skillshare.Shutdown()
-	events.Subscribe(bus, func(e events.MachineRemoved) { srv.Skillshare.CloseMachine(e.Machine) })
 	// the ports the workspaces' processes listen on, read while a page reads the roster, quicker while the status bar shows
 	listening := ports.New(srv.PortTargets, srv.PreviewSkip)
 	listening.OnChange = hub.RosterChanged
@@ -831,11 +782,7 @@ func Run(ctx context.Context, o Options) error {
 			return out
 		},
 		ShellPID: func(machineID, paneID string) (int, error) {
-			mc, err := fleet.Get(machineID)
-			if err != nil {
-				return 0, err
-			}
-			client, _, err := mc.Ready()
+			_, client, _, err := fleet.Ready(machineID)
 			if err != nil {
 				return 0, err
 			}
@@ -880,6 +827,15 @@ func tailnetPreviews(node func() *tsnetx.Node) func(port int, host string) (net.
 // recovery use: its agents may hold a checkout there until its server is stopped at the person's press, and a check
 // that cannot tell holds too. The vitals say the same for the page, but a probe a quarter of an hour old is no proof
 // at the moment a write is pressed.
+// searchIndex is the local machine's conversation-search index: none for a scratch instance, so a second remuda
+// beside the real one never copies the person's conversations into a folder of its own.
+func searchIndex(dir string, scratch bool) string {
+	if scratch {
+		return ""
+	}
+	return search.IndexPath(dir)
+}
+
 func herdrStillThere(fleet *machines.Manager) func(machineID string) string {
 	return func(machineID string) string {
 		mc, err := fleet.Get(machineID)

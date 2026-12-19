@@ -9,7 +9,8 @@ const cdp = process.env.E2E_CDP;
 const token = process.env.E2E_TOKEN;
 const out = process.env.E2E_OUT;
 const wsDir = process.env.E2E_WS_DIR;
-for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TOKEN: token, E2E_OUT: out, E2E_WS_DIR: wsDir })) {
+const jira = process.env.E2E_JIRA;
+for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TOKEN: token, E2E_OUT: out, E2E_WS_DIR: wsDir, E2E_JIRA: jira })) {
   if (!value) throw new Error(`${name} is not set`);
 }
 
@@ -161,19 +162,25 @@ try {
   await key("Escape", "Escape");
   await until("the Activity panel closed", async () => !(await present(".activity-dialog")));
   await evaluate(`(() => { const el = document.activeElement; if (el instanceof HTMLIFrameElement || el?.closest?.(".xterm")) el.blur(); })()`);
-  await key("k", "KeyK", mac ? 4 : 2);
-  await until("the palette", () => present(".palette-row"));
-  await send("Input.insertText", { text: "go to tasks" });
-  const first = await until(
-    "the palette's answer",
-    async () => {
-      const title = await evaluate(`document.querySelector('.palette-row .palette-title')?.innerText ?? ''`);
-      return /tasks/i.test(title) ? title : null;
-    },
-    5,
-  );
-  step("the palette answers", first);
-  await key("Escape", "Escape");
+  // the Jira of the run's own, set here because the smoke runs before the display checks: its place appears on the
+  // rail once the roster carries the site, and the list is read from the site
+  await api("PUT", "/api/jira", { site: jira, account: "", token: "e2e" });
+  await until("the Jira place on the rail", () => present('[aria-label="Jira"]'), 15);
+  if (!(await click('[aria-label="Jira"]'))) fail("no Jira place on the rail");
+  await until("the Jira list", () => present(".jira-row"), 20);
+  step("the Jira mode lists the site's issues");
+  await until("an issue's detail", async () => {
+    await click(".jira-row");
+    return present(".jira-detail");
+  }, 10);
+  step("the Jira detail opens");
+  // the search first: a key finds its one issue
+  await evaluate(`(() => { const field = document.querySelector(".jira-search input"); if (!field) return false; field.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "rem-1"); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await until("the search narrows to the one issue asked for", async () => {
+    const rows = await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].map((r) => r.querySelector(".jira-key")?.textContent)`);
+    return Array.isArray(rows) && rows.length === 1 && rows[0] === "REM-1";
+  }, 10);
+  step("the Jira search finds an issue by its key");
 
   const closed = workspace.id;
   await api("DELETE", `/api/sessions/${encodeURIComponent(closed)}?machine=local`);

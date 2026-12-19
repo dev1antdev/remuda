@@ -19,7 +19,7 @@ import (
 // that does not ask (an app from before them) never gets a frame it would show as a blank alert.
 func TestAlertsSocketHandsOwedWithdrawalsToAConnectionThatTakesThem(t *testing.T) {
 	s, mux := alertsServer(t)
-	_, out := taskCall(mux, "POST", "/api/push/socket", "", `{"label":"app"}`)
+	_, out := jsonCall(mux, "POST", "/api/push/socket", "", `{"label":"app"}`)
 	endpoint := out["endpoint"].(string)
 	const tag = "local|w1:p1|stuck|1800000000"
 	s.Push.Notify(push.Payload{Machine: "local", Pane: "w1:p1", Kind: "stuck", Title: "api looks stuck", Tag: tag})
@@ -89,7 +89,7 @@ func alertsServer(t *testing.T) (*Server, http.Handler) {
 
 func TestSocketDeviceRouteMintsAndUpdates(t *testing.T) {
 	s, mux := alertsServer(t)
-	code, out := taskCall(mux, "POST", "/api/push/socket", "", `{"label":"remuda.app"}`)
+	code, out := jsonCall(mux, "POST", "/api/push/socket", "", `{"label":"remuda.app"}`)
 	endpoint, _ := out["endpoint"].(string)
 	if code != 200 || !strings.HasPrefix(endpoint, push.SocketPrefix) {
 		t.Fatalf("mint: %d %v", code, out)
@@ -98,14 +98,14 @@ func TestSocketDeviceRouteMintsAndUpdates(t *testing.T) {
 	if len(subs) != 1 || subs[0].Label != "remuda.app" || !subs[0].Prefs.Input || subs[0].Prefs.Done != "long" {
 		t.Fatalf("minted as %+v", subs)
 	}
-	code, out = taskCall(mux, "POST", "/api/push/socket", "", `{"endpoint":"`+endpoint+`","prefs":{"input":false,"done":"always"}}`)
+	code, out = jsonCall(mux, "POST", "/api/push/socket", "", `{"endpoint":"`+endpoint+`","prefs":{"input":false,"done":"always"}}`)
 	if code != 200 || out["endpoint"] != endpoint {
 		t.Fatalf("update: %d %v", code, out)
 	}
 	if subs = s.Push.Subscriptions(); subs[0].Prefs.Input || subs[0].Prefs.Done != "always" || subs[0].Label != "remuda.app" {
 		t.Fatalf("after the update: %+v", subs[0])
 	}
-	if code, _ = taskCall(mux, "POST", "/api/push/socket", "", `{"endpoint":"socket:nope"}`); code != 404 {
+	if code, _ = jsonCall(mux, "POST", "/api/push/socket", "", `{"endpoint":"socket:nope"}`); code != 404 {
 		t.Fatalf("unknown device: %d, want 404", code)
 	}
 }
@@ -117,7 +117,7 @@ func TestAlertsSocketRefusesBeforeTheUpgrade(t *testing.T) {
 	if rec.Code != 404 {
 		t.Fatalf("unknown device: %d, want 404", rec.Code)
 	}
-	_, out := taskCall(mux, "POST", "/api/push/socket", "", `{}`)
+	_, out := jsonCall(mux, "POST", "/api/push/socket", "", `{}`)
 	endpoint := out["endpoint"].(string)
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/ws/alerts?endpoint="+endpoint, nil))
@@ -130,7 +130,7 @@ func TestAlertsSocketRefusesBeforeTheUpgrade(t *testing.T) {
 func TestAlertsSocketLetsGoOfADeviceThatDoesNotAnswerPings(t *testing.T) {
 	quickPings(t)
 	s, mux := alertsServer(t)
-	_, out := taskCall(mux, "POST", "/api/push/socket", "", `{"label":"app"}`)
+	_, out := jsonCall(mux, "POST", "/api/push/socket", "", `{"label":"app"}`)
 	endpoint := out["endpoint"].(string)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -157,7 +157,7 @@ func TestAlertsSocketLetsGoOfADeviceThatDoesNotAnswerPings(t *testing.T) {
 
 func TestAlertsSocketCarriesTheDevicesAlerts(t *testing.T) {
 	s, mux := alertsServer(t)
-	_, out := taskCall(mux, "POST", "/api/push/socket", "", `{"label":"app"}`)
+	_, out := jsonCall(mux, "POST", "/api/push/socket", "", `{"label":"app"}`)
 	endpoint := out["endpoint"].(string)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

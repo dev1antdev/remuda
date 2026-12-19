@@ -32,7 +32,23 @@ func AgentCommand(kind string) (string, bool) {
 // AgentProgram is the agent a process's arguments run: its program, or the script an interpreter runs (node …/gemini,
 // python …/kimi) past the interpreter's flags, a Windows path and `.exe` too; "" for anything else.
 func AgentProgram(argv []string) string {
-	for _, word := range argv {
+	agent, _ := agentWord(argv)
+	return agent
+}
+
+// AgentArgs is the arguments an agent process runs with, after its program: a fresh copy, nil when argv names no
+// agent.
+func AgentArgs(argv []string) []string {
+	_, at := agentWord(argv)
+	if at < 0 {
+		return nil
+	}
+	return append([]string{}, argv[at+1:]...)
+}
+
+// agentWord is the agent argv names and its place in argv, -1 for none.
+func agentWord(argv []string) (string, int) {
+	for i, word := range argv {
 		if strings.HasPrefix(word, "-") {
 			continue
 		}
@@ -41,11 +57,11 @@ func AgentProgram(argv []string) string {
 			name = name[:dot]
 		}
 		if agent, ok := programAgents[name]; ok {
-			return agent
+			return agent, i
 		}
 		if name != "node" && name != "nodejs" && name != "bun" && name != "deno" && !strings.HasPrefix(name, "python") {
-			return ""
+			return "", -1
 		}
 	}
-	return ""
+	return "", -1
 }

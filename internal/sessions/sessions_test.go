@@ -104,6 +104,9 @@ func TestKeysAndAgents(t *testing.T) {
 	if !KnownAgent("claude") || !KnownAgent("") || !KnownAgent("shell") || KnownAgent("skynet") {
 		t.Fatal("agents")
 	}
+	if AgentLabel("codex") != "Codex" || AgentLabel("odd") != "odd" {
+		t.Errorf("AgentLabel: %q %q", AgentLabel("codex"), AgentLabel("odd"))
+	}
 	client := &fakeClient{startErrs: []*coreapi.Error{{Code: "agent_pane_busy"}, {Code: "agent_not_ready"}}}
 	if err := StartAgent(client, "w1:p1", "claude"); err != nil || client.starts != 3 {
 		t.Fatalf("start retried %d times: %v", client.starts, err)

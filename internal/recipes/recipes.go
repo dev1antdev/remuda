@@ -118,3 +118,21 @@ func CheckStart(agent, model, args, prompt string) error {
 	_, err = sessions.StartArgs(agent, sessions.Start{Model: model, Args: split})
 	return err
 }
+
+// ModelFor is the model a recipe of the agent names — one for the folder first, then one for any folder — "" for none.
+func (st *Store) ModelFor(agent, machine, dir string) string {
+	var any string
+	found := false
+	for _, r := range st.List() {
+		if r.Agent != agent {
+			continue
+		}
+		if r.Dir != "" && r.Dir == dir && (machine == "" || r.Machine == "" || r.Machine == machine) {
+			return r.Model
+		}
+		if r.Dir == "" && !found {
+			any, found = r.Model, true
+		}
+	}
+	return any
+}

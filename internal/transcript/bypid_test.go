@@ -252,7 +252,6 @@ func TestAnAgentInAFolderEndingInALineBreakIsFound(t *testing.T) {
 // the same second is another, whatever its own records say, and a reading of the boot too slow to tell them apart
 // tells nothing; no machine clock is read for it.
 func TestALinuxProcessIsKnownByItsBirthToTheMillisecond(t *testing.T) {
-	const start = "Thu Nov 19 00:36:10 2026"
 	boot := time.Date(2026, 11, 19, 0, 0, 0, 708_000_000, time.UTC) // btime counts whole seconds: :00
 	read := time.Date(2026, 11, 19, 0, 40, 0, 0, time.UTC)          // when /proc/uptime was read
 	system := func(before, after time.Duration) string {

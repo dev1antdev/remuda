@@ -21,7 +21,7 @@ const pct = (x: number) => `${(100 * x).toFixed(3)}%`;
 
 export function TimelineBar({ turns, machineId, paneId, session }: { turns: Turn[]; machineId: string; paneId: string; session?: string }) {
   const [shown] = useTimelineShown();
-  const [prompts, setPrompts] = usePromptsShown();
+  const [prompts, togglePrompts] = usePromptsShown();
   const line = useMemo(() => (shown && turns.length >= 2 ? timeline(turns) : null), [shown, turns]);
   if (!line || !session || line.segments.length === 0) return null;
   const go = (id: string) => {
@@ -48,7 +48,7 @@ export function TimelineBar({ turns, machineId, paneId, session }: { turns: Turn
           ))}
         </div>
         <Tip text={prompts ? t("Close the prompts list") : t("Prompts: the conversation prompt by prompt, newest first")}>
-          <button type="button" className={`icon-btn sm timeline-prompts${prompts ? " on" : ""}`} aria-label={t("Prompts list")} aria-pressed={prompts} onClick={() => setPrompts(!prompts)}>
+          <button type="button" className={`icon-btn sm timeline-prompts${prompts ? " on" : ""}`} aria-label={t("Prompts list")} aria-pressed={prompts} onClick={togglePrompts}>
             <Icon name="list" size={14} />
           </button>
         </Tip>

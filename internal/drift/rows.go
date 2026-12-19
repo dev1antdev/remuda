@@ -10,25 +10,8 @@ import (
 	"github.com/dev1antdev/remuda/internal/teleport"
 )
 
-// agents are the coding agents the table compares, in the order every list of them keeps.
-var agents = []string{"claude", "codex", "gemini", "kimi"}
-
 // instructed are the agents whose global instruction file is known: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md.
 var instructed = []string{"claude", "codex", "gemini"}
-
-func agentVersion(r *health.Report, agent string) (version, via string) {
-	switch agent {
-	case "claude":
-		return r.Claude, r.ClaudeVia
-	case "codex":
-		return r.Codex, r.CodexVia
-	case "gemini":
-		return r.Gemini, r.GeminiVia
-	case "kimi":
-		return r.Kimi, r.KimiVia
-	}
-	return "", ""
-}
 
 // reported is a cell read off the machine's vitals; none before its first reading.
 func reported(value func(r *health.Report) (string, bool)) func(m Machine) (Cell, bool) {
@@ -42,7 +25,7 @@ func reported(value func(r *health.Report) (string, bool)) func(m Machine) (Cell
 }
 
 func installed(r *health.Report, agent string) bool {
-	version, _ := agentVersion(r, agent)
+	version, _ := r.Agent(agent)
 	return version != ""
 }
 
@@ -66,14 +49,14 @@ func rows(machines []Machine, specs []spec) []Row {
 
 func agentsSection(machines []Machine) Section {
 	var specs []spec
-	for _, agent := range agents {
+	for _, agent := range health.Agents {
 		specs = append(specs,
 			spec{id: "agent.version", arg: agent, kind: "version", better: newer,
-				cell:   reported(func(r *health.Report) (string, bool) { v, _ := agentVersion(r, agent); return v, true }),
+				cell:   reported(func(r *health.Report) (string, bool) { v, _ := r.Agent(agent); return v, true }),
 				action: func(Machine, string) string { return agent }},
 			spec{id: "agent.via", arg: agent, kind: "via",
 				cell: reported(func(r *health.Report) (string, bool) {
-					v, via := agentVersion(r, agent)
+					v, via := r.Agent(agent)
 					if via == "" {
 						via = "other"
 					}
@@ -97,7 +80,7 @@ func remudaSection(machines []Machine) Section {
 		{id: "core.version", kind: "version", better: newer, cell: reported(func(r *health.Report) (string, bool) { return r.RemudaCore, true }),
 			action: func(Machine, string) string { return "core" }},
 	}
-	for _, agent := range agents {
+	for _, agent := range health.Agents {
 		specs = append(specs, spec{id: "mcp", arg: agent, kind: "flag", better: yes,
 			cell: func(m Machine) (Cell, bool) {
 				if m.Facts == nil || m.Report == nil || !installed(m.Report, agent) {
@@ -108,88 +91,7 @@ func remudaSection(machines []Machine) Section {
 			},
 			action: func(Machine, string) string { return "mcp" }})
 	}
-	specs = append(specs, spec{id: "statusline", kind: "flag", better: yes,
-		cell:   reported(func(r *health.Report) (string, bool) { return flag(r.Statusline), r.Claude != "" }),
-		action: func(Machine, string) string { return "statusline" }})
 	return Section{ID: "remuda", Rows: rows(machines, specs)}
-}
-
-// skillshareSection is skillshare on each machine: its version, the Windows folder that waits to be moved, the source
-// repository's commit, how far behind its upstream it is, uncommitted changes there, the project folders its config
-// writes into, and one row per MCP server it manages. Hooks and plugins are left out: reading them runs skillshare's
-// persisting config load or every agent's own CLI.
-func skillshareSection(machines []Machine) Section {
-	skillshare := func(m Machine) *Skillshare {
-		if m.Facts == nil {
-			return nil
-		}
-		return m.Facts.Skillshare
-	}
-	specs := []spec{
-		{id: "skillshare.version", kind: "version", better: newer,
-			cell: func(m Machine) (Cell, bool) {
-				if m.Report == nil || m.Report.Error != "" || m.Report.SkillshareMigrate {
-					return Cell{}, false
-				}
-				return Cell{Value: m.Report.Skillshare}, true
-			},
-			action: func(Machine, string) string { return "skillshare" }},
-		{id: "skillshare.migrate", kind: "flag", better: clean,
-			cell: func(m Machine) (Cell, bool) {
-				if m.Report == nil || m.Report.Error != "" || m.Report.SkillshareVia == "" {
-					return Cell{}, false
-				}
-				return Cell{Value: flag(m.Report.SkillshareMigrate)}, true
-			}},
-		{id: "skillshare.commit", kind: "text",
-			cell: func(m Machine) (Cell, bool) {
-				s := skillshare(m)
-				if s == nil || s.Head == "" {
-					return Cell{}, false
-				}
-				return Cell{Value: s.Head}, true
-			}},
-		{id: "skillshare.behind", kind: "behind", better: fewer,
-			cell: func(m Machine) (Cell, bool) {
-				s := skillshare(m)
-				if s == nil || s.Source == nil || s.Source.Upstream == "" {
-					return Cell{}, false
-				}
-				return Cell{Value: strconv.Itoa(s.Source.Behind), At: s.Source.Fetched, Note: s.Source.Upstream}, true
-			}},
-		{id: "skillshare.projects", kind: "text",
-			cell: func(m Machine) (Cell, bool) {
-				s := skillshare(m)
-				if s == nil || s.Projects == nil {
-					return Cell{}, false
-				}
-				return Cell{Value: strconv.Itoa(*s.Projects)}, true
-			}},
-	}
-	servers := map[string]bool{}
-	for _, m := range machines {
-		if s := skillshare(m); s != nil {
-			for _, name := range s.MCP {
-				servers[name] = true
-			}
-		}
-	}
-	for _, name := range sortedKeys(servers) {
-		name := name
-		specs = append(specs, spec{id: "skillshare.mcp", arg: name, kind: "flag",
-			cell: func(m Machine) (Cell, bool) {
-				s := skillshare(m)
-				if s == nil || s.MCP == nil {
-					return Cell{}, false
-				}
-				on := false
-				for _, n := range s.MCP {
-					on = on || n == name
-				}
-				return Cell{Value: flag(on)}, true
-			}})
-	}
-	return Section{ID: "skillshare", Rows: rows(machines, specs)}
 }
 
 func claudeSection(machines []Machine) Section {

@@ -28,7 +28,7 @@ export function ChatTools() {
 // useChatViewItems is the chat's part of the View menu; a shell pane has no conversation, so its rows are disabled
 export function useChatViewItems(place: ChatPlace): MenuItem[] {
   const [timeline, setTimeline] = useTimelineShown();
-  const [prompts, setPrompts] = usePromptsShown();
+  const [prompts, togglePrompts] = usePromptsShown();
   const [ribbonShown, setRibbonShown] = useRibbonShown();
   const { machineId, paneId, session, dir, agent, workspace, machine, model } = place;
   const chatLive = app.use((s) => s.chatLive);
@@ -38,7 +38,7 @@ export function useChatViewItems(place: ChatPlace): MenuItem[] {
   const save = () => void exportConversation(machineId, paneId, session, dir, { agent, workspace, machine }).catch((e) => actions.notify(errMsg(e), { error: true }));
   return [
     { label: t("Timeline"), icon: "clock", hint: t("every prompt and answer in time; the first error, the longest call, loops and questions marked"), checked: timeline, onSelect: () => setTimeline(!timeline) },
-    { label: t("Prompts"), icon: "list", hint: t("prompt by prompt, newest first: what each took, wrote and changed"), checked: prompts, onSelect: () => setPrompts(!prompts) },
+    { label: t("Prompts"), icon: "list", hint: t("prompt by prompt, newest first: what each took, wrote and changed"), checked: prompts, onSelect: togglePrompts },
     { label: t("Activity ribbon"), icon: "layers", hint: t("the last 30 minutes of the agent's work, coloured by what it did"), checked: ribbonShown, onSelect: () => setRibbonShown(!ribbonShown) },
     { sep: true },
     { label: t("Recap this conversation…"), icon: "sun", hint: t("prompts, answers, tools, files, cost"), disabled: !agent, onSelect: () => actions.openDialog({ kind: "recap", machineId, paneId, session, dir, title }) },

@@ -41,27 +41,15 @@ var mcpScript string
 //go:embed scripts/install-core.sh
 var coreScript string
 
-//go:embed scripts/install-skillshare.sh
-var skillshareScript string
-
 // CoreInstaller is remuda-core's installer as this binary carries it: what `remuda core [-host H] install` runs, and
 // the Updates row on a machine over its SSH connection.
 func CoreInstaller() string { return coreScript }
-
-// SkillshareInstaller is install-skillshare.sh with the shell function ss_pending, the Windows migration guard
-// (script.SkillsharePending) it starts with, and what the Updates row runs over the machine's shell.
-func SkillshareInstaller() string {
-	return "ss_pending() { " + script.SkillsharePending + "; }\n" + skillshareScript
-}
 
 // CodeVersion is the code-server release install-code.sh installs and the Updates row offers; the script's default must match.
 const CodeVersion = "4.140.0"
 
 // CoreVersion is the remuda-core release install-core.sh installs and the Updates row offers; the script's default must match.
-const CoreVersion = "0.3.1"
-
-// SkillshareVersion is the skillshare release install-skillshare.sh installs and the Updates row offers; the script's default must match.
-const SkillshareVersion = "0.37.1"
+const CoreVersion = "0.4.1"
 
 // Options is what the scripts are told.
 type Options struct {
@@ -365,7 +353,7 @@ func command(host string, env []string, body string, args []string, out io.Write
 		if input == nil {
 			input = strings.NewReader("")
 		}
-		line, stdin := sshx.RemoteWithInput(body, input)
+		line, stdin := sshx.RemoteWithInput(body, input, 0)
 		cmd = exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", host, line)
 		cmd.Stdin = stdin
 	}

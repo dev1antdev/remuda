@@ -45,4 +45,10 @@ export const collisions: Dictionary = {
   "Risk {score} of 100: {level}": "Риск {score} из 100: {level}",
   "A small change with nothing that asks for a second look.": "Небольшое изменение, ничто не просит второго взгляда.",
   "a rejected workspace ready again, or two workspaces changing the same lines": "отклонённое пространство снова готово, или два пространства меняют одни и те же строки",
+  "Line {line} of {main} also changes in {peer}.": "Строка {line} в {main} тоже меняется у {peer}.",
+  "Lines {from}–{to} of {main} also change in {peer}.": "Строки {from}–{to} в {main} тоже меняются у {peer}.",
+  "{peer} changes the same lines of this file.": "{peer} меняет те же строки этого файла.",
+  "{peer} changes this file too; their bases differ.": "{peer} тоже меняет этот файл; их основы различаются.",
+  "{peer} changes this file too, on other lines.": "{peer} тоже меняет этот файл, но другие строки.",
+  "{n} collisions": ["{n} пересечение", "{n} пересечения", "{n} пересечений"],
 };

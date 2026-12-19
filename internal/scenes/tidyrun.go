@@ -74,6 +74,16 @@ func (s *Service) act(action Action, by string) (Machine, string, string) {
 		}
 		return mc, StateDone, ""
 	}
+	// a close holds the pane, as a sleep holds it to record its sleeper: a sleep that put the agent to sleep between
+	// the plan and this line is seen, and the shell it kept is left alone
+	if s.Input != nil {
+		l := s.Input.Hold(action.Machine, action.Pane)
+		l.Lock()
+		defer l.Unlock()
+	}
+	if read := s.Readings.Asleep; read != nil && read(action.Machine, action.Pane) {
+		return mc, StateSkipped, "asleep"
+	}
 	if err := client.PaneClose(action.Pane); err != nil {
 		return mc, StateRefused, err.Error()
 	}

@@ -83,6 +83,7 @@ func TestEveryThemeOfThePageHasItsEditorTheme(t *testing.T) {
 		"rose-pine":        {"mvllow.rose-pine", "Rosé Pine"},
 		"one-dark":         {"zhuangtongfa.material-theme", "One Dark Pro"},
 		"kanagawa":         {"metaphore.kanagawa-vscode-color-theme", "Kanagawa Wave"},
+		"graphite":         {"", "Default Dark Modern"},
 		"solarized-light":  {"", "Solarized Light"},
 		"gruvbox-light":    {"jdinhlife.gruvbox", "Gruvbox Light Medium"},
 		"rose-pine-dawn":   {"mvllow.rose-pine", "Rosé Pine Dawn"},

@@ -19,11 +19,11 @@ import (
 // DoorPort is where, on a remote machine, this remuda answers while the port is free there (doorForward).
 const DoorPort = 7318
 
-// Door is what opening one takes: this remuda's port, and a tasks-only key for a machine (the one it already holds
-// when that still passes, else a new one).
+// Door is what opening one takes: this remuda's port, and the agent key of a machine (the one it already holds when
+// that is still the machine's, else a new one).
 type Door struct {
 	LocalPort int
-	Key       func(name, have string) (string, error)
+	Key       func(machine, name, have string) (string, error)
 }
 
 // What DoorScript answers on its last line: the door is placed, another one stays, or another cockpit is placing its own.
@@ -36,8 +36,9 @@ const (
 func doorURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
 // DoorScript places the door at url in the machine's state dir under a lock, the key read on stdin, each file replaced
-// whole, and answers how it went: a door that answers, or that cannot be asked, may stay (CLAUDE.md, "Cockpits sharing a
-// machine"). sh has no lock that dies with its process on both macOS and Linux, hence locks named by the time.
+// whole, and answers how it went: a door that answers, or that cannot be asked, may stay
+// (internal/machines/CLAUDE.md, "Cockpits sharing a machine"). sh has no lock that dies with its process on both macOS
+// and Linux, hence locks named by the time.
 func DoorScript(url string) string {
 	return "umask 077\n" + script.StateDir("d") + `
 url=` + script.Quote(url) + `
@@ -117,6 +118,15 @@ func doorForward(conn *sshx.Conn, localPort, asked int) (int, error) {
 	return 0, refused
 }
 
+// DoorKey is the agent key this remuda holds for the machine now, "" before its door issued one. It belongs to this
+// Machine value: a machine removed and added again under the same id is another value with none until its own door
+// mints one — the only key a remote's progress write is accepted with.
+func (mc *Machine) DoorKey() string {
+	mc.mu.Lock()
+	defer mc.mu.Unlock()
+	return mc.doorKey
+}
+
 // openDoor lets the machine's agents reach this remuda's task list, once per connection; a sshd that forbids the
 // reverse forward, a state dir that cannot be written or another cockpit's live door is a log line, never a failure of
 // the connection, and a forward no door came of is let go.
@@ -174,7 +184,7 @@ func (mc *Machine) openDoor(conn *sshx.Conn) {
 		mc.mu.Lock()
 		have := mc.doorKey
 		mc.mu.Unlock()
-		if key, err = door.Key(mc.Label(), have); err != nil {
+		if key, err = door.Key(mc.ID(), mc.Label(), have); err != nil {
 			return err
 		}
 		mc.mu.Lock()

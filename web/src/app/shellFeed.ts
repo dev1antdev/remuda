@@ -8,7 +8,7 @@ import type { Sharing } from "@/features/roster/useSharing";
 import { folderOf } from "@/features/roster/workspaces";
 import { t } from "@/lib/i18n";
 import type { ShellRow } from "@/lib/shell";
-import { toneOf } from "./badge";
+import { needOf, SHELL_TONE, type Need } from "./badge";
 
 export type ShellFeed = { rows: ShellRow[]; working: number; idle: number };
 
@@ -23,9 +23,9 @@ export function shellRows(machines: Machine[], radar: RadarPrefs, now: number): 
     for (const row of group.rows) {
       const pane = row.pane;
       if (!pane.agent) continue;
-      const tone = toneOf(pane, radar, now);
+      const need = needOf(pane, radar, now);
       const state = displayOf(pane, radar, now);
-      if (!tone) {
+      if (!need) {
         if (state === "working") feed.working++;
         else if (state === "idle" || state === "idle_fresh" || state === "idle_stale") feed.idle++;
         continue;
@@ -36,8 +36,8 @@ export function shellRows(machines: Machine[], radar: RadarPrefs, now: number): 
         pane: pane.id,
         workspace: row.session.name,
         title: rowLabel(pane, row.tab, row.session.name, radar),
-        said: saidOf(tone, pane.radar?.alert, pane.said),
-        tone,
+        said: saidOf(need, pane.radar?.alert, pane.said),
+        tone: SHELL_TONE[need],
         state,
       });
     }
@@ -52,9 +52,9 @@ export function shellRows(machines: Machine[], radar: RadarPrefs, now: number): 
 }
 
 // saidOf is the row's second line: the question's wait, the watchdog's note, or the first line of the last answer
-function saidOf(tone: ShellRow["tone"], alert: string | undefined, said: string | undefined): string {
-  if (tone === "red") return t("waiting for an answer");
-  if (tone === "amber" && alert) return alert;
+function saidOf(need: Need, alert: string | undefined, said: string | undefined): string {
+  if (need === "question") return t("waiting for an answer");
+  if (need === "note") return alert ?? "";
   return said ?? "";
 }
 

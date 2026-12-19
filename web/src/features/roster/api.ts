@@ -27,7 +27,12 @@ export type Pane = {
   limit?: PaneLimit; // a subscription limit the agent stopped on, and the person's booking to continue it after the reset
   subagents?: PaneSubagents; // the subagents a Claude Code conversation runs: the sidebar's tree
   serves?: ServeOffer; // a dev server the pane announced and the previews found listening, offered as a preview
+  asleep?: PaneAsleep; // a bare shell an agent put to sleep by itself left: who sleeps there, since when, unseen
 };
+
+// PaneAsleep is an agent an idle sleep put to sleep in its pane: its kind, its title, when it went, and whether its
+// finish was never looked at
+export type PaneAsleep = { agent: string; title?: string; at: string; unseen?: boolean };
 
 // PaneSubagents is how many of a conversation's subagents work, the oldest few of them by name with the tool call each is
 // on, and the id of the conversation's file the transcript viewer opens one in
@@ -41,15 +46,26 @@ export type ServeOffer = { port: number; url?: string; label?: string; by?: stri
 // PaneLimit is when the agent stopped on a plan limit and the harness's words, and the moment a booking continues it
 export type PaneLimit = { hit_at?: string; text?: string; continue_at?: string };
 
-// LimitWindow is one of an agent's subscription windows as it last reported it: claude | codex, 5h | week; its forecast
-// is when it runs out at the pace of its recent readings, or that it lasts to its reset, when the readings say a pace
-export type LimitWindow = { agent: string; name: string; used: number; resets_at: string; at: string; forecast?: LimitForecast };
+// LimitWindow is one of an agent's subscription windows as it last reported it: claude | codex | opencode-go, 5h | week |
+// month; scope names the model a weekly window is limited to; its forecast is when it runs out at the pace of its recent
+// readings, or that it lasts to its reset, when the readings say a pace
+export type LimitWindow = { agent: string; name: string; scope?: string; used: number; resets_at: string; at: string; forecast?: LimitForecast };
 
 // LimitForecast: runs_out_at before the reset, or lasts; pace is percent of the window an hour
 export type LimitForecast = { runs_out_at?: string; lasts?: boolean; pace: number };
 
-// MachineLimits is what a machine says of the plan limits: the windows read there, and whether Claude Code's status line is wrapped to report them
-export type MachineLimits = { windows?: LimitWindow[]; wrapped?: boolean };
+// LimitError is why an agent's limits could not be read: an expired or locked sign-in, no sign-in, the provider's refusal,
+// no plan, the provider asking to wait, or anything else
+export type LimitError = "expired" | "locked" | "signed_out" | "refused" | "no_subscription" | "rate_limited" | "failed";
+
+// LimitSpend is a monthly spend limit: what is used of it, in the currency's own units
+export type LimitSpend = { used: number; limit: number; percent: number; currency: string };
+
+// LimitAccount is one agent's subscription on a machine besides its windows: its plan, spend limit, why it failed and when it was last read
+export type LimitAccount = { agent: string; plan?: string; spend?: LimitSpend; error?: LimitError; detail?: string; at?: string };
+
+// MachineLimits is what a machine says of the plan limits: the windows read there and each agent's account
+export type MachineLimits = { windows?: LimitWindow[]; accounts?: LimitAccount[] };
 
 // PullRequest is the request the agent named and, for a GitHub one gh on the machine could read, how it stands; reading
 // while gh reads it again, error why the last read failed (a status from before stands beside it)
@@ -85,6 +101,8 @@ export type PaneUsage = {
   updated?: number;
   unknown?: boolean;
   speed?: string; // what the last response ran at: "fast" in fast mode
+  cache_at?: number; // unix ms: when the request behind the last response began, which starts its prompt cache entry's lifetime
+  cache_ttl?: number; // seconds that entry lives (300 or 3600); with cache_at, or neither
 };
 
 export type Tab = {
@@ -124,6 +142,25 @@ export type Risk = { score: number; level: "low" | "medium" | "high"; reasons: R
 // JiraIssue is an issue a workspace's branch or agents name, as last read from the person's Jira site
 export type JiraIssue = { key: string; summary: string; status: string; category: string; assignee?: string; url: string };
 
+// Progress is one agent's own progress line on its workspace's card, with the agent and when it was published
+export type Progress = { pane: string; agent: string; text: string; at: string; outdated?: boolean };
+// CreationStep is the step a background worktree create is on: before its workspace exists (queued, fetch, checkout)
+// and after (files, setup, agent)
+export type CreationStep = "queued" | "fetch" | "checkout" | "files" | "setup" | "agent";
+
+// Creation is a worktree being made in the background, or one that failed and awaits Retry or Dismiss in the sidebar
+export type Creation = {
+  id: string;
+  root: string; // the repository's main folder, the folder the sidebar groups by
+  branch: string;
+  name?: string; // the workspace's name, when the person typed one
+  step: CreationStep;
+  failed?: boolean;
+  error?: string; // git's or the core's last line, for a failed one
+  started: string; // the moment it began, RFC 3339
+};
+
+
 export type Session = {
   id: string;
   name: string;
@@ -136,6 +173,7 @@ export type Session = {
   folder?: string; // the folder the sidebar groups by: the repository's main folder for a checkout, else the workspace's
   icon?: FolderIconRef; // the folder's icon, the person's own
   note?: string; // the person's note on this checkout, kept after the workspace closes
+  progress?: Progress[]; // the agents' own progress updates, current first, newest first
   review?: { changed: number; fresh: number; ready?: boolean; risk?: Risk }; // uncommitted files; fresh = moved since the reviewer looked; ready = rejected at the last look and the agent says it is ready for another; risk = how risky its review is, and why
   collisions?: Collision[]; // the other checkouts of its repository changing the same files against the main branch, the same lines first
   muted_until?: string; // the folder is silenced until then: no push, no webhook, no feed row
@@ -143,6 +181,7 @@ export type Session = {
   jira?: JiraIssue[]; // the Jira issues its branch and its agents name, once the person set a site
   ports?: ListeningPort[]; // the ports its processes listen on, as last read while a page looks (internal/ports)
   asleep?: Asleep; // put to sleep by the person: its agents left, waking resumes them (features/sleep)
+  creating?: CreationStep; // the step of the background create that opened this workspace, until it ends
   tabs: Tab[];
 };
 
@@ -224,12 +263,13 @@ export type Machine = {
   limits?: MachineLimits; // the agents' plan limits as the machine last reported them
   retiring?: RetiringHit[]; // what starts or runs there on a model or mode being retired
   resuming?: boolean; // the stopped chats are being resumed there now, pressed or by themselves: no Resume offered meanwhile
+  creating?: Creation[]; // background worktree creates whose workspace is not in this roster yet, and the ones that failed
 };
 
 // StoppedChat is a chat whose pane came back from a reboot as a bare shell: the agent it ran and the pane's title
 // dir and command: the folder it lived in and the command that brings it back, as "Resume after restart" shows them;
 // from "herdr": an agent that ran in herdr before the machine moved to remuda-core, its pane gone with herdr
-export type StoppedChat = { pane: string; agent: string; title: string; dir?: string; command?: string; from?: "herdr" };
+export type StoppedChat = { pane: string; agent: string; title: string; dir?: string; command?: string; from?: "herdr"; warning?: string; bare?: string };
 
 // Asleep is a workspace the person put to sleep: since when, and how many agents wait to be woken
 export type Asleep = { at: string; agents: number };
@@ -239,11 +279,18 @@ export type AgentKind = { id: string; label: string };
 // ServerHost is the host of a remuda serving the page only (remuda -server): no machine of the fleet, its vitals behind the Server place
 export type ServerHost = { id: string; label: string; health?: Health };
 
-export type Roster = { machines: Machine[]; agents: AgentKind[]; version?: string; latest?: Latest; tailscale?: Tailscale; feed?: number; budgets?: BudgetStatus[]; jira?: string; server?: ServerHost; retirements?: Retirement[]; offers?: string[]; withdrawn?: string[] }; // feed: the newest activity entry's id; withdrawn: the tags of the notifications taken back within a day; budgets: the spending limits with their spend so far; jira: the Jira site, when set; retirements: the models and modes being retired; offers: the plan limits' open offers, by id
+export type Roster = { machines: Machine[]; agents: AgentKind[]; version?: string; latest?: Latest; tailscale?: Tailscale; feed?: number; feed_rev?: number; unread?: number; budgets?: BudgetStatus[]; jira?: string; server?: ServerHost; retirements?: Retirement[]; offers?: string[]; withdrawn?: string[] }; // feed: the newest activity entry's id, for the toasts; feed_rev: moves with every change of the activity, so an open panel reads it again; unread: how many entries no device has read, for the bell's dot (a viewer's roster has none); withdrawn: the tags of the notifications taken back within a day; budgets: the spending limits with their spend so far; jira: the Jira site, when set; retirements: the models and modes being retired; offers: the plan limits' open offers, by id
+
+let boot: string | null = null;
+
+// serverBoot is the id of the remuda process this page last heard from (the roster's X-Remuda-Boot): a send's
+// check names the same one only while no restart of remuda lies between them.
+export const serverBoot = (): string | null => boot;
 
 // fetchRoster returns null when the roster is unchanged (304 via ETag); viewOnly says a viewer link signed this page in.
 export async function fetchRoster(etag: string | null): Promise<{ roster: Roster | null; etag: string | null; version: string | null; viewOnly: boolean }> {
   const res = await fetch("/api/roster", { headers: etag ? { "If-None-Match": etag } : {} });
+  boot = res.headers.get("X-Remuda-Boot");
   const version = res.headers.get("X-Remuda-Version");
   const viewOnly = res.headers.get("X-Remuda-Viewer") === "1";
   if (res.status === 304) return { roster: null, etag, version, viewOnly };

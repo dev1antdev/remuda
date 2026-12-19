@@ -75,7 +75,10 @@ func (s *Server) viewerBarred(r *http.Request) bool {
 // viewerSessionPane is the pane on a viewer's roster that is in the session, as herdr names it or, after a compaction, by
 // the file the conversation went on in: the pane named, else one in the folder or its workspace; "" when none is.
 func (s *Server) viewerSessionPane(mc *machines.Machine, paneID, dir, session string) string {
-	snap := s.snapshotOf(mc.ID())
+	if s.Watch == nil {
+		return ""
+	}
+	snap, _ := s.Watch.Snapshot(mc.ID())
 	if snap == nil || session == "" {
 		return ""
 	}
@@ -98,23 +101,6 @@ func (s *Server) viewerSessionPane(mc *machines.Machine, paneID, dir, session st
 	return ""
 }
 
-func (s *Server) snapshotOf(machineID string) *coreapi.Snapshot {
-	if s.Watch == nil {
-		return nil
-	}
-	snap, _ := s.Watch.Snapshot(machineID)
-	return snap
-}
-
-// paneOf is the pane as the watcher's last snapshot has it, nil when it does not.
-func (s *Server) paneOf(machineID, paneID string) (*coreapi.Snapshot, *coreapi.PaneInfo) {
-	snap := s.snapshotOf(machineID)
-	if snap == nil {
-		return nil, nil
-	}
-	return snap, snap.Pane(paneID)
-}
-
 // viewerOwn says a viewer does not get the workspace: one of remuda's own, or a floating terminal just ended that the
 // watcher's last snapshot still shows.
 func (s *Server) viewerOwn(machineID, workspaceID string) bool {
@@ -123,20 +109,23 @@ func (s *Server) viewerOwn(machineID, workspaceID string) bool {
 
 // viewerSeesPane says the pane is on the roster a viewer gets.
 func (s *Server) viewerSeesPane(machineID, paneID string) bool {
-	_, pane := s.paneOf(machineID, paneID)
+	pane, _ := s.Watch.Pane(machineID, paneID)
 	return pane != nil && !s.viewerOwn(machineID, pane.WorkspaceID)
 }
 
 // ownPane says the pane stands in one of remuda's own workspaces now.
 func (s *Server) ownPane(machineID, paneID string) bool {
-	_, pane := s.paneOf(machineID, paneID)
+	pane, _ := s.Watch.Pane(machineID, paneID)
 	return pane != nil && s.viewerOwn(machineID, pane.WorkspaceID)
 }
 
 // ownFolder says only remuda's own workspaces stand in the folder: the floating terminal's is the home, which a
 // workspace of the person's may share.
 func (s *Server) ownFolder(machineID, dir string) bool {
-	snap := s.snapshotOf(machineID)
+	var snap *coreapi.Snapshot
+	if s.Watch != nil {
+		snap, _ = s.Watch.Snapshot(machineID)
+	}
 	mc, err := s.Machines.Get(machineID)
 	if snap == nil || err != nil {
 		return false

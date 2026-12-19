@@ -55,18 +55,23 @@ func TestViewerKeyReadsAndNeverTypes(t *testing.T) {
 	if code, body, _ := call(h, "GET", "/api/roster", nil, key); code != 200 || body != "device= viewer=yes" {
 		t.Fatalf("roster with the key: %d %s", code, body)
 	}
-	for _, try := range []struct{ method, path string }{{"POST", "/api/keys"}, {"POST", "/api/submit"}, {"POST", "/api/question/answer"}, {"GET", "/api/tasks"}, {"GET", "/api/skillshare/local"}, {"GET", "/api/devices"}, {"DELETE", "/api/sessions/w1"}, {"GET", "/code/local/"}, {"POST", "/"}, {"GET", "/api/timelapse"}, {"PUT", "/api/timelapse"}, {"DELETE", "/api/timelapse/recordings/20261112T140000Z-abcdef"}, {"POST", "/api/timelapse/search"}, {"POST", "/api/sessions/w1/sleep"}, {"POST", "/api/sessions/w1/wake"}, {"GET", "/api/sleep/settings"}, {"PUT", "/api/sleep/settings"}, {"POST", "/api/panes/recover"}} {
+	for _, try := range []struct{ method, path string }{{"POST", "/api/keys"}, {"POST", "/api/submit"}, {"POST", "/api/question/answer"}, {"GET", "/api/chat/conversation"}, {"GET", "/api/tasks"}, {"GET", "/api/devices"}, {"DELETE", "/api/sessions/w1"}, {"GET", "/code/local/"}, {"POST", "/"}, {"GET", "/api/timelapse"}, {"PUT", "/api/timelapse"}, {"DELETE", "/api/timelapse/recordings/20261112T140000Z-abcdef"}, {"POST", "/api/timelapse/search"}, {"POST", "/api/sessions/w1/sleep"}, {"POST", "/api/sessions/w1/wake"}, {"POST", "/api/panes/wake"}, {"GET", "/api/sleep/settings"}, {"PUT", "/api/sleep/settings"}, {"POST", "/api/panes/recover"}} {
 		if code, body, _ := call(h, try.method, try.path, nil, key); code != 403 || body != "this link is for viewing only" {
 			t.Fatalf("%s %s with the key: %d %s", try.method, try.path, code, body)
 		}
 	}
-	for _, path := range []string{"/api/chat", "/api/screen", "/api/scrollback", "/api/feed", "/api/scorecard", "/ws/events", "/ws/pane", "/", "/assets/index-abc.js", "/icons/icon-512.png", "/api/icons/" + strings.Repeat("a", 64), "/api/timelapse/recordings", "/api/timelapse/recordings/20261112T140000Z-abcdef", "/api/timelapse/search"} {
+	for _, path := range []string{"/api/chat", "/api/screen", "/api/scrollback", "/api/feed", "/ws/events", "/ws/pane", "/", "/assets/index-abc.js", "/icons/icon-512.png", "/api/icons/" + strings.Repeat("a", 64), "/api/timelapse/recordings", "/api/timelapse/recordings/20261112T140000Z-abcdef", "/api/timelapse/search"} {
 		if code, _, _ := call(h, "GET", path, nil, key); code != 200 {
 			t.Fatalf("GET %s with the key: %d", path, code)
 		}
 	}
 	if !rec.Allows("GET", "/api/roster") || rec.Allows("POST", "/api/roster") || rec.Allows("GET", "/api/tasks") {
 		t.Fatal("Allows for the viewer scope")
+	}
+	for _, path := range []string{"/api/feed/read", "/api/feed/clear"} {
+		if ViewerAllows("POST", path) || rec.Allows("POST", path) {
+			t.Fatalf("a viewer may POST %s", path)
+		}
 	}
 }
 

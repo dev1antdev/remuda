@@ -26,8 +26,10 @@ export const statusbar: Dictionary = {
   "{agent}'s plan limits: open the Usage panel": "Лимиты плана {agent}: открыть панель «Расходы»",
   "5h": "5ч",
   wk: "нед",
+  mo: "мес",
   "5-hour": "5 часов",
   Weekly: "Неделя",
+  Monthly: "Месячный",
   "statusbar|<1m": "<1м",
   "{m}m": "{m}м",
   "{h}h {m}m": "{h}ч {m}м",
@@ -44,6 +46,9 @@ export const statusbar: Dictionary = {
   "last reading {ago}": "последнее чтение {ago}",
   "read {ago}": "прочитано {ago}",
   "Read on {machine}. A click opens the Usage panel.": "Прочитано на {machine}. Щелчок открывает панель «Расходы».",
+  "On {machine}. A click opens the Usage panel.": "На {machine}. Щелчок открывает панель «Расходы».",
+  "remuda reads the plan limits of Claude Code, Codex and OpenCode Go on this machine every 5 minutes; none read here yet.":
+    "remuda читает лимиты плана Claude Code, Codex и OpenCode Go на этой машине каждые 5 минут; здесь пока ничего не прочитано.",
 
   "The branch {branch} is checked out in this workspace": "В этом рабочем пространстве выбрана ветка {branch}",
   "Open {label}": "Открыть {label}",

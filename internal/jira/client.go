@@ -24,6 +24,8 @@ var (
 	ErrNotFound = errors.New("no such issue, or the account may not see it")
 	// ErrRefused: the site refused the account or the token.
 	ErrRefused = errors.New("Jira refused the account or the token")
+	// ErrQuery: the site did not take the JQL, and gives its own words for why.
+	ErrQuery = errors.New("Jira did not take the query")
 )
 
 // Issue is what a chip says of an issue: its key, summary, status and the status's category (new, indeterminate, done).
@@ -39,10 +41,16 @@ type Issue struct {
 // Full is an issue as a task is made of it: the chip's words, and its type, reporter, labels and description as Markdown.
 type Full struct {
 	Issue
-	Type        string
-	Reporter    string
-	Labels      []string
-	Description string // Markdown, from Cloud's document format or a server's wiki markup
+	Type        string   `json:"type"`
+	Reporter    string   `json:"reporter"`
+	Labels      []string `json:"labels"`
+	Description string   `json:"description"` // Markdown, from Cloud's document format or a server's wiki markup
+}
+
+// Item is an issue as the Jira mode's list shows it: the chip's words and the issue's type.
+type Item struct {
+	Issue
+	Type string `json:"type"`
 }
 
 // Client asks one site, as the person configured it.
@@ -132,6 +140,8 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 		return fmt.Errorf("Jira at %s: the answer broke off", c.host())
 	}
 	switch {
+	case resp.StatusCode == http.StatusBadRequest:
+		return fmt.Errorf("%w: %s", ErrQuery, queryMessage(body))
 	case resp.StatusCode == http.StatusNotFound:
 		return ErrNotFound
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
@@ -264,8 +274,66 @@ func (c *Client) Full(ctx context.Context, key string) (Full, error) {
 		return Full{}, err
 	}
 	full := Full{Issue: c.issueOf(key, raw), Type: raw.Fields.IssueType.Name, Reporter: raw.Fields.Reporter.name(), Labels: raw.Fields.Labels}
+	if full.Labels == nil {
+		full.Labels = []string{} // a project whose field configuration hides labels: the page still reads a list
+	}
 	full.Description = descriptionMarkdown(raw.Fields.Desc)
 	return full, nil
+}
+
+// Search reads the issues a JQL names, at most max, and says whether the site has more: Cloud's search a token at a
+// time, a server's total against what came.
+func (c *Client) Search(ctx context.Context, jql string, max int) ([]Item, bool, error) {
+	query := url.Values{
+		"jql":        {jql},
+		"fields":     {"summary,status,assignee,issuetype"},
+		"maxResults": {strconv.Itoa(max)},
+	}
+	var page struct {
+		Issues        []issueFields `json:"issues"`
+		Total         int           `json:"total"`
+		NextPageToken string        `json:"nextPageToken"`
+		IsLast        *bool         `json:"isLast"`
+	}
+	path := "/search"
+	if cloud(c.cfg.Site) {
+		path = "/search/jql"
+	}
+	if err := c.get(ctx, path, query, &page); err != nil {
+		return nil, false, err
+	}
+	items := make([]Item, 0, len(page.Issues))
+	for _, raw := range page.Issues {
+		items = append(items, Item{Issue: c.issueOf(raw.Key, raw), Type: raw.Fields.IssueType.Name})
+	}
+	more := page.Total > len(items)
+	if page.IsLast != nil {
+		more = page.NextPageToken != "" || !*page.IsLast
+	} else if cloud(c.cfg.Site) {
+		more = page.NextPageToken != ""
+	}
+	return items, more, nil
+}
+
+// queryMessage is the site's own words about a query it refused, never the token or the address.
+func queryMessage(body []byte) string {
+	var answer struct {
+		ErrorMessages []string          `json:"errorMessages"`
+		Errors        map[string]string `json:"errors"`
+	}
+	if json.Unmarshal(body, &answer) == nil {
+		for _, message := range answer.ErrorMessages {
+			if message = strings.TrimSpace(message); message != "" {
+				return message
+			}
+		}
+		for _, message := range answer.Errors {
+			if message = strings.TrimSpace(message); message != "" {
+				return message
+			}
+		}
+	}
+	return "the site gave no reason"
 }
 
 func (c *Client) issueOf(key string, raw issueFields) Issue {

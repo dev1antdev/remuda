@@ -12,7 +12,7 @@ import { useSharing } from "./useSharing";
 import { actions, app } from "@/app/store";
 import { refreshHealth, type Health, type Latest, type Machine } from "./api";
 import { awakeBad, awakeWords } from "./awake";
-import { forecastTone, limitLine, limitTone } from "@/features/usage/limits";
+import { agentName, errorWords, forecastTone, limitLine, limitTone, machineWindows, planWords, spendWords } from "@/features/usage/limits";
 import { concerns, updateLabel } from "./concerns";
 import { loginWords } from "./signin";
 import { BodyRows } from "./BodyRows";
@@ -175,15 +175,37 @@ export function HealthButton({ machine: m, latest, serverVersion, viewOnly = fal
                 <dd className={awakeBad(m.awake) ? "health-awake-bad" : undefined}>{awakeWords(m.awake)}</dd>
               </>
             )}
-            {(m.limits?.windows ?? []).length > 0 && (
+            {(machineWindows(m, Date.now()).length > 0 || (m.limits?.accounts ?? []).length > 0) && (
               <>
                 <dt>{t("Plan limits")}</dt>
                 <dd>
-                  {m.limits!.windows!.map((w) => (
-                    <div key={`${w.agent}|${w.name}`} className={limitTone(w.used) || forecastTone(w) ? `health-limit is-${limitTone(w.used) || forecastTone(w)}` : "health-limit"}>
+                  {machineWindows(m, Date.now()).map((w) => (
+                    <div key={`${w.agent}|${w.name}|${w.scope ?? ""}`} className={limitTone(w.used) || forecastTone(w) ? `health-limit is-${limitTone(w.used) || forecastTone(w)}` : "health-limit"}>
                       {limitLine(w, Date.now())}
                     </div>
                   ))}
+                  {(m.limits?.accounts ?? []).map((a) => {
+                    const plan = planWords(a.plan ?? "");
+                    const named = `${agentName(a.agent)}${plan ? ` (${plan})` : ""}`;
+                    if (a.error)
+                      return (
+                        <div key={`${a.agent}|error`} className="health-limit is-amber">
+                          {named} · {errorWords(a)}
+                        </div>
+                      );
+                    if (a.spend)
+                      return (
+                        <div key={`${a.agent}|spend`} className={limitTone(a.spend.percent) ? `health-limit is-${limitTone(a.spend.percent)}` : "health-limit"}>
+                          {named} · {t("Extra usage this month")} · {spendWords(a.spend)}
+                        </div>
+                      );
+                    if (machineWindows(m, Date.now()).some((w) => w.agent === a.agent)) return null;
+                    return (
+                      <div key={`${a.agent}|none`} className="health-limit">
+                        {named} · {t("This account has no plan limits.")}
+                      </div>
+                    );
+                  })}
                 </dd>
               </>
             )}

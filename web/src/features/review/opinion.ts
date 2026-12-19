@@ -118,11 +118,3 @@ export function headWords(opinion: Opinion, reviewer: string, asking = false): s
   return plural(open, "comment");
 }
 
-// subWords is what the line under the branch adds while an opinion stands: that one is on its way, or how many of its
-// comments are open; nothing once they are all dealt with
-export function subWords(opinion: Opinion | null): string {
-  if (!opinion) return "";
-  if (opinion.state === "running") return t("second opinion on its way");
-  const open = openComments(opinion).length;
-  return open > 0 ? t("second opinion: {comments}", { comments: plural(open, "comment") }) : "";
-}

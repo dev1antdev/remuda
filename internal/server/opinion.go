@@ -54,7 +54,7 @@ func (s *Server) handleOpinionAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if transcript.FormatOfAgent(req.Agent) == "" { // its answer could never be read: the opinion would wait for good
-		httpErr(w, 400, fmt.Errorf("remuda reads the answers of Claude Code, Codex and Gemini CLI only: ask one of them, not %s", agentLabel(req.Agent)))
+		httpErr(w, 400, fmt.Errorf("remuda reads the answers of Claude Code, Codex and Gemini CLI only: ask one of them, not %s", sessions.AgentLabel(req.Agent)))
 		return
 	}
 	start, err := (&createReq{Agent: req.Agent, Model: req.Model, Args: req.Args}).start()
@@ -102,7 +102,7 @@ func (s *Server) handleOpinionAsk(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusBadGateway, err)
 		return
 	}
-	label := agentLabel(req.Agent) + " review"
+	label := sessions.AgentLabel(req.Agent) + " review"
 	res, err := client.TabCreate(workspace, label)
 	if err != nil {
 		rpcErr(w, err)

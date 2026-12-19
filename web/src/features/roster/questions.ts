@@ -1,6 +1,6 @@
 // What the agents ask the person, read off their panes' screens (`GET /api/question`): the dialog's head and the first
-// line of its detail, which the sidebar's "Needs you" quotes; how often and for how many panes the readings go. Pure;
-// useQuestions.ts is the hook it reads through.
+// line of its detail, which the sidebar's "Needs you" quotes, and what kind of dialog it is; how often and for how many
+// panes the readings go. Pure; useQuestions.ts is the hook it reads through.
 
 import type { Question } from "@/features/chat/api";
 import { questionLines } from "@/features/chat/question";
@@ -26,10 +26,35 @@ export function questionLine(question: Question | null | undefined): string {
   return cut(text.trim(), ASK_MAX);
 }
 
+// DialogKind is the kind of dialog a pane shows: a permission request, the agent's own question, or one not recognised
+export type DialogKind = "permission" | "question" | "unknown";
+
+// Asked is what the sidebar keeps of a pane's dialog: the line it quotes and the kind of dialog it is
+export type Asked = { line: string; kind: DialogKind };
+
+// a choice's tick box, as Claude Code's multi-select draws it on every row
+const tickBox = /^\[[ ✔√×]\]\s*/;
+
+// dialogKind says which kind of dialog the pane's screen shows, a question's own markers ahead of a permission
+// request's: Claude Code asks permission with "Do you want to …?" and the trust prompt with "Yes, I trust this folder",
+// opencode with "Permission required"; an AskUserQuestion is several choices (multi), or one offering "Type something."
+export function dialogKind(question: Question): DialogKind {
+  if (question.multi) return "question";
+  const labels = question.options.map((o) => o.label.replace(tickBox, "").trim());
+  if (labels.some((l) => /^type something\.?$/i.test(l))) return "question";
+  if (question.text.includes("Permission required")) return "permission";
+  if (questionLines(question.text).ask.trim().startsWith("Do you want to")) return "permission";
+  if (labels.some((l) => /\btrust this folder\b/i.test(l))) return "permission";
+  return "unknown";
+}
+
 // sameQuestions says whether two readings of what the asking agents hold up say the same, so an unchanged one draws nothing
-export function sameQuestions(a: Map<string, string>, b: Map<string, string>): boolean {
+export function sameQuestions(a: Map<string, Asked>, b: Map<string, Asked>): boolean {
   if (a.size !== b.size) return false;
-  for (const [key, text] of a) if (b.get(key) !== text) return false;
+  for (const [key, asked] of a) {
+    const other = b.get(key);
+    if (!other || other.line !== asked.line || other.kind !== asked.kind) return false;
+  }
   return true;
 }
 

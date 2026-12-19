@@ -8,9 +8,11 @@ package drift
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/dev1antdev/remuda/internal/health"
 	"github.com/dev1antdev/remuda/internal/rpath"
 	"github.com/dev1antdev/remuda/internal/script"
 )
@@ -125,13 +127,9 @@ type Facts struct {
 	MCP          map[string]bool // by agent, whether remuda's server is registered; an agent whose config was not read is absent
 	Instructions map[string]File // the agents' global instruction files, by agent
 	Checkouts    []Checkout
-	Skillshare   *Skillshare // skillshare's state there, nil when not read or when it is not installed
 }
 
-var (
-	hashRe     = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	knownAgent = map[string]bool{"claude": true, "codex": true, "gemini": true, "kimi": true}
-)
+var hashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Parse reads the script's answer; a line it does not know is left out.
 func Parse(out string) Facts {
@@ -140,9 +138,9 @@ func Parse(out string) Facts {
 	for _, line := range script.Lines(out) {
 		fields := script.Fields(line)
 		switch {
-		case fields[0] == "mcp" && len(fields) == 3 && knownAgent[fields[1]]:
+		case fields[0] == "mcp" && len(fields) == 3 && slices.Contains(health.Agents, fields[1]):
 			facts.MCP[fields[1]] = fields[2] == "yes"
-		case fields[0] == "global" && len(fields) == 4 && knownAgent[fields[1]]:
+		case fields[0] == "global" && len(fields) == 4 && slices.Contains(health.Agents, fields[1]):
 			facts.Instructions[fields[1]] = fileOf(fields[2], fields[3])
 		case fields[0] == "repo" && len(fields) == 9 && rpath.Absolute(fields[1]):
 			if _, seen := byRoot[fields[1]]; seen {

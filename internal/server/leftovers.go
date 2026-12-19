@@ -103,7 +103,11 @@ func (s *Server) handleLeftoversRemove(w http.ResponseWriter, r *http.Request) {
 		case left.Broken != "":
 			outcomes = append(outcomes, worktrees.Outcome{Path: path, Kept: left.Broken})
 		default:
-			outcomes = append(outcomes, worktrees.Tidy(mc, path, nil))
+			if busy := s.busyIn(mc.ID(), path); busy != "" {
+				outcomes = append(outcomes, worktrees.Outcome{Path: path, Kept: busy + ", so it stays"})
+				continue
+			}
+			outcomes = append(outcomes, worktrees.Tidy(mc, path, nil, func(folder string) string { return s.busyIn(mc.ID(), folder) }))
 		}
 	}
 	writeJSON(w, map[string]any{"outcomes": outcomes})

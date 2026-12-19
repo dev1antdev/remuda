@@ -14,9 +14,11 @@ import type { BudgetStatus } from "@/features/usage/api";
 import { keepNewest, type OnPageAlert } from "@/features/alerts/onpage";
 import { modeOf, readURL } from "./url";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, lensToOpen, openLensOf } from "./openLens";
+import { heldSelection, type Located } from "./shownPane";
+import { TAB_PREF, filesTab, tabOf, type InspectorTab } from "./inspector";
 
 export type Lens = "chat" | "terminal" | "changes" | "git";
-export type Mode = "herdr" | "tasks" | "code" | "review";
+export type Mode = "herdr" | "jira" | "code" | "review";
 export type Selection = { machineId: string; paneId: string };
 
 // Every "make something" dialog, keyed so only one is open at a time.
@@ -24,9 +26,10 @@ export type AppDialog =
   | { kind: "rename"; machineId: string; what: "tab" | "workspace"; id: string; label: string }
   | { kind: "workspace"; machineId: string; dir?: string } // dir: the folder it opens on, from a folder's own menu
   | { kind: "tab"; machineId: string; session: Session }
-  | { kind: "worktree"; machineId: string; session: Session; issue?: number; repo?: string; title?: string; prompt?: string } // a new worktree of the session's repository, from a branch, an issue, a pull request or a new branch; issue: a GitHub issue of repo it is for (the issues panel's Start)
+  | { kind: "worktree"; machineId: string; session: Session; issue?: number; repo?: string; title?: string; prompt?: string; branch?: string } // a new worktree of the session's repository, from a branch, an issue, a pull request or a new branch; issue: a GitHub issue of repo it is for (the issues panel's Start)
   | { kind: "project-settings"; machineId: string; root: string } // a repository's worktree defaults, setup script and run actions
   | { kind: "remove-worktree"; machineId: string; session: Session } // the workspace's linked worktree removed, with what goes and what would be lost
+  | { kind: "pipeline"; machineId: string; paneId: string; label: string } // a GitLab merge request's failed jobs, its child pipelines' too, each job's log on demand
   | { kind: "machine" }
   | { kind: "broadcast" } // one message to several agents
   | { kind: "keys" } // the keyboard sheet
@@ -34,8 +37,6 @@ export type AppDialog =
   | { kind: "renameMachine"; machine: Machine }
   | { kind: "recap"; machineId: string; paneId: string; session: string | null; dir: string; title: string } // one conversation's recap; paneId "" = a transcript on its own
   | { kind: "budget"; budget: BudgetStatus | null } // a spending limit, new or the one given
-  | { kind: "import-issue"; projectId?: number; url?: string; machineId?: string } // a task from a GitHub issue, into the project named or the one picked in the dialog; url: the issue, already given
-  | { kind: "import-jira"; projectId?: number } // a task from a Jira issue, read from the person's site
   | { kind: "handover"; machineId: string; paneId: string; session: string | null; agent: string; workspace: string } // this conversation continued by another agent in a new tab
   | { kind: "recipes" } // the saved ways to start an agent, edited as a list
   | { kind: "start-recipe"; machineId?: string; dir?: string } // an agent started from a recipe, in the folder at hand unless the recipe has its own
@@ -55,7 +56,7 @@ export type AppDialog =
   | { kind: "fleet-setup" } // how every machine is set up, side by side, the odd one out marked
   | { kind: "reopen" } // the agents whose panes went away, each to be started again on its session
   | { kind: "resume-after-restart"; machineId: string } // the chats a reboot stopped on a machine, each with a tick and the command that brings it back
-  | { kind: "arena"; taskId?: number; title?: string; prompt?: string; at?: { machineId: string; workspaceId: string }; lanes?: { agent: string; model?: string }[] } // one prompt to several agents, each in a worktree of its own; lanes: the agents and models to start with
+  | { kind: "arena"; taskId?: number; title?: string; prompt?: string; at?: { machineId: string; workspaceId: string }} // one prompt to several agents, each in a worktree of its own
   | null;
 
 export type NoticeMsg = { text: string; error?: boolean; brief?: boolean };
@@ -87,7 +88,9 @@ export type AppState = {
   viewer: Viewer | null; // a transcript on its own: a search hit's session, or one subagent of a conversation
   jump: Jump | null;
   codeOpened: boolean; // the Code mode stays mounted once opened, so the editor never reloads
-  footprint: boolean; // the files rail beside the lenses, a per-device pref
+  footprint: boolean; // the inspector beside the lenses at a desk, a per-device pref: closed until the person opens it (the tab strip's Files button, the palette, the sheet's Files row under 920 px)
+  inspectorTab: InspectorTab; // the tab the inspector was last asked for, a per-device pref (footprint.tab)
+  sheet: boolean; // the inspector as a bottom sheet under 920 px: never saved, closed when it can no longer show (PaneArea)
   codeFile: { machineId: string; folder: string; path: string; line?: number; n: number } | null; // a file the Code mode is asked to open, once; folder "" keeps the one picked
   chatSession: string | null; // an older session of its folder the chat lens shows instead of the pane's live one; the export follows it
   chatLive: string | null; // the pane's own session id while its chat lens is mounted, so the pins list can tell its pins from an older session's
@@ -98,7 +101,6 @@ export type AppState = {
   find: Find | null; // the find bar over the chat lens or the transcript viewer, null while closed
   alerts: OnPageAlert[]; // the alerts shown on the page while it is in front (features/alerts/onpage.ts), newest last
   closedOffer: { machineId: string; ids: string[]; text: string } | null; // a close just made through the page: a toast offers its agents back
-  taskAsked: { projectId: number; taskId: number; start: boolean; n: number } | null; // a task the Tasks mode is asked to open, once (one just made from an issue); start = the agent dialog on it too
   split: boolean; // the chat beside the terminal, asked for by a per-device pref; shown only on a wide screen with a mouse (app/split.ts)
   float: { machineId: string } | null; // the floating terminal's drawer, open on that machine's scratch shell; null while hidden
   prAt: PRAt | null; // where the pull request panel looks, null for the pane on screen
@@ -125,7 +127,9 @@ export const app = createStore<AppState>({
   viewer: null,
   jump: linked,
   codeOpened: mode === "code",
-  footprint: readPref("footprint", !isTouch),
+  footprint: readPref("footprint", false),
+  inspectorTab: tabOf(readPref(TAB_PREF, "agent")),
+  sheet: false,
   codeFile: null,
   chatSession: null,
   chatLive: null,
@@ -136,7 +140,6 @@ export const app = createStore<AppState>({
   find: null,
   alerts: [],
   closedOffer: null,
-  taskAsked: null,
   split: readPref("split", false),
   float: null,
   prAt: null,
@@ -154,6 +157,11 @@ export const actions = {
     app.set({ requested: { machineId, paneId }, viewer: null, drawer: false, mode: "herdr" });
     writePref("mode", "herdr");
   },
+  // the pane on screen kept as asked for when nothing was asked yet, so a background start never takes its place
+  holdShown(shown: Located | null) {
+    const held = heldSelection(app.get().requested, shown);
+    if (held) app.set({ requested: held });
+  },
   // a pane brought up by a notification, the Mac app's menu, an Activity row or Alt+N: the lens the person chose for that
   openPane(machineId: string, paneId: string) {
     actions.selectPane(machineId, paneId);
@@ -164,7 +172,7 @@ export const actions = {
     app.set({ lens });
   },
   setMode(mode: Mode) {
-    app.set((s) => ({ mode, codeOpened: s.codeOpened || mode === "code", full: false }));
+    app.set((s) => ({ mode, codeOpened: s.codeOpened || mode === "code", full: false, sheet: false }));
     writePref("mode", mode);
   },
   // openReview takes the person to the Review mode on a folder's changes: a task's worktree, from the task
@@ -255,10 +263,34 @@ export const actions = {
   clearJump() {
     app.set({ jump: null });
   },
+  setInspectorTab(tab: InspectorTab) {
+    app.set({ inspectorTab: tab });
+    writePref(TAB_PREF, tab);
+  },
+  // openInspector opens the inspector on what was asked for — the files (Project stays when it was asked for, a saved
+  // Prompts comes back as Agent) or the prompts; a narrow screen opens the sheet, a desk the rail (the footprint pref)
+  openInspector(content: "files" | "prompts", narrow: boolean) {
+    const tab = content === "prompts" ? "prompts" : filesTab(app.get().inspectorTab);
+    app.set(narrow ? { inspectorTab: tab, sheet: true } : { inspectorTab: tab, footprint: true });
+    writePref(TAB_PREF, tab);
+    if (!narrow) writePref("footprint", true);
+  },
+  closeInspector(narrow: boolean) {
+    if (narrow) app.set({ sheet: false });
+    else {
+      app.set({ footprint: false });
+      writePref("footprint", false);
+    }
+  },
   toggleFootprint() {
-    const footprint = !app.get().footprint;
-    app.set({ footprint });
-    writePref("footprint", footprint);
+    if (app.get().footprint) actions.closeInspector(false);
+    else actions.openInspector("files", false);
+  },
+  // togglePrompts opens the inspector on the prompts, or closes it when the prompts are already what is shown
+  togglePrompts(narrow: boolean) {
+    const s = app.get();
+    if ((narrow ? s.sheet : s.footprint) && s.inspectorTab === "prompts") actions.closeInspector(narrow);
+    else actions.openInspector("prompts", narrow);
   },
   // the Code mode on that machine and folder, with the file open
   showChatSession(chatSession: string | null) {
@@ -311,14 +343,6 @@ export const actions = {
   // the toast that offers back the agents a close just stopped; null takes it down
   setClosedOffer(closedOffer: AppState["closedOffer"]) {
     app.set({ closedOffer });
-  },
-  // openTask takes the person to a task in the Tasks mode, with the start-an-agent dialog on it when asked
-  openTask(projectId: number, taskId: number, start = false) {
-    app.set({ mode: "tasks", full: false, taskAsked: { projectId, taskId, start, n: ++taskOpens } });
-    writePref("mode", "tasks");
-  },
-  taskOpened() {
-    app.set({ taskAsked: null });
   },
   // openIssues opens the GitHub issues panel on a folder's repository, or following the pane on screen
   openIssues(at: AppState["issuesAt"] = null) {

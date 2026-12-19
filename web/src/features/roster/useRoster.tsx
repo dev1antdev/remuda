@@ -17,7 +17,9 @@ export type RosterState = {
   latest?: Latest;
   tailscale?: Tailscale;
   version?: string; // the server's
-  feed?: number; // the newest activity entry: past the one seen here, the bell has news
+  feed?: number; // the newest activity entry: past the one seen here, a toast tells of the new ones
+  feedRev?: number; // moves with every change of the activity: an open panel reads the feed again
+  unread?: number; // how many entries no device has read: the bell's dot (a viewer's roster has none)
   budgets?: BudgetStatus[]; // the spending limits with what their periods have cost so far
   jiraSite?: string; // the person's Jira site, when one is set: a task can then come from a Jira issue
   server?: Machine; // the host of a remuda serving the page only (remuda -server), no machine of the fleet: the Server place's
@@ -26,12 +28,13 @@ export type RosterState = {
   offers?: string[]; // the plan limits' open offers by id: a card or schedule the limit held, to run on the other vendor
   withdrawn?: string[]; // the tags of the notifications taken back within a day: this browser closes them where they show
   offline: boolean;
+  loaded: boolean; // the first roster answer came: until then an empty list is not "nothing there"
   stale: string | null; // the server's version when this page is older
   viewOnly: boolean; // a viewer link signed this page in: it draws, and hides every control that would type or change
   refresh: () => void;
 };
 
-const empty: RosterState = { machines: [], agents: [], retirements: [], offline: false, stale: null, viewOnly: false, refresh: () => {} };
+const empty: RosterState = { machines: [], agents: [], retirements: [], offline: false, loaded: false, stale: null, viewOnly: false, refresh: () => {} };
 const RosterContext = createContext<RosterState>(empty);
 
 export function RosterProvider({ children }: { children: ReactNode }) {
@@ -68,12 +71,15 @@ export function RosterProvider({ children }: { children: ReactNode }) {
       tailscale: data?.tailscale,
       version: data?.version,
       feed: data?.feed,
+      feedRev: data?.feed_rev,
+      unread: data?.unread,
       budgets: data?.budgets,
       jiraSite: data?.jira,
       retirements: data?.retirements ?? [],
       offers: data?.offers,
       withdrawn: data?.withdrawn,
       offline: !!error,
+      loaded: data !== null,
       stale,
       viewOnly,
       refresh: reload,

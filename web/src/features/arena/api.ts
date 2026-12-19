@@ -26,7 +26,6 @@ export type Arena = {
   id: number;
   title: string;
   prompt: string;
-  task_id?: number;
   created: string;
   lanes: Lane[];
   kept?: number;
@@ -37,7 +36,7 @@ export type LaneRequest = { machine: string; workspace: string; agent: string; m
 
 export const fetchArenas = (): Promise<Arena[]> => getJSON("/api/arenas");
 
-export const startArena = (req: { prompt: string; task_id?: number; lanes: LaneRequest[] }): Promise<Arena> => sendJSON("POST", "/api/arenas", req);
+export const startArena = (req: { prompt: string; lanes: LaneRequest[] }): Promise<Arena> => sendJSON("POST", "/api/arenas", req);
 
 // keepLane keeps one lane; every other lane's work is saved as a patch and its worktree removed
 export const keepLane = (id: number, lane: number): Promise<Arena> => sendJSON("POST", `/api/arenas/${id}/keep`, { lane });

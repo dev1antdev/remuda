@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Machine } from "@/features/roster/api";
 import { setLang } from "@/lib/i18n";
 import { DEFAULT_RADAR } from "@/features/roster/radar";
-import { paneEntries, paneTitle, rank, tabName, type Entry } from "./rank";
+import { arrange, MAX_RECENT, paneEntries, paneTitle, rank, recordable, remember, selectedAt, SHOWN_RECENT, tabName, type Entry } from "./rank";
 
 afterEach(() => setLang("en"));
 
@@ -30,6 +30,84 @@ describe("rank", () => {
   });
   it("takes a regex character as typed", () => {
     expect(titles(rank([entry("a (b)")], "(b"))).toEqual(["a (b)"]);
+  });
+});
+
+describe("arrange", () => {
+  const cmd = (id: string, more: Partial<Entry> = {}): Entry => ({ id, kind: "command", title: id, keywords: [], run: () => {}, ...more });
+  const paneE = (paneId: string, current = false): Entry => ({
+    id: `pane:local|${paneId}`,
+    kind: "pane",
+    title: paneId,
+    keywords: [],
+    pane: { machineId: "local", paneId, agent: "claude", display: "idle", mark: "◦", current, folder: { name: "w" } },
+    run: () => {},
+  });
+  const panes = [paneE("p1"), paneE("p2", true)];
+  const all = [...panes, cmd("global"), cmd("keys"), cmd("rename-tab", { here: true }), cmd("close", { danger: true, here: true }), cmd("other"), cmd("search", { always: true })];
+  const ids = (entries: Entry[]) => entries.map((e) => e.id);
+
+  it("lays the empty query out as pinned, recent, agents, context, commands, then the always rows, each entry once", () => {
+    const out = arrange(all, "", ["local|p2", "local|p2", "gone"], ["keys", "rename-tab", "global", "close", "search", "missing", "keys", "pane:local|p2"]);
+    expect(out.map((s) => s.kind)).toEqual(["pinned", "recent", "agents", "here", "commands", "always"]);
+    expect(out.map((s) => ids(s.entries))).toEqual([["pane:local|p2"], ["keys", "rename-tab", "global"], ["pane:local|p1"], ["close"], ["other"], ["search"]]);
+  });
+  it("keeps the pane on screen out of the recent list and puts it back among the agents", () => {
+    const out = arrange(panes, "", [], ["pane:local|p2"]);
+    expect(out.map((s) => s.kind)).toEqual(["agents"]);
+    expect(ids(out[0]!.entries)).toEqual(["pane:local|p1", "pane:local|p2"]);
+  });
+  it("shows at most SHOWN_RECENT recent entries, the rest of the commands after them", () => {
+    const many = Array.from({ length: SHOWN_RECENT + 3 }, (_, i) => cmd(`c${i}`));
+    const out = arrange(many, "", [], many.map((e) => e.id).reverse());
+    expect(out.map((s) => s.kind)).toEqual(["recent", "commands"]);
+    expect(ids(out[0]!.entries)).toEqual(["c7", "c6", "c5", "c4", "c3"].slice(0, SHOWN_RECENT));
+    expect(ids(out[1]!.entries)).toEqual(["c0", "c1", "c2"]);
+  });
+  it("keeps typed search as ranked agents then ranked commands then the always rows, pins and recency ignored", () => {
+    const out = arrange(all, "p", ["local|p2"], ["keys"]);
+    expect(out.map((s) => s.kind)).toEqual(["agents", "always"]);
+    expect(ids(out[0]!.entries)).toEqual(["pane:local|p1", "pane:local|p2"]);
+    const name = arrange(all, "rename", ["local|p2"], ["keys"]);
+    expect(name.map((s) => s.kind)).toEqual(["commands", "always"]);
+    expect(ids(name[0]!.entries)).toEqual(["rename-tab"]);
+    const key = arrange(all, "key", [], []);
+    expect(key.map((s) => s.kind)).toEqual(["commands", "always"]);
+    expect(key.map((s) => ids(s.entries))).toEqual([["keys"], ["search"]]);
+  });
+  it("treats a blank query as nothing typed", () => {
+    expect(arrange(all, "  \t ", ["local|p2"], ["keys"])).toEqual(arrange(all, "", ["local|p2"], ["keys"]));
+  });
+});
+
+describe("remember", () => {
+  it("puts the id first, once, keeping at most MAX_RECENT", () => {
+    expect(remember([], "keys")).toEqual(["keys"]);
+    expect(remember(["a", "b", "c"], "b")).toEqual(["b", "a", "c"]);
+    let recent: string[] = [];
+    for (let i = 0; i < MAX_RECENT + 4; i++) recent = remember(recent, `c${i}`);
+    expect(recent).toHaveLength(MAX_RECENT);
+    expect(recent[0]).toBe(`c${MAX_RECENT + 3}`);
+    expect(recent[MAX_RECENT - 1]).toBe("c4");
+  });
+});
+
+describe("recordable", () => {
+  it("keeps danger commands and the search row out of the recent list", () => {
+    expect(recordable(entry("a"))).toBe(true);
+    expect(recordable({ ...entry("a"), danger: true })).toBe(false);
+    expect(recordable({ ...entry("a"), always: true })).toBe(false);
+  });
+});
+
+describe("selectedAt", () => {
+  const list = [entry("a"), entry("b"), entry("c")];
+  it("follows the entry by id across a reorder, else the first row", () => {
+    expect(selectedAt(list, "c")).toBe(2);
+    expect(selectedAt([list[1]!, list[0]!, list[2]!], "a")).toBe(1);
+    expect(selectedAt(list, null)).toBe(0);
+    expect(selectedAt(list, "gone")).toBe(0);
+    expect(selectedAt([], "a")).toBe(0);
   });
 });
 

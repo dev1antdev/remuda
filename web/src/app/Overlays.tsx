@@ -5,7 +5,6 @@
 import { addMachine, createSession, createTab, renameMachine, renameSession, renameTab, type Created } from "@/features/roster/api";
 import NewWorktreeDialog from "@/features/roster/worktree/NewWorktreeDialog";
 import RemoveWorktreeDialog from "@/features/roster/worktree/RemoveWorktreeDialog";
-import { madeWords } from "@/features/roster/worktree/made";
 import ProjectSettingsDialog from "@/features/roster/project/ProjectSettingsDialog";
 import IconDialog from "@/features/icons/IconDialog";
 import LeftoversDialog from "@/features/roster/LeftoversDialog";
@@ -19,9 +18,11 @@ import ResumeDialog from "@/features/sleep/ResumeDialog";
 import ArenaDialog from "@/features/arena/ArenaDialog";
 import ArenaPanel from "@/features/arena/ArenaPanel";
 import PRPanel from "@/features/pr/PRPanel";
+import PipelineDialog from "@/features/pr/Pipeline";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
-import { AddMachineDialog, NewTabDialog, NewWorkspaceDialog, RenameDialog, RenameMachineDialog } from "@/features/roster/dialogs";
+import { AddMachineDialog, NewTabDialog, RenameDialog, RenameMachineDialog } from "@/features/roster/dialogs";
+import { NewWorkspaceDialog } from "@/features/roster/NewWorkspaceDialog";
 import Activity from "@/features/activity/Activity";
 import BroadcastDialog from "@/features/agents/BroadcastDialog";
 import PinsDialog from "@/features/chat/PinsDialog";
@@ -38,9 +39,7 @@ import HandoverDialog from "@/features/chat/HandoverDialog";
 import TeleportDialog from "@/features/teleport/TeleportDialog";
 import ModelDialog from "@/features/chat/ModelDialog";
 import { handedOverWords } from "@/features/chat/handover";
-import ImportIssueDialog from "@/features/tasks/ImportIssueDialog";
 import IssuesPanel from "@/features/issues/IssuesPanel";
-import ImportJiraDialog from "@/features/tasks/ImportJiraDialog";
 import RecipesDialog from "@/features/recipes/RecipesDialog";
 import StartFromRecipeDialog from "@/features/recipes/StartFromRecipeDialog";
 import RunSceneDialog from "@/features/scenes/RunSceneDialog";
@@ -145,7 +144,7 @@ export default function Overlays() {
       )}
       {dialog?.kind === "reopen" && <ReopenDialog onClose={actions.closeDialog} />}
       {dialog?.kind === "resume-after-restart" && !viewOnly && <ResumeDialog machineId={dialog.machineId} onClose={actions.closeDialog} />}
-      {dialog?.kind === "arena" && <ArenaDialog taskId={dialog.taskId} title={dialog.title} prompt={dialog.prompt} at={dialog.at} lanes={dialog.lanes} onClose={actions.closeDialog} />}
+      {dialog?.kind === "arena" && <ArenaDialog title={dialog.title} prompt={dialog.prompt} at={dialog.at} onClose={actions.closeDialog} />}
       {dialog?.kind === "workspace" && (
         <NewWorkspaceDialog
           machines={machines}
@@ -174,12 +173,14 @@ export default function Overlays() {
           repo={dialog.repo}
           title={dialog.title}
           prompt={dialog.prompt}
+          branch={dialog.branch}
           onClose={actions.closeDialog}
           onMade={(made) => {
             actions.closeDialog();
             refresh();
-            if (made.pane) actions.selectPane(worktreeOn.id, made.pane);
-            for (const text of madeWords(made)) actions.notify(text, { error: !!made.warning && text === made.warning });
+            if (!made.opened) return; // a background create shows its progress in the sidebar and takes no focus
+            actions.selectPane(worktreeOn.id, made.pane);
+            actions.notify(t("Its workspace was open already: it is in front now."));
           }}
         />
       )}
@@ -207,29 +208,8 @@ export default function Overlays() {
       )}
       {dialog?.kind === "broadcast" && <BroadcastDialog agents={targets} onClose={actions.closeDialog} />}
       {dialog?.kind === "keys" && <KeysDialog onClose={actions.closeDialog} />}
+      {dialog?.kind === "pipeline" && <PipelineDialog machineId={dialog.machineId} paneId={dialog.paneId} label={dialog.label} onClose={actions.closeDialog} />}
       {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} onClose={actions.closeDialog} />}
-      {dialog?.kind === "import-issue" && (
-        <ImportIssueDialog
-          projectId={dialog.projectId}
-          url={dialog.url}
-          machineId={dialog.machineId}
-          onClose={actions.closeDialog}
-          onCreated={(task, start) => {
-            actions.closeDialog();
-            actions.openTask(task.project_id, task.id, start);
-          }}
-        />
-      )}
-      {dialog?.kind === "import-jira" && (
-        <ImportJiraDialog
-          projectId={dialog.projectId}
-          onClose={actions.closeDialog}
-          onCreated={(task, start) => {
-            actions.closeDialog();
-            actions.openTask(task.project_id, task.id, start);
-          }}
-        />
-      )}
       {dialog?.kind === "recap" && <RecapDialog machineId={dialog.machineId} paneId={dialog.paneId} session={dialog.session} dir={dialog.dir} title={dialog.title} onClose={actions.closeDialog} />}
       {dialog?.kind === "handover" && (
         <HandoverDialog

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,7 +18,7 @@ import (
 
 func TestTheLensWritesAreThePersonsAlone(t *testing.T) {
 	for _, path := range []string{"/api/review/stage", "/api/review/unstage", "/api/review/discard", "/api/review/commit"} {
-		for _, key := range []auth.Key{{Scope: auth.ScopeTasks}, {Scope: auth.ScopeViewer}} {
+		for _, key := range []auth.Key{{Scope: auth.ScopeAgent}, {Scope: auth.ScopeViewer}} {
 			if key.Allows("POST", path) {
 				t.Errorf("a %s key reaches %s", key.Scope, path)
 			}
@@ -27,7 +28,7 @@ func TestTheLensWritesAreThePersonsAlone(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/api/review/commit", "/api/review/base", "/api/review/conflict", "/api/review/last-commit"} {
-		if auth.ViewerAllows("GET", path) || (auth.Key{Scope: auth.ScopeTasks}).Allows("GET", path) {
+		if auth.ViewerAllows("GET", path) || (auth.Key{Scope: auth.ScopeAgent}).Allows("GET", path) {
 			t.Errorf("%s is read by a viewer or a key", path)
 		}
 	}
@@ -62,7 +63,12 @@ func TestTheLensStagesCommitsAndSaysWhyNot(t *testing.T) {
 
 	busy := ""
 	s := &Server{Machines: corefake.Manager(t.TempDir()), Review: review.New(t.TempDir()),
-		Stage: &gitstage.Service{Busy: func(string, string, string) string { return busy }}}
+		Stage: &gitstage.Service{Busy: func(string, checkout.Place) checkout.Holder {
+			if busy == "" {
+				return checkout.Holder{}
+			}
+			return checkout.Holder{Name: busy, Doing: checkout.Working}
+		}}}
 	mux := http.NewServeMux()
 	s.reviewRoutes(mux)
 	s.changesRoutes(mux)
@@ -72,37 +78,37 @@ func TestTheLensStagesCommitsAndSaysWhyNot(t *testing.T) {
 	}
 
 	busy = "Codex"
-	code, out := taskCall(mux, "POST", "/api/review/stage", "", body(map[string]any{"machine": "local", "dir": dir, "paths": []string{"a.go"}}))
+	code, out := jsonCall(mux, "POST", "/api/review/stage", "", body(map[string]any{"machine": "local", "dir": dir, "paths": []string{"a.go"}}))
 	if code != 409 || !strings.Contains(out["error"].(string), "Codex is working") {
 		t.Fatalf("a stage while Codex works: %d %v", code, out)
 	}
-	if code, summary := taskCall(mux, "GET", "/api/review?machine=local&dir="+dir, "", ""); code != 200 || summary["busy"] != "Codex" {
+	if code, summary := jsonCall(mux, "GET", "/api/review?machine=local&dir="+dir, "", ""); code != 200 || summary["busy"] != "Codex" {
 		t.Fatalf("the summary names the agent at work: %d %v", code, summary["busy"])
 	}
 	busy = ""
-	if code, out := taskCall(mux, "POST", "/api/review/stage", "", body(map[string]any{"machine": "local", "dir": dir, "paths": []string{"a.go"}})); code != 200 {
+	if code, out := jsonCall(mux, "POST", "/api/review/stage", "", body(map[string]any{"machine": "local", "dir": dir, "paths": []string{"a.go"}})); code != 200 {
 		t.Fatalf("stage: %d %v", code, out)
 	}
-	if code, out := taskCall(mux, "GET", "/api/review/diff?machine=local&dir="+dir+"&path=a.go&side=staged", "", ""); code != 200 || !strings.Contains(out["diff"].(string), "+a2") {
+	if code, out := jsonCall(mux, "GET", "/api/review/diff?machine=local&dir="+dir+"&path=a.go&side=staged", "", ""); code != 200 || !strings.Contains(out["diff"].(string), "+a2") {
 		t.Fatalf("the staged side: %d %v", code, out)
 	}
-	code, made := taskCall(mux, "POST", "/api/review/commit", "", body(map[string]any{"machine": "local", "dir": dir, "message": "Say a2"}))
+	code, made := jsonCall(mux, "POST", "/api/review/commit", "", body(map[string]any{"machine": "local", "dir": dir, "message": "Say a2"}))
 	if code != 200 || made["subject"] != "Say a2" {
 		t.Fatalf("commit: %d %v", code, made)
 	}
-	if code, out := taskCall(mux, "GET", "/api/review/commit?machine=local&dir="+dir+"&sha="+made["sha"].(string), "", ""); code != 200 || out["subject"] != "Say a2" {
+	if code, out := jsonCall(mux, "GET", "/api/review/commit?machine=local&dir="+dir+"&sha="+made["sha"].(string), "", ""); code != 200 || out["subject"] != "Say a2" {
 		t.Fatalf("the commit read back: %d %v", code, out)
 	}
-	if code, out := taskCall(mux, "POST", "/api/review/commit", "", body(map[string]any{"machine": "local", "dir": dir, "message": "again"})); code != 409 || !strings.Contains(out["error"].(string), "nothing is staged") {
+	if code, out := jsonCall(mux, "POST", "/api/review/commit", "", body(map[string]any{"machine": "local", "dir": dir, "message": "again"})); code != 409 || !strings.Contains(out["error"].(string), "nothing is staged") {
 		t.Fatalf("an empty commit: %d %v", code, out)
 	}
-	if code, out := taskCall(mux, "POST", "/api/review/discard", "", body(map[string]any{"machine": "local", "dir": dir, "path": "a.go", "kind": "everything"})); code != 409 {
+	if code, out := jsonCall(mux, "POST", "/api/review/discard", "", body(map[string]any{"machine": "local", "dir": dir, "path": "a.go", "kind": "everything"})); code != 409 {
 		t.Fatalf("a discard of no known kind: %d %v", code, out)
 	}
-	if code, _ := taskCall(mux, "GET", "/api/review/conflict?machine=local&dir="+dir+"&path=../x", "", ""); code != 400 {
+	if code, _ := jsonCall(mux, "GET", "/api/review/conflict?machine=local&dir="+dir+"&path=../x", "", ""); code != 400 {
 		t.Fatalf("a path climbing out: %d", code)
 	}
-	if code, out := taskCall(mux, "GET", "/api/review/last-commit?machine=local&dir="+dir, "", ""); code != 200 || out["message"] != "Say a2" {
+	if code, out := jsonCall(mux, "GET", "/api/review/last-commit?machine=local&dir="+dir, "", ""); code != 200 || out["message"] != "Say a2" {
 		t.Fatalf("the last commit: %d %v", code, out)
 	}
 }

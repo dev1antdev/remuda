@@ -75,7 +75,7 @@ type Schedule struct {
 }
 
 // Submit delivers a prompt to the agent in a folder and names the pane it went to.
-type Submit func(machineID, dir, text string) (pane string, err error)
+type Submit func(machineID, dir, text string) (pane sessions.FolderPane, err error)
 
 type Store struct {
 	dir    string
@@ -87,15 +87,32 @@ type Store struct {
 	// unreadable is why schedules.json could not be read: until it is fixed nothing runs and nothing is written over it
 	unreadable error
 
-	mu       sync.Mutex
-	items    map[string]*Schedule
-	firing   map[string]time.Time // the minute each schedule was last dispatched for, until its run has noted LastRun
-	running  map[string]bool      // the schedules whose run is on its way now
-	inflight sync.WaitGroup
+	mu        sync.Mutex
+	items     map[string]*Schedule
+	firing    map[string]time.Time     // the minute each schedule was last dispatched for, until its run has noted LastRun
+	running   map[string]bool          // the schedules whose run is on its way now
+	runs      runBook                  // the runs of counted agents and what they spent
+	measuring map[string]chan struct{} // a run's measurement in flight, closed when it lands
+	retryAt   map[string]time.Time     // runs whose background work is still out: when the sweep may ask again
+	sweeping  bool
+	inflight  sync.WaitGroup
 }
 
 func New(dir string, submit Submit, notify func(push.Payload)) *Store {
-	st := &Store{dir: dir, submit: submit, notify: notify, now: time.Now, items: map[string]*Schedule{}, firing: map[string]time.Time{}, running: map[string]bool{}}
+	st := &Store{dir: dir, submit: submit, notify: notify, now: time.Now, items: map[string]*Schedule{}, firing: map[string]time.Time{}, running: map[string]bool{}, measuring: map[string]chan struct{}{}, retryAt: map[string]time.Time{}}
+	if err := state.LoadJSON(dir, runsFile, &st.runs); err != nil {
+		log.Printf("%s is unreadable (%v): counting starts afresh", runsFile, err)
+		st.runs = runBook{}
+	}
+	if st.runs.Since.IsZero() {
+		st.runs.Since = st.now()
+	}
+	if st.runs.CodexSince.IsZero() {
+		st.runs.CodexSince = st.now()
+	}
+	if st.runs.PromptSince.IsZero() {
+		st.runs.PromptSince = st.now()
+	}
 	var list []*Schedule
 	if err := state.LoadJSON(dir, file, &list); err != nil {
 		log.Printf("%s is unreadable (%v): no schedules until it is fixed", file, err)
@@ -220,6 +237,9 @@ func (st *Store) Put(s Schedule) (Schedule, error) {
 		st.restoreLocked(s.ID, old) // what could not be kept does not run either
 		return s, fmt.Errorf("the schedule could not be kept: %w", err)
 	}
+	if old != nil && old.Machine != s.Machine && old.LastPane != nil {
+		st.missRunLocked(old.LastPane.Run, "the automation moved to another machine before the run finished")
+	}
 	return s, nil
 }
 
@@ -233,6 +253,7 @@ func (st *Store) Delete(id string) error {
 		return err
 	}
 	delete(st.firing, id)
+	st.dropRunsLocked(id)
 	return nil
 }
 
@@ -314,11 +335,15 @@ func (st *Store) fire(s *Schedule, swap *Swap) {
 	}
 }
 
-// firePrompt hands the prompt to the agent in the folder; one still at work or asking something skips the run.
+// firePrompt hands the prompt to the agent in the folder; one still at work or asking something skips the run. A
+// delivery to Claude Code is recorded in the run book after it went, with the window it was sent in; nothing is
+// written or measured before or during the delivery.
 func (st *Store) firePrompt(s *Schedule) {
-	pane, err := st.submit(s.Machine, s.Dir, s.Prompt)
+	from := st.now()
+	sent, err := st.submit(s.Machine, s.Dir, s.Prompt)
+	by := st.now()
 	if why := skipOf(err); why != "" {
-		st.noteSkip(s.ID, why, promptSkipWords(why, pane))
+		st.noteSkip(s.ID, why, promptSkipWords(why, sent.Title))
 		return
 	}
 	st.mu.Lock()
@@ -328,11 +353,14 @@ func (st *Store) firePrompt(s *Schedule) {
 		st.mu.Unlock()
 		return
 	}
-	cur.LastRun, cur.Skipped = st.now(), ""
+	cur.LastRun, cur.Skipped = by, ""
 	if err != nil {
 		cur.LastOK, cur.LastResult = false, err.Error()
 	} else {
-		cur.LastOK, cur.LastResult = true, "sent to "+pane
+		cur.LastOK, cur.LastResult = true, "sent to "+sent.Title
+		if sent.Agent == "claude" && sent.Pane != "" { // prompt runs are counted for Claude Code alone
+			st.recordPromptRunLocked(cur.ID, s.Machine, sent.Pane, s.Prompt, transcript.Sent{From: from, By: by})
+		}
 	}
 	if serr := st.saveLocked(); serr != nil {
 		log.Printf("schedules: %v", serr)
@@ -412,6 +440,20 @@ func (st *Store) Tick() {
 			st.fire(s, nil)
 		}(s)
 	}
+	// the sweep of unheard finishes runs after the dispatch, in a goroutine of its own, never twice at once
+	st.mu.Lock()
+	if !st.sweeping {
+		st.sweeping = true
+		st.inflight.Add(1)
+		go func() {
+			defer st.inflight.Done()
+			st.sweepRuns()
+			st.mu.Lock()
+			st.sweeping = false
+			st.mu.Unlock()
+		}()
+	}
+	st.mu.Unlock()
 }
 
 // Upcoming is a cron's next n runs from now, for a form to show before it is saved; an expression Parse refuses is the error.

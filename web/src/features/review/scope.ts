@@ -3,6 +3,7 @@
 
 import { t, tn } from "@/lib/i18n";
 import { underFolder } from "@/lib/pathname";
+import { ago } from "@/lib/time";
 import type { Machine } from "@/features/roster/api";
 import type { BaseView, Outgoing, Review, Stat } from "./api";
 
@@ -20,6 +21,24 @@ export function baseWords(view: BaseView | null): string {
   if (!view.base) return t("No branch to compare with");
   const ahead = tn(view.ahead, "{n} commit ahead", "{n} commits ahead");
   return `${t("vs {base}", { base: view.base })} · ${ahead}${view.merge_base ? ` · ${t("since {sha}", { sha: view.merge_base.slice(0, 7) })}` : ""}`;
+}
+
+// lastLookWords is what the lens says of the last look: never looked, approved, rejected — with the agent's ready
+// word — or since when
+export function lastLookWords(review: Review | null, lastLook: Date | null): string {
+  const verdict = review?.baseline?.verdict;
+  if (!lastLook) return t("not reviewed yet");
+  if (verdict === "approved") return t("approved {ago}", { ago: ago(lastLook) });
+  if (verdict === "changes") return t("rejected {ago}", { ago: ago(lastLook) }) + (review?.baseline?.ready ? t(" · ready again") : "");
+  return t("since you looked {ago}", { ago: ago(lastLook) });
+}
+
+// emptyWords is what the detail says when no file is selected: the work's three cases, or the base scope's pick
+// prompt once it lists files, "" while the list already says why
+export function emptyWords(scope: Scope, files: number, commits: number, looked: boolean, baseFiles: number): string {
+  if (scope === "base") return baseFiles > 0 ? t("Pick a file to see its changes.") : "";
+  if (commits > 0) return t("Everything here is committed.");
+  return looked ? t("Nothing has changed here since you looked.") : t("Nothing is uncommitted here.");
 }
 
 // AUTO_BASE is the pick that leaves the base to remuda

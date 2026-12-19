@@ -74,8 +74,9 @@ type Launcher struct {
 }
 
 // StartInFolder makes the place and starts the agent on the machine, then delivers the prompt once the agent is up;
-// an undelivered prompt is a note to the person with the pane to open.
-func (l *Launcher) StartInFolder(machineID, dir, label, kind string, start Start, prompt string) (Place, error) {
+// an undelivered prompt is a note to the person with the pane to open. delivered, when not nil, hears the first
+// prompt's outcome once it is known (nil when the agent took it).
+func (l *Launcher) StartInFolder(machineID, dir, label, kind string, start Start, prompt string, delivered func(error)) (Place, error) {
 	mc, err := l.Machines.Get(machineID)
 	if err != nil {
 		return Place{}, err
@@ -96,13 +97,16 @@ func (l *Launcher) StartInFolder(machineID, dir, label, kind string, start Start
 		return place, err
 	}
 	if prompt != "" {
-		go l.firstPrompt(client, events.PaneRef{Machine: machineID, Pane: place.Pane}, prompt, label)
+		go l.firstPrompt(client, events.PaneRef{Machine: machineID, Pane: place.Pane}, prompt, label, delivered)
 	}
 	return place, nil
 }
 
-func (l *Launcher) firstPrompt(client Prompter, ref events.PaneRef, prompt, label string) {
+func (l *Launcher) firstPrompt(client Prompter, ref events.PaneRef, prompt, label string, delivered func(error)) {
 	err := l.Input.FirstPrompt(client, ref, prompt, FirstPromptTimeout)
+	if delivered != nil {
+		delivered(err)
+	}
 	if err == nil || l.Notify == nil {
 		return
 	}

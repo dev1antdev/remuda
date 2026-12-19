@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -33,6 +34,12 @@ type Part struct {
 	Input    json.RawMessage `json:"input,omitempty"`
 	Output   string          `json:"output,omitempty"`
 	IsError  bool            `json:"is_error,omitempty"`
+	// Record is the uuid of the record the part came from, where the format has one: what tells a part a compaction
+	// copied into the next file from new work.
+	Record string `json:"-"`
+	// Written is the record's own time on a part of the person's turn, where the format has one: what places a prompt
+	// on the machine's clock. Not served.
+	Written string `json:"-"`
 }
 
 // Turn is one chat turn. Adjacent assistant records merge into one turn.
@@ -48,7 +55,9 @@ type Turn struct {
 	Cost      float64       `json:"cost,omitempty"`   // USD at API prices, set by usage.PriceTurns
 	Model     string        `json:"model,omitempty"`  // the model of its last response, set by usage.PriceTurns
 	Responses []UsageRecord `json:"-"`                // its API responses, one per message id, the last record of each
-	ended     string        // the timestamp of the last record merged into it
+	// Notifications are the harness's task notifications handed to the model while the turn ran, as their text.
+	Notifications []string `json:"-"`
+	ended         string   // the timestamp of the last record merged into it
 }
 
 // SessionInfo describes one session file for the picker.
@@ -59,6 +68,14 @@ type SessionInfo struct {
 	Size    int64     `json:"-"`
 	Title   string    `json:"title,omitempty"`
 	Agent   string    `json:"agent,omitempty"` // codex or gemini; "" for Claude Code
+}
+
+// baseName is the file name of a path in either a POSIX or a Windows spelling.
+func baseName(path string) string {
+	if i := strings.LastIndexAny(path, `/\`); i >= 0 {
+		return path[i+1:]
+	}
+	return path
 }
 
 // SessionID is the session id a transcript path names: the file's stem for Claude Code, the thread id in a
@@ -73,7 +90,7 @@ func SessionID(path string) string {
 		_, id, _ := opencodePathParts(path)
 		return id
 	}
-	return strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	return strings.TrimSuffix(baseName(path), ".jsonl")
 }
 
 // EncodePath mirrors Claude Code's project-dir encoding: every character
@@ -329,15 +346,6 @@ func Lines(r io.Reader, max int, fn func(line []byte)) error {
 	}
 }
 
-// Stat reads the local file's version.
-func Stat(path string) (Version, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return Version{}, err
-	}
-	return Version{Size: fi.Size(), MTime: fi.ModTime().UnixNano()}, nil
-}
-
 // record is the JSONL envelope; message holds Anthropic API content blocks.
 type record struct {
 	UUID        string          `json:"uuid"`
@@ -418,6 +426,10 @@ func parseRecords(r io.Reader, keepSidechain bool) ([]Turn, error) {
 	pending := map[string]partRef{}
 
 	appendPart := func(role, ts, uuid string, p Part) {
+		p.Record = uuid
+		if role == "user" {
+			p.Written = ts
+		}
 		n := len(turns)
 		if n > 0 && turns[n-1].Role == role {
 			t := &turns[n-1]
@@ -446,6 +458,8 @@ func parseRecords(r io.Reader, keepSidechain bool) ([]Turn, error) {
 		case "attachment":
 			if text, from, ok := queuedOf(rec.Attachment); ok {
 				turns = sentMidTurn(turns, rec, text, from)
+			} else if note, ok := taskNotificationOf(rec.Attachment); ok && len(turns) > 0 {
+				turns[len(turns)-1].Notifications = append(turns[len(turns)-1].Notifications, note)
 			}
 		case "user":
 			var msg apiMessage
@@ -918,6 +932,52 @@ func Continuation(path string) string {
 		}
 	}
 	return ""
+}
+
+// RecordedPredecessor is the sibling whose continued-in record names path's session, or "" with ok when every
+// sibling was read and none does; ok is false when the folder or a sibling could not be read.
+func RecordedPredecessor(path string) (string, bool) {
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	id := SessionID(path)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if p == path {
+			continue
+		}
+		tail, err := tailBytes(p, continuedInTail)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return "", false
+		}
+		found := continuedInRe.FindAllSubmatch(tail, -1)
+		if len(found) > 0 && string(found[len(found)-1][1]) == id {
+			return p, true
+		}
+	}
+	return "", true
+}
+
+// RecordedPredecessorScript is RecordedPredecessor as a POSIX shell one-liner for a remote machine: prints the older
+// file, nothing when every sibling was read and none names the session, or a single "?" when a sibling or the folder
+// could not be read.
+func RecordedPredecessorScript(quotedPath string) string {
+	return `new=` + quotedPath + `; dir=$(dirname "$new"); id=$(basename "$new" .jsonl); ` +
+		`ls "$dir" >/dev/null 2>&1 || { printf '?'; exit 0; }; ` +
+		`for f in "$dir"/*.jsonl; do [ -e "$f" ] || continue; [ "$f" = "$new" ] && continue; ` +
+		`tmp=$(mktemp "${TMPDIR:-/tmp}/remuda-tail.XXXXXXXX") || { printf '?'; exit 0; }; ` +
+		`trap 'rm -f "$tmp"' EXIT; ` +
+		`tail -c 65536 "$f" >"$tmp" 2>/dev/null || { printf '?'; exit 0; }; ` +
+		`if grep -qF "\"continuedInSessionId\":\"$id\"" "$tmp"; then printf %s "$f"; exit 0; fi; ` +
+		`rm -f "$tmp"; done; exit 0`
 }
 
 // Predecessor is the older file in path's folder that path continues, or "": the sibling whose continued-in record

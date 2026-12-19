@@ -55,7 +55,7 @@ type Outcome struct {
 	State    string             `json:"state"`
 	Reason   string             `json:"reason,omitempty"`
 	Agent    string             `json:"agent,omitempty"` // the kind of agent a pull was refused for
-	Doing    string             `json:"doing,omitempty"` // what it is doing there: DoingWork, DoingAsk, DoingEnding
+	Doing    string             `json:"doing,omitempty"` // what it does there: checkout.Working, Asking, Ending, NotSaid
 	Remote   string             `json:"remote,omitempty"`
 	Branch   string             `json:"branch,omitempty"`
 	Upstream string             `json:"upstream,omitempty"`

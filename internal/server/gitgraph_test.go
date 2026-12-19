@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,7 +46,12 @@ func gitServer(t *testing.T, busy string) *http.ServeMux {
 	t.Helper()
 	state := t.TempDir()
 	fleet := corefake.Manager(state)
-	s := &Server{Machines: fleet, Watch: watch.New(fleet, events.NewBus()), GitOps: &gitops.Service{Busy: func(string, string, []string) string { return busy }}}
+	s := &Server{Machines: fleet, Watch: watch.New(fleet, events.NewBus()), GitOps: &gitops.Service{Busy: func(string, checkout.Place) checkout.Holder {
+		if busy == "" {
+			return checkout.Holder{}
+		}
+		return checkout.Holder{Name: busy, Doing: checkout.Working}
+	}}}
 	api := http.NewServeMux()
 	s.gitRoutes(api)
 	return api
@@ -110,7 +116,7 @@ func TestOnlyTheGitLensReadsAreAViewersAndNoneAnAgentKeys(t *testing.T) {
 	if auth.ViewerAllows("POST", "/api/git/op") {
 		t.Error("a viewer may run git's writes")
 	}
-	key := auth.Key{Scope: auth.ScopeTasks}
+	key := auth.Key{Scope: auth.ScopeAgent}
 	if key.Allows("POST", "/api/git/op") || key.Allows("GET", "/api/git/log") {
 		t.Error("an agent's key reaches the Git lens")
 	}

@@ -1,6 +1,7 @@
 // One row of the graph, after git-graph's: the lanes (a fork or a merge a curve, the dot a ring at HEAD), the labels and
-// the subject clipped together so the date never moves, then the date, the author and the commit. Memoised: a poll that
-// moved nothing redraws no row.
+// the subject so the date never moves, then the date, the author and the commit. The labels take at most half the
+// description and collapse to the first one and a count on a narrow lens, so the subject always keeps the rest.
+// Memoised: a poll that moved nothing redraws no row.
 
 import { memo, type CSSProperties } from "react";
 import { Icon, Tip } from "@/ui";
@@ -37,7 +38,7 @@ function Lanes({ row, width, colors, ring, faint }: { row: LaneRow; width: numbe
   );
 }
 
-const ICON: Record<Label["kind"], IconName | null> = { branch: "git-branch", remote: "cloud", tag: "tag", head: null };
+export const ICON: Record<Label["kind"], IconName | null> = { branch: "git-branch", remote: "cloud", tag: "tag", head: null };
 
 // Chip is one label; each part carries what a press on it names, for the list's own handlers
 function Chip({ label, colour }: { label: Label; colour: string }) {
@@ -47,14 +48,14 @@ function Chip({ label, colour }: { label: Label; colour: string }) {
       {label.parts.map((part, i) => (
         <span key={part.name + i} className={`git-label-part${i > 0 ? " is-rider" : ""}`} data-ref-kind={part.kind} data-ref-name={part.name} title={part.text !== part.name ? part.name : undefined}>
           {part.icon && <Icon name={label.head && part.kind === "branch" ? "check" : ICON[part.kind]!} size={12} />}
-          {part.text}
+          <span className="git-label-text">{part.text}</span>
         </span>
       ))}
     </span>
   );
 }
 
-export const GraphRow = memo(function GraphRow({ index, commit, row, width, colors, remotes, selected, now, menu, dirty }: {
+export const GraphRow = memo(function GraphRow({ index, commit, row, width, colors, remotes, selected, focusable, now, menu, dirty }: {
   index: number;
   commit: Commit | null; // null for the uncommitted row
   row: LaneRow;
@@ -62,6 +63,7 @@ export const GraphRow = memo(function GraphRow({ index, commit, row, width, colo
   colors: string[];
   remotes: boolean;
   selected: boolean;
+  focusable: boolean; // the grid's one Tab stop
   now: number;
   menu: boolean; // a ⋯ at the row's end, on a touch screen with the menus there
   dirty: number; // what the uncommitted row counts
@@ -69,23 +71,29 @@ export const GraphRow = memo(function GraphRow({ index, commit, row, width, colo
   const colour = colors[row.lane % colors.length]!;
   const head = !!commit && isHead(commit);
   const merge = !!commit && commit.parents.length > 1;
+  const labels = commit ? labelsOf(commit, remotes) : [];
   const style = { "--lane": colour } as CSSProperties;
   return (
-    <div className={`git-row${head ? " is-head" : ""}${merge ? " is-merge" : ""}${!commit ? " is-uncommitted" : ""}${selected ? " on" : ""}`} style={style} data-index={index} role="row" aria-selected={selected}>
-      <span className="git-graph" role="cell">
+    <div className={`git-row${head ? " is-head" : ""}${merge ? " is-merge" : ""}${!commit ? " is-uncommitted" : ""}${selected ? " on" : ""}`} style={style} data-index={index} role="row" aria-selected={selected} tabIndex={focusable ? 0 : -1}>
+      <span className="git-graph" role="gridcell">
         <Lanes row={row} width={width} colors={colors} ring={head || !commit} faint={!commit} />
       </span>
-      <span className="git-desc" role="cell">
-        {commit && labelsOf(commit, remotes).map((label, i) => <Chip key={i} label={label} colour={colour} />)}
+      <span className="git-desc" role="gridcell">
+        {labels.length > 0 && (
+          <span className="git-refs">
+            {labels.map((label, i) => <Chip key={i} label={label} colour={colour} />)}
+            {labels.length > 1 && <span className="badge quiet git-refs-more">+{labels.length - 1}</span>}
+          </span>
+        )}
         <span className="git-subject">{commit ? commit.subject : t("Uncommitted changes ({n})", { n: dirty })}</span>
       </span>
-      <span className="git-date" role="cell">
+      <span className="git-date" role="gridcell">
         {commit ? dateWords(commit.time, now) : "*"}
       </span>
-      <span className="git-author" role="cell">
+      <span className="git-author" role="gridcell">
         {commit ? commit.author : "*"}
       </span>
-      <span className="git-hash" role="cell">
+      <span className="git-hash" role="gridcell">
         {commit ? commit.hash.slice(0, 8) : "*"}
       </span>
       {menu && (

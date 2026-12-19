@@ -6,6 +6,8 @@
 package restart
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"log"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/events"
+	"github.com/dev1antdev/remuda/internal/health"
 	"github.com/dev1antdev/remuda/internal/herdrollback"
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/state"
@@ -57,13 +60,10 @@ func (a agent) resume(session string) []string {
 	return args
 }
 
-// kinds is every agent a restart knows, in the order the page offers them.
-var kinds = []string{"claude", "codex", "gemini", "kimi"}
-
 // Kinds says which agents an update called what touches; none for herdr or remuda.
 func Kinds(what string) []string {
 	if what == "agents" {
-		return kinds
+		return health.Agents
 	}
 	if _, ok := agents[what]; ok {
 		return []string{what}
@@ -172,12 +172,29 @@ type Restarter struct {
 	Typed func(machineID, paneID, text string)
 	// Serving says whether herdr's server answers on a machine moved to remuda-core (herdrollback.Serving over its shell).
 	Serving func(mc *machines.Machine) (bool, error)
+	// Answered is the model of the last response the meter read of the pane's conversation; nil reads as none.
+	Answered func(machineID, paneID, session string) string
 
 	mu         sync.Mutex
 	pending    map[string]*booking  // machine|pane
 	last       map[string]time.Time // machine|pane → when it was last restarted
 	recovering map[string]bool      // machines a recovery of the chats a reboot stopped runs on now
 	dir        string               // where the bookings are kept across a restart; "" keeps them in memory alone
+}
+
+// answered is the meter's model of the pane's conversation, "" without a meter.
+func (r *Restarter) answered(machineID, paneID, session string) string {
+	if r.Answered == nil {
+		return ""
+	}
+	return r.Answered(machineID, paneID, session)
+}
+
+// noteWarn writes one Activity row through the memory's Note when something was left out of a restart.
+func (r *Restarter) noteWarn(machineID, title, body string) {
+	if r.Memory != nil && r.Memory.Note != nil && body != "" {
+		r.Memory.Note(machineID, title, body)
+	}
 }
 
 // typed tells the activity what was just typed into the pane the key names.
@@ -250,6 +267,8 @@ func (r *Restarter) Now(mc *machines.Machine, kinds []string, say func(string)) 
 		return err
 	}
 	var failed []string
+	type warnChat struct{ title, pane, warn string }
+	var warned []warnChat
 	n := 0
 	for i := range snap.Panes {
 		p := snap.Panes[i]
@@ -267,13 +286,24 @@ func (r *Restarter) Now(mc *machines.Machine, kinds []string, say func(string)) 
 			say(fmt.Sprintf("· %s (%s): %s — restarts once it has settled for a while", p.DisplayTitle(), p.PaneID, p.AgentStatus))
 			continue
 		}
-		if err := r.one(mc, p.PaneID, p.Agent, sid, say); err != nil {
+		warn, err := r.one(mc, p.PaneID, p.Agent, sid, say)
+		if err != nil {
 			say("  ✗ " + err.Error())
 			failed = append(failed, p.DisplayTitle())
+		}
+		if warn != "" {
+			warned = append(warned, warnChat{p.DisplayTitle(), p.PaneID, warn})
 		}
 	}
 	if n == 0 {
 		say("no chats of that kind here")
+	}
+	if len(warned) > 0 {
+		var lines []string
+		for _, w := range warned {
+			lines = append(lines, fmt.Sprintf("%s (%s): %s", w.title, w.pane, w.warn))
+		}
+		r.noteWarn(mc.ID(), fmt.Sprintf("%d chat(s) restarted on %s without all of their options", len(warned), mc.Label()), strings.Join(lines, "\n"))
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("%d chat(s) not restarted: %s", len(failed), strings.Join(failed, ", "))
@@ -350,7 +380,11 @@ func (r *Restarter) Pane(mc *machines.Machine, paneID string, say func(string)) 
 	if err != nil {
 		return err
 	}
-	return r.swap(key, client, p, agents[kind], session, say)
+	warn, err := r.swap(key, client, p, agents[kind], session, say)
+	if warn != "" {
+		r.noteWarn(mc.ID(), Title(kind)+" in "+firstNonEmpty(p.DisplayTitle(), paneID)+" restarted without all of its options", warn)
+	}
+	return err
 }
 
 // sinceLast is how long ago the pane was last restarted, if it was.
@@ -361,11 +395,12 @@ func (r *Restarter) sinceLast(key string) (time.Duration, bool) {
 	return time.Since(t), ok
 }
 
-// one restarts a single chat under the pane's lock: a fresh look, leave, wait for the shell, resume.
-func (r *Restarter) one(mc *machines.Machine, paneID, kind, session string, say func(string)) error {
+// one restarts a single chat under the pane's lock: a fresh look, leave, wait for the shell, resume. It answers what
+// the resume left out, for the activity row.
+func (r *Restarter) one(mc *machines.Machine, paneID, kind, session string, say func(string)) (string, error) {
 	a, ok := agents[kind]
 	if !ok {
-		return nil
+		return "", nil
 	}
 	key := mc.ID() + "|" + paneID
 	if r.Lock != nil {
@@ -375,72 +410,102 @@ func (r *Restarter) one(mc *machines.Machine, paneID, kind, session string, say 
 	}
 	if since, ok := r.sinceLast(key); ok && since < again {
 		say(fmt.Sprintf("· %s: restarted %s ago — not again", paneID, since.Round(time.Second)))
-		return nil
+		return "", nil
 	}
 	client, _, err := mc.Ready()
 	if err != nil {
 		r.book(mc.ID(), paneID, kind, session)
-		return fmt.Errorf("%s: %v — booked for later", paneID, err)
+		return "", fmt.Errorf("%s: %v — booked for later", paneID, err)
 	}
 	if err := Reread(client); err != nil {
-		return fmt.Errorf("%s: %v — left as it is", paneID, err)
+		return "", fmt.Errorf("%s: %v — left as it is", paneID, err)
 	}
 	p, found := pane(client, paneID)
 	if !found {
 		say(fmt.Sprintf("· %s: the pane is gone", paneID))
-		return nil
+		return "", nil
 	}
 	title := p.DisplayTitle()
 	switch {
 	case p.Agent != kind:
 		say(fmt.Sprintf("· %s (%s): runs %q now, not %s — left as it is", title, paneID, p.Agent, a.Title))
-		return nil
+		return "", nil
 	case sessionOf(&p) != session:
 		say(fmt.Sprintf("· %s (%s): another session now — left as it is", title, paneID))
-		return nil
+		return "", nil
 	case !settled(p.AgentStatus):
 		r.book(mc.ID(), paneID, kind, session)
 		say(fmt.Sprintf("· %s (%s): %s again — once it has settled", title, paneID, p.AgentStatus))
-		return nil
+		return "", nil
 	}
 	return r.swap(key, client, p, a, session, say)
 }
 
 // swap is the restart itself: the agent's own in-place restart when it has one, else — or when it has no such
-// command here — its own exit, a wait for the shell under it, and the start with the session resumed.
-func (r *Restarter) swap(key string, client coreapi.API, p coreapi.PaneInfo, a agent, session string, say func(string)) error {
+// command here — its own exit, a wait for the shell under it, and the start with the session resumed. It answers
+// what the resume left out, for the activity row.
+func (r *Restarter) swap(key string, client coreapi.API, p coreapi.PaneInfo, a agent, session string, say func(string)) (string, error) {
 	paneID, title := p.PaneID, p.DisplayTitle()
+	machineID, _, _ := strings.Cut(key, "|")
 	r.mu.Lock()
 	r.last[key] = time.Now()
 	r.mu.Unlock()
 	if a.restart != "" {
 		if settled, err := r.inPlace(key, client, p, a, session, say); settled {
-			return err
+			return "", err
 		}
 	}
 	say(fmt.Sprintf("· %s (%s): %s %s", title, paneID, a.Title, a.exit))
 	state, err := Leave(client, paneID, a.Kind, func(text string) { r.typed(key, paneID, text) }, say)
 	if err != nil {
-		return fmt.Errorf("%s: %v", title, err)
+		return "", fmt.Errorf("%s: %v", title, err)
 	}
 	switch state {
 	case LeftGone:
-		return fmt.Errorf("%s: the pane closed with the agent (no shell under it); open a new one and run `%s`", title, Resume(a.Kind, session))
+		return "", fmt.Errorf("%s: the pane closed with the agent (no shell under it); open a new one and run `%s`", title, Resume(a.Kind, session))
 	case LeftUnseen:
-		return fmt.Errorf("%s: could not see the pane after %s — left as it is", title, a.exit)
+		return "", fmt.Errorf("%s: could not see the pane after %s — left as it is", title, a.exit)
 	case LeftOther:
-		return fmt.Errorf("%s: something else runs in the pane now — left as it is", title)
+		return "", fmt.Errorf("%s: something else runs in the pane now — left as it is", title)
 	case LeftStill:
-		return fmt.Errorf("%s: %s did not leave — left as it is", title, a.Title)
+		return "", fmt.Errorf("%s: %s did not leave — left as it is", title, a.Title)
 	}
 	time.Sleep(700 * time.Millisecond) // the prompt settles
-	args := a.resume(session)
-	say(fmt.Sprintf("  %s %s", a.Kind, strings.Join(args, " ")))
+	l := LaunchOf(&p, r.answered(machineID, paneID, session))
+	line := ResumeLine(a.Kind, session, l)
+	args, err := sessions.StartArgs(a.Kind, l.Start(session))
+	if err != nil {
+		return "", fmt.Errorf("%s: %v — the pane is at its shell; run `%s` there", title, err, line)
+	}
+	say("  " + line)
+	if sw := Switched(l); sw != "" {
+		say("  " + sw)
+	}
+	if nc := NotCarried(a.Kind, l); nc != "" {
+		say("  ! " + nc)
+	}
 	if err := client.AgentStartWith(paneID, a.Kind, agentName(a.Kind, paneID), args, 90*time.Second); err != nil {
-		return fmt.Errorf("%s: start %s: %v — the pane is at its shell; run `%s` there", title, a.Title, err, Resume(a.Kind, session))
+		return "", fmt.Errorf("%s: %v — the pane is at its shell; run `%s` there", title, err, line)
+	}
+	if err := Confirm(client, paneID, a.Kind, session); err != nil {
+		var other *OtherSession
+		if errors.As(err, &other) {
+			dir := cmp.Or(p.ForegroundCWD, p.Dir())
+			var werr error
+			if r.Memory == nil {
+				werr = errors.New("no memory to keep it in")
+			} else {
+				werr = r.Memory.displace(machineID, paneID, Chat{Kind: a.Kind, Session: session, Title: p.DisplayTitle(), Launch: l}, dir, time.Now())
+			}
+			if werr != nil {
+				return "", fmt.Errorf("%s: %v — it could not be kept for Reopen (%v); bring it back by hand: %s in %s", title, other, werr, line, dir)
+			}
+			return "", fmt.Errorf("%s: %v — this conversation waits in Reopen a closed agent (Alt+Z)", title, other)
+		}
+		return "", fmt.Errorf("%s: %v — the pane is at its shell; run `%s` there", title, err, line)
 	}
 	say(fmt.Sprintf("  ✓ %s is back, session %s resumed", a.Title, short(session)))
-	return nil
+	return NotCarried(a.Kind, l), nil
 }
 
 func pane(client coreapi.API, paneID string) (coreapi.PaneInfo, bool) {
@@ -548,8 +613,15 @@ func (r *Restarter) fire(key string, ev events.PaneStatus) {
 	if err != nil {
 		return
 	}
-	title := fmt.Sprintf("Restart %s in %s", Title(kind), firstNonEmpty(ev.PaneTitle, ev.Pane.Pane))
-	run := func(say func(string)) error { return r.one(mc, ev.Pane.Pane, kind, session, say) }
+	paneTitle := firstNonEmpty(ev.PaneTitle, ev.Pane.Pane)
+	title := fmt.Sprintf("Restart %s in %s", Title(kind), paneTitle)
+	run := func(say func(string)) error {
+		warn, err := r.one(mc, ev.Pane.Pane, kind, session, say)
+		if warn != "" {
+			r.noteWarn(ev.Pane.Machine, Title(kind)+" in "+paneTitle+" restarted without all of its options", warn)
+		}
+		return err
+	}
 	if r.Later != nil {
 		r.Later(mc, title, run)
 		return

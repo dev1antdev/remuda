@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -239,5 +240,18 @@ func TestStillPastingReadsTheFooterAlone(t *testing.T) {
 	talk := "why does it say Pasting… forever?\n" + strings.Repeat("line\n", 12) + idleBox
 	if stillPasting(talk) {
 		t.Error("the word in the conversation above the footer counts")
+	}
+}
+
+func TestUntouchedIsOnlyTheRefusalsBeforeTyping(t *testing.T) {
+	for _, err := range []error{ErrAgentBusy, ErrNoAgent, ErrAgentWorking, fmt.Errorf("wrapped: %w", ErrAgentBusy)} {
+		if !Untouched(err) {
+			t.Errorf("%v is not untouched", err)
+		}
+	}
+	for _, err := range []error{ErrNotSubmitted, ErrAskedMeanwhile, ErrLeftMeanwhile, ErrNotEntered, &coreapi.Error{Code: "x"}, errors.New("plain"), nil} {
+		if Untouched(err) {
+			t.Errorf("%v reads as untouched", err)
+		}
 	}
 }

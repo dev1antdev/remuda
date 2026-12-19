@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/review"
 	"github.com/dev1antdev/remuda/internal/rpath"
@@ -65,7 +66,10 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 			busy = s.Stage.Busy
 		}
 		if busy != nil {
-			summary.Busy = busy(mc.ID(), dir, rpath.For(mc.Home()).Clean(summary.Repo))
+			holder := busy(mc.ID(), checkout.Place{Top: rpath.For(mc.Home()).Clean(summary.Repo), Folder: dir})
+			if holder.Doing != checkout.NotSaid {
+				summary.Busy = holder.Name
+			}
 		}
 	}
 	writeJSON(w, summary)

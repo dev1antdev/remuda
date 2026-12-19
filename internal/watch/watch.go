@@ -248,6 +248,36 @@ func (w *Watcher) Snapshot(machineID string) (*coreapi.Snapshot, error) {
 	return st.snap, nil
 }
 
+// Pane is a pane from the last snapshot with that snapshot: the pane is nil when it is not there, both nil when the
+// machine has no snapshot (a watcher that is nil, as a server's may be, has none). A server or a service reads panes
+// through here, the snapshot cache's own one way.
+func (w *Watcher) Pane(machineID, paneID string) (*coreapi.PaneInfo, *coreapi.Snapshot) {
+	pane, snap, _ := w.LookupPane(machineID, paneID)
+	return pane, snap
+}
+
+// LookupPane is Pane with the watcher's error, in one read of the cache so the pane, the snapshot and the error are of
+// the same moment: a caller that answers with the watcher's own words ("no snapshot yet") reads it here.
+func (w *Watcher) LookupPane(machineID, paneID string) (*coreapi.PaneInfo, *coreapi.Snapshot, error) {
+	if w == nil {
+		return nil, nil, errNotWatched
+	}
+	snap, err := w.Snapshot(machineID)
+	if snap == nil {
+		return nil, nil, err
+	}
+	return snap.Pane(paneID), snap, nil
+}
+
+// WorkspaceLabel is the name of the workspace a pane stands in, "" when the pane or the machine is not known.
+func (w *Watcher) WorkspaceLabel(machineID, paneID string) string {
+	pane, snap := w.Pane(machineID, paneID)
+	if pane == nil {
+		return ""
+	}
+	return snap.WorkspaceLabel(pane.WorkspaceID)
+}
+
 type watchErr string
 
 func (e watchErr) Error() string { return string(e) }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { viewerCommand, viewerMenu, viewerPlaces, viewerToasts } from "./viewOnly";
 
-const modes = [{ mode: "herdr" }, { mode: "tasks" }, { mode: "code" }, { mode: "review" }];
+const modes = [{ mode: "herdr" }, { mode: "jira" }, { mode: "code" }, { mode: "review" }];
 const panels = [{ panel: "usage" }, { panel: "schedules" }, { panel: "activity" }, { panel: "server" }];
 
 describe("viewerPlaces", () => {
@@ -21,7 +21,7 @@ describe("viewerCommand", () => {
     for (const id of ["next-needs", "mode:herdr", "lens:chat", "lens:git", "find", "recap", "export", "timelapse", "full", "keys", "theme-dark", "theme-dark-nord", "theme-light-solarized-light", "text-large", "lang-ru", "open-lens-chat"]) expect(viewerCommand(id), id).toBe(true);
   });
   it("drops every command that types, starts, closes, renames or saves on the server", () => {
-    for (const id of ["workspace:local", "tab", "worktree", "rename-workspace", "rename-tab", "restart-pane", "close-workspace", "handover", "model", "broadcast", "alerts", "start-recipe", "recipes", "schedules", "settings", "machine", "import-issue", "search", "mode:tasks", "mode:code", "mode:review", "lens:changes"]) expect(viewerCommand(id), id).toBe(false);
+    for (const id of ["workspace:local", "tab", "worktree", "rename-workspace", "rename-tab", "restart-pane", "close-workspace", "handover", "model", "broadcast", "alerts", "start-recipe", "recipes", "schedules", "settings", "machine", "search", "mode:jira", "mode:code", "mode:review", "lens:changes"]) expect(viewerCommand(id), id).toBe(false);
   });
 });
 

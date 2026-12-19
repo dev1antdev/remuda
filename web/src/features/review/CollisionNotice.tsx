@@ -1,26 +1,30 @@
-// CollisionNotice is the Changes lens's word on the collision radar: atop its files, a notice per other checkout of the
-// repository changing the same files — which files and where, and which of the two should land first. Dismiss sets
-// them aside until they say something else.
+// CollisionNotice is the Changes lens's word on the collision radar: under the risk strip's collisions toggle, a
+// notice per other checkout of the repository changing the same files — which files and where, and which of the two
+// should land first. useCollisions is what the strip, the panel and the selected file's notes read.
 
-import { useState } from "react";
 import { collisionWords } from "@/features/roster/collide";
 import { usePeerName } from "@/features/roster/CollisionMark";
 import { useRoster } from "@/features/roster/useRoster";
+import type { Collision } from "@/features/roster/api";
 import { Notice } from "@/ui";
 
-export function CollisionNotice({ machineId, dir }: { machineId: string; dir: string }) {
+const NO_COLLISIONS: Collision[] = [];
+
+// useCollisions is the collisions the roster has for the workspace standing on this folder
+export function useCollisions(machineId: string, dir: string): Collision[] {
   const { machines } = useRoster();
-  const peerName = usePeerName();
-  const [dismissed, setDismissed] = useState("");
   const session = machines.find((machine) => machine.id === machineId)?.sessions.find((candidate) => candidate.dir === dir && candidate.collisions?.length);
-  const collisions = session?.collisions ?? [];
+  return session?.collisions ?? NO_COLLISIONS;
+}
+
+export function CollisionNotice({ machineId, collisions }: { machineId: string; collisions: Collision[] }) {
+  const peerName = usePeerName();
+  if (collisions.length === 0) return null;
   const notes = collisions.map((collision) => ({ collision, lines: collisionWords(collision, peerName(collision, machineId).full) }));
-  const shown = notes.map((note) => note.lines.join("\n")).join("\n\n");
-  if (notes.length === 0 || dismissed === shown) return null;
   return (
     <div className="review-collisions">
       {notes.map(({ collision, lines }) => (
-        <Notice key={`${collision.with.machine}|${collision.with.workspace}`} tone={collision.lines ? "warn" : "info"} icon="zap" className="review-collision" onDismiss={() => setDismissed(shown)}>
+        <Notice key={`${collision.with.machine}|${collision.with.workspace}`} tone={collision.lines ? "warn" : "info"} icon="zap" className="review-collision">
           <span className="review-collision-head">{lines[0]}</span>
           <ul className="review-collision-files">
             {lines.slice(1, -1).map((line) => (

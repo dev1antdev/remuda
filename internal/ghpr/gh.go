@@ -2,6 +2,7 @@
 // request in full — its conversation, its checks with their jobs and logs, its files — and what the person writes there
 // at a press (a comment, a reply, a thread resolved, a review asked for again, a merge, a close). Everything goes through
 // gh on the pane's machine as the person, the way internal/prstatus reads a request: remuda itself asks GitHub nothing.
+// A GitLab merge request is read the same way through glab, read-only (gitlab.go).
 package ghpr
 
 import (
@@ -24,15 +25,23 @@ var (
 	LogTimeout = 90 * time.Second
 )
 
-// Problem is a gh that cannot be used at all on the machine: not installed, or not signed in. Nothing in the panel
-// works until it is fixed, so the page shows it in place of everything.
+// Problem is a CLI that cannot be used at all on the machine: not installed, or not signed in. Nothing in the panel
+// works until it is fixed, so the page shows it in place of everything. Tool is "glab" for a GitLab merge request,
+// empty for gh.
 type Problem struct {
 	Kind    string `json:"kind"` // missing, signed-out
 	Machine string `json:"machine"`
 	Command string `json:"command"` // what to run there
+	Tool    string `json:"tool,omitempty"`
 }
 
 func (p *Problem) Error() string {
+	if p.Tool == "glab" {
+		if p.Kind == "missing" {
+			return "the GitLab CLI (glab) is not installed on " + p.Machine
+		}
+		return "the GitLab CLI is not signed in on " + p.Machine
+	}
 	if p.Kind == "missing" {
 		return "the GitHub CLI (gh) is not installed on " + p.Machine
 	}

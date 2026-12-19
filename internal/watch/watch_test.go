@@ -69,3 +69,42 @@ func TestASnapshotIsTheWatchersOwnWhenItIsAnnounced(t *testing.T) {
 		t.Fatalf("the watcher answered another snapshot than the one announced:\n%s", strings.Join(mismatches, "\n"))
 	}
 }
+
+// Pane and WorkspaceLabel are the snapshot cache's one way to a pane: the pane with its snapshot, nothing for a pane
+// that is not there, nothing at all for a machine never watched or a watcher that is nil.
+func TestTheWatcherAnswersAPaneAndItsWorkspace(t *testing.T) {
+	w := New(nil, events.NewBus())
+	workspaces := []coreapi.WorkspaceInfo{{WorkspaceID: "w1", Label: "api"}}
+	w.apply("local", &coreapi.Snapshot{Workspaces: workspaces, Panes: []coreapi.PaneInfo{{PaneID: "w1:p1", WorkspaceID: "w1"}}})
+	if pane, snap := w.Pane("local", "w1:p1"); pane == nil || pane.PaneID != "w1:p1" || snap == nil || snap.WorkspaceLabel("w1") != "api" {
+		t.Fatalf("a pane there: %+v %+v", pane, snap)
+	}
+	if label := w.WorkspaceLabel("local", "w1:p1"); label != "api" {
+		t.Fatalf("the workspace's name: %q", label)
+	}
+	if pane, snap := w.Pane("local", "w1:p9"); pane != nil || snap == nil {
+		t.Fatalf("a pane that is not there: %+v %+v", pane, snap)
+	}
+	if label := w.WorkspaceLabel("local", "w1:p9"); label != "" {
+		t.Fatalf("the workspace of no pane: %q", label)
+	}
+	if pane, snap := w.Pane("nope", "w1:p1"); pane != nil || snap != nil {
+		t.Fatalf("a machine never watched: %+v %+v", pane, snap)
+	}
+	var none *Watcher
+	if pane, snap := none.Pane("local", "w1:p1"); pane != nil || snap != nil {
+		t.Fatalf("a watcher that is nil: %+v %+v", pane, snap)
+	}
+	if label := none.WorkspaceLabel("local", "w1:p1"); label != "" {
+		t.Fatalf("the workspace through a nil watcher: %q", label)
+	}
+	if pane, snap, err := w.LookupPane("nope", "w1:p1"); pane != nil || snap != nil || !NotWatched(err) {
+		t.Fatalf("a machine never watched, with its error: %+v %+v %v", pane, snap, err)
+	}
+	if _, _, err := w.LookupPane("local", "w1:p1"); err != nil {
+		t.Fatalf("a machine with its snapshot: %v", err)
+	}
+	if _, _, err := none.LookupPane("local", "w1:p1"); !NotWatched(err) {
+		t.Fatalf("a watcher that is nil, with its error: %v", err)
+	}
+}

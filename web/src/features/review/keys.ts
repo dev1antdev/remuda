@@ -1,6 +1,6 @@
 // The review's keys, while the lens is on screen and no field or dialog has them: j k walk the files, ↑ ↓ the
-// lines of the open one, n p its hunks, c comments on the line, o opens the file there, s flips the two columns.
-// By key position, not letter, so a Cyrillic layout works the same.
+// lines of the selected one, n p its hunks, c comments on the line, o opens the file there, s flips the two columns
+// on a wide lens (a narrow one is always one column). By key position, not letter, so a Cyrillic layout works the same.
 
 import { useEffect, useRef, type RefObject } from "react";
 
@@ -13,18 +13,19 @@ export const KEYS = [
   ["s", "", "split"],
 ] as const;
 
-export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOpen, toggleSplit }: {
+export function useReviewKeys({ active, root, files, selected, setSelected, onOpen, toggleSplit, narrow }: {
   active: boolean;
   root: RefObject<HTMLElement | null>;
   files: string[]; // in the order shown
-  openFile: string | null;
-  setOpenFile: (path: string | null) => void;
+  selected: string | null; // the key whose diff the detail shows
+  setSelected: (path: string | null) => void;
   onOpen: (path: string, line?: number) => void;
   toggleSplit: () => void;
+  narrow: boolean; // the lens is one column and s does nothing
 }): { loaded: (path: string) => void; reveal: (path: string, line: number) => void } {
-  const live = useRef({ files, openFile, setOpenFile, onOpen, toggleSplit });
-  live.current = { files, openFile, setOpenFile, onOpen, toggleSplit };
-  // a file opened by a key, or for a line: its first line, or that one, takes the focus once the diff is there
+  const live = useRef({ files, selected, setSelected, onOpen, toggleSplit, narrow });
+  live.current = { files, selected, setSelected, onOpen, toggleSplit, narrow };
+  // a file selected by a key, or for a line: its first line, or that one, takes the focus once the diff is there
   const wanted = useRef<{ path: string; line?: number } | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -34,7 +35,7 @@ export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOp
       if (target?.closest("input, textarea, select, [contenteditable], [role=menu], [role=menuitem], [role=listbox], [role=dialog]") || document.querySelector(".modal-scrim, .fv, .sel-pop")) return;
       const box = root.current;
       if (!box) return;
-      const { files, openFile, setOpenFile, onOpen, toggleSplit } = live.current;
+      const { files, selected, setSelected, onOpen, toggleSplit, narrow } = live.current;
       // the rows are collected only for a key that walks them: thousands of cells cost tens of milliseconds
       let collected: HTMLElement[] | null = null;
       const lines = () => (collected ??= rowsOf(box, document.activeElement));
@@ -47,11 +48,11 @@ export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOp
       switch (event.code) {
         case "KeyJ":
         case "KeyK": {
-          const index = openFile ? files.indexOf(openFile) : -1;
+          const index = selected ? files.indexOf(selected) : -1;
           const next = event.code === "KeyJ" ? files[index + 1] : index < 0 ? files[files.length - 1] : files[index - 1];
           if (!next) return;
           wanted.current = { path: next };
-          setOpenFile(next);
+          setSelected(next);
           break;
         }
         case "ArrowDown":
@@ -65,7 +66,7 @@ export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOp
         }
         case "KeyN":
         case "KeyP": {
-          const hunks = [...box.querySelectorAll<HTMLElement>(".review-file.open .review-hunk")];
+          const hunks = [...box.querySelectorAll<HTMLElement>(".review-detail .review-hunk")];
           if (hunks.length === 0) return;
           const rows = lines();
           const index = at();
@@ -82,13 +83,14 @@ export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOp
           break;
         }
         case "KeyO": {
-          if (!openFile) return;
+          if (!selected) return;
           const index = at();
           const line = index < 0 ? 0 : Number(lines()[index]!.dataset.line);
-          onOpen(openFile, line > 0 ? line : undefined);
+          onOpen(selected, line > 0 ? line : undefined);
           break;
         }
         case "KeyS": {
+          if (narrow) return;
           // the other view is another tree: the focused line's number finds its row again once that is drawn
           const index = at();
           const line = index < 0 ? null : lines()[index]!.dataset.line;
@@ -110,8 +112,8 @@ export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOp
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [active, root]);
-  // the file a key opened: once its diff is on screen, its head scrolls into view and its first line takes the focus;
-  // asked for a line (a secret the check found), that line's row comes into the middle and takes the focus instead
+  // the file a key selected, or one asked for by a line: its first line takes the focus once the diff is there; asked
+  // for a line (a secret the check found), that line's row comes into the middle and takes the focus instead
   const loaded = (path: string) => {
     const asked = wanted.current;
     if (asked?.path !== path) return;
@@ -120,28 +122,27 @@ export function useReviewKeys({ active, root, files, openFile, setOpenFile, onOp
     if (!box) return;
     if (asked.line) {
       requestAnimationFrame(() => {
-        const row = box.querySelector<HTMLElement>(`.review-file.open .fv-line.secret[data-line="${asked.line}"]`) ?? box.querySelector<HTMLElement>(`.review-file.open .fv-line.walk[data-line="${asked.line}"]`);
+        const row = box.querySelector<HTMLElement>(`.review-detail .fv-line.secret[data-line="${asked.line}"]`) ?? box.querySelector<HTMLElement>(`.review-detail .fv-line.walk[data-line="${asked.line}"]`);
         row?.scrollIntoView({ block: "center" });
         row?.focus({ preventScroll: true });
       });
       return;
     }
-    box.querySelector(".review-file.open .review-file-head")?.scrollIntoView({ block: "start" });
     rowsOf(box, null)[0]?.focus({ preventScroll: true });
   };
   const reveal = (path: string, line: number) => {
     wanted.current = { path, line };
-    if (live.current.openFile === path) loaded(path);
-    else live.current.setOpenFile(path);
+    if (live.current.selected === path) loaded(path);
+    else live.current.setSelected(path);
   };
   return { loaded, reveal };
 }
 
-// rowsOf is one element per line of the open diff, in order: every line in the one-column view; in two columns the cell
-// on the side the focus is on (the new one to begin with), the other side's where that one is empty
+// rowsOf is one element per line of the selected diff, in order: every line in the one-column view; in two columns
+// the cell on the side the focus is on (the new one to begin with), the other side's where that one is empty
 function rowsOf(box: HTMLElement, focus: Element | null): HTMLElement[] {
-  const pairs = [...box.querySelectorAll<HTMLElement>(".review-file.open .fv-pair")];
-  if (pairs.length === 0) return [...box.querySelectorAll<HTMLElement>(".review-file.open .fv-line.walk")];
+  const pairs = [...box.querySelectorAll<HTMLElement>(".review-detail .fv-pair")];
+  if (pairs.length === 0) return [...box.querySelectorAll<HTMLElement>(".review-detail .fv-line.walk")];
   const sideOf = (cell: Element) => (cell === cell.parentElement?.firstElementChild ? "old" : "new");
   const side = focus && focus.parentElement?.classList.contains("fv-pair") ? sideOf(focus) : "new";
   const rows: HTMLElement[] = [];

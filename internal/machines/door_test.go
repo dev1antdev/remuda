@@ -151,7 +151,7 @@ echo "$answer"
 	t.Cleanup(conn.Close)
 	mc := &Machine{conn: conn}
 	keys := 0
-	key := func(string, string) (string, error) {
+	key := func(string, string, string) (string, error) {
 		keys++
 		if mc.doorMu.TryLock() {
 			mc.doorMu.Unlock()
@@ -623,5 +623,23 @@ func TestDoorScriptWithoutCurlLeavesTheDoor(t *testing.T) {
 	out, err := exec.Command(shell, "-c", DoorScript(doorURL(DoorPort))).CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != doorTaken {
 		t.Fatalf("%q, %v", out, err)
+	}
+}
+
+// DoorKey belongs to the Machine value: a replacement registration of the same id holds none until its own door mints one.
+func TestADoorKeyBelongsToItsMachineValue(t *testing.T) {
+	mc := &Machine{}
+	if mc.DoorKey() != "" {
+		t.Fatalf("a fresh machine holds %q", mc.DoorKey())
+	}
+	mc.mu.Lock()
+	mc.doorKey = "rk_held"
+	mc.mu.Unlock()
+	if mc.DoorKey() != "rk_held" {
+		t.Fatalf("DoorKey = %q", mc.DoorKey())
+	}
+	again := newRemote(Config{ID: "gog", Label: "gog", Host: "gog"})
+	if again.DoorKey() != "" {
+		t.Fatalf("a machine added again holds %q", again.DoorKey())
 	}
 }

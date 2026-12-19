@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -166,6 +167,49 @@ func TestFaviconGivesUpAtItsDeadline(t *testing.T) {
 	}
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("the search ran %v past its deadline", took)
+	}
+}
+
+func TestAFaviconRedirectStaysOnTheSite(t *testing.T) {
+	client := safeClient()
+	check := func(start, dest string) error {
+		from := &http.Request{URL: &url.URL{Scheme: "https", Host: "example.com"}}
+		if start != "" {
+			from.URL, _ = url.Parse(start)
+		}
+		req, err := http.NewRequest(http.MethodGet, dest, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client.CheckRedirect(req, []*http.Request{from})
+	}
+	for _, dest := range []string{"https://example.com/favicon.ico", "https://EXAMPLE.com:443/i.png"} {
+		if err := check("https://example.com/", dest); err != nil {
+			t.Errorf("%s: %v, want it followed", dest, err)
+		}
+	}
+	if err := check("http://example.com/", "https://example.com/i.png"); err != nil {
+		t.Errorf("the https upgrade: %v, want it followed", err)
+	}
+	for _, dest := range []string{
+		"http://example.com/i.png",       // a downgrade
+		"https://example.com:8443/i.png", // another port
+		"https://cdn.example.net/i.png",  // another host
+		"https://127.0.0.1/i.png",        // loopback
+		"http://169.254.169.254/latest",  // link-local, the metadata service
+		"https://10.0.0.5/i.png",         // private
+	} {
+		if err := check("https://example.com/", dest); err == nil {
+			t.Errorf("%s: followed off the site", dest)
+		}
+	}
+}
+
+func TestASafeClientReachesNoLoopback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	t.Cleanup(srv.Close)
+	if _, err := safeClient().Get(srv.URL); err == nil || !strings.Contains(err.Error(), "not a public address") {
+		t.Fatalf("a fetch of %s = %v, want it refused", srv.URL, err)
 	}
 }
 

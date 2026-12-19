@@ -11,7 +11,7 @@ describe("addressFor", () => {
   it("names the pane and its lens in Agents, the mode elsewhere, and is bare for the first mode with nothing selected", () => {
     expect(addressFor({ selection: { machineId: "local", paneId: "w1:p1" }, mode: "herdr", lens: "chat" })).toBe("/?machine=local&pane=w1%3Ap1&lens=chat");
     expect(addressFor({ selection: { machineId: "gog", paneId: "w2:p1" }, mode: "review", lens: "chat" })).toBe("/?machine=gog&pane=w2%3Ap1&mode=review");
-    expect(addressFor({ selection: null, mode: "tasks", lens: "terminal" })).toBe("/?mode=tasks");
+    expect(addressFor({ selection: null, mode: "jira", lens: "terminal" })).toBe("/?mode=jira");
     expect(addressFor({ selection: null, mode: "herdr", lens: "terminal" })).toBe("/");
   });
   it("builds the same address on a browser whose URLSearchParams has no size (Safari 16)", () => {
@@ -52,7 +52,7 @@ describe("readURL", () => {
     g.location = { search: "?mode=sideways" };
     expect(readURL().mode).toBe("herdr");
     expect(modeOf("wall")).toBe("herdr");
-    expect(modeOf("tasks")).toBe("tasks");
+    expect(modeOf("tasks")).toBe("jira");
     expect(modeOf("agents")).toBe("herdr");
     expect(modeOf(3)).toBe("herdr");
   });

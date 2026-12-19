@@ -238,6 +238,17 @@ func (a *Adapter) AgentGet(target string) (coreapi.AgentInfo, error) {
 	return coreapi.AgentInfo{Agent: agent, Status: statusOf(&t)}, nil
 }
 
+// AgentNow reads a terminal's agent from the core itself, never from the mirror a snapshot is built from.
+func (a *Adapter) AgentNow(paneID string) (coreapi.AgentNow, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callWithin)
+	defer cancel()
+	t, err := a.client.Get(ctx, paneID)
+	if err != nil {
+		return coreapi.AgentNow{}, a.refusal(err, "pane_not_found")
+	}
+	return coreapi.AgentNow{Status: statusOf(&t), Left: t.State != "live" || atPrompt(&t)}, nil
+}
+
 // agentIn is the agent a terminal runs, agent_not_found when it runs none.
 func agentIn(t *Terminal, target string) (string, error) {
 	agent := agentOf(t)

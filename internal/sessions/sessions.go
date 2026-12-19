@@ -27,6 +27,16 @@ var Agents = []Agent{
 	{"opencode", "OpenCode"}, {"cursor", "Cursor"}, {"amp", "Amp"}, {"grok", "Grok"}, {"qwen", "Qwen"},
 }
 
+// AgentLabel is the agent's name as the page shows it, the kind itself when the table lacks it.
+func AgentLabel(kind string) string {
+	for _, agent := range Agents {
+		if agent.ID == kind {
+			return agent.Label
+		}
+	}
+	return kind
+}
+
 // KnownAgent accepts a kind remuda starts, or "shell" / "" for no agent.
 func KnownAgent(kind string) bool {
 	if kind == "" || kind == "shell" {
@@ -296,6 +306,7 @@ type StagedPrompter interface {
 type Input struct {
 	Machines *machines.Manager
 	Watch    *watch.Watcher
+	Receipts *Receipts // what became of the chat's tracked sends, for a page that lost the answer
 
 	mu      sync.Mutex
 	locks   map[events.PaneRef]*sync.Mutex
@@ -303,7 +314,7 @@ type Input struct {
 }
 
 func NewInput(m *machines.Manager, w *watch.Watcher) *Input {
-	return &Input{Machines: m, Watch: w, locks: map[events.PaneRef]*sync.Mutex{}, prompts: map[events.PaneRef]*sync.Mutex{}}
+	return &Input{Machines: m, Watch: w, Receipts: NewReceipts(), locks: map[events.PaneRef]*sync.Mutex{}, prompts: map[events.PaneRef]*sync.Mutex{}}
 }
 
 // Lock is the pane's typing lock; a restart holds it from the exit to the resumed agent.
@@ -374,10 +385,13 @@ func (d *Delivery) Try() error {
 	if !ok {
 		lock.Lock()
 		defer lock.Unlock()
-		if err := d.client.AgentPrompt(d.ref.Pane, d.text); err != nil || d.then == nil {
-			return err
+		if err := d.client.AgentPrompt(d.ref.Pane, d.text); err != nil {
+			return sendFailed(err)
 		}
-		return d.then()
+		if d.then == nil {
+			return nil
+		}
+		return settleFailed(d.then())
 	}
 	order := d.in.paneMutex(d.in.prompts, d.ref)
 	order.Lock()
@@ -391,12 +405,15 @@ func (d *Delivery) Try() error {
 	if err != nil {
 		return err
 	}
-	if err := send(); err != nil || d.then == nil {
-		return err
+	if err := send(); err != nil {
+		return sendFailed(err)
+	}
+	if d.then == nil {
+		return nil
 	}
 	lock.Lock()
 	defer lock.Unlock()
-	return d.then()
+	return settleFailed(d.then())
 }
 
 // Submit delivers what a person wrote for the pane's agent, the way the chat does: herdr's own submit, and for a message
@@ -411,6 +428,19 @@ func (in *Input) Submit(client Prompter, ref events.PaneRef, text string) error 
 		d.then = func() error { return enterAfterPaste(two, ref.Pane) }
 	}
 	return refused(d.Try())
+}
+
+// SubmitTracked is Submit with a receipt under id, which a page that lost the answer reads (Receipts.Check); "" is Submit.
+func (in *Input) SubmitTracked(client Prompter, ref events.PaneRef, text, id string) error {
+	if id == "" || in.Receipts == nil {
+		return in.Submit(client, ref, text)
+	}
+	if err := in.Receipts.Begin(id); err != nil {
+		return err
+	}
+	err := in.Submit(client, ref, text)
+	in.Receipts.Settle(id, err)
+	return err
 }
 
 // ErrNoAgent: the pane has no agent up to take the text, and what was written for one must not reach its shell, which
@@ -490,30 +520,34 @@ func (in *Input) FirstPrompt(client Prompter, ref events.PaneRef, text string, t
 // ErrAgentWorking: the agent is in the middle of a turn, and a schedule's prompt waits for its next run rather than piling up behind it.
 var ErrAgentWorking = errors.New("the agent is still working; nothing was sent")
 
+// FolderPane is the agent pane SubmitToFolder took a text to, or would have: its id, its title for words, its agent.
+type FolderPane struct{ Pane, Title, Agent string }
+
 // SubmitToFolder gives the text to the agent running in a machine's folder, the scheduler's door: never while that agent
-// works (ErrAgentWorking) or asks something (ErrAgentBusy); the pane's title names where it went, or would have.
-func (in *Input) SubmitToFolder(machineID, dir, text string) (string, error) {
+// works (ErrAgentWorking) or asks something (ErrAgentBusy); the pane names where it went, or would have.
+func (in *Input) SubmitToFolder(machineID, dir, text string) (FolderPane, error) {
 	mc, err := in.Machines.Get(machineID)
 	if err != nil {
-		return "", err
+		return FolderPane{}, err
 	}
 	client, _, err := mc.Ready()
 	if err != nil {
-		return "", err
+		return FolderPane{}, err
 	}
 	snap, _ := in.Watch.Snapshot(machineID)
 	if snap == nil {
-		return "", fmt.Errorf("%s has no snapshot yet", mc.Label())
+		return FolderPane{}, fmt.Errorf("%s has no snapshot yet", mc.Label())
 	}
 	pane := snap.AgentPaneIn(dir)
 	if pane == nil {
-		return "", fmt.Errorf("no agent is running in %s on %s", dir, mc.Label())
+		return FolderPane{}, fmt.Errorf("no agent is running in %s on %s", dir, mc.Label())
 	}
+	found := FolderPane{Pane: pane.PaneID, Title: pane.DisplayTitle(), Agent: pane.Agent}
 	if pane.AgentStatus == coreapi.StatusWorking {
-		return pane.DisplayTitle(), ErrAgentWorking
+		return found, ErrAgentWorking
 	}
 	if err := in.SubmitToAgent(client, events.PaneRef{Machine: machineID, Pane: pane.PaneID}, text); err != nil {
-		return pane.DisplayTitle(), err
+		return found, err
 	}
-	return pane.DisplayTitle(), nil
+	return found, nil
 }

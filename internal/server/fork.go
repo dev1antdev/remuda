@@ -57,7 +57,7 @@ func (s *Server) handleFork(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, err)
 		return
 	}
-	label := agentLabel(pane.Agent) + " fork"
+	label := sessions.AgentLabel(pane.Agent) + " fork"
 	res, err := client.TabCreate(pane.WorkspaceID, label)
 	if err != nil {
 		rpcErr(w, err)
@@ -78,7 +78,7 @@ func forkSession(pane *coreapi.PaneInfo, asked string) (string, error) {
 		return "", errors.New("a shell pane has no conversation to fork")
 	}
 	if !sessions.CanFork(pane.Agent) {
-		return "", fmt.Errorf("%s cannot start on a copy of a conversation", agentLabel(pane.Agent))
+		return "", fmt.Errorf("%s cannot start on a copy of a conversation", sessions.AgentLabel(pane.Agent))
 	}
 	if asked != "" {
 		return asked, nil
@@ -86,5 +86,5 @@ func forkSession(pane *coreapi.PaneInfo, asked string) (string, error) {
 	if live := pane.AgentSession; live != nil && live.Kind == "id" && text.SessionID(live.Value) {
 		return live.Value, nil
 	}
-	return "", fmt.Errorf("%s has no session id yet: say something to it first", agentLabel(pane.Agent))
+	return "", fmt.Errorf("%s has no session id yet: say something to it first", sessions.AgentLabel(pane.Agent))
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/push"
+	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/state"
 )
 
@@ -63,11 +64,11 @@ func TestCron(t *testing.T) {
 func TestTickFiresOncePerMatchingMinute(t *testing.T) {
 	var mu sync.Mutex
 	var sent []string
-	st := New(t.TempDir(), func(machine, dir, text string) (string, error) {
+	st := New(t.TempDir(), func(machine, dir, text string) (sessions.FolderPane, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, text)
-		return "pane", nil
+		return sessions.FolderPane{Title: "pane"}, nil
 	}, nil)
 	count := func() int {
 		st.Wait()
@@ -108,13 +109,13 @@ func TestASlowRunIsNotStartedAgainWithinItsMinute(t *testing.T) {
 	calls := 0
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
-	st := New(t.TempDir(), func(machine, dir, text string) (string, error) {
+	st := New(t.TempDir(), func(machine, dir, text string) (sessions.FolderPane, error) {
 		mu.Lock()
 		calls++
 		mu.Unlock()
 		started <- struct{}{}
 		<-release
-		return "pane", nil
+		return sessions.FolderPane{Title: "pane"}, nil
 	}, nil)
 	now := at("2026-10-07 09:00")
 	st.now = func() time.Time { return now }
@@ -143,7 +144,9 @@ func TestASlowRunIsNotStartedAgainWithinItsMinute(t *testing.T) {
 
 func TestFailureIsNotedAndPushed(t *testing.T) {
 	var pushed []push.Payload
-	st := New(t.TempDir(), func(string, string, string) (string, error) { return "", errors.New("no agent in the folder") }, func(p push.Payload) { pushed = append(pushed, p) })
+	st := New(t.TempDir(), func(string, string, string) (sessions.FolderPane, error) {
+		return sessions.FolderPane{}, errors.New("no agent in the folder")
+	}, func(p push.Payload) { pushed = append(pushed, p) })
 	s, _ := st.Put(Schedule{Machine: "local", Dir: "/tmp/x", Cron: "* * * * *", Prompt: "hi", Enabled: true})
 	if _, err := st.Run(s.ID); err != nil {
 		t.Fatal(err)
@@ -156,7 +159,10 @@ func TestFailureIsNotedAndPushed(t *testing.T) {
 
 func TestDisabledNeverFires(t *testing.T) {
 	fired := 0
-	st := New(t.TempDir(), func(string, string, string) (string, error) { fired++; return "p", nil }, nil)
+	st := New(t.TempDir(), func(string, string, string) (sessions.FolderPane, error) {
+		fired++
+		return sessions.FolderPane{Title: "p"}, nil
+	}, nil)
 	st.now = func() time.Time { return at("2026-10-07 09:00") }
 	_, _ = st.Put(Schedule{Machine: "local", Dir: "/tmp/x", Cron: "* * * * *", Prompt: "hi", Enabled: false})
 	st.Tick()
@@ -210,7 +216,10 @@ func TestAnUnreadableFileRunsNothingAndIsNeverWrittenOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	fired := 0
-	st := New(dir, func(string, string, string) (string, error) { fired++; return "p", nil }, nil)
+	st := New(dir, func(string, string, string) (sessions.FolderPane, error) {
+		fired++
+		return sessions.FolderPane{Title: "p"}, nil
+	}, nil)
 	st.now = func() time.Time { return at("2026-10-07 09:00") }
 	if list := st.List(); len(list) != 0 {
 		t.Fatalf("a file read only in part still runs %d schedules", len(list))
@@ -274,11 +283,11 @@ func TestTickFiresOnceInTheHourAFallBackRepeats(t *testing.T) {
 	}
 	var mu sync.Mutex
 	sent := 0
-	st := New(t.TempDir(), func(machine, dir, text string) (string, error) {
+	st := New(t.TempDir(), func(machine, dir, text string) (sessions.FolderPane, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		sent++
-		return "pane", nil
+		return sessions.FolderPane{Title: "pane"}, nil
 	}, nil)
 	now := time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC).In(newYork) // 01:30 EDT
 	st.now = func() time.Time { return now }

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dev1antdev/remuda/internal/doorapi"
 	"github.com/dev1antdev/remuda/internal/machines"
-	"github.com/dev1antdev/remuda/internal/tasksapi"
 	"github.com/dev1antdev/remuda/internal/wintest"
 )
 
@@ -23,7 +23,7 @@ func TestOnWindowsTheDoorIsWhereRemudaExeLooksForIt(t *testing.T) {
 	if out, err := wintest.Remote(t).RunWithInput(machines.DoorScript(fmt.Sprintf("http://127.0.0.1:%d", machines.DoorPort)), []byte(key+"\n"), 30*time.Second); err != nil {
 		t.Fatalf("the door script: %v\n%s", err, out)
 	}
-	door, err := tasksapi.FindDoor()
+	door, err := doorapi.FindDoor()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,8 @@ func TestOnWindowsTheDoorsPortReachesBackOverSSH(t *testing.T) {
 	go server.Serve(listener)
 	defer server.Close()
 	port := listener.Addr().(*net.TCPAddr).Port
-	out, err := wintest.Remote(t).ForwardingBack(machines.DoorPort, port, fmt.Sprintf("curl -s -m 10 http://127.0.0.1:%d/api/tasks", machines.DoorPort))
-	if err != nil || !strings.Contains(out, "the cockpit answers /api/tasks") {
+	out, err := wintest.Remote(t).ForwardingBack(machines.DoorPort, port, fmt.Sprintf("curl -s -m 10 http://127.0.0.1:%d/api/roster", machines.DoorPort))
+	if err != nil || !strings.Contains(out, "the cockpit answers /api/roster") {
 		t.Fatalf("through the reverse forward: %v\n%s", err, out)
 	}
 }

@@ -7,4 +7,5 @@ export const terminal = createStore<{
   api: TermApi | null; // the live terminal's input path, for the key bar
   modifier: Modifier; // a one-shot Ctrl or Alt from the key bar
   selectMode: boolean; // the ⬚ layer whose selection is the browser's own
-}>({ api: null, modifier: null, selectMode: false });
+  font: number; // the px the terminal on screen is drawn at, 0 before the first measure
+}>({ api: null, modifier: null, selectMode: false, font: 0 });

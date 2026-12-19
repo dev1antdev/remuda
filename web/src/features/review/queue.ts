@@ -18,6 +18,18 @@ export type QueueItem = {
   risk?: Risk; // how risky the review is, and why
 };
 
+export type QueueState = { kind: "loading" | "offline" | "empty" | "list"; unreachable: Machine[] };
+
+// queueState is what the Review place shows: a first read under way or failed, nothing to review, or the list; and the
+// machines whose workspaces it could not list
+export function queueState(loaded: boolean, offline: boolean, machines: Machine[], queue: QueueItem[]): QueueState {
+  if (!loaded) return { kind: offline ? "offline" : "loading", unreachable: [] };
+  return {
+    kind: queue.length ? "list" : "empty",
+    unreachable: machines.filter((m) => m.state !== "connected"),
+  };
+}
+
 export function reviewQueue(machines: Machine[]): QueueItem[] {
   const items: QueueItem[] = [];
   for (const machine of machines) {

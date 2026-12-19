@@ -3,22 +3,36 @@
 // the subagents under their agent, and the order Alt+] and Alt+[ walk. Pure functions over the roster, tested beside.
 
 import { t, tn } from "@/lib/i18n";
+import type { OpenLens } from "@/app/openLens";
 import type { Machine, Pane, Session, Tab, WorkingSubagent } from "./api";
+import type { DialogKind } from "./questions";
 import type { AgentRow, Display } from "./radar";
-import { entries, entryItems } from "./workspaces";
+import { entries, entryItems, stoppedOnLimit } from "./workspaces";
 import type { RadarPrefs } from "./radar";
 
-// Shape is how an agent's line marks its state: working the spinner, asking a "Needs you" pill, a watchdog's note a "!"
-// square, done a filled dot, anything else a hollow ring with the name muted
-export type Shape = "working" | "asking" | "note" | "done" | "idle";
+// Shape is how an agent's line marks its state: working the spinner, asking a waiting pill, a watchdog note or a
+// plan-limit stop the blocked "!" square, done a filled dot, asleep a moon (an agent an idle sleep put to sleep),
+// anything else a hollow ring with the name muted
+export type Shape = "working" | "asking" | "note" | "done" | "idle" | "asleep";
 
 export function shapeOf(p: Pane, d: Display): Shape {
-  if (p.radar?.state === "blocked") return "asking";
+  if (!p.agent && p.asleep) return "asleep";
   if (p.radar?.alert) return "note";
+  if (p.radar?.state === "blocked") return "asking";
+  if (stoppedOnLimit(p)) return "note";
   if (d === "working") return "working";
   if (d === "done") return "done";
   return "idle";
 }
+
+// subagentsFolded says whether an agent's subagents start folded, unless a saved choice says otherwise
+export const subagentsFolded = (folds: Record<string, boolean>, key: string): boolean => folds[key] ?? true;
+
+// toggledSubagents saves the opposite of an agent's current fold
+export const toggledSubagents = (folds: Record<string, boolean>, key: string): Record<string, boolean> => ({ ...folds, [key]: !subagentsFolded(folds, key) });
+
+// inboxShape is how a Needs-you row marks its agent: a watchdog note is blocked, else it waits
+export const inboxShape = (p: Pane): "asking" | "note" => (p.radar?.alert ? "note" : "asking");
 
 // needsYou says whether an agent waits on the person: a question open, or a watchdog's note on it
 export const needsYou = (p: Pane): boolean => !!p.agent && (p.radar?.state === "blocked" || !!p.radar?.alert);
@@ -29,10 +43,11 @@ export type Waiting = { key: string; machine: Machine; session: Session; tab: Ta
 // agentKey names an agent across machines, the way the pins and the walk keep it
 export const agentKey = (machineId: string, paneId: string): string => `${machineId}|${paneId}`;
 
-// waitingAgents is every agent on a connected machine that waits on the person, the oldest wait first (one with no
-// stamp last), ties in the roster's order
+// waitingAgents is every agent on a connected machine that waits on the person, each once, the oldest wait first (one
+// with no stamp last), ties in the roster's order
 export function waitingAgents(machines: Machine[]): Waiting[] {
   const out: (Waiting & { index: number })[] = [];
+  const seen = new Set<string>();
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
     for (const session of machine.sessions) {
@@ -40,7 +55,10 @@ export function waitingAgents(machines: Machine[]): Waiting[] {
       for (const tab of session.tabs)
         for (const pane of tab.panes) {
           if (!needsYou(pane)) continue;
-          out.push({ key: agentKey(machine.id, pane.id), machine, session, tab, pane, since: pane.radar?.since || pane.radar?.last_active || undefined, index: out.length });
+          const key = agentKey(machine.id, pane.id);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({ key, machine, session, tab, pane, since: pane.radar?.since || pane.radar?.last_active || undefined, index: out.length });
         }
     }
   }
@@ -100,7 +118,7 @@ export function pinnedRows(machines: Machine[], pins: string[]): Pinned[] {
       session.tabs.forEach((tab) =>
         tab.panes.forEach((pane, i) => {
           const key = agentKey(machine.id, pane.id);
-          if (pane.agent && pins.includes(key)) found.set(key, { key, machine, row: { session, tab, pane, last: pane.radar?.last_active ?? 0, head: i === 0, index: i } });
+          if ((pane.agent || pane.asleep) && pins.includes(key)) found.set(key, { key, machine, row: { session, tab, pane, last: pane.asleep ? Date.parse(pane.asleep.at) || 0 : (pane.radar?.last_active ?? 0), head: i === 0, index: i } });
         }),
       );
     }
@@ -160,7 +178,7 @@ export function walkOrder(machines: Machine[], prefs: RadarPrefs, pins: string[]
   for (const pinned of pinnedRows(machines, pins)) add(pinned.machine.id, pinned.row.pane.id);
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
-    for (const entry of entries(machine, prefs, masked && ((s) => masked(machine.id, s)))) for (const item of entryItems(entry)) for (const r of item.rows) if (r.pane.agent) add(machine.id, r.pane.id);
+    for (const entry of entries(machine, prefs, masked && ((s) => masked(machine.id, s)))) for (const item of entryItems(entry)) for (const r of item.rows) if (r.pane.agent || r.pane.asleep) add(machine.id, r.pane.id);
   }
   return out;
 }
@@ -175,6 +193,33 @@ export function stepAgent(order: { machineId: string; paneId: string }[], from: 
 }
 
 // ---- words ----
+
+// Reason is why an agent waits on the person: a permission request, the agent's own question, a stuck or looping
+// agent, or one whose dialog was not read or not recognised
+export type Reason = "permission" | "question" | "stuck" | "unknown";
+
+// reasonOf is why one waiting agent waits: from its dialog's kind when it is blocked, else a stuck note; a blocker
+// never guessed from nothing
+export function reasonOf(p: Pane, kind: DialogKind | undefined): Reason {
+  if (p.radar?.state === "blocked") return kind === "permission" || kind === "question" ? kind : "unknown";
+  if (p.radar?.alert) return "stuck";
+  return "unknown";
+}
+
+// reasonWords is a reason in words, in the row beside its shape
+export function reasonWords(reason: Reason): string {
+  if (reason === "permission") return t("Permission");
+  if (reason === "question") return t("Question");
+  if (reason === "stuck") return t("Stuck");
+  return t("Reason unknown");
+}
+
+// opensWords says where a click on a waiting row opens its agent, as the open.lens pref sets it
+export function opensWords(pref: OpenLens): string {
+  if (pref === "chat") return t("Opens the chat");
+  if (pref === "keep") return t("Opens in the lens on screen");
+  return t("Opens in the terminal");
+}
 
 // askWords is what an inbox row says the agent waits on: what it asks, read off its screen, else the watchdog's note,
 // else that it waits for an answer

@@ -1,7 +1,8 @@
-// The ten dark themes in Catppuccin's 26 slots: each palette's own background and foreground ramp as crust … text, its own
-// hues as the fourteen accents (a blend of two of them where it has fewer), and the terminal sixteen of its own ports
-// where it has them (Catppuccin's, One Dark's are worked out from the slots). The stylesheet's palette blocks carry the
-// same values (lib/theme.test.ts keeps them equal and every one readable); web/marks/NOTICE.md credits each palette.
+// The eleven dark themes in Catppuccin's 26 slots: each palette's own background and foreground ramp as crust … text, its
+// own hues as the fourteen accents (a blend of two of them where it has fewer), and the terminal sixteen of its own ports
+// where it has them (Catppuccin's, One Dark's are worked out from the slots; Remuda Graphite's are its own). The
+// stylesheet's palette blocks carry the same values (lib/theme.test.ts keeps them equal and every one readable);
+// web/marks/NOTICE.md credits each palette. The last one, Remuda Graphite, is remuda's own.
 
 import type { Palette } from "./palette";
 
@@ -102,5 +103,17 @@ export const DARK_PALETTES = {
       yellow: "#e6c384", green: "#98bb6c", teal: "#7aa89f", sky: "#a3d4d5", sapphire: "#7fb4ca", blue: "#7e9cd8", lavender: "#9cabca",
     },
     terminal: { cursor: "#c8c093", colors: ["#16161d", "#c34043", "#76946a", "#c0a36e", "#7e9cd8", "#957fb8", "#6a9589", "#c8c093", "#727169", "#e82424", "#98bb6c", "#e6c384", "#7fb4ca", "#938aa9", "#7aa89f", "#dcd7ba"] },
+  },
+  graphite: {
+    name: "Remuda Graphite",
+    // remuda's own: the Quiet Cockpit concept's neutrals and five hues as given, the other accents and the ramp's steps
+    // set between them; its terminal's bright black is overlay1 so dim output reads
+    swatches: {
+      crust: "#101115", mantle: "#13151a", base: "#181a1f", surface0: "#20232a", surface1: "#2b303a", surface2: "#3a3f4b",
+      overlay0: "#5a6170", overlay1: "#737b8a", overlay2: "#8c94a3", subtext0: "#a6afbf", subtext1: "#c9cfda", text: "#eef0f5",
+      rosewater: "#f5d0c5", flamingo: "#f2b8b5", pink: "#f5a9d0", mauve: "#c3a6f5", red: "#ff9a94", maroon: "#f0a3a8", peach: "#ffac7c",
+      yellow: "#f6c486", green: "#80d2ab", teal: "#7fd1c7", sky: "#8fd3ea", sapphire: "#7cc3e8", blue: "#93bafa", lavender: "#b4b8f8",
+    },
+    terminal: { cursor: "#ffac7c", colors: ["#2b303a", "#ff9a94", "#80d2ab", "#f6c486", "#93bafa", "#f5a9d0", "#7fd1c7", "#c9cfda", "#737b8a", "#ff9a94", "#80d2ab", "#f6c486", "#93bafa", "#f5a9d0", "#7fd1c7", "#eef0f5"] },
   },
 } satisfies Record<string, Palette>;

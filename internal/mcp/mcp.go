@@ -1,6 +1,6 @@
-// Package mcp is `remuda mcp`: the task list as a Model Context Protocol server over stdio — JSON-RPC 2.0, one
-// message per line — so any coding agent that speaks MCP can read, create, move and comment on the person's tasks
-// through the tools in tools.go. The wire format is the protocol's stdio transport; nothing else is spoken.
+// Package mcp is `remuda mcp`: what the person's agents are doing, as a Model Context Protocol server over stdio —
+// JSON-RPC 2.0, one message per line — so any coding agent that speaks MCP can see the roster and a conversation's
+// recap through the tools in tools.go. The wire format is the protocol's stdio transport; nothing else is spoken.
 package mcp
 
 import (
@@ -160,8 +160,4 @@ func toolResult(text string, isError bool) map[string]any {
 }
 
 // instructions is what the client shows its model about this server.
-const instructions = `remuda keeps the person's task list: projects, each with workflow columns (Proposed → New → In progress → Testing → Done by default) and fields, tasks with labels, due dates, priorities and comments.
-Use tasks_list to see what is open (today, upcoming or everything, by project, searched), task_get for one task in full, task_create for every new piece of work you propose or are asked to record, task_update to move a task to another column or mark it done, and task_comment to leave a note on a task.
-A task you create lands in the project's Proposed column until the person accepts it: do not move it out yourself.
-Write descriptions in Markdown: what is wrong or missing, where in the code, what done looks like. One task per improvement, titled as an imperative sentence. Check tasks_list before creating a task so nothing is filed twice.
-The same door reads what the person's agents are doing: agents_list is every agent on every machine with its state and last answer, agent_recap what one conversation came to. Look there before filing a task or taking one, so nothing is proposed that another agent is already on, and say so in a comment when a task is being worked on elsewhere. Nothing there is written: to reach another agent, tell the person.`
+const instructions = `remuda shows what the person's coding agents are doing: agents_list is every agent on every machine with its state and last answer, agent_recap what one conversation came to. Look there before you take work, so nothing is picked up that another agent is already on. progress_update publishes a short line of progress for your own workspace's card. The one thing written here is your own progress line on your workspace's card; to reach another agent, tell the person.`

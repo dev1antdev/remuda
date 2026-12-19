@@ -5,25 +5,19 @@ import (
 	"time"
 
 	"github.com/dev1antdev/remuda/internal/state"
-	"github.com/dev1antdev/remuda/internal/tasks"
 )
 
 func TestADecidedArenaKeepsItsLanesInTheHistory(t *testing.T) {
 	dir := t.TempDir()
 	st := Open(dir)
-	a, err := st.Create("x", "x", 7, []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude", Model: "opus"}, {Machine: "local", Workspace: "w1", Agent: "codex"}, {Machine: "local", Workspace: "w1", Agent: "gemini"}}, time.Now())
+	a, err := st.Create("x", "x", []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude", Model: "opus"}, {Machine: "local", Workspace: "w1", Agent: "codex"}, {Machine: "local", Workspace: "w1", Agent: "gemini"}}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = st.SetLane(a.ID, 1, func(l *Lane) { l.Dir, l.Pane, l.State, l.RunID = "/tmp/arena-1-1", "w2:p1", LaneRunning, 41 })
 	_ = st.SetLane(a.ID, 2, func(l *Lane) { l.Dir, l.Pane, l.State = "/tmp/arena-1-2", "w3:p1", LaneRunning })
 	_ = st.SetLane(a.ID, 3, func(l *Lane) { l.State, l.Note = LaneFailed, "no worktree" }) // never ran an agent
-	taskStore, err := tasks.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer taskStore.Close()
-	s := &Service{Store: st, Tasks: taskStore, ModelOf: func(machine, pane string) string {
+	s := &Service{Store: st, ModelOf: func(machine, pane string) string {
 		if pane == "w2:p1" {
 			return "Opus 4.5"
 		}
@@ -39,7 +33,7 @@ func TestADecidedArenaKeepsItsLanesInTheHistory(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("outcomes: %+v", got)
 	}
-	if got[0].Lane != 1 || got[0].Model != "Opus 4.5" || got[0].Kept || got[0].RunID != 41 || got[0].TaskID != 7 {
+	if got[0].Lane != 1 || got[0].Model != "Opus 4.5" || got[0].Kept || got[0].RunID != 41 {
 		t.Fatalf("the lane not kept: %+v", got[0])
 	}
 	if got[1].Lane != 2 || got[1].Agent != "codex" || got[1].Model != "" || !got[1].Kept {

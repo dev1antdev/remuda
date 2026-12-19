@@ -2,8 +2,9 @@
 
 remuda is one Go binary with the React page inside. This is the map of
 both: what the pieces are, how they may depend on each other, and where a
-change goes. `CLAUDE.md` says what each package does in detail;
-`AGENTS.md` says how to work here.
+change goes. `CLAUDE.md` at the root is the map and the invariants; each
+package's `CLAUDE.md` says what lives there and why. `AGENTS.md` says how
+to work here.
 
 ## The shape
 
@@ -20,7 +21,7 @@ Three rings, and a dependency may only point inwards.
 │  chat       the conversation behind a pane                           │
 │  review     the Changes lens                                         │
 │  updates    what a machine can update, and running it as a job       │
-│  tasks      the task list, and starting an agent on a task           │
+│  jira       the person's issues (read only), and an agent on one     │
 │  health · jobs · restart · watch · radar · watchdog · push ·         │
 │  schedule · search · usage · quick · recipes · scenes · code         │
 ├─ the floor ──────────────────────────────────────────────────────────┤
@@ -42,12 +43,13 @@ The contexts are the bounded contexts of the product, in its own words:
 | Context | Owns | Package(s) |
 |---|---|---|
 | Fleet | the machines, their vitals, the newest versions out there | `machines`, `health` |
-| Sessions | workspaces, tabs, panes; what reaches an agent | `sessions`, `watch`, `radar`, `watchdog`, `handover` |
+| Sessions | workspaces, tabs, panes; what reaches an agent, and the notes queued for one | `sessions`, `watch`, `radar`, `watchdog`, `handover`, `notequeue` |
+| Roster | the model the sidebar draws: the machines laid out as workspaces, tabs and panes, with their badges | `roster` |
 | Live | the page's one event stream: the roster moved, a transcript grew | `live` |
 | Transcripts | what an agent said, read-only | `transcript`, `chat`, `search`, `usage` |
 | Review | a folder's uncommitted work since the last look, its risk, the secret check before its commit, and the checkouts of one repository changing the same files | `review`, `secrets`, `collisions` |
 | Updates | updating remuda-core, the agents, remuda; the restarts after | `updates`, `jobs`, `restart` |
-| Tasks | remuda's own list, and an agent started on a task | `tasks` |
+| Jira | the person's issues, read only, and an agent started on one | `jira` |
 | Alerts | pushes to the phone | `push` |
 | Schedules | prompts on a timetable | `schedule` |
 | Recipes | the saved ways to start an agent | `recipes` |
@@ -95,7 +97,7 @@ The contexts are the bounded contexts of the product, in its own words:
 | a decision about a pane, an agent, a folder | the context package, as a method on its service |
 | a script a machine runs | the context package, built with `internal/script`, tested on `shell.Fake` |
 | something one part must tell another | an event type in `internal/events`, a `Subscribe` line in `app.go` |
-| a new feature | a package with its use cases, a file in `server` with its routes, a line in `app.go`, a bullet in `CLAUDE.md` |
+| a new feature | a package with its use cases, a file in `server` with its routes, a line in `app.go`, a `CLAUDE.md` in the package and a line in the root map |
 
 ## The page
 
@@ -108,7 +110,7 @@ down through, and one folder per lens.
 │         the overlays), the URL that follows it, Header, PaneArea,    │
 │         Overlays — the only place features compose                   │
 ├─ features ───────────────────────────────────────────────────────────┤
-│  roster · chat · terminal · review · tasks · updates · usage ·       │
+│  roster · chat · terminal · review · jira · updates · usage ·        │
 │  search · schedules · alerts · files · code · agents · quick ·       │
 │  recipes · scenes                                                    │
 │  one folder each: api.ts (its routes), pure modules with their       │
@@ -137,10 +139,22 @@ down through, and one folder per lens.
    notice, the confirm, the viewers. `actions` are the only writes, the
    URL follows it (`app/url.ts`), and nothing fixes selection up in
    effects — `current.ts` derives the shown pane every render.
-3. **A feature never imports another feature's screens.** Its `api.ts`
-   and pure modules are fair game, and the few pieces shared on purpose
-   live where they are named (`agents/SendToAgent`, `files/target`).
-   `app/` composes.
+3. **The layers point one way, and a test holds the line**
+   (`app/layers.test.ts`): `lib/` takes nothing from above itself; `ui/`
+   takes `lib/`, `ui/` and the one shared `features/files/target`; a
+   feature takes `lib/`, `ui/`, its own files, other features' pure
+   modules (their `api.ts` and other lowercase modules), the page state
+   and actions from `app/` — `store`, `act`, `current`, `theme`, `lang`,
+   `openLens`, `nextKey`, `escape`, nothing else there — and the few
+   feature components listed in the test with the reason each is shared
+   (`agents/SendToAgent`, `agents/DenySwitch`, `usage/RetiredNotice`,
+   `roster/CollisionMark`, `recipes/RecipeMark`, `recipes/RecipesDialog`,
+   `review/Hunk`, `repos/PushHeldDialog`, `updates/Updates`). `app/` and
+   `features/settings/` compose screens: settings may draw any feature's
+   component, and the updates dialog is shared because it opens on top of
+   Settings. An import outside the rule fails the test and names the file
+   and the import; a listed piece no longer used fails it too, so the list
+   does not rot.
 4. **The terminal is an engine outside React.** `features/terminal/
    engine/` is plain TypeScript — the transport, the intercepted modes,
    the mouse reports, the selection that stays with the text, the layer,
@@ -150,14 +164,21 @@ down through, and one folder per lens.
    DOM): what a label says, how a diff is cut, where the screen is in the
    selection's memory. A piece that would need the DOM is split until the
    logic does not.
+6. **The roster's shape is checked against the Go answer**
+   (`features/roster/contract.test.ts`): the golden JSON written by
+   `internal/server/roster_golden_test.go` is walked level by level and
+   must declare every key the server sends and carry every field `api.ts`
+   requires; a key Go sends that the page ignores is listed with its
+   reason. Changing the roster JSON means changing the type, the test's
+   list and the golden together.
 
 ## Why it is cut this way
 
 The product is a set of lenses on remuda-core and the transcripts: the roster,
-the chat, the terminal, the Changes lens, the updates, the tasks. Each
+the chat, the terminal, the Changes lens, the updates, the Jira issues. Each
 lens is a context with a vocabulary of its own, and the code uses that
 vocabulary (`Input.Submit`, `Conversation`, `Baseline`, `Update`,
-`Launcher`). The domain is thin — the state lives in remuda-core, git and the
+`Issue`). The domain is thin — the state lives in remuda-core, git and the
 session files — so there are no aggregates, repositories or command
 buses: a service with methods, ports for the two things every context
 needs (a shell on a machine, and its core), and a bus for the few things they tell

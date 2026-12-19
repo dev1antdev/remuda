@@ -20,7 +20,7 @@ export const renameDevice = (id: string, name: string): Promise<Device> => sendJ
 export const revokeDevice = (id: string): Promise<{ revoked: string; self: boolean }> => sendJSON("DELETE", `/api/devices/${encodeURIComponent(id)}`);
 export const revokeOtherDevices = (): Promise<{ revoked: number }> => sendJSON("DELETE", "/api/devices?others=1");
 
-// AgentKey is a machine's tasks-only key as the page sees it: never the key itself
+// AgentKey is a machine's agent key as the page sees it — it reads the roster and a recap and posts its agents' progress lines — never the key itself
 export type AgentKey = {
   id: string;
   name: string; // the machine it was placed on
@@ -43,6 +43,16 @@ export type ViewerKey = {
 export const fetchViewerKeys = (): Promise<ViewerKey[]> => getJSON("/api/viewer-keys");
 export const makeViewerKey = (name: string): Promise<{ id: string; name: string; created: string; link: string }> => sendJSON("POST", "/api/viewer-keys", { name });
 export const revokeViewerKey = (id: string): Promise<{ revoked: string; screens: number }> => sendJSON("DELETE", `/api/viewer-keys/${encodeURIComponent(id)}`);
+
+// PairingCode is a pairing code as the mint answers it, once: its issuance id, "ABCD-EFGH", good for so many seconds or one sign-in
+export type PairingCode = { id: string; code: string; seconds: number };
+// PairingState is what became of a code: still waiting, used (by the device named), expired, or gone (cancelled, replaced, …)
+export type PairingState = { state: "waiting" | "used" | "expired" | "gone"; device?: string };
+export const makePairingCode = (): Promise<PairingCode> => sendJSON("POST", "/api/pairing-code");
+export const fetchPairingState = (id: string): Promise<PairingState> => getJSON(`/api/pairing-code/${encodeURIComponent(id)}`);
+// CancelAnswer is a Cancel's answer: whether it cancelled, and the code's state then (used, by whom, when a sign-in came first)
+export type CancelAnswer = PairingState & { cancelled: boolean };
+export const cancelPairingCode = (id: string): Promise<CancelAnswer> => sendJSON("DELETE", `/api/pairing-code/${encodeURIComponent(id)}`);
 
 
 export type SharedPrefs = Record<string, Stamped>;

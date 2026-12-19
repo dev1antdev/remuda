@@ -22,9 +22,9 @@ func TestTheRepositoriesAreThePersonsOnly(t *testing.T) {
 	devices, _ := OpenDevices(dir)
 	keys := openKeys(t, dir)
 	guarded := NewGuard(testToken, devices, keys).Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "reached") }))
-	key, _, _ := keys.Mint("GOG")
+	key, _, _ := keys.Mint("GOG", "GOG")
 	for _, try := range routes {
-		if code, body := withKeyMethod(guarded, try.method, try.path, key); code != 403 || body != "this key is for tasks and reading only" {
+		if code, body := withKeyMethod(guarded, try.method, try.path, key); code != 403 || body != "this key is for reading the roster and a recap, and for its agents' progress updates" {
 			t.Fatalf("%s %s with an agent's key: %d %q", try.method, try.path, code, body)
 		}
 	}

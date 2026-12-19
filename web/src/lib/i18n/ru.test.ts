@@ -25,7 +25,6 @@ describe("the Russian dictionary", () => {
       "Search every conversation on every machine (⌘K / Ctrl+K has it too)",
       "{model}: context {used} of {window} ({pct}%) · {responses} · {cost} API-equivalent so far.",
       "Click for the usage report.",
-      "Open in a new tab",
       "A subagent of",
       "A transcript from",
       "copy",
@@ -33,6 +32,10 @@ describe("the Russian dictionary", () => {
       "Rename tab {tab}…",
       "{workspace} on {machine}",
       "{n} agents",
+      "Tabs in this workspace",
+      "Tools and view",
+      "Search, find, run actions and what this pane shows",
+      "another tab needs you",
     ])
       expect(ru[key], key).toBeTruthy();
   });

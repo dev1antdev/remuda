@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dev1antdev/remuda/internal/tasksapi"
+	"github.com/dev1antdev/remuda/internal/doorapi"
 )
 
 // The read tools: who is on what, from the roster and a conversation's recap the cockpit shows the person — so an
@@ -123,7 +123,7 @@ func sinceOf(s string, now time.Time) (time.Time, error) {
 }
 
 // findMachine is the machine named by id or by its label, case-folded; nothing names the cockpit's own.
-func findMachine(roster tasksapi.Roster, name string) (tasksapi.Machine, error) {
+func findMachine(roster doorapi.Roster, name string) (doorapi.Machine, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "local"
@@ -131,7 +131,7 @@ func findMachine(roster tasksapi.Roster, name string) (tasksapi.Machine, error) 
 	for _, mc := range roster.Machines {
 		if mc.ID == name || strings.EqualFold(mc.Label, name) {
 			if mc.State != "connected" {
-				return tasksapi.Machine{}, fmt.Errorf("%s is %s now", mc.Label, mc.State)
+				return doorapi.Machine{}, fmt.Errorf("%s is %s now", mc.Label, mc.State)
 			}
 			return mc, nil
 		}
@@ -140,11 +140,11 @@ func findMachine(roster tasksapi.Roster, name string) (tasksapi.Machine, error) 
 	for _, mc := range roster.Machines {
 		names = append(names, fmt.Sprintf("%s (id %s)", mc.Label, mc.ID))
 	}
-	return tasksapi.Machine{}, fmt.Errorf("no machine %q; the machines: %s", name, strings.Join(names, ", "))
+	return doorapi.Machine{}, fmt.Errorf("no machine %q; the machines: %s", name, strings.Join(names, ", "))
 }
 
 // findPane is the agent pane with the id given on the machine.
-func findPane(mc tasksapi.Machine, id string) (tasksapi.AgentPane, error) {
+func findPane(mc doorapi.Machine, id string) (doorapi.AgentPane, error) {
 	var ids []string
 	for _, ap := range mc.AgentPanes() {
 		if ap.Pane.ID == id {
@@ -153,13 +153,13 @@ func findPane(mc tasksapi.Machine, id string) (tasksapi.AgentPane, error) {
 		ids = append(ids, ap.Pane.ID)
 	}
 	if len(ids) == 0 {
-		return tasksapi.AgentPane{}, fmt.Errorf("no agent pane %s on %s: no agent runs there", id, mc.Label)
+		return doorapi.AgentPane{}, fmt.Errorf("no agent pane %s on %s: no agent runs there", id, mc.Label)
 	}
-	return tasksapi.AgentPane{}, fmt.Errorf("no agent pane %s on %s; its agents: %s", id, mc.Label, strings.Join(ids, ", "))
+	return doorapi.AgentPane{}, fmt.Errorf("no agent pane %s on %s; its agents: %s", id, mc.Label, strings.Join(ids, ", "))
 }
 
 // agentState says how an agent stands and for how long: "working 12 min", "waiting for the person 3 min", "finished 1 h ago".
-func agentState(r *tasksapi.Radar, now time.Time) string {
+func agentState(r *doorapi.Radar, now time.Time) string {
 	if r == nil {
 		return "unknown"
 	}
@@ -217,7 +217,7 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%d d", m/(24*60))
 }
 
-func prLabel(pr *tasksapi.PullRequest) string {
+func prLabel(pr *doorapi.PullRequest) string {
 	if pr == nil {
 		return ""
 	}
@@ -228,7 +228,7 @@ func prLabel(pr *tasksapi.PullRequest) string {
 }
 
 // money is a conversation's cost as the page says it, nothing for a pane without a meter.
-func money(u *tasksapi.Usage) string {
+func money(u *doorapi.Usage) string {
 	if u == nil || u.Cost <= 0 {
 		return ""
 	}

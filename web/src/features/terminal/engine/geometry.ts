@@ -1,11 +1,12 @@
-// The grid's size: fit resizes the shared pane to this screen, keep attaches at the pane's own grid and
-// shrinks the font to fit the width, scrolling when it can't.
+// The grid's size: fit resizes the shared pane to this screen, keep attaches at the pane's own grid at the
+// person's text size, scrolling; with fitLines it shrinks the text to fit the width as before.
 
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 import type { SizeMode } from "./types";
 
 export const MIN_FONT = 8;
+export const MAX_FONT = 20;
 const PAD = 8; // the mount's padding, both sides
 // the grid a pane may ask for: narrower than 20 or taller than 300 is no terminal anyone reads
 export const colsIn = (n: number) => Math.min(500, Math.max(20, n));
@@ -16,7 +17,8 @@ export type Geometry = {
   cols: number; // the pane's own grid, 0 when unknown
   rows: number;
   minCols: number; // fit mode: never narrower than this many columns (0 = off)
-  fontSize: number; // preferred size in fit mode
+  fontSize: number; // preferred size
+  fitLines: boolean; // keep mode only: shrink the text to show whole lines
 };
 
 // cellSize reads the cell box in px from xterm's private _renderService; before the first draw, an estimate.
@@ -32,6 +34,17 @@ export function keepFont(avail: number, preferred: number, cols: number, cellWid
   return Math.max(MIN_FONT, Math.min(preferred, Math.floor((avail * fontSize) / (cols * cellWidth))));
 }
 
+// keepSize is the text size keep mode draws at: the person's size, scrolling sideways, or — with fit whole lines — the
+// largest that fits the pane's columns in avail px, never under MIN_FONT.
+export function keepSize(fitLines: boolean, avail: number, preferred: number, cols: number, cellWidth: number, fontSize: number): number {
+  return fitLines ? keepFont(avail, preferred, cols, cellWidth, fontSize) : preferred;
+}
+
+// stepFont is a text-size step from the size on screen, kept between MIN_FONT and MAX_FONT.
+export function stepFont(from: number, by: 1 | -1): number {
+  return Math.min(MAX_FONT, Math.max(MIN_FONT, Math.round(from) + by));
+}
+
 // thumbFont is the size at which cols columns fill avail pixels, given a cell's width at fontSize: a screen drawn
 // small, never larger than fontSize, in half-pixel steps so a resize by a pixel redraws nothing
 export function thumbFont(avail: number, cols: number, cellWidth: number, fontSize: number): number {
@@ -40,13 +53,13 @@ export function thumbFont(avail: number, cols: number, cellWidth: number, fontSi
 }
 
 // applyGeometry sizes the grid: fit → to the mount (at least minCols wide, the mount scrolling sideways),
-// keep → the pane's own grid with the font shrunk to fit the width. False when the mount is hidden.
+// keep → the pane's own grid at the person's text size, or shrunk to fit the width with fitLines. False when hidden.
 export function applyGeometry(term: Terminal, fit: FitAddon, mount: HTMLElement, g: Geometry): boolean {
   if (mount.clientWidth === 0) return false; // hidden: nothing to measure
   mount.classList.remove("keep", "wide");
   if (g.mode === "keep" && g.cols > 0 && g.rows > 0) {
     const cols = colsIn(g.cols), rows = rowsIn(g.rows);
-    const size = keepFont(mount.clientWidth - PAD, g.fontSize, cols, cellSize(term).w, term.options.fontSize!);
+    const size = keepSize(g.fitLines, mount.clientWidth - PAD, g.fontSize, cols, cellSize(term).w, term.options.fontSize!);
     if (term.options.fontSize !== size) term.options.fontSize = size;
     if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows);
     mount.classList.add("keep");

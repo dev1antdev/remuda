@@ -15,7 +15,7 @@ import (
 func twoLanes(t *testing.T) (*Service, Arena) {
 	t.Helper()
 	st := Open(t.TempDir())
-	a, err := st.Create("x", "x", 0, []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}, time.Now())
+	a, err := st.Create("x", "x", []LaneRequest{{Machine: "local", Workspace: "w1", Agent: "claude"}, {Machine: "local", Workspace: "w1", Agent: "codex"}}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

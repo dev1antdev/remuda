@@ -223,9 +223,13 @@ func (c *Client) Read(ctx context.Context, terminal string, lines int, format st
 
 // Send pastes text and presses Enter once the person is quiet. It never types into a blocked program: the core
 // refuses (remuda's 409), since a dialog is answered by its own keys, never by a message typed into it.
-func (c *Client) Send(ctx context.Context, terminal, text string) (SendResult, error) {
+func (c *Client) Send(ctx context.Context, terminal, text string, foreground int) (SendResult, error) {
 	var sent SendResult
-	return sent, c.Call(ctx, "terminal.send", map[string]any{"terminal": terminal, "text": text}, &sent)
+	params := map[string]any{"terminal": terminal, "text": text}
+	if foreground != 0 {
+		params["foreground"] = foreground
+	}
+	return sent, c.Call(ctx, "terminal.send", params, &sent)
 }
 
 // Keys presses named keys (enter, esc, ctrl+c, …); now skips the wait for the person's quiet.

@@ -49,6 +49,7 @@ type PaneInfo struct {
 	TabID         string        `json:"tab_id"`
 	WorkspaceID   string        `json:"workspace_id"`
 	TerminalID    string        `json:"terminal_id"`
+	CreatedMs     int64         `json:"created_ms,omitempty"` // when the pane's terminal was made, unix ms; 0 unknown
 	Agent         string        `json:"agent"`
 	DisplayAgent  string        `json:"display_agent"`
 	AgentStatus   string        `json:"agent_status"` // blocked|done|idle|unknown|working
@@ -65,6 +66,9 @@ type PaneInfo struct {
 	// Restored is remuda-core's alone: the pane's shell was lost and the core started a new one in its place, so
 	// whatever ran there did not leave at the person's word.
 	Restored bool `json:"-"`
+	// AgentArgs is the arguments the agent's process runs with, after its program; remuda-core's alone, never served;
+	// nil when its process does not name the agent.
+	AgentArgs []string `json:"-"`
 }
 
 // Dir is the pane's folder: the shell's cwd, else the foreground process's.
@@ -166,6 +170,13 @@ type Screen struct {
 type AgentInfo struct {
 	Agent  string `json:"agent"`
 	Status string `json:"agent_status"`
+}
+
+// AgentNow is the agent in a terminal as the core holds it this moment: its status, and whether it has left — the
+// terminal is no longer live, or its own shell holds the front again.
+type AgentNow struct {
+	Status string
+	Left   bool
 }
 
 // WorkspaceCreateResult is a workspace made, with the pane it opened on.

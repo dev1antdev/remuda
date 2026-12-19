@@ -45,6 +45,7 @@ type API struct {
 	AgentStartWithF func(paneID, kind, name string, args []string, timeout time.Duration) error
 	AgentPromptF    func(target, text string) error
 	AgentGetF       func(target string) (coreapi.AgentInfo, error)
+	AgentNowF       func(paneID string) (coreapi.AgentNow, error)
 }
 
 var _ coreapi.API = (*API)(nil)
@@ -237,6 +238,13 @@ func (a *API) AgentGet(target string) (coreapi.AgentInfo, error) {
 	return a.AgentGetF(target)
 }
 
+func (a *API) AgentNow(paneID string) (coreapi.AgentNow, error) {
+	if a.AgentNowF == nil {
+		return coreapi.AgentNow{Status: coreapi.StatusBlocked}, nil
+	}
+	return a.AgentNowF(paneID)
+}
+
 // Stream is an event stream a test feeds: Push hands one event to its reader, End gives it the error it ends on.
 type Stream struct {
 	mu     sync.Mutex
@@ -254,8 +262,8 @@ func NewStream(n int) *Stream {
 var _ coreapi.EventStream = (*Stream)(nil)
 
 var (
-	herdrErrClosed     = net.ErrClosed
-	herdrErrNoTerminal = errors.New("no terminal here")
+	herdrErrClosed = net.ErrClosed
+	errNoTerminal  = errors.New("no terminal here")
 )
 
 // Next hands the next event over, then the error the stream ended on; net.ErrClosed once it is closed here.
@@ -322,7 +330,7 @@ var _ coreapi.Terminals = (*Terminals)(nil)
 
 func (t *Terminals) Open(termID string, view coreapi.View) (coreapi.Viewer, error) {
 	if t.OpenF == nil {
-		return nil, herdrErrNoTerminal
+		return nil, errNoTerminal
 	}
 	return t.OpenF(termID, view)
 }

@@ -2,17 +2,25 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/dev1antdev/remuda/internal/auth"
+	"github.com/dev1antdev/remuda/internal/checkout"
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/coreapi/corefake"
+	"github.com/dev1antdev/remuda/internal/events"
+	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/repos"
 	"github.com/dev1antdev/remuda/internal/undo"
+	"github.com/dev1antdev/remuda/internal/watch"
 	"github.com/dev1antdev/remuda/internal/worktrees"
 )
 
@@ -59,11 +67,11 @@ func TestAProjectsSettingsAreKeptAndReadBack(t *testing.T) {
 }
 
 func TestGitWaitsWhileAnAgentWorksInTheCheckout(t *testing.T) {
-	s := &Server{Undo: &undo.Service{Working: func(machineID, folder string) string {
+	s := &Server{Undo: &undo.Service{Working: func(machineID, folder string) checkout.Holder {
 		if folder == "/repo/app" {
-			return "Claude Code"
+			return checkout.Holder{Name: "Claude Code", Doing: checkout.Working}
 		}
-		return ""
+		return checkout.Holder{}
 	}}}
 	if got := s.busyIn("local", "/repo/app"); got != "Claude Code works or asks there" {
 		t.Errorf("got %q", got)
@@ -93,10 +101,11 @@ func TestTheWorkspacesSharingAWorktreeAreNamed(t *testing.T) {
 }
 
 func TestTheNewRoutesAreThePersonsAlone(t *testing.T) {
-	key := auth.Key{Scope: auth.ScopeTasks}
+	key := auth.Key{Scope: auth.ScopeAgent}
 	for _, route := range [][2]string{
 		{"GET", "/api/worktrees/source"}, {"GET", "/api/worktrees/github"}, {"GET", "/api/worktrees/lookup"},
 		{"POST", "/api/worktrees/fetch"}, {"GET", "/api/worktrees/w1/removal"}, {"POST", "/api/worktrees/w1/remove"},
+		{"POST", "/api/worktrees/creations/c1/retry"}, {"DELETE", "/api/worktrees/creations/c1"},
 		{"GET", "/api/repos/settings"}, {"PUT", "/api/repos/settings"}, {"POST", "/api/run"},
 	} {
 		if auth.ViewerAllows(route[0], route[1]) {
@@ -506,5 +515,127 @@ func TestSettingsForACheckoutNotThereYetAreSaved(t *testing.T) {
 	body := fmt.Sprintf(`{"machine":"local","root":%q,"settings":{"base":"main"},"version":""}`, root)
 	if rec := ask(api, "PUT", "/api/repos/settings", body); rec.Code != 200 {
 		t.Fatalf("a checkout not cloned yet cannot be set up: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A machine that has not said what its agents do yet refuses the same way to a worktree's operations, and a turn still
+// ending does too.
+func TestBusyInSaysNotSaidAndEnding(t *testing.T) {
+	for doing, want := range map[string]string{
+		"":               "",
+		checkout.Working: "Claude Code works or asks there",
+		checkout.Ending:  "an agent's turn is still ending there",
+		checkout.NotSaid: "the machine has not said what its agents do yet",
+	} {
+		s := &Server{Undo: &undo.Service{Working: func(string, string) checkout.Holder {
+			if doing == "" {
+				return checkout.Holder{}
+			}
+			return checkout.Holder{Name: "Claude Code", Doing: doing}
+		}}}
+		if got := s.busyIn("local", "/repo/app"); got != want {
+			t.Errorf("%s: %q, want %q", doing, got, want)
+		}
+	}
+}
+
+// A background create answers 202 with its id; Retry repeats the failed one as a create again, and Dismiss forgets
+// it — while it is going, it is a 409, and an unknown one a 404.
+func TestBackgroundCreateAndItsRetryAndDismissRoutes(t *testing.T) {
+	root := gitRepository(t)
+	api := &corefake.API{WorktreeCreateF: func(workspaceID, branch, base, label string) (*coreapi.WorktreeCreateResult, error) {
+		return nil, errors.New("git worktree add: boom")
+	}}
+	state := t.TempDir()
+	fleet := machines.NewManagerWith(state, nil, false, api, &corefake.Terminals{})
+	creations := worktrees.NewCreations()
+	s := &Server{Machines: fleet, Watch: watch.New(fleet, events.NewBus()), Repos: repos.Open(state), Creations: creations}
+	mux := http.NewServeMux()
+	s.sessionRoutes(mux)
+	s.worktreeRoutes(mux)
+	waitFailed := func(what, id string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			for _, c := range creations.Of("local") {
+				if c.ID == id && c.Failed {
+					return
+				}
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the create never failed: %+v", what, creations.Of("local"))
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	body := fmt.Sprintf(`{"machine":"local","workspace":"w1","root":%q,"branch":"feature","agent":"","pick":{"kind":"new"}}`, root)
+	rec := ask(mux, "POST", "/api/worktrees", body)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("the create: %d %s", rec.Code, rec.Body)
+	}
+	var answer struct {
+		Creation string `json:"creation"`
+		Branch   string `json:"branch"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Creation == "" || answer.Branch != "feature" {
+		t.Fatalf("the accepted answer: %s", rec.Body)
+	}
+	waitFailed("the first create", answer.Creation)
+	for _, route := range []struct{ method, path, body string }{
+		{"POST", "/api/worktrees/creations/nope/retry", `{"machine":"local"}`},
+		{"DELETE", "/api/worktrees/creations/nope?machine=local", ""},
+	} {
+		if rec := ask(mux, route.method, route.path, route.body); rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s of an unknown creation: %d %s", route.method, route.path, rec.Code, rec.Body)
+		}
+	}
+	running, err := creations.Begin("local", worktrees.Request{Root: root, Branch: "other"}, "other", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := ask(mux, "DELETE", "/api/worktrees/creations/"+running+"?machine=local", ""); rec.Code != http.StatusConflict {
+		t.Errorf("dismissing a create still going: %d %s", rec.Code, rec.Body)
+	}
+	if rec := ask(mux, "POST", "/api/worktrees/creations/"+answer.Creation+"/retry", `{"machine":"local"}`); rec.Code != 200 {
+		t.Fatalf("the retry: %d %s", rec.Code, rec.Body)
+	}
+	waitFailed("the retried create", answer.Creation)
+	if rec := ask(mux, "DELETE", "/api/worktrees/creations/"+answer.Creation+"?machine=local", ""); rec.Code != 200 {
+		t.Fatalf("the dismiss: %d %s", rec.Code, rec.Body)
+	}
+	if got := creations.Of("local"); len(got) != 1 || got[0].ID != running {
+		t.Errorf("the records left: %+v", got)
+	}
+}
+
+// The creation routes answer 503 where the server keeps no registry of creations.
+func TestCreationRoutesWithoutARegistryAnswer503(t *testing.T) {
+	s := &Server{Machines: corefake.Manager(t.TempDir())}
+	mux := http.NewServeMux()
+	s.worktreeRoutes(mux)
+	if rec := ask(mux, "DELETE", "/api/worktrees/creations/c1?machine=local", ""); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("dismiss without a registry: %d %s", rec.Code, rec.Body)
+	}
+	if rec := ask(mux, "POST", "/api/worktrees/creations/c1/retry", `{"machine":"local"}`); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("retry without a registry: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A fetch at the person's press is refused while the machine has not said what its agents do yet.
+func TestAFetchWithoutASnapshotIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	fleet := corefake.Manager(dir)
+	s := &Server{Machines: fleet, Watch: watch.New(fleet, events.NewBus()), Undo: &undo.Service{Working: func(string, string) checkout.Holder {
+		return checkout.Holder{Agent: "the machine", Name: "the machine", Doing: checkout.NotSaid}
+	}}}
+	mux := http.NewServeMux()
+	s.worktreeRoutes(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/worktrees/fetch", strings.NewReader(`{"machine":"local","root":"/repo/app"}`)))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "the machine has not said what its agents do yet: fetch once it rests") {
+		t.Fatalf("a fetch without a snapshot: %d %s", rec.Code, rec.Body)
 	}
 }

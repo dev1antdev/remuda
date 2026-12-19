@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestAMutedFolderAddsNoActivityRowButItsTaskMoves(t *testing.T) {
+func TestAMutedFolderAddsNoActivityRow(t *testing.T) {
 	h := &heard{}
 	s := h.service(t)
 	var muted atomic.Bool
@@ -14,22 +14,19 @@ func TestAMutedFolderAddsNoActivityRowButItsTaskMoves(t *testing.T) {
 	s.Muted = func(machine, pane string) bool { return muted.Load() }
 	if _, err := s.Replace([]Rule{
 		{ID: "f", Name: "Migrated", Match: "substring", Pattern: "migrated", Action: ActionFeed, Enabled: true},
-		{ID: "t", Name: "Ready for QA", Match: "substring", Pattern: "ready for qa", Action: ActionTask, Column: "Testing", Enabled: true},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
 	s.Observe(snapshot(true, now, shell("w1:p1")))
 	s.OnMatch(match("w1:p1", "rule:f", "12 tables migrated", false, false, now))
-	s.OnMatch(match("w1:p1", "rule:t", "ready for qa", false, false, now))
-	eventually(t, "the move", func() bool { _, _, m := h.counts(); return m == 1 })
 	time.Sleep(30 * time.Millisecond)
-	if _, f, _ := h.counts(); f != 0 {
+	if _, f := h.counts(); f != 0 {
 		t.Fatalf("a muted folder's panes add no row to the activity: %d", f)
 	}
 	muted.Store(false)
 	s.OnMatch(match("w1:p1", "rule:f", "3 tables migrated", false, false, now.Add(2*time.Minute)))
-	eventually(t, "the row once the mute is over", func() bool { _, f, _ := h.counts(); return f == 1 })
+	eventually(t, "the row once the mute is over", func() bool { _, f := h.counts(); return f == 1 })
 }
 
 func TestADevServerSayingItAgainIsTheOfferThatStands(t *testing.T) {
