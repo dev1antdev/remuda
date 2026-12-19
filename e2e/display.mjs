@@ -4,10 +4,11 @@
 // the roster is dressed with agents (Fetch interception, nothing changes on the server) so the cards and the plan limits
 // have something to draw. Each screen is opened the way a person opens it (the palette by its
 // row's id, a click, a key), screenshotted, and checked: the words of the header, notices, code paths, badges,
-// metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, no sideways scroll, every
-// menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content clear of
-// the rail and the header, its landmarks there, no console error. Every failure is collected and named by pass,
-// screen and element; any one fails the run.
+// metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, and so does every text node of
+// the source column — a diff's, a file viewer's or a code fence's, changed words included, strictly, no sideways
+// scroll, every menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content
+// clear of the rail and the header, its landmarks there, no console error. Every failure is collected and named by
+// pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -327,12 +328,11 @@ const CHECKS = `(() => {
 const READABLE_SELECT =
   ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
 
-// the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
-// background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
-// message carries the tag, its first three classes, the two colours and the theme, never the words themselves
-const READABLE = `(() => {
-  const problems = [], seen = new Set();
-  const flavor = document.documentElement.dataset.flavor || "";
+// the colours of the page as the browser composes them, shared by the two probes below: a colour is [r, g, b, a] in
+// 0–255 and 0–1; over draws a translucent colour over what is behind it, in floating point; background walks an
+// element's ancestors and composites each translucent layer over the first opaque one, or over the body's own colour;
+// a gradient or an image behind gives null
+const PROBE_KIT = `
   const hex = (c) => "#" + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const parse = (value) => {
     const rgb = /^rgba?\\(([^)]+)\\)$/.exec(value);
@@ -398,6 +398,14 @@ const READABLE = `(() => {
     for (let i = layers.length - 1; i >= 0; i--) ground = over(layers[i], ground);
     return ground;
   };
+`;
+
+// the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
+// background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
+// message carries the tag, its first three classes, the two colours and the theme, never the words themselves
+const READABLE = `(() => {
+  const problems = [], seen = new Set();
+  const flavor = document.documentElement.dataset.flavor || "";${PROBE_KIT}
   for (const host of document.querySelectorAll(${JSON.stringify(READABLE_SELECT)})) {
     const worn = getComputedStyle(host).color;
     for (const el of [host, ...host.querySelectorAll("*")]) {
@@ -432,6 +440,69 @@ const READABLE = `(() => {
   return problems;
 })()`;
 
+// the classes a diff line may wear, in the order the code probe names them
+const CODE_ROW_CLASSES = ["add", "del", "secret", "hit", "is-added", "is-changed", "is-old", "yours", "incoming", "meta", "hunk", "base", "marker"];
+
+// the code probe: every text node of the source column — a diff's or a file viewer's .fv-src, a fence's .md-pre code —
+// reads at 4.5:1 (3:1 when large) on what its ancestors really compose, the changed words' mark included; the layers
+// compose in floating point, as the browser draws them, and the floor is strict; a gradient or an image behind is a
+// problem, never skipped; the message names the syntax role, the row, the two colours and the theme, never a word of
+// the text. readings are the lowest ratio of each role, row and changed flag, for the report
+const CODE = `(() => {
+  const problems = [], seen = new Set(), readings = {};
+  const flavor = document.documentElement.dataset.flavor || "";${PROBE_KIT}
+  const rowClasses = ${JSON.stringify(CODE_ROW_CLASSES)};
+  for (const host of document.querySelectorAll(".fv-src, .md-pre code")) {
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if ((node.textContent ?? "").trim() === "") continue;
+      const el = node.parentElement;
+      if (!el || !shown(el)) continue;
+      let role = "plain";
+      for (let a = el; a; a = a.parentElement) {
+        const kind = [...a.classList].find((c) => /^hl-/.test(c));
+        if (kind) { role = kind; break; }
+        if (a === host) break;
+      }
+      const line = el.closest(".fv-line");
+      const worn = line ? rowClasses.filter((c) => line.classList.contains(c)) : [];
+      const row = line ? (worn.length ? worn.join(".") : "context") : "fence";
+      const changed = !!el.closest(".fv-mark");
+      const s = getComputedStyle(el);
+      const fg = parse(s.color);
+      if (!fg) continue;
+      let opacity = 1;
+      for (let a = el; a && a.nodeType === 1; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity) || 1;
+      fg[3] *= Math.max(0, Math.min(1, opacity));
+      if (fg[3] === 0) continue;
+      const ground = background(el);
+      const label = "code " + role + (changed ? " in a changed word" : "") + " on " + row;
+      if (!ground) {
+        const problem = label + " has no plain colour behind it (an image or a gradient) in " + flavor;
+        if (!seen.has(problem)) {
+          seen.add(problem);
+          problems.push(problem);
+        }
+        continue;
+      }
+      const drawn = over(fg, ground);
+      const ratio = contrast(drawn, ground);
+      const key = role + "|" + row + "|" + changed;
+      if (!readings[key] || ratio < readings[key].ratio) readings[key] = { flavor, role, row, changed, fg: hex(drawn), bg: hex(ground), ratio };
+      const size = parseFloat(s.fontSize);
+      const weight = Number(s.fontWeight) || (s.fontWeight === "bold" ? 700 : 400);
+      const floor = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
+      if (ratio >= floor) continue;
+      const problem = label + " reads at " + ratio.toFixed(3) + ":1 (" + hex(drawn) + " on " + hex(ground) + ") in " + flavor;
+      if (!seen.has(problem)) {
+        seen.add(problem);
+        problems.push(problem);
+      }
+    }
+  }
+  return { problems, readings: Object.values(readings) };
+})()`;
+
 let timelineOn = false;
 let shots = 0;
 // screen opens one screen, waits for its landmarks, checks it, shoots it and closes it again; a failure is noted, never thrown
@@ -445,6 +516,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
     await sleep(settle);
     for (const problem of await evaluate(CHECKS)) failed(problem);
     for (const problem of await evaluate(READABLE)) failed(problem);
+    for (const problem of (await evaluate(CODE)).problems) failed(problem);
     const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
     writeFileSync(`${out}/display/${pass.name}-${String(++shots).padStart(3, "0")}-${name}.jpg`, Buffer.from(shot.result.data, "base64"));
   } catch (error) {
@@ -2512,6 +2584,91 @@ const rowTag = async (path, cls) => {
 // the Viewed count of the foot's progress: 4 is the fixture's whole work
 const viewedWords = (n) => (pass.lang === "ru" ? `Просмотрено ${n} из 4` : `Viewed ${n} of 4`);
 
+// SWEEP_THEMES are the twenty-one flavours the code sweep walks; the page's stylesheet must declare each of them
+const SWEEP_THEMES = {
+  dark: ["frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa", "graphite"],
+  light: ["latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"],
+};
+// SWEEP_SHOTS are the flavours the sweep keeps a screenshot of, in all three views
+const SWEEP_SHOTS = ["graphite", "latte", "frappe", "nord", "tokyo-night", "github-light", "rose-pine-dawn"];
+
+// codeContrastSweep is the browser evidence for the code inks and the lifted rows of lib/legible.ts: the source column
+// of src/app.go — two columns, one column and the file viewer's File tab — measured in every one of the twenty-one
+// themes, the readings written as JSON and the seven named themes shot in all three views. The first desk pass alone
+// runs it; the pass's own prefs and view are put back afterwards
+async function codeContrastSweep() {
+  where = `${pass.name} › code-contrast`;
+  consoleErrors = [];
+  const began = Date.now();
+  try {
+    const declared = await evaluate(`(() => {
+      const ids = new Set();
+      for (const sheet of document.styleSheets) {
+        let rules;
+        try { rules = sheet.cssRules; } catch { continue; }
+        for (const rule of rules) for (const match of (rule.selectorText ?? "").matchAll(/:root\\[data-flavor="([a-z0-9-]+)"\\]/g)) ids.add(match[1]);
+      }
+      return [...ids].sort();
+    })()`);
+    const want = [...SWEEP_THEMES.dark, ...SWEEP_THEMES.light].sort();
+    if (JSON.stringify(declared) !== JSON.stringify(want)) failed(`the stylesheet declares the flavours ${declared.join(", ")}, not ${want.join(", ")}`);
+    const read = `(k) => localStorage.getItem("remuda." + k)`;
+    const before = await evaluate(`(() => { const read = ${read}; return { theme: read("theme"), dark: read("theme.dark"), light: read("theme.light"), split: read("review.split") }; })()`);
+    const restore = (key, raw) =>
+      evaluate(`(() => { if (${JSON.stringify(raw)} === null) localStorage.removeItem("remuda." + ${JSON.stringify(key)}); else localStorage.setItem("remuda." + ${JSON.stringify(key)}, ${JSON.stringify(raw)}); dispatchEvent(new StorageEvent("storage", { key: "remuda." + ${JSON.stringify(key)} })); })()`);
+    const dressed = (flavor) =>
+      until(() => evaluate(`document.documentElement.dataset.flavor === ${JSON.stringify(flavor)} && (document.getElementById("remuda-legible")?.textContent ?? "").includes(${JSON.stringify(`data-flavor="${flavor}"`)})`), 4);
+    const wear = async (flavor) => {
+      const side = SWEEP_THEMES.dark.includes(flavor) ? "dark" : "light";
+      await setPref("theme", side);
+      await setPref(side === "dark" ? "theme.dark" : "theme.light", flavor);
+      if (!(await dressed(flavor))) failed(`${flavor} never dressed the page`);
+      await evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`);
+    };
+    const path = () => evaluate(`document.querySelector(${JSON.stringify(`${LENS} .review-detail-path`)})?.textContent ?? ""`);
+    if (!(await until(() => present(`${LENS} .review-detail .review-diff`), 6))) throw new Error("the Changes lens shows no diff");
+    if (!(await path()).includes("src/app.go")) throw new Error(`the sweep expects src/app.go selected, not ${await path()}`);
+    const report = [];
+    const sweep = async (view, ready) => {
+      if (!(await ready())) failed(`the ${view} view never came up`);
+      for (const ids of Object.values(SWEEP_THEMES)) {
+        for (const flavor of ids) {
+          await wear(flavor);
+          const { problems, readings } = await evaluate(CODE);
+          for (const problem of problems) failed(`${view}: ${problem}`);
+          for (const reading of readings) report.push({ flavor: reading.flavor, view, role: reading.role, row: reading.row, changed: reading.changed, fg: reading.fg, bg: reading.bg, ratio: Math.round(reading.ratio * 1000) / 1000 });
+          if (!SWEEP_SHOTS.includes(flavor)) continue;
+          const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
+          writeFileSync(`${out}/display/${pass.name}-code-${flavor}-${view}.jpg`, Buffer.from(shot.result.data, "base64"));
+        }
+      }
+    };
+    const two = () => until(() => evaluate(`!!document.querySelector('${LENS} .review-detail .review-diff.columns')`), 4);
+    const one = () =>
+      until(() => evaluate(`(() => { const diff = document.querySelector('${LENS} .review-detail .review-diff'); return !!diff && !diff.classList.contains("columns"); })()`), 4);
+    await setPref("review.split", true);
+    await sweep("columns", two);
+    await setPref("review.split", false);
+    await sweep("one-column", one);
+    await tap(`${LENS} .review-detail-head .review-open`);
+    await sweep("file", () => until(() => present(".fv .fv-gutter .fv-line.is-changed"), 6));
+    await key("Escape", "Escape");
+    if (!(await until(async () => !(await present(".fv")), 3))) failed("Esc did not close the file viewer");
+    await restore("review.split", before.split);
+    await restore("theme.dark", before.dark);
+    await restore("theme.light", before.light);
+    await restore("theme", before.theme);
+    const own = pass.look["theme.dark"] ?? pass.look["theme.light"];
+    if (!(await dressed(own))) failed(`the pass's theme ${own} did not come back after the sweep`);
+    writeFileSync(`${out}/display/code-contrast-${pass.name}.json`, JSON.stringify(report, null, 2));
+  } catch (error) {
+    failed(error.message);
+  }
+  for (const error of consoleErrors) failed(`console error: ${error.slice(0, 300)}`);
+  const mine = failures.filter((f) => f.startsWith(where + ":"));
+  say(`${where} (${((Date.now() - began) / 1000).toFixed(1)} s)${mine.length ? ` — FAILED\n${mine.map((f) => `    ${f.slice(where.length + 2)}`).join("\n")}` : ""}`);
+}
+
 // changesScreens draws the lens on every pass: the list and the selected file's diff beside it on a desk, behind the
 // picker on a phone, with the words marked and coloured; the risk strip above the diff; the two columns at a desk;
 // an unfold, a long line, a comment in the draft, the Viewed toggle, the collisions and the second opinion opened on
@@ -2648,6 +2805,8 @@ async function changesScreens() {
       if (pass.phone) await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
     },
   });
+  // the 21-theme sweep of the source column, on the first desk pass alone
+  if (pass === PASSES.find((p) => !p.phone)) await codeContrastSweep();
   await screen("changes-unfold", {
     open: async () => {
       const before = await diffRows();

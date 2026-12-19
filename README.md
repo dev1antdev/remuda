@@ -326,8 +326,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   timelapse and its GIF, the diagrams and the Code editor all
   follow, and every theme is checked to read: text at 7:1 on its
   background, the dim grey, the status words, links and the accent as
-  text at 4.5:1 on the surfaces they sit on, focus indicators at 3:1, the
-  ink on every accent at 4.5:1.
+  text at 4.5:1 on the surfaces they sit on, syntax colours, diff text
+  and changed words at 4.5:1 on what is really behind them, focus
+  indicators at 3:1, the ink on every accent at 4.5:1.
 - **English or Russian** — the page speaks the language of your browser,
   or the one you pick in Settings › General › Language ("Язык: Русский" in
   the palette); a change reloads the page. The agents' answers, the

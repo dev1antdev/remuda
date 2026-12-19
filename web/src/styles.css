@@ -678,6 +678,8 @@
   --ctp-on-accent: var(--ctp-on-peach);
   --ctp-accent-ink: var(--ctp-peach-ink);
   --ctp-on-amber: var(--ctp-on-yellow);
+  /* the share of the row's colour the changed words' mark is filled with (lib/legible.ts lifts the words over it) */
+  --ctp-diff-mark: 28%;
 }
 
 /* what every light theme derives (app/theme.ts puts data-theme="light" beside its flavour): white fields and overlays,
@@ -692,6 +694,8 @@
   --ctp-shadow-ink-soft: color-mix(in srgb, var(--ctp-text) 10%, transparent);
   --ctp-shadow-ink-deep: color-mix(in srgb, var(--ctp-text) 18%, transparent);
   --ctp-sheen: rgba(255, 255, 255, 0.6);
+  /* a light theme's mark keeps half the row's colour (lib/legible.ts lifts the words over it) */
+  --ctp-diff-mark: 50%;
   color-scheme: light;
 }
 
@@ -6001,6 +6005,8 @@ ul.pick-list {
   padding-left: 14px;
 }
 
+/* the tinted code rows and their tokens are lifted by lib/legible.ts (its code rows: add, del, secret, hit, is-added,
+   is-changed); the fills here are what it models */
 .fv-diff .add {
   background: var(--green-soft);
   color: var(--green);
@@ -6016,8 +6022,9 @@ ul.pick-list {
   margin-top: 8px;
 }
 
+/* git's note in the source column ("\ No newline at end of file") reads as the dim text */
 .fv-diff .meta {
-  color: var(--fg-faint);
+  color: var(--fg-dim);
 }
 
 /* the File tab's changed lines: a bar at the row's edge, the old lines shown in place */
@@ -12303,15 +12310,16 @@ body:has(.status-bar) .toasts {
   flex: 0 0 96px;
   white-space: nowrap;
 }
+/* the changed words: a share of the row's colour (--ctp-diff-mark, lib/legible.ts lifts the words over it) */
 .fv-mark {
   border-radius: var(--r-xs);
   color: inherit;
 }
 .fv-diff .add .fv-mark {
-  background: var(--green-ring);
+  background: color-mix(in srgb, var(--green) var(--ctp-diff-mark), transparent);
 }
 .fv-diff .del .fv-mark {
-  background: var(--red-ring);
+  background: color-mix(in srgb, var(--red) var(--ctp-diff-mark), transparent);
 }
 .review-diff.columns {
   min-width: 0;
@@ -13406,7 +13414,7 @@ body:has(.status-bar) .toasts {
 }
 
 .review-hunk .fv-line.hunk.hunk-foot {
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   margin-top: 0;
 }
 
@@ -14082,63 +14090,65 @@ body:has(.status-bar) .toasts {
   }
 }
 
-/* ---- syntax colours (lib/highlight.ts, drawn by ui/Tokens.tsx): Catppuccin's own mapping through the flavour's palette, so
-   a code fence in the chat and a diff row in the Changes lens wear the same hues in every flavour ---- */
+/* ---- syntax colours (lib/highlight.ts, drawn by ui/Tokens.tsx): Catppuccin's own mapping through the flavour's palette,
+   worn as the code inks of lib/legible.ts (--ctp-<slot>-code, the slot moved toward black or white until it reads at
+   4.5:1 on the base, the mantle and the overlay); the bare slot is the fallback before the injected sheet is on the
+   page ---- */
 .hl-comment {
-  color: var(--ctp-overlay1);
+  color: var(--ctp-overlay1-code, var(--ctp-overlay1));
   font-style: italic;
 }
 
 .hl-string {
-  color: var(--ctp-green);
+  color: var(--ctp-green-code, var(--ctp-green));
 }
 
 .hl-number,
 .hl-constant {
-  color: var(--ctp-peach);
+  color: var(--ctp-peach-code, var(--ctp-peach));
 }
 
 .hl-keyword {
-  color: var(--ctp-mauve);
+  color: var(--ctp-mauve-code, var(--ctp-mauve));
 }
 
 .hl-builtin {
-  color: var(--ctp-red);
+  color: var(--ctp-red-code, var(--ctp-red));
 }
 
 .hl-type {
-  color: var(--ctp-yellow);
+  color: var(--ctp-yellow-code, var(--ctp-yellow));
 }
 
 .hl-function {
-  color: var(--ctp-blue);
+  color: var(--ctp-blue-code, var(--ctp-blue));
 }
 
 .hl-operator {
-  color: var(--ctp-sky);
+  color: var(--ctp-sky-code, var(--ctp-sky));
 }
 
 .hl-punct {
-  color: var(--ctp-overlay2);
+  color: var(--ctp-overlay2-code, var(--ctp-overlay2));
 }
 
 .hl-tag {
-  color: var(--ctp-blue);
+  color: var(--ctp-blue-code, var(--ctp-blue));
 }
 
 .hl-attr {
-  color: var(--ctp-yellow);
+  color: var(--ctp-yellow-code, var(--ctp-yellow));
 }
 
 .hl-key {
-  color: var(--ctp-lavender);
+  color: var(--ctp-lavender-code, var(--ctp-lavender));
 }
 
-/* a diff row's own colour stays on its plain text; the tokens keep their hues over the soft fill */
+/* a diff row's own ink replaces a token's, lifted with the row's tokens by lib/legible.ts (the row's own ink reads at
+   4.5:1, so punctuation wears it whole rather than at a share) */
 .fv-diff .add .hl-punct,
 .fv-diff .del .hl-punct {
   color: inherit;
-  opacity: 0.75;
 }
 
 /* ---- text size and density (lib/look.ts; app/theme.ts puts data-text and data-density on the root): the type scale's
