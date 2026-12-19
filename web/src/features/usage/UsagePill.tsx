@@ -48,15 +48,17 @@ export default function UsagePill({ current, budgets, viewOnly }: { current: Loc
           <span className={`usage-pill-bar${ctxTone}`} aria-hidden="true">
             <span style={{ width: `${context.share === null ? 0 : Math.min(100, 100 * context.share)}%` }} />
           </span>
-          <span className={`usage-pill-ctx${ctxTone}`}>
-            {context.percent === null ? (
-              "—"
-            ) : (
-              <>
-                {context.percent}
-                <span className="usage-pill-pct">%</span>
-              </>
-            )}
+          <span className="usage-pill-num">
+            <span className={`usage-pill-ctx${ctxTone}`}>
+              {context.percent === null ? (
+                "—"
+              ) : (
+                <>
+                  {context.percent}
+                  <span className="usage-pill-pct">%</span>
+                </>
+              )}
+            </span>
           </span>
           {usage && <span className="usage-pill-cost"> · {estimateWords(usage.cost)}</span>}
           <span className={`usage-pill-mark${markTone}`} aria-hidden="true">

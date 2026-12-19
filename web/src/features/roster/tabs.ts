@@ -49,6 +49,33 @@ export function paneWords(tabs: Tab[], tab: Tab, pane: Pane, masked = false): st
   return face ?? (pane.agent ? (VENDOR_NAME[pane.agent] ?? pane.agent) : t("terminal"));
 }
 
+// paneWordParts splits the header's words for the pane on screen where they differ from the workspace's other tab
+// faces: the head is the whole words they share with the face that shares the most, the tail starts at the first word
+// that differs; tail is "" when no other face shares their first word, or when they are a whole-word prefix of one
+export function paneWordParts(tabs: Tab[], tab: Tab, pane: Pane, masked = false): { head: string; tail: string } {
+  const words = paneWords(tabs, tab, pane, masked);
+  const mine = wordSpans(words);
+  const faces = tabFaces(tabs, masked);
+  let shared = 0;
+  for (const [id, face] of faces) {
+    if (id === tab.id) continue;
+    const theirs = wordSpans(face.label).map((span) => span.word);
+    let k = 0;
+    while (k < mine.length && k < theirs.length && mine[k]!.word === theirs[k]) k++;
+    if (k > shared) shared = k;
+  }
+  if (shared === 0 || shared >= mine.length) return { head: words, tail: "" };
+  const index = mine[shared]!.start;
+  return { head: words.slice(0, index), tail: words.slice(index) };
+}
+
+// wordSpans is every maximal run of non-whitespace with its offset in the text
+function wordSpans(text: string): { word: string; start: number }[] {
+  const spans: { word: string; start: number }[] = [];
+  for (const match of text.matchAll(/\S+/g)) spans.push({ word: match[0], start: match.index });
+  return spans;
+}
+
 // pickerRows is the agent picker's list: a row per pane of every tab, in the strip's order — a tab of one pane by its
 // face, a split tab's panes as "face · pane" — the pane on screen marked; a tab with no pane is left out
 export type PickerRow = { paneId: string; label: string; agent: string; status: Status; on: boolean };

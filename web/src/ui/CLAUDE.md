@@ -155,7 +155,9 @@
   transform origin; a toast slides in from its corner, `toast-in`) — the
   keyboard walks a menu, Esc closes, all three open where
   there is room inside the window (collision padding 8 px, a menu or a
-  popover taller than the room scrolling, Radix's available height) and
+  popover taller than the room scrolling, Radix's available height, a
+  menu's `max-width` the narrower of 320 px and the screen less 8 px a
+  side so its rows wrap whole on a 320 px phone) and
   follow their button as the page scrolls, a click inside a menu or a
   popover stays there (React carries a portal's clicks up its own tree,
   into the row the button sits in), a menu's rows may be a function worked

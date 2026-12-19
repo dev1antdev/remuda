@@ -364,11 +364,14 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   interrupt first.
 - **A phone's header** — on a phone (a narrow screen, or a touch screen
   on its side) the header is two rows: the burger, the agent picker
-  (the workspace's name and the pane's words; its menu lists the
-  workspace's tabs and split panes, starts a terminal or an agent, renames
-  or closes the tab, and carries a dot while another pane needs you), the
+  (two lines: the pane on screen by its logo and its name or vendor, over
+  the workspace's folder and, on a remote machine, its name; its menu
+  starts with that place's full name and lists the workspace's tabs and
+  split panes, starts a terminal or an agent, renames or closes the tab,
+  and carries a dot while another pane needs you), the
   sharing chip, activity and the ⋯ tools menu on the first; the usage pill
-  and the Chat / Terminal / Changes / Git switch on the second. The tab
+  (the context's share with its per cent sign; its summary is a press
+  away) and the Chat / Terminal / Changes / Git switch on the second. The tab
   strip is not shown there. The ⋯ menu holds search, find in this
   conversation or the scrollback (opened as a row under the header while
   it is on), the project's run actions, the lens's View rows and the
