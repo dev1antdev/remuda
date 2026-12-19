@@ -1673,6 +1673,43 @@ input[type="checkbox"]:hover:not(:checked) {
   visibility: hidden;
 }
 
+/* full screen's own controls: the quiet count of the other agents that need the person — a mark and a count, never a
+   name — and the Leave button. In the tab strip's tools they stand first, growing leftwards into the tabs' slack, so
+   nothing after the tabs moves */
+.full-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tabs-tools > .full-tools {
+  margin-right: var(--sp-8);
+}
+
+/* a count of zero keeps the indicator's room unseen, as an empty Changes count does */
+.full-needs.is-vacant {
+  visibility: hidden;
+}
+
+.full-needs-count {
+  min-width: 2ch;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the compact layout, a transcript on its own and an empty pane area draw no tab strip: full screen's controls stand
+   in a row of their own at the top of the pane area, right-aligned like the strip's tools, past the notch */
+.full-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-8) var(--sp-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
 /* at a desk the strip's tools compact by the strip's own width (never the phone layout's, under 920 px):
    stage 1: the lens switch goes to the metadata size, Run goes without its word (as under a finger) and the find
    field is narrower; stage 2: the tabs take a line of their own and the tools sit right-aligned beneath them;
@@ -1686,6 +1723,10 @@ input[type="checkbox"]:hover:not(:checked) {
     .tabs-tools > .lens-switch > button {
       padding: 0 var(--sp-8);
       font-size: var(--fs-meta);
+    }
+
+    .tabs-tools .full-leave .full-leave-words {
+      display: none;
     }
 
     .tabs-tools .run-name {
@@ -9117,6 +9158,11 @@ rect.ribbon-s.is-shown {
 
   .agent-picker {
     min-height: var(--ctl-tap);
+  }
+
+  /* full screen's row on the compact layout: its buttons reach --ctl-tap, never only the text's line */
+  .full-row .btn {
+    height: var(--ctl-tap);
   }
 
   .lens-switch > button {
