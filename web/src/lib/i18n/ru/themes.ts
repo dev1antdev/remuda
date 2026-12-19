@@ -7,8 +7,6 @@ export const themes = {
     "Если как в системе, страница берёт вашу тёмную тему, когда система тёмная, и светлую — когда светлая",
   "Dark theme": "Тёмная тема",
   "Light theme": "Светлая тема",
-  "The page, the terminal, the diagrams and the editor wear it whenever the page is dark": "Её берут страница, терминал, диаграммы и редактор, когда страница тёмная",
-  "…and this one whenever it is light": "…а эту — когда светлая",
   "Theme: always dark": "Тема: всегда тёмная",
   "Theme: always light": "Тема: всегда светлая",
   "{dark} when the system is dark, {light} when it is light": "{dark}, когда система тёмная, {light} — когда светлая",

@@ -7,17 +7,19 @@ import { actions, app } from "@/app/store";
 import { useRoster } from "@/features/roster/useRoster";
 import { onWindows } from "@/features/roster/system";
 import { basename, plural } from "@/lib/text";
-import { Empty, Icon, Logo, PANELS, Resizer } from "@/ui";
-import { reviewQueue, type QueueItem } from "./queue";
+import { Empty, Icon, Logo, Notice, PANELS, Resizer } from "@/ui";
+import { queueState, reviewQueue, type QueueItem } from "./queue";
 import { riskChip, riskHead, riskTip } from "./risk";
 import { CollisionMark } from "@/features/roster/CollisionMark";
 import { useSharing } from "@/features/roster/useSharing";
 import Review from "./Review";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 
 export default function ReviewQueue() {
-  const { machines, refresh } = useRoster();
+  const { machines, refresh, loaded, offline } = useRoster();
+  const share = useSharing();
   const queue = useMemo(() => reviewQueue(machines), [machines]);
+  const state = queueState(loaded, offline, machines, queue);
   const [picked, setPicked] = useState<string | null>(null);
   const asked = app.use((s) => s.reviewAsked);
   // a folder asked for from elsewhere (a task's run) is picked once the roster lists it; one without changes is said so
@@ -32,13 +34,59 @@ export default function ReviewQueue() {
   const fresh = queue.filter((candidate) => candidate.fresh > 0).length;
   const ready = queue.filter((candidate) => candidate.ready).length;
   const manyMachines = new Set(queue.map((candidate) => candidate.machine.id)).size > 1;
+  const unreachable =
+    state.unreachable.length > 0 ? (
+      <Notice tone="warn">
+        {tn(state.unreachable.length, "{machines} is not connected: its workspaces aren't listed.", "{machines} are not connected: their workspaces aren't listed.", {
+          machines: state.unreachable.map(share.machineLabel).join(", "),
+        })}
+      </Notice>
+    ) : null;
+  if (state.kind === "loading") {
+    return (
+      <main className="queue is-state">
+        <div className="queue-bones" aria-busy="true" aria-label={t("Reading the workspaces…")}>
+          <span className="bone queue-bone" />
+          <span className="bone queue-bone" />
+          <span className="bone queue-bone" />
+        </div>
+      </main>
+    );
+  }
+  if (state.kind === "offline") {
+    return (
+      <main className="queue is-state">
+        <Empty icon="alert-triangle" title={t("Can't reach remuda.")} hint={t("The queue is read again once it answers.")} />
+      </main>
+    );
+  }
+  if (state.kind === "empty") {
+    return (
+      <main className="queue is-state">
+        <div className="queue-head">
+          <span className="queue-count">{t("Nothing to review")}</span>
+        </div>
+        {unreachable}
+        <Empty
+          icon="circle-check"
+          title={t("Nothing waits for a review.")}
+          hint={t("Workspaces with uncommitted changes show up here, the ones changed since you looked first.")}
+          action={
+            <button type="button" className="btn" onClick={() => actions.setMode("herdr")}>
+              {t("Go to Agents")}
+            </button>
+          }
+        />
+      </main>
+    );
+  }
   return (
     <main className={`queue${item ? " has-pick" : ""}`}>
       <aside className="queue-list" aria-label={t("Workspaces to review")}>
         <div className="queue-head">
-          <span className="queue-count">{queue.length === 0 ? t("Nothing to review") : ready ? t("{workspaces} ready again", { workspaces: plural(ready, "workspace") }) : fresh ? t("{workspaces} with new changes", { workspaces: plural(fresh, "workspace") }) : t("{workspaces} with changes", { workspaces: plural(queue.length, "workspace") })}</span>
+          <span className="queue-count">{ready ? t("{workspaces} ready again", { workspaces: plural(ready, "workspace") }) : fresh ? t("{workspaces} with new changes", { workspaces: plural(fresh, "workspace") }) : t("{workspaces} with changes", { workspaces: plural(queue.length, "workspace") })}</span>
         </div>
-        {queue.length === 0 && <p className="queue-empty">{t("Every workspace is clean or reviewed.")}</p>}
+        {unreachable}
         {queue.map((candidate) => (
           <QueueRow key={candidate.key} item={candidate} on={candidate.key === picked} machine={manyMachines} onPick={() => setPicked(candidate.key)} />
         ))}
@@ -59,7 +107,7 @@ export default function ReviewQueue() {
             <Review key={item.key} machineId={item.machine.id} paneId={item.pane?.id ?? ""} dir={item.dir} agent={item.pane?.agent ?? ""} onSeen={refresh} active editor={!onWindows(item.machine)} />
           </>
         ) : (
-          <Empty icon={queue.length === 0 ? "circle-check" : "git-pull-request"} title={queue.length === 0 ? t("Nothing waits for a review.") : t("Pick a workspace to review its changes.")} />
+          <Empty icon="git-pull-request" title={t("Pick a workspace to review its changes.")} />
         )}
       </section>
     </main>

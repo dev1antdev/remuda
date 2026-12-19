@@ -62,6 +62,15 @@ function allGroups(mac: boolean): KeyGroup[] {
       ],
     },
     {
+      title: t("Git"),
+      rows: [
+        { keys: ["↑", "↓"], what: t("the commit above or below; its details follow") },
+        { keys: ["Home", "End"], what: t("the first or last commit read") },
+        { keys: ["↵", t("Space")], what: t("open or close the commit's details") },
+        { keys: ["Esc"], what: t("close the commit's details") },
+      ],
+    },
+    {
       title: t("Palette"),
       rows: [
         { keys: ["↑", "↓"], what: t("move") },

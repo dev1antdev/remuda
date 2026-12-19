@@ -28,12 +28,13 @@ export type RosterState = {
   offers?: string[]; // the plan limits' open offers by id: a card or schedule the limit held, to run on the other vendor
   withdrawn?: string[]; // the tags of the notifications taken back within a day: this browser closes them where they show
   offline: boolean;
+  loaded: boolean; // the first roster answer came: until then an empty list is not "nothing there"
   stale: string | null; // the server's version when this page is older
   viewOnly: boolean; // a viewer link signed this page in: it draws, and hides every control that would type or change
   refresh: () => void;
 };
 
-const empty: RosterState = { machines: [], agents: [], retirements: [], offline: false, stale: null, viewOnly: false, refresh: () => {} };
+const empty: RosterState = { machines: [], agents: [], retirements: [], offline: false, loaded: false, stale: null, viewOnly: false, refresh: () => {} };
 const RosterContext = createContext<RosterState>(empty);
 
 export function RosterProvider({ children }: { children: ReactNode }) {
@@ -78,6 +79,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
       offers: data?.offers,
       withdrawn: data?.withdrawn,
       offline: !!error,
+      loaded: data !== null,
       stale,
       viewOnly,
       refresh: reload,

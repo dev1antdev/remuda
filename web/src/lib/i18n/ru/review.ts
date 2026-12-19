@@ -34,6 +34,14 @@ export const review: Dictionary = {
   "Nothing to review": "Нечего смотреть",
   "Nothing to review in {folder} yet": "В {folder} пока нечего смотреть",
   "Nothing waits for a review.": "Ревью никто не ждёт.",
+  "The queue is read again once it answers.": "Очередь прочитается снова, когда сервер ответит.",
+  "Workspaces with uncommitted changes show up here, the ones changed since you looked first.":
+    "Здесь появятся пространства с незакоммиченными изменениями — сначала те, что изменились после прошлого просмотра.",
+  "{machines} are not connected: their workspaces aren't listed.": [
+    "{machines} не на связи: его пространства не показаны.",
+    "{machines} не на связи: их пространства не показаны.",
+    "{machines} не на связи: их пространства не показаны.",
+  ],
   "Open in Code": "Открыть в Коде",
   "Open the file": "Открыть файл",
   "Open the file in the viewer": "Открыть файл в просмотрщике",

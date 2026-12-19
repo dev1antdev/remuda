@@ -109,9 +109,10 @@
   (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, the
   activity ribbon, Recap…,
   Export as Markdown, Timelapse…; `useTerminalViewItems` in
-  `terminal/TerminalLens.tsx`: the size mode, the minimum width,
-  selection mode, smaller / larger text that keep the menu open, the key
-  bar, then for an agent's pane Timelapse… — `timelapseRows` in
+  `terminal/TerminalLens.tsx`: under "For everyone watching" the size mode (fit / keep) and the
+  minimum width, then under "This view only" Fit whole lines, smaller / larger text that keep
+  the menu open (its hint the drawn size), selection mode and the key bar, then for an agent's
+  pane Timelapse… — `timelapseRows` in
   `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the split, the status bar, full screen
   and the screen-sharing mode (no files rail row: its button stands beside the menu); the viewer
   bar has its chat rows and the page's no split for a transcript on its own. At a desk the right group
@@ -177,7 +178,7 @@
   `.pane-body` — store field `footprint` from the pref of that name,
   default closed (`readPref("footprint", false)`): opened by the desk's Files button or the palette's
   "Show the files rail" and kept open after a reload even with nothing to list; closed by the same or "Hide the files rail";
-  absent for a shell pane, hidden with the rail under 920 px and not polling there; **full screen** is the View menu's row, the palette, the chord ⌘⇧↵ on a Mac and Ctrl+Shift+↵ elsewhere (`app/full.tsx`, `app/escape.ts`: `isFullKey` by key code on Enter or NumpadEnter, never during a composition; caught on the window in the capture phase before the terminal and the composer and always consumed; `fullKeyTakes`, tested — not over an open dialog, panel, confirm, file viewer or menu) or its Leave button — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too, and the Files button keeps its hidden room), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`escapeIsFree`, tested) — so does the browser's exit, and a mode change clears it; the chord enters only in the Agents mode over a pane on screen with no transcript viewer, and always leaves when on; `FullTools` (`app/full.tsx`) is full screen's own controls, rendered first in the tab strip's tools where the strip is drawn, else in a `.full-row` at the top of the pane area (compact, a transcript on its own, no pane): the `.full-needs` indicator counts the other agents that need the person (`badgeOf` with the pane on screen as `except` in `app/badge.ts`, tested — the mark is the most pressing need's `AgentShape`, no names, zero keeps its room unseen) and pressed opens the next one as Alt+N (`useNextNeedingMe`), staying in full screen, with a polite live region saying the count; beside it `.full-leave` leaves; **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — a question open, a watchdog note, a finish not looked at (`needsMe`) — in the roster's order, round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
+  absent for a shell pane, hidden with the rail under 920 px and not polling there; **full screen** is the View menu's row, the palette, the chord ⌘⇧↵ on a Mac and Ctrl+Shift+↵ elsewhere (`app/full.tsx`, `app/escape.ts`: `isFullKey` by key code on Enter or NumpadEnter, never during a composition; caught on the window in the capture phase before the terminal and the composer and always consumed; `fullKeyTakes`, tested — not over an open dialog, panel, confirm, file viewer or menu) or its Leave button — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too, and the Files button keeps its hidden room), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`escapeIsFree`, tested) — so does the browser's exit, and a mode change clears it; the chord enters only in the Agents mode over a pane on screen with no transcript viewer, and always leaves when on; `FullTools` (`app/full.tsx`) is full screen's own controls, rendered first in the tab strip's tools where the strip is drawn, else in a `.full-row` at the top of the pane area (compact, a transcript on its own, no pane): the `.full-needs` indicator counts the other agents that need the person (`badgeOf` with the pane on screen as `except` in `app/badge.ts`, tested — the mark is the most pressing need's `AgentShape`, no names, zero keeps its room unseen) and pressed opens the next one as Alt+N (`useNextNeedingMe`), staying in full screen, with a polite live region saying the count; beside it `.full-leave` leaves; **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — the Needs-you queue in its order first (`waitingAgents`), then a finish not looked at and the rest in the roster's order (`needsMe`) — round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), each agent once, the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
   confirm, the file viewer; the keyboard sheet behind **?** — Shift and the slash key by position, never over a field or another dialog, the same key closes it — is `features/help/KeysDialog.tsx` over `help/keys.ts`, the one list of every key the page answers, tested; the palette has it as "Keyboard shortcuts"), `commands.tsx` (the **command
   palette** on ⌘K / Ctrl+K, by key code so any layout works: every pane
   as a row to jump to — each machine's liveliest first, shells at its
@@ -197,7 +198,22 @@
   typed word hits and orders them — the whole title, its start, a word's
   start, anywhere, a title's initials ("gt" → Go to Tasks); a title
   counts double, a shell half — panes before commands, ties in the given
-  order). The roster is read once for the
+  order. With nothing typed `arrange` lays the list out in sections, each
+  entry once: **Pinned** (the agents of the sidebar's `sidebar.pins`, in
+  pin order, read only — the palette pins nothing), **Recent** (the pref
+  `palette.recent`, per device and ids only, `MAX_RECENT` 8 kept and
+  `SHOWN_RECENT` 5 shown, written when an entry that is not `danger` and
+  not the search row is run from the palette; never the pane on screen or
+  a pinned entry), **Agents**, **This workspace** (`here()` in
+  `commands.tsx` marks the commands about the pane and workspace on screen
+  at their source; its heading names no workspace), **Commands**, then the
+  search row under no heading; a typed query keeps Agents then Commands
+  as `rank` orders them. Sections are `role="group"`s under their heading,
+  each row still `.palette-row[data-entry]`; an entry the live list lacks
+  is not shown and cannot run; `shortcut` draws a key cap (`.palette-kbd`,
+  hidden under a coarse pointer) rather than text in the hint; the
+  highlight is the entry's id (`selectedAt`), so a reorder of the roster
+  never moves what Enter runs). The roster is read once for the
   page: `features/roster/useRoster.tsx` (`RosterProvider`: `useQuery`
   with the ETag, reloaded on every `roster` event of the socket and
   polled every 15 s with it up, 3 s without; `stale` when the server is

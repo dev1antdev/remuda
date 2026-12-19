@@ -1,12 +1,15 @@
-// The graph's table: the columns' heads, a row per commit (the uncommitted changes first when the tree is dirty), and
+// The graph's grid: the columns' heads, a row per commit (the uncommitted changes first when the tree is dirty), and
 // "Load 300 more" at the end. One set of handlers for every row: a click picks a commit, a double-click on a branch's
 // label checks it out, a right-click (or a ⋯, or a label tapped on a touch screen) opens the menu for what is under it.
+// The keyboard walks the commits the way the Changes lens walks its files: ↑ ↓ the commit above or below, Home and End
+// the first and the last read, ↵ or Space a click on the focused row; one row holds the grid's Tab stop, the picked
+// commit or else the first one, and the picked row is kept in the scroller's view.
 
-import type { CSSProperties, MouseEvent } from "react";
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { isTouch } from "@/lib/prefs";
 import type { Ref } from "./api";
 import { GraphRow, lanesWidth } from "./GraphRow";
-import { PAGE, rowCommit, type History } from "./history";
+import { PAGE, rowCommit, stepRow, type History } from "./history";
 import { t, tc } from "@/lib/i18n";
 
 // Pressed is what a press landed on: a row by its index, and a label's part on it when one was under the pointer
@@ -24,12 +27,12 @@ function pressedOf(e: MouseEvent): Pressed | null {
 }
 
 // under is the point below an element, for a menu opened from it
-function under(el: Element): MenuPoint {
+export function under(el: Element): MenuPoint {
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.bottom };
 }
 
-export function GraphTable({ history, colors, remotes, selected, now, dirty, menus, more, onPick, onMenu, onCheckout, onMore }: {
+export function GraphTable({ history, colors, remotes, selected, now, dirty, menus, more, onPick, onSelect, onMenu, onCheckout, onMore }: {
   history: History;
   colors: string[];
   remotes: boolean;
@@ -39,12 +42,40 @@ export function GraphTable({ history, colors, remotes, selected, now, dirty, men
   menus: boolean; // the person's page: menus and checkouts; a viewer's reads only
   more: { busy: boolean; error: string };
   onPick: (index: number) => void;
+  onSelect: (index: number) => void;
   onMenu: (pressed: Pressed, at: MenuPoint) => void;
   onCheckout: (ref: { kind: Ref["kind"]; name: string }) => void;
   onMore: () => void;
 }) {
   const width = lanesWidth(history.lanes.width);
   const style = { "--git-lanes-w": `${width}px` } as CSSProperties;
+  const rows = useRef<HTMLDivElement>(null);
+  const firstRow = history.uncommitted ? 1 : 0;
+  const picked = selected ? history.commits.findIndex((c) => c.hash === selected) : -1;
+  const pickedRow = picked >= 0 ? picked + firstRow : -1;
+  const stop = pickedRow >= 0 ? pickedRow : history.rows.length > firstRow ? firstRow : -1;
+  // the picked row stays in the scroller's view — after a tap on a phone the details below cover part of it
+  useEffect(() => {
+    if (!selected) return;
+    rows.current?.querySelector<HTMLElement>(".git-row.on")?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+  const keyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const target = e.target as HTMLElement;
+    const row = target.closest<HTMLElement>("[data-index]");
+    if (!row || row !== target) return; // a key on the ⋯ or on Load more stays theirs
+    const index = Number(row.dataset.index);
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onPick(index);
+      return;
+    }
+    const next = stepRow(history, index, e.key);
+    if (next === null) return;
+    e.preventDefault();
+    onSelect(next);
+    rows.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus({ preventScroll: true });
+  };
   const click = (e: MouseEvent) => {
     const pressed = pressedOf(e);
     if (!pressed) return;
@@ -65,7 +96,7 @@ export function GraphTable({ history, colors, remotes, selected, now, dirty, men
     onMenu(pressed.ref?.kind === "head" ? { ...pressed, ref: null } : pressed, { x: e.clientX, y: e.clientY });
   };
   return (
-    <div className="git-table" role="table" aria-label={t("Commits")} style={style}>
+    <div className="git-table" role="grid" aria-readonly="true" aria-label={t("Commits")} style={style}>
       <div className="git-row git-cols" role="row">
         <span className="git-graph" role="columnheader">
           {t("Graph")}
@@ -84,10 +115,10 @@ export function GraphTable({ history, colors, remotes, selected, now, dirty, men
         </span>
         {menus && isTouch && <span className="git-row-more" />}
       </div>
-      <div className="git-rows" role="rowgroup" onClick={click} onDoubleClick={doubleClick} onContextMenu={contextMenu}>
+      <div className="git-rows" role="rowgroup" ref={rows} onClick={click} onDoubleClick={doubleClick} onContextMenu={contextMenu} onKeyDown={keyDown}>
         {history.rows.map((row, index) => {
           const commit = rowCommit(history, index);
-          return <GraphRow key={commit?.hash ?? "*"} index={index} commit={commit} row={row} width={width} colors={colors} remotes={remotes} selected={!!commit && commit.hash === selected} now={now} menu={menus && isTouch} dirty={dirty} />;
+          return <GraphRow key={commit?.hash ?? "*"} index={index} commit={commit} row={row} width={width} colors={colors} remotes={remotes} selected={!!commit && commit.hash === selected} focusable={index === stop} now={now} menu={menus && isTouch} dirty={dirty} />;
         })}
         {history.log.more && (
           <div className="git-more">
