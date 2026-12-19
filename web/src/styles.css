@@ -17822,6 +17822,22 @@ button.pr-line:hover {
   list-style: none;
 }
 
+.tool-row.tool-fold > summary {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 30px;
+  padding-block: 4px;
+  row-gap: 2px;
+  white-space: normal;
+}
+
+/* the names keep a width of their own, so a narrow phone with the largest words wraps the line (the recovered
+   failures and the time below the names) instead of squeezing them to nothing */
+.tool-row.tool-fold > summary .tool-target {
+  flex: 1 1 4ch;
+  white-space: nowrap;
+}
+
 .tool-row > summary {
   cursor: pointer;
   transition: background var(--fast) var(--ease);

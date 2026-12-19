@@ -357,7 +357,9 @@ that stands out.
   one summary line (`.tool-fold`: chevron, count, tools, `.tool-recovered` for the failures a retry fixed, time),
   while calls still running, failures no later identical call fixed and calls with no result stay visible under it.
   Opening the line shows the run as it was, and the person's own choice wins; while the find bar is open every fold
-  is open so a search finds the rows. A failure a later identical call fixed is said once: the fold's
+  is open so a search finds the rows. A failed fold's names keep a width of their own on a narrow screen: the
+  `.tool-fold` line wraps its recovered failures and time under them rather than squeezing the names to nothing. A
+  failure a later identical call fixed is said once: the fold's
   `.tool-recovered`, else `.tool-fixed` on the call's own line. A tool call's file is shown relative to the pane's
   folder, the full path its title. A message sent while the agent worked wears the person's bubble fill with its
   caption, never a dashed outline; another agent's is violet. Calls the agent was denied without asking are one

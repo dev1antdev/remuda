@@ -44,7 +44,9 @@
   counts) or `unanswered` and failures no later identical call fixed (`recoveredCalls`, by `callKey`: tool + byte-equal
   input) staying under it as pinned rows. Open, the run is exactly as before (`ToolFold` renders its body only while
   open); the person's own toggle wins over the automatic fold and survives polls, and `finding` opens every fold so
-  the find bar, which walks the DOM, finds rows while it is open. `callStateOf(part, live, shell)` is the one state a
+  the find bar, which walks the DOM, finds rows while it is open; on a narrow screen whose words do not fit one
+  line the summary wraps (`flex-wrap`, the names keeping `4ch`), the recovered failures and time under them, never
+  squeezing the names to nothing. `callStateOf(part, live, shell)` is the one state a
   call has (the shell decides when it started one). `callStats`/`callWords` are the head's red words: unresolved
   failures and true repeats only (a retry of a failed call is not a repeat); `recoveredWords` is the fold's neutral
   line. A recovered failure outside every fold (a card with one settled call, `retryTagged`) wears `.tool-fixed` on
