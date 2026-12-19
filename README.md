@@ -1337,7 +1337,7 @@ found across the break.
 ## Undo — an agent's turn taken back
 
 The agent rewrote the wrong file, or the whole approach was a dead end:
-**Undo this turn** on the foot of its answer in the chat — or the undo
+**Undo this turn** in the ⋯ menu of its answer in the chat — or the undo
 button in the Changes lens's head, which offers the folder's last turn
 and the ones before it — puts the folder back as the turn found it. It
 works for any agent, Codex and Gemini CLI as much as Claude Code, since
@@ -1779,7 +1779,9 @@ menu makes the next commit without the repository's pre-commit and
 commit-msg hooks — for that commit alone, said under the box until it
 lands. The secret check stands before a commit as
 before Approve & commit: findings, or text it could not read (over its
-size limits), hold the button back and **Commit anyway…** asks first. A failure keeps your message and shows git's own
+size limits), hold the button back and **Commit anyway…** asks first. While it cannot commit — an agent working in
+the checkout, nothing staged, an empty message or findings held back — the commit button is quiet, not the filled
+one it is when it can, and the reason stands under the box. A failure keeps your message and shows git's own
 words. Nothing is written while an agent works, asks or ends a turn in that
 checkout — the lens names the agent — and every write is yours alone: a
 viewer link or an agent's key reaches none of them. Under the box,
@@ -1802,9 +1804,10 @@ saved baseline. Above the diff the lens keeps its warnings in sight: a
 possible secret in Claude Code's settings files with the advice behind
 **How to fix** (never the value), how many workspaces collide with the
 work, and the second opinion's one line; each opens its details on
-demand. A file with colliding lines has a note above its diff naming the
-lines of the base branch, the other workspace and which of the two lands
-first. The list and the diff scroll on their own and the foot never covers
+demand. A file with colliding lines has a one-line note above its diff naming the
+lines of the base branch and the other workspace, with *Who lands first* unfolding the order under it; the
+second opinion's comments are each one line too — the severity, the text, *Add to my review* and dismiss on one
+row, the text opening whole on a press (a high comment starts open). The list and the diff scroll on their own and the foot never covers
 a line. On a phone, a file you pick opens at its first change — the
 detail alone scrolls the least that shows the first removed and added
 lines, the warning stays in sight, and your own scroll is never moved
@@ -1903,7 +1906,7 @@ source a click away (Source); the file viewer draws a Markdown file and a
 only when a diagram is on screen; a block it cannot read stays code with
 the reason.
 
-**Between agents:** every assistant turn has a *forward* link that sends its
+**Between agents:** every assistant turn has a *Forward to another agent…* row in its ⋯ menu that sends its
 text, headed "From *workspace*:", to any other agent on any machine — the
 same dialog the Jira place uses to send an issue. **Message several agents** (✉ in
 the sidebar head, or the palette) sends one text to the agents you tick —
@@ -1990,8 +1993,13 @@ pane's screen with the permission mode. A message you typed while the agent work
 turn it reached, marked "Sent while it worked"; the search, the recap,
 the handover and the export count it as yours. Each run of tool calls
 is one card, a line a call: done, failed or running, what it was about,
-how long it took, a chevron for its result; an answer's foot adds the
-tokens it wrote, "↓ 9.1k", as the CLI counts them.
+how long it took, a chevron for its result, its path shown relative to the pane's
+folder; the head above an answer says who answered — the agent's mark and name — and what it spent:
+"4 min 12 s · ↓ 9.1k · 38k tokens · $0.42", the tokens it wrote as the CLI counts them and the cost at API
+prices, with a red word only for a failure it never fixed or a call it repeated. A failure a retry fixed is said
+once: in the run's folded line, or on the call's own line when no fold holds it. The ⋯ at the end of the head
+opens Forward to another agent…, Copy link to this turn, Pin this turn and Undo this turn…; the person's message
+has the same ⋯ beside its bubble with the link and the pin.
 **Plan** — when the agent keeps a task list (Claude Code's own
 TaskCreate / TaskUpdate, or TodoWrite), a quiet line over the chat says
 how far it is and what it is on, in the agent's own words — "Plan 3/7 ·
@@ -2002,7 +2010,7 @@ machine's agent has it too.
 browser's own speech recognition — Safari on iPhone, Chrome on the desk;
 nothing passes through remuda.
 
-**Type `/` or `@`** in the composer and a list opens over it: `/` as the first character lists the slash commands the pane's agent knows — Claude Code's own, your commands and skills under `~/.claude`, the project's under its `.claude` — and `@` lists the folder's files as git sees them (Codex and Gemini panes get their own command lists); ↑ ↓ walk, ↵ or Tab picks, Esc closes, a tap picks on the phone. **Switch the model** (View menu, or the palette) tells a Claude Code pane `/model` with Opus, Sonnet, Haiku or an id you type: the terminal shows the switch, the next answer's foot line names the model, and Claude Code keeps the pick as its default for new sessions, as its own `/model` does.
+**Type `/` or `@`** in the composer and a list opens over it: `/` as the first character lists the slash commands the pane's agent knows — Claude Code's own, your commands and skills under `~/.claude`, the project's under its `.claude` — and `@` lists the folder's files as git sees them (Codex and Gemini panes get their own command lists); ↑ ↓ walk, ↵ or Tab picks, Esc closes, a tap picks on the phone. **Switch the model** (View menu, or the palette) tells a Claude Code pane `/model` with Opus, Sonnet, Haiku or an id you type: the terminal shows the switch, the next answer's head names the model (its figures' tooltip, the one that explains them), and Claude Code keeps the pick as its default for new sessions, as its own `/model` does.
 
 **Machines** carry the names setup gave them, and every remote one a
 hue of its own — the edge of its block in the sidebar, a dot in the
@@ -2253,10 +2261,10 @@ binary is deployed, grep otherwise), and, where opencode runs, reads its SQLite 
 (a machine without the database or `sqlite3` adds nothing there). Above the conversations, a **Screens**
 part lists where the words stood on the agents' recorded screens (see
 Timelapse). Every turn of a pane's conversation
-has a **Copy link** button of its own: the address opens remuda on that
+has a **Copy link to this turn** row in its ⋯ menu (the person's message has one beside its bubble): the address opens remuda on that
 pane, in its chat, scrolled to that turn — for a note, a ticket or a
-teammate on the same tailnet. Beside it a **pin** keeps the turn: a
-pinned turn wears a mark in the margin, and **Pins…** in the View menu
+teammate on the same tailnet. **Pin this turn** in the same menu keeps the turn: a
+pinned turn wears a mark in its head, and **Pins…** in the View menu
 (or the palette) lists every turn you pinned in that folder's
 conversations, newest first — a click opens the conversation there, an
 older session of the folder included, so a pin survives a compaction.

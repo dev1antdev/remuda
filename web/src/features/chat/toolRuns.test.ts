@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Part } from "./api";
 import type { Shell } from "./shells";
-import { callState, callStateOf, foldRun, pieces, type CallState, type Indexed } from "./toolRuns";
+import { callState, callStateOf, foldRun, pieces, retryTagged, type CallState, type Indexed } from "./toolRuns";
 
 const tool = (name: string, extra: Partial<Part> = {}): Part => ({ type: "tool", tool_name: name, ...extra });
 const text: Part = { type: "text", text: "x" };
@@ -87,5 +87,31 @@ describe("foldRun", () => {
   it("names each tool once, as it first appears", () => {
     const parts = [tool("Read", { output: "a" }), tool("Bash", { output: "b" }), tool("Read", { output: "c" })];
     expect(foldRun(indexed(parts), status(parts), new Set())?.names).toEqual(["Read", "Bash"]);
+  });
+});
+
+describe("retryTagged", () => {
+  const failedBash = tool("Bash", { input: { command: "go test ./..." }, output: "FAIL", is_error: true, took: 3.1 });
+  const passedBash = tool("Bash", { input: { command: "go test ./..." }, output: "ok", took: 2.7 });
+
+  it("tags the recovered failures of a run with no fold, and nothing else in it", () => {
+    const parts = [failedBash, tool("Bash", { input: { command: "npm test" } })];
+    const items = indexed(parts);
+    const fold = foldRun(items, status(parts, true), new Set([0]));
+    expect(fold).toBeNull();
+    expect([...retryTagged(items, fold, new Set([0]))]).toEqual([0]);
+  });
+
+  it("tags nothing inside a fold, whose summary already names the failures a retry fixed", () => {
+    const parts = [tool("Read", { output: "a" }), failedBash, passedBash];
+    const items = indexed(parts);
+    const fold = foldRun(items, status(parts), new Set([1]));
+    expect(fold?.fixed).toBe(1);
+    expect([...retryTagged(items, fold, new Set([1]))]).toEqual([]);
+  });
+
+  it("tags nothing when no failure was recovered", () => {
+    const parts = [failedBash];
+    expect([...retryTagged(indexed(parts), null, new Set())]).toEqual([]);
   });
 });

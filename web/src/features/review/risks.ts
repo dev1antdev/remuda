@@ -1,8 +1,8 @@
 // A selected file's collisions in words for the note above its diff: which lines of the base branch touch, with which
-// workspace, and which of the two should land first. The pure part, tested; the peer's name is the caller's.
+// workspace; which of the two should land first is the order sentence, read on demand. The pure part, tested; the
+// peer's name is the caller's.
 
 import type { Collision, Overlap } from "@/features/roster/api";
-import { orderWords } from "@/features/roster/collide";
 import { t } from "@/lib/i18n";
 
 // FileCollision is one collision as this file sees it: the other checkout and the file's overlap
@@ -18,18 +18,16 @@ export function fileCollisions(collisions: Collision[] | undefined, path: string
   return [...items.filter((item) => item.overlap.lines), ...items.filter((item) => !item.overlap.lines)];
 }
 
-// fileCollisionWords is the note's sentence: where in the base branch the lines touch — the whole file, a line, a
-// range — or that only the file or other lines are shared, then which workspace lands first
-export function fileCollisionWords({ collision, overlap }: FileCollision, peer: string): string {
-  let line: string;
-  if (overlap.bases) line = t("{peer} changes this file too; their bases differ.", { peer });
-  else if (overlap.lines && !overlap.from) line = t("{peer} changes the same lines of this file.", { peer });
-  else if (overlap.lines) {
+// fileCollisionLine is the note's one line: where in the base branch the lines touch — the whole file, a line, a
+// range — or that only the file or other lines are shared
+export function fileCollisionLine({ collision, overlap }: FileCollision, peer: string): string {
+  if (overlap.bases) return t("{peer} changes this file too; their bases differ.", { peer });
+  if (overlap.lines && !overlap.from) return t("{peer} changes the same lines of this file.", { peer });
+  if (overlap.lines) {
     const to = overlap.to ?? overlap.from;
-    line =
-      overlap.from === to
-        ? t("Line {line} of {main} also changes in {peer}.", { line: overlap.from, main: collision.main, peer })
-        : t("Lines {from}–{to} of {main} also change in {peer}.", { from: overlap.from, to, main: collision.main, peer });
-  } else line = t("{peer} changes this file too, on other lines.", { peer });
-  return `${line} ${orderWords(collision, peer)}`;
+    return overlap.from === to
+      ? t("Line {line} of {main} also changes in {peer}.", { line: overlap.from, main: collision.main, peer })
+      : t("Lines {from}–{to} of {main} also change in {peer}.", { from: overlap.from, to, main: collision.main, peer });
+  }
+  return t("{peer} changes this file too, on other lines.", { peer });
 }

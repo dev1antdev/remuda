@@ -241,11 +241,19 @@
   after every look (`ask(…, renew)`), its findings or unread text holding the button
   with Commit anyway… behind `commitAnywayAsk`'s confirm, `SecretsCheck`
   under the box, a finding opening its row; a failure keeps the message
-  and shows git's words. `SinceCommits.tsx` heads the commits since the
+  and shows git's words. The split wears `.primary` only while it can commit
+  (`commitFilled`: commit mode, no `whyNotCommit` reason, not held by the secret check's findings — an agent at work
+  holds it as a quiet `.btn` with its reason in the hint). `SinceCommits.tsx` heads the commits since the
   look; `OutgoingCommits.tsx` is "Committed — not on origin/feature", each
   commit's subject, "author · 3h ago", short hash, a click opening its
   files (`ReadCommit`) and each file its diff in the commit; the head's
-  sub line says "N to pull" (`pullWords`). **The scope** (`ReviewHead.tsx`
+  sub line says "N to pull" (`pullWords`). **The selected file's notes** (`OpinionNote.tsx`,
+  `Detail.tsx`): each second-opinion comment is one line — the severity chip, the address when listed apart, the
+  text as a `<details>` (`.review-opinion-text`: ellipsized closed, wrapped whole open; a `high` comment starts
+  open), Add to my review and Dismiss on that row, the reviewer's name read by a screen reader only — and each
+  collision on the file is a `Notice.review-file-collision` above the diff: one line from `fileCollisionLine`
+  (`risks.ts`, tested) and a *Who lands first* `.linkish` disclosure (`aria-expanded`) opening `orderWords` in
+  `.review-file-collision-order` under it. **The scope** (`ReviewHead.tsx`
   `.review-scope`: Uncommitted | vs base, `scope.ts` tested): vs base is
   `BaseFiles.tsx` over `GET /api/review/base`, read only — no fresh dot,
   no button, no commit box — comments still going to the agent, the head

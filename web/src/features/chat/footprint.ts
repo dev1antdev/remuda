@@ -77,12 +77,16 @@ export function shownPath(path: string, dir: string): string {
   return underFolder(path, dir) ?? path;
 }
 
-// toolLabel is what a tool call says in one line: its name, and the file or command it was about
-export function toolLabel(part: Part): { name: string; hint: string; file: string | null } {
+// toolLabel is what a tool call says in one line: its name, and the file or command it was about; with the pane's
+// folder, a file's hint is relative to it and the full path stays the call's own target
+export function toolLabel(part: Part, dir?: string): { name: string; hint: string; file: string | null } {
   const name = part.tool_name ?? "tool";
   const file = toolPath(part);
   // a file is a link when the tool read or wrote it; Grep's or Glob's path is a folder, named only
-  if (file) return { name, hint: file.length > 70 ? "…" + file.slice(-69) : file, file: EDIT_TOOLS.has(name) || READ_TOOLS.has(name) ? file : null };
+  if (file) {
+    const shown = dir ? shownPath(file, dir) : file;
+    return { name, hint: shown.length > 70 ? "…" + shown.slice(-69) : shown, file: EDIT_TOOLS.has(name) || READ_TOOLS.has(name) ? file : null };
+  }
   const input = part.input as Record<string, unknown> | undefined | string;
   if (input && typeof input === "object") {
     const obj = input as Record<string, unknown>;

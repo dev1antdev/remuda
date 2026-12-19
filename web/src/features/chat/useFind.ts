@@ -79,11 +79,14 @@ function highlights(): HighlightRegistry | null {
   return typeof Highlight === "function" && typeof CSS !== "undefined" && CSS.highlights ? CSS.highlights : null;
 }
 
-// rangesIn walks the log's text nodes — a folded turn renders none, so only what is on screen counts.
+// rangesIn walks the log's text nodes — a folded turn renders none, so only what is on screen counts, and a turn's
+// head is skipped so a search for "Claude" does not find every answer's speaker.
 function rangesIn(root: HTMLElement, query: string): Range[] {
   if (!query) return [];
   const doc = root.ownerDocument;
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement?.closest(".turn-head") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
   const out: Range[] = [];
   for (let node = walker.nextNode(); node && out.length < MAX_MATCHES; node = walker.nextNode()) {
     const text = node.nodeValue ?? "";

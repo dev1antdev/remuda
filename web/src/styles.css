@@ -5001,9 +5001,14 @@ div.turn-note,
   background: color-mix(in srgb, var(--accent) 12%, var(--bg-input));
 }
 
-.turn-user > .turn-actions {
-  align-self: flex-end;
-  margin-top: 0;
+/* the person's message with its ⋯ beside the bubble, the one control the bubble does not hold */
+.turn-user-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+  max-width: 100%;
+  min-width: 0;
 }
 
 .turn-assistant {
@@ -6924,11 +6929,48 @@ ul.pick-list {
   min-height: var(--ctl);
 }
 
+/* one line per collision while its order is closed: the row keeps the line (ellipsized when it must be) and the
+   disclosure together; the order that opens sits under it on a line of its own */
 .review-file-collision {
   flex: 0 0 auto;
   padding: var(--sp-4) var(--sp-8);
   font-size: var(--fs-12);
   line-height: 1.35;
+}
+
+.review-file-collision .notice-text {
+  display: block;
+}
+
+.review-file-collision-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.review-file-collision-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-file-collision-why {
+  flex: none;
+  white-space: nowrap;
+}
+
+.review-file-collision-order {
+  display: block;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.review-file-collision-order[hidden] {
+  display: none;
 }
 
 .review-detail-path {
@@ -7253,17 +7295,19 @@ ul.pick-list {
   border-color: color-mix(in srgb, var(--blue) 40%, transparent);
 }
 
+/* one line: the severity chip, the address when apart, the text (ellipsized until opened), then the buttons; a
+   narrow screen wraps the buttons under the text rather than squeezing the text to nothing */
 .review-opinion {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
   margin: 2px 8px 6px 44px;
-  padding: 6px 8px 6px 10px;
+  padding: 4px 8px 4px 10px;
   border: 1px dashed color-mix(in srgb, var(--blue) 45%, transparent);
   border-left: 3px solid var(--blue);
   border-radius: var(--r-md);
   background: var(--blue-soft);
-  white-space: pre-wrap;
   font: var(--fs-13)/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
@@ -7275,29 +7319,53 @@ ul.pick-list {
   border-left-color: var(--amber);
 }
 
-.review-opinion-text {
-  flex: 1;
-  min-width: 0;
+.review-opinion:has(.review-opinion-text[open]) {
+  align-items: flex-start;
 }
 
-.review-opinion-who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  margin-bottom: 3px;
-  color: var(--blue-ink);
-  font-size: var(--fs-12);
-  font-weight: 600;
-}
-
-.review-opinion-who .review-note-where {
-  display: inline;
+.review-opinion > .review-note-where {
+  flex: none;
   margin: 0;
-  font-weight: 400;
+  white-space: nowrap;
+}
+
+.review-opinion-text {
+  flex: 1 1 12ch;
+  min-width: 8ch;
+}
+
+.review-opinion-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-left: auto;
+}
+
+/* position: relative keeps the screen-reader reviewer's name (an absolutely placed .sr-only) inside the note, inside
+   the detail's scroll box, never out of it at the page's foot */
+.review-opinion-text > summary {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+
+.review-opinion-text > summary::-webkit-details-marker {
+  display: none;
+}
+
+.review-opinion-text[open] > summary {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .review-opinion-sev {
+  flex: none;
   padding: 0 6px;
   border-radius: 99px;
   background: var(--bg-input);
@@ -8883,46 +8951,57 @@ button.usage-row:hover {
   opacity: 1;
 }
 
-/* ---- what an answer spent, forward, quick prompts, dictation ---- */
-.turn-spent {
-  align-self: flex-start;
+/* ---- a turn's head and its check, quick prompts, dictation ---- */
+.turn-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
   font-size: var(--fs-meta);
-  color: var(--fg-faint);
-  cursor: default;
+  line-height: 1.35;
+}
+
+.turn-head .radar-logo {
+  flex: none;
+}
+
+.turn-speaker {
+  flex: none;
+  color: var(--fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* a long row of figures gives way by an ellipsis; the speaker and what went wrong never do */
+.turn-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
 }
 
 .turn-wrong {
+  flex: none;
   color: var(--red-ink);
+  white-space: nowrap;
 }
 
-.turn-recovered {
-  color: var(--fg-dim);
-}
-
-.turn-forward {
-  align-self: flex-start;
+.turn-head-end {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  opacity: 0;
-  transition: opacity var(--fast) var(--ease), background var(--fast) var(--ease), color var(--fast) var(--ease);
+  gap: var(--sp-4);
+  margin-left: auto;
 }
 
-.turn:hover .turn-forward,
-.turn-forward:focus-visible {
-  opacity: 1;
+.turn-more {
+  flex: none;
 }
 
-.turn-forward:hover {
-  background: var(--bg-hover);
-  color: var(--fg);
+.turn-head .turn-pin-mark {
+  position: static;
 }
 
 .chat-notice {
@@ -9459,8 +9538,7 @@ button.usage-row:hover {
 /* a coarse pointer has no hover: reveal-on-hover controls stay visible */
 @media (pointer: coarse) {
   .tasks-comment-head .icon-btn,
-  .board-card-menu,
-  .turn-forward {
+  .board-card-menu {
     opacity: 1;
   }
 
@@ -9602,10 +9680,6 @@ button.usage-row:hover {
   }
 
   .subagents-fold {
-    min-height: var(--ctl-tap-min);
-  }
-
-  .turn-actions .linkish {
     min-height: var(--ctl-tap-min);
   }
 
@@ -14130,35 +14204,6 @@ body:has(.status-bar) .toasts {
   font: var(--fs-12) var(--sans);
 }
 
-/* ---- a link to a turn: the copy button beside forward, revealed with the turn like it (turn-link PR) ---- */
-.turn-actions {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 2px;
-}
-
-.turn-actions .turn-forward {
-  margin-top: 0;
-}
-
-.turn-link {
-  opacity: 0;
-  transition: opacity var(--fast) var(--ease);
-}
-
-.turn:hover .turn-link,
-.turn-link:focus-visible {
-  opacity: 1;
-}
-
-@media (pointer: coarse) {
-  .turn-link {
-    opacity: 1;
-  }
-}
-
 /* ---- the signed-in devices in Settings (features/settings/DevicesSection.tsx): the name is a link that edits in place,
    the words under it say what the device is and when it was seen; the buttons keep the row's height ---- */
 .settings-dialog .device-row > span {
@@ -14519,28 +14564,7 @@ body:has(.status-bar) .toasts {
   }
 }
 
-/* ---- #13 Pins: the pin beside a turn's link, the mark on a pinned turn, the Pins dialog's list ---- */
-.turn-pin {
-  opacity: 0;
-  transition: opacity var(--fast) var(--ease);
-}
-
-.turn:hover .turn-pin,
-.turn-pin:focus-visible,
-.turn-pin.on {
-  opacity: 1;
-}
-
-.turn-pin.on {
-  color: var(--accent-ink);
-}
-
-@media (pointer: coarse) {
-  .turn-pin {
-    opacity: 1;
-  }
-}
-
+/* ---- #13 Pins: the mark on a pinned turn in its head (a person's alone in the corner), the Pins dialog's list ---- */
 .turn-pinned {
   position: relative;
 }
@@ -14554,10 +14578,6 @@ body:has(.status-bar) .toasts {
   color: var(--accent-ink);
   line-height: 0;
   pointer-events: none;
-}
-
-.turn-assistant.turn-pinned {
-  padding-right: 18px;
 }
 
 .turn-user.turn-pinned {
@@ -17802,6 +17822,22 @@ button.pr-line:hover {
   list-style: none;
 }
 
+.tool-row.tool-fold > summary {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 30px;
+  padding-block: 4px;
+  row-gap: 2px;
+  white-space: normal;
+}
+
+/* the names keep a width of their own, so a narrow phone with the largest words wraps the line (the recovered
+   failures and the time below the names) instead of squeezing them to nothing */
+.tool-row.tool-fold > summary .tool-target {
+  flex: 1 1 4ch;
+  white-space: nowrap;
+}
+
 .tool-row > summary {
   cursor: pointer;
   transition: background var(--fast) var(--ease);
@@ -17879,6 +17915,12 @@ button.pr-line:hover {
 .tool-every {
   flex-shrink: 0;
   color: var(--fg-faint);
+}
+
+/* a recovered failure outside every fold says so on its own line */
+.tool-fixed {
+  flex-shrink: 0;
+  color: var(--fg-dim);
 }
 
 .tool-took {

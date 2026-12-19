@@ -1,43 +1,45 @@
-// One turn of the transcript: its text as Markdown, its thinking folded, every run of its tool calls one card (ToolCard),
-// a message the person sent while the agent worked in its place, marked so, what the harness wrote into the person's
-// slot — a background task reporting back, an interruption, a compaction's summary — as a quiet note outside their
-// bubble (notes.ts), a foot with what the answer spent and what
-// went wrong, a forward button, Undo this turn for an answer whose changes the cockpit kept, a link to the turn and a pin
-// that keeps it in the Pins list.
+// One turn of the transcript: its head — the agent's own name, a click for its ⋯ menu of words (Forward to another
+// agent…, Copy link to this turn, Pin this turn, Undo this turn…), and for a finished answer what it spent and what
+// went wrong; a person's message as a bubble with its ⋯ beside it; its text as Markdown, its thinking folded, every
+// run of its tool calls one card (ToolCard), a message the person sent while the agent worked in its place, marked
+// so, what the harness wrote into the person's slot — a background task reporting back, an interruption, a
+// compaction's summary — as a quiet note outside their bubble (notes.ts). A pinned turn wears its mark in the head.
 
 import { memo } from "react";
 import type { OpenFile } from "@/features/files/target";
-import { tok, tokFine, usd } from "@/features/usage/format";
-import { spent, whenShort } from "@/lib/time";
-import { ErrorBoundary, Icon, Notice, Tip } from "@/ui";
+import { whenShort } from "@/lib/time";
+import { ErrorBoundary, Icon, Logo, Menu, Notice } from "@/ui";
 import { Markdown } from "@/ui/Markdown";
 import type { Part, Subagent, Turn } from "./api";
-import { callStats, callWords, recoveredCalls, recoveredWords } from "./calls";
+import { callStats, callWords, recoveredCalls } from "./calls";
 import { noteOf, type Note } from "./notes";
 import { sameSubagents, subagentsOf } from "./subagents";
 import { Folded, ToolCard } from "./ToolCard";
+import { speakerName, turnFigures, turnMenuItems, turnTitle } from "./turnHead";
 import { callStateOf, pieces, type Piece } from "./toolRuns";
 import { sameShells, shellOfCall, type Shell } from "./shells";
 import { t } from "@/lib/i18n";
 
 // TurnView re-renders only when the turn's content changed, so a selection in the log survives the polls
 export const TurnView = memo(
-  function TurnView({ turn, machineId, onOpenFile, onForward, onLink, onPin, pinned, subagents, onOpenSubagent, diffs, undo, onUndo, live, shells, finding }: {
+  function TurnView({ turn, machineId, onOpenFile, onForward, onLink, onPin, pinned, subagents, onOpenSubagent, diffs, undo, onUndo, live, shells, finding, agent, dir }: {
     turn: Turn;
     machineId?: string;
     onOpenFile: OpenFile;
     onForward?: (text: string) => void;
     onLink?: (turn: Turn) => void; // copies a link to this turn; only a pane's conversation has one
     onPin?: (turn: Turn) => void; // pins or unpins this turn; only a pane's conversation has one
-    pinned?: boolean; // the turn is in the Pins list: a mark in its corner, the pin button on
+    pinned?: boolean; // the turn is in the Pins list: a mark in its corner, its pin row on
     subagents?: Subagent[]; // the conversation's, drawn under the Agent calls that spawned them
     onOpenSubagent?: (s: Subagent) => void;
     diffs?: boolean; // an Edit's change drawn under its call, a mermaid fence drawn as its diagram
-    undo?: string; // the kept turn of the folder this answer is, which its foot offers to undo
+    undo?: string; // the kept turn of the folder this answer is, which its ⋯ offers to undo
     onUndo?: (turn: string) => void;
     live?: boolean; // the turn under way: a call without its result is still running
     shells?: Shell[]; // the conversation's background shells, for the calls that started them
     finding?: boolean; // the find bar is open: the run's folds show their rows
+    agent?: string; // the pane's agent kind, for the head's mark and name; none in a transcript with no agent
+    dir?: string; // the pane's folder: a tool call's file is shown relative to it
   }) {
     const mine = turn.role === "user";
     const stateOf = (part: Turn["parts"][number]) => callStateOf(part, !!live, shellOfCall(shells, part.tool_id));
@@ -52,11 +54,27 @@ export const TurnView = memo(
       .map((p) => p.text ?? "")
       .join("\n\n")
       .trim();
+    const stats = callStats(turn);
+    const wrong = callWords(stats);
+    const figures = turnFigures(turn, !!live);
+    const items = turnMenuItems({ turn, text, pinned: !!pinned, onForward, onLink, onPin, undo, onUndo });
+    const menu = items.length > 0 && (
+      <Menu
+        label={t("Turn actions")}
+        tip={t("Turn actions")}
+        items={items}
+        trigger={
+          <button type="button" className="icon-btn turn-more" aria-label={t("Turn actions")}>
+            <Icon name="more" size={16} />
+          </button>
+        }
+      />
+    );
     const body = (
       <ErrorBoundary resetKey={turn} fallback={(message) => <Notice tone="error">{t("This turn could not be drawn: {message}", { message })}</Notice>}>
         {own.map((piece) =>
           piece.kind === "card" ? (
-            <ToolCard key={piece.items[0]!.index} items={piece.items} machineId={machineId} onOpenFile={onOpenFile} subagents={subagents} onOpenSubagent={onOpenSubagent} diffs={diffs} live={live} shells={shells} recovered={recovered} finding={finding} />
+            <ToolCard key={piece.items[0]!.index} items={piece.items} machineId={machineId} onOpenFile={onOpenFile} dir={dir} subagents={subagents} onOpenSubagent={onOpenSubagent} diffs={diffs} live={live} shells={shells} recovered={recovered} finding={finding} />
           ) : (
             <PartView key={piece.item.index} part={piece.item.part} onOpenFile={onOpenFile} diffs={diffs} />
           ),
@@ -65,44 +83,52 @@ export const TurnView = memo(
     );
     return (
       <div className={cls} data-ids={turn.ids?.join(" ")}>
-        {pinned && (
+        {mine && pinned && (
           <span className="turn-pin-mark" title={t("Pinned")}>
             <Icon name="pin" size={12} />
           </span>
         )}
-        {drawn.map((piece) => {
-          const note = noted(piece);
-          return note && piece.kind === "part" ? <NoteLine key={piece.item.index} note={note} text={piece.item.part.text ?? ""} /> : null;
-        })}
-        {mine ? own.length > 0 && <div className="turn-bubble">{body}</div> : body}
-        {turn.role === "assistant" && <Spent turn={turn} />}
-        {(!mine || own.length > 0) && (!!(onForward && text && turn.role === "assistant") || !!((onLink || onPin) && turn.ids?.length) || !!(undo && onUndo)) && (
-          <div className="turn-actions">
-            {onForward && text && turn.role === "assistant" && (
-              <button type="button" className="linkish turn-forward" title={t("Forward this to another agent")} onClick={() => onForward(text)}>
-                <Icon name="send" size={12} /> {t("forward")}
-              </button>
-            )}
-            {undo && onUndo && (
-              <button type="button" className="linkish turn-forward turn-undo" title={t("Put the files back as they were before this turn; you see what changes first")} onClick={() => onUndo(undo)}>
-                <Icon name="undo" size={12} /> {t("Undo this turn")}
-              </button>
-            )}
-            {onLink && !!turn.ids?.length && (
-              <Tip text={t("Copy a link that opens this conversation at this turn")}>
-                <button type="button" className="icon-btn sm turn-link" aria-label={t("Copy link to this turn")} onClick={() => onLink(turn)}>
-                  <Icon name="link" size={12} />
-                </button>
-              </Tip>
-            )}
-            {onPin && !!turn.ids?.length && (
-              <Tip text={pinned ? t("Unpin this turn") : t("Pin this turn: the Pins list in the View menu finds it again")}>
-                <button type="button" className={pinned ? "icon-btn sm turn-pin on" : "icon-btn sm turn-pin"} aria-label={pinned ? t("Unpin this turn") : t("Pin this turn")} aria-pressed={!!pinned} onClick={() => onPin(turn)}>
-                  <Icon name="pin" size={12} />
-                </button>
-              </Tip>
-            )}
-          </div>
+        {mine &&
+          drawn.map((piece) => {
+            const note = noted(piece);
+            return note && piece.kind === "part" ? <NoteLine key={piece.item.index} note={note} text={piece.item.part.text ?? ""} /> : null;
+          })}
+        {mine ? (
+          own.length > 0 &&
+          (items.length > 0 ? (
+            <div className="turn-user-row">
+              {menu}
+              <div className="turn-bubble">{body}</div>
+            </div>
+          ) : (
+            <div className="turn-bubble">{body}</div>
+          ))
+        ) : (
+          <>
+            <div className="turn-head">
+              {agent && <Logo agent={agent} />}
+              <span className="turn-speaker">{speakerName(agent)}</span>
+              {figures.length > 0 && (
+                <span className="turn-meta" title={turnTitle(turn, !!wrong)}>
+                  {figures.join(" · ")}
+                </span>
+              )}
+              {wrong && (
+                <span className="turn-wrong" title={turnTitle(turn, true)}>
+                  {wrong}
+                </span>
+              )}
+              <span className="turn-head-end">
+                {pinned && (
+                  <span className="turn-pin-mark" title={t("Pinned")}>
+                    <Icon name="pin" size={12} />
+                  </span>
+                )}
+                {menu}
+              </span>
+            </div>
+            {body}
+          </>
         )}
       </div>
     );
@@ -120,6 +146,8 @@ export const TurnView = memo(
     a.onUndo === b.onUndo &&
     a.live === b.live &&
     a.finding === b.finding &&
+    a.agent === b.agent &&
+    a.dir === b.dir &&
     sameShellsOf(a.turn, a.shells, b.shells) &&
     sameTurn(a.turn, b.turn) &&
     sameSubagents(subagentsOf(a.turn, a.subagents), subagentsOf(b.turn, b.subagents)),
@@ -141,25 +169,6 @@ export function sameTurn(a: Turn, b: Turn): boolean {
     if (p.type !== q.type || p.text !== q.text || p.output !== q.output || p.is_error !== q.is_error || p.tool_name !== q.tool_name || p.took !== q.took || p.from !== q.from) return false;
   }
   return true;
-}
-
-// Spent is the quiet foot of an answer: how long it took, the tokens it wrote (↓, as the CLI counts them) and used in all,
-// what it cost at API prices, and what went wrong among its calls — the unresolved failures and the ones repeating an
-// earlier call exactly, then the failures a later identical call fixed on retry. Nothing when there is nothing to say.
-function Spent({ turn }: { turn: Turn }) {
-  const words = [turn.took ? spent(turn.took) : "", turn.output ? `↓ ${tokFine(turn.output)}` : "", turn.tokens ? t("{n} tokens", { n: tok(turn.tokens) }) : "", turn.cost ? usd(turn.cost) : ""].filter(Boolean);
-  const stats = callStats(turn);
-  const wrong = callWords(stats);
-  const fixed = recoveredWords(stats.recovered);
-  if (!words.length && !wrong && !stats.recovered) return null;
-  const title = `${turn.model ? `${turn.model} · ` : ""}${t("from your prompt to the end of this answer; ↓ the tokens it wrote, as the CLI counts them; the tokens of its API responses, cache included, at API prices — on a subscription a measure, not a bill")}${wrong || stats.recovered ? t("; a repeated call is one whose tool and input match an earlier call of this answer exactly, and a failed call that passed when run again unchanged counts as fixed on retry") : ""}`;
-  return (
-    <span className="turn-spent" title={title}>
-      {words.join(" · ")}
-      {wrong && <span className="turn-wrong">{words.length ? ` · ${wrong}` : wrong}</span>}
-      {stats.recovered > 0 && <span className="turn-recovered">{words.length || wrong ? ` · ${fixed}` : fixed}</span>}
-    </span>
-  );
 }
 
 function PartView({ part, onOpenFile, diffs }: { part: Part; onOpenFile: OpenFile; diffs?: boolean }) {
