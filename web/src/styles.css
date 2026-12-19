@@ -7593,7 +7593,8 @@ ul.pick-list {
 }
 
 /* on the compact layout the pill stands beside the lens switch alone: the marker keeps its room while nothing calls
-   for it, so the row never moves when a limit crosses 80 % */
+   for it, and the figure keeps the room of "100 %" while the room lasts, so neither the row nor a lens moves when a
+   warning crosses 80 % or a context value changes (REM-55, REM-67) */
 @media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
   .usage-pill-mark.is-empty {
     display: inline-flex;
@@ -7601,6 +7602,21 @@ ul.pick-list {
     height: 14px;
     overflow: hidden;
     visibility: hidden;
+  }
+
+  .usage-pill-num {
+    display: inline-grid;
+    justify-items: end;
+  }
+
+  .usage-pill-num::before {
+    content: "100%";
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+
+  .usage-pill-num > .usage-pill-ctx {
+    grid-area: 1 / 1;
   }
 }
 
@@ -8938,37 +8954,111 @@ button.usage-row:hover {
     flex: 1 1 0;
   }
 
-  /* the agent picker stands where the title was: the workspace's name and the pane's words, a menu of the workspace's
-     tabs behind it; the name gives way first, the pane's words keep their room (REM-44) */
+  /* the agent picker stands where the title was: two lines — the pane on screen by its logo and words, then the
+     workspace's folder (the machine before it on a remote one) — with a menu of the workspace's tabs behind it led
+     by that place; the words keep the top line to themselves and, where another tab shares their beginning, the head
+     gives way before the ending that tells them apart (REM-67) */
   .agent-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: center;
+    column-gap: 6px;
+    row-gap: 0;
     flex: 1 1 auto;
     min-width: 0;
     height: auto;
     min-height: var(--ctl);
-    justify-content: flex-start;
-    gap: 6px;
     padding: 0 var(--sp-4);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
+    text-align: start;
     position: relative;
   }
 
-  .agent-picker .title-machine {
-    flex-shrink: 1;
+  .picker-target,
+  .picker-place {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
     min-width: 0;
+    line-height: 1.25;
+  }
+
+  .picker-target {
+    grid-row: 1;
+    gap: 6px;
+    font-size: var(--fs-15);
+    font-weight: 500;
+    color: var(--fg);
+  }
+
+  .picker-place {
+    grid-row: 2;
+    gap: 4px;
+    font-size: var(--fs-meta);
+    font-weight: 500;
+    color: var(--fg-dim);
+  }
+
+  .picker-target > svg {
+    flex-shrink: 0;
+  }
+
+  .agent-picker .folder-icon {
+    margin-right: 0;
+  }
+
+  /* the project gives way before the machine's name, and the machine only when its own name is too long */
+  .agent-picker .title-machine {
+    flex: 0 0.01 auto;
+    min-width: 0;
+    margin-right: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .agent-picker > svg:last-child,
-  .agent-picker .radar-logo {
+  .agent-picker .title-name {
+    flex: 0 1000 auto;
+  }
+
+  /* the pane's words on the top line: the head is what another face shares and gives way first, the tail the words
+     that differ and stay whole while the row has room */
+  .agent-picker .title-agent {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-left: 0;
+    overflow: hidden;
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .agent-picker .title-agent-head {
+    flex: 0 1000 auto;
+    min-width: 1.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+
+  .agent-picker .title-agent-tail {
+    flex: 0 1 auto;
+    min-width: 1em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agent-picker > svg:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     flex-shrink: 0;
   }
 
-  .title-sep {
+  .agent-picker .radar-logo {
     flex-shrink: 0;
-    color: var(--fg-faint);
   }
 
   /* another pane of the workspace waits on the person: the dot the bell carries at rest */
@@ -8991,6 +9081,7 @@ button.usage-row:hover {
 
   .lens-switch {
     flex: 1;
+    min-width: 0;
     margin: 0;
   }
 
@@ -8998,10 +9089,24 @@ button.usage-row:hover {
     flex: 1;
   }
 
+  /* the four lenses share the row beside the pill down to a lens's least width; Chat and Git never give up a word,
+     a longer label gives way with an ellipsis only when the row runs out of room (REM-67) */
   .lens-switch > button {
-    min-width: 0;
+    min-width: var(--ctl-tap-min);
     flex: 1 1 auto;
     padding: 0 8px;
+  }
+
+  .topbar .lens-switch > button[data-lens="chat"],
+  .topbar .lens-switch > button[data-lens="git"] {
+    flex-shrink: 0;
+  }
+
+  .topbar .lens-word {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .sidebar {
@@ -10079,18 +10184,17 @@ body:has(.status-bar) .toasts {
 
 /* ---- the Git lens: a checkout's history as a graph, after git-graph (features/git) ---- */
 
-/* a phone's header holds four lenses beside the usage pill: the pill keeps its number and its tone, the buttons a little
-   less padding, so the row never runs past the screen in a language with long words */
+/* a phone's header holds four lenses beside the usage pill: the pill keeps its number, its per cent sign and its tone,
+   the buttons a little less padding, so the row never runs past the screen in a language with long words */
 @media (max-width: 480px) {
-  /* the pill gives way so the four lenses fit beside it in a long language at the larger text size: the bar, the
-     context's per cent sign and its cost go, and its room tightens */
+  /* the pill gives way so the four lenses fit beside it in a long language at the larger text size: the bar goes and
+     its room tightens; the figure keeps its per cent sign */
   .usage-pill {
     padding: 2px 6px;
     gap: var(--sp-4);
   }
 
-  .usage-pill-bar,
-  .usage-pill-pct {
+  .usage-pill-bar {
     display: none;
   }
 
@@ -10103,23 +10207,28 @@ body:has(.status-bar) .toasts {
   }
 }
 
-/* the narrowest phone: with a long language at the larger text size the pill and the four lenses still fit the row in
-   --fs-meta and tighter padding, so the page never widens and scales itself out (REM-44; the header's own redesign is
-   REM-50) */
+/* the narrowest phone: the pill and the four lenses keep the row in --fs-meta with the dead space reclaimed — the
+   badge's extra gap, the row's gaps and the well's padding, a lens's own padding — so the page never widens and scales
+   itself out; a long lens word takes an ellipsis before anything leaves the row (REM-67) */
 @media (max-width: 384px) {
   .lenses {
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
   }
 
   .lens-switch {
     min-width: 0;
-    padding: 2px;
+    padding: 1px;
+    gap: 1px;
   }
 
   .lens-switch > button {
-    padding: 0 4px;
+    padding: 0 3px;
     font-size: var(--fs-meta);
+  }
+
+  .topbar .lens-badge {
+    margin-left: 0;
   }
 }
 
@@ -12858,7 +12967,7 @@ body:has(.status-bar) .toasts {
 /* ---- menus (ui/Menu.tsx): rows with an icon slot, a hint, a shortcut; a checked row carries a tick in the slot ---- */
 .menu {
   min-width: 220px;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 16px));
   max-height: var(--radix-dropdown-menu-content-available-height, 80vh);
   overflow-y: auto;
   padding: var(--sp-4);

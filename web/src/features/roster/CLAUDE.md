@@ -22,7 +22,9 @@
   the agent's words, tooltips without paths; the header the same; the tab
   strip leaves out the person's tab names and pane titles (`tabFaces(tabs,
   masked)`), and so does the compact header's agent picker
-  (`pickerRows(tabs, pane, masked)` in `tabs.ts`, the pure part beside
+  (`pickerRows(tabs, pane, masked)` and `paneWordParts(tabs, tab, pane,
+  masked)` — the pane's words split into the shared head and the differing
+  tail, built on `tabFaces(tabs, masked)` alone — in `tabs.ts`, the pure part beside
   `othersNeedYou`; `STATUS_WORDS` there names a status in words for both); `PaneArea` covers a hidden folder's lenses and files rail with
   `SharingVeil` (the lenses `inert` underneath, the focus taken out) until
   "Show this pane", which holds until another pane is on screen — a

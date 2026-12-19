@@ -24,11 +24,15 @@
   own. The activity feed keeps its own panel, opened by the bell beside Search.
   **The usage pill** (`features/usage/UsagePill.tsx`, rendered by
   `app/Header.tsx` for every agent pane — never for a shell, nor in a
-  transcript viewer) wears the context's own tone; a separate marker carries
+  transcript viewer) wears the context's own tone and keeps its per cent sign
+  at every width; on the compact layout the figure (`.usage-pill-num`) keeps
+  the room of "100%" while the room lasts, so no context value moves the
+  lenses; a separate marker carries
   a plan window, spend limit or covering budget at 80 % or more (REM-55). It
   has no `title`: its `aria-label` speaks the context, the marker and the
   estimate, and a press opens the usage-summary `Popover`
-  (`UsageSummary.tsx`) with its four labelled sections. The header
+  (`UsageSummary.tsx`) with its four labelled sections; under 480 px only
+  the bar gives way (REM-67). The header
   at a desk is `[title — takes the slack][sharing][usage pill][activity][search]`:
   the usage group is anchored right, the pill grows leftwards into the
   title's slack, and the title names where the person is — machine, project,
@@ -45,9 +49,11 @@
   header names what the selected tab names, and the title is a flex line
   whose workspace name (`.title-name`, at least two letters' worth with an
   ellipsis) gives way before them; on 384 px and below the lens switch's
-  buttons use `--fs-meta` and
-  tighter padding so the usage pill and the four lenses fit the second row
-  at the larger text size without the page widening (REM-44).
+  buttons use `--fs-meta`, tighter padding and the row's dead space
+  reclaimed so the usage pill and the four lenses fit the second row at the
+  larger text size without the page widening; a `.lens-word` that still
+  lacks room ends in an ellipsis, never Chat or Git, and no lens button is
+  narrower than `--ctl-tap-min` (REM-44, REM-67).
   **The lens switch** (`app/LensSwitch.tsx`: Chat, Terminal, Changes, Git)
   has one home at a time, chosen by `NARROW_QUERY` and `COMPACT_QUERY`:
   under 920 px and on the compact layout it stands in the header's
@@ -62,8 +68,13 @@
   query in `styles.css`) gives the header two rows —
   `[burger][.agent-picker][sharing][bell][⋯ .tools-btn]` and `[usage
   pill][lens switch]` — and does not render the tab strip or its split
-  panes: `AgentPicker.tsx` replaces the title over the workspace's tabs
-  and split panes through `pickerRows`/`othersNeedYou` (`tabs.ts`), with
+  panes: `AgentPicker.tsx` is the two-line picker over them — the pane on
+  screen by its logo and words (`.picker-target`, `.title-agent`: the
+  head that gives way first and the differing `.title-agent-tail`, from
+  `paneWordParts`) over the workspace's folder, the machine first on a
+  remote one (`.picker-place`, `.title-name`) — with a menu led by that
+  place's full words, through `pickerRows`/`othersNeedYou`/`paneWordParts`
+  (`tabs.ts`), with
   `tabActions.ts` for new terminal, new agent, rename (the `rename`
   dialog) and close (the confirm, the made worktree's remove dialog and
   `offerReopen`), never acting for a viewer; a dot on the picker says

@@ -47,7 +47,7 @@ export default function LensSwitch({ lens, current, viewOnly }: { lens: Lens; cu
       title={extra?.title}
       onClick={() => actions.setLens(id)}
     >
-      {label}
+      <span className="lens-word">{label}</span>
       {extra && "badge" in extra && (
         <span className={`lens-badge${extra.badge ? "" : " empty"}`} aria-hidden={extra.badge ? undefined : true}>
           {extra.badge || 0}

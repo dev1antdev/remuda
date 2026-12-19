@@ -1199,6 +1199,16 @@ const LONG_TABS = {
 };
 let dressBudget = false; // a budget covering every folder, for the usage summary's budget row
 let dressLongTabs = false;
+// REM-67: two long tab names that share a beginning and differ only at their ending, for the phone header's picker; the
+// word of each that differs is TWIN_DIFF's, whole-word case-sensitive
+const TWIN_TABS = {
+  en: ["Draw every screen of the page at two widths", "Draw every screen of the page at three widths"],
+  ru: ["Нарисовать каждый экран страницы в двух ширинах", "Нарисовать каждый экран страницы в трёх ширинах"],
+};
+const TWIN_DIFF = { en: ["two", "three"], ru: ["двух", "трёх"] };
+let dressTwinTabs = false;
+// calmLimits keeps every dressed plan window under 80 %, so the usage pill wears no marker while the usage states run
+let calmLimits = false;
 let fakeMode = "acceptEdits";
 let dressDenied = true;
 
@@ -1400,8 +1410,8 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
     machine.limits = {
       wrapped: true,
       windows: [
-        { agent: "claude", name: "5h", used: 62, resets_at: iso(now + 2 * 3600e3), at: iso(now), forecast: { runs_out_at: iso(now + 70 * 60e3), pace: 32.6 } },
-        { agent: "claude", name: "week", used: 86, resets_at: iso(now + 3 * 86400e3), at: iso(now), forecast: { lasts: true, pace: 0.2 } },
+        { agent: "claude", name: "5h", used: calmLimits ? 38 : 62, resets_at: iso(now + 2 * 3600e3), at: iso(now), forecast: { runs_out_at: iso(now + 70 * 60e3), pace: 32.6 } },
+        { agent: "claude", name: "week", used: calmLimits ? 54 : 86, resets_at: iso(now + 3 * 86400e3), at: iso(now), forecast: { lasts: true, pace: 0.2 } },
         { agent: "codex", name: "week", used: 31, resets_at: iso(now + 5 * 86400e3), at: iso(now) },
       ],
     };
@@ -1412,6 +1422,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       if (session.id === notes?.id) session.asleep = { at: iso(now - 40 * 60e3), agents: 2 }; // put to sleep: its card dims, its menu offers Wake
       if (session.id === app.id) {
         if (dressLongTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
+        if (dressTwinTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: TWIN_TABS[pass.lang][i] });
         session.jira = [{ key: "APP-12", summary: "Draw every screen", status: "In Review", category: "indeterminate", url: "https://example.atlassian.net/browse/APP-12" }];
         session.sync = { ahead: 2, behind: 1 }; // the selected card says how far it stands from its upstream
         // the ports its checkout serves, as the status bar's reading puts them on the roster: a plug on the card, a section of its hover card
@@ -1659,6 +1670,12 @@ const DENIED = [
 // dressChat adds DENIED to the lens's answer for the dressed agent pane (a tail, last=N, carries none)
 async function dressChat({ requestId, request, responseStatusCode, responseHeaders = [] }) {
   const url = new URL(request.url);
+  // the fleet's Pi pane is a made-up machine: its chat is answered here, so nothing reaches the server for it
+  if (dressFleet && url.searchParams.get("pane") === "e2e-long-p") {
+    const chat = { session_id: "", sessions: [], turns: [] };
+    await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
+    return;
+  }
   if (viewerChat && url.searchParams.get("pane") === paneA1) {
     // one subagent's Open reads it as a transcript on its own (REM-46)
     const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000003", sessions: [], turns: activityTurns(), subagents: [{ id: "agent-e2e01", tool_id: "toolu_rb_Agent_18.5", description: "Find where the widths are set", kind: "Explore", status: "done", tools: 2, took: 120 }] };
@@ -4390,6 +4407,436 @@ async function phoneWidthScreens() {
   await terminalReading();
 }
 
+// ---- REM-67: the phone header — the two-line picker, its menu, the pill's per cent sign and the lens row ----
+
+// HEADER_PROBE reads the phone header as the browser drew it: the picker's two lines and their boxes, whether each
+// box's own scroll fits its client, the attention dot's pseudo-element box beside them, the four lens words in their
+// buttons and the usage pill's figure, per cent sign and marker
+const HEADER_PROBE = `(() => {
+  const rect = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+  };
+  const whole = (el) => !!el && el.scrollWidth <= el.clientWidth + 1;
+  const inside = (r, o, slack = 0.5) => !!r && !!o && r.left >= o.left - slack && r.right <= o.right + slack && r.top >= o.top - slack && r.bottom <= o.bottom + slack;
+  const meets = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const picker = document.querySelector(".topbar .agent-picker");
+  if (!picker) return { picker: null };
+  const box = rect(picker);
+  const target = rect(picker.querySelector(".picker-target"));
+  const place = rect(picker.querySelector(".picker-place"));
+  const agent = picker.querySelector(".title-agent");
+  const head = picker.querySelector(".title-agent-head");
+  const tail = picker.querySelector(".title-agent-tail");
+  const name = picker.querySelector(".title-name");
+  const machine = picker.querySelector(".title-machine");
+  const dotStyle = getComputedStyle(picker, "::after");
+  let dot = null;
+  if (dotStyle.content !== "none" && dotStyle.visibility !== "hidden" && parseFloat(dotStyle.width) > 0) {
+    const w = parseFloat(dotStyle.width), h = parseFloat(dotStyle.height);
+    const left = box.right - parseFloat(dotStyle.right) - w, top = box.top + parseFloat(dotStyle.top);
+    dot = { left, top, right: left + w, bottom: top + h, width: w, height: h };
+  }
+  const lens = [...document.querySelectorAll(".topbar .lens-switch > button")].map((button) => {
+    const wordEl = button.querySelector(".lens-word");
+    const word = rect(wordEl), btn = rect(button);
+    return { lens: button.dataset.lens, word: wordEl ? wordEl.textContent : button.textContent, whole: whole(wordEl), word, btn, spill: !!word && !!btn && (word.right > btn.right + 0.5 || word.left < btn.left - 0.5 || word.top < btn.top - 0.5 || word.bottom > btn.bottom + 0.5) };
+  });
+  const pillEl = document.querySelector(".topbar .usage-pill");
+  let pill = null;
+  if (pillEl) {
+    const pctEl = pillEl.querySelector(".usage-pill-pct");
+    const markEl = pillEl.querySelector(".usage-pill-mark");
+    pill = {
+      box: rect(pillEl),
+      ctx: pillEl.querySelector(".usage-pill-ctx") ? pillEl.querySelector(".usage-pill-ctx").textContent : "",
+      num: rect(pillEl.querySelector(".usage-pill-num")),
+      pct: pctEl ? { display: getComputedStyle(pctEl).display, box: rect(pctEl) } : null,
+      mark: markEl ? { className: markEl.className, box: rect(markEl), shown: getComputedStyle(markEl).visibility !== "hidden" } : null,
+    };
+  }
+  return {
+    box, target, place,
+    placeUnder: !!target && !!place && place.top >= target.bottom - 0.5,
+    linesInPicker: !!target && !!place && target.top >= box.top - 0.5 && place.bottom <= box.bottom + 0.5,
+    agent: { text: agent ? agent.textContent : "", box: rect(agent), inside: inside(rect(agent), box) && inside(rect(agent), screen) },
+    head: { text: head ? head.textContent : "", whole: whole(head), box: rect(head) },
+    tail: { present: !!tail, text: tail ? tail.textContent : "", whole: whole(tail), box: rect(tail) },
+    name: { text: name ? name.textContent : "", box: rect(name), whole: whole(name), em: name ? parseFloat(getComputedStyle(name).fontSize) : 0, inside: inside(rect(name), box) && inside(rect(name), screen) },
+    machine: machine ? { text: machine.textContent, box: rect(machine), whole: whole(machine), inside: inside(rect(machine), box) } : null,
+    dot, dotMeets: { target: meets(dot, target), place: meets(dot, place) },
+    lens, pill,
+  };
+})()`;
+const headerProbe = () => evaluate(HEADER_PROBE);
+
+// headerWordsWhole says the picker's top line is drawn whole: its head (and the tail, where one differs) fit their
+// own boxes and every box lies inside the picker and the screen
+const headerWordsWhole = (p) =>
+  !!p?.box && p.agent.inside && p.head.whole && (!p.tail.present || (p.tail.whole && !!p.tail.box && p.tail.box.right <= p.box.right + 0.5));
+
+// tailWordShown says the word inside the picker's differing tail is drawn inside the tail, the picker and the screen:
+// a Range over the word's glyphs, not the text's content
+const tailWordShown = (word) =>
+  evaluate(`(() => {
+    const picker = document.querySelector(".topbar .agent-picker");
+    const tail = picker && picker.querySelector(".title-agent-tail");
+    if (!tail) return false;
+    const node = [...tail.childNodes].find((n) => n.nodeType === 3 && n.textContent.includes(${JSON.stringify(word)}));
+    if (!node) return false;
+    const at = node.textContent.indexOf(${JSON.stringify(word)});
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + ${JSON.stringify(word)}.length);
+    const box = tail.getBoundingClientRect(), pr = picker.getBoundingClientRect();
+    const rects = [...range.getClientRects()];
+    return rects.length > 0 && rects.every((r) => r.width > 0 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.left >= pr.left - 0.5 && r.right <= pr.right + 0.5 && r.right <= innerWidth + 0.5 && r.left >= -0.5);
+  })()`);
+
+// menuProbe reads the picker's opened menu: the first row is the place's heading; the checked row's label wraps whole
+// inside the menu and the screen; every row's words are listed for the sharing checks
+const menuProbe = () =>
+  evaluate(`(() => {
+    const menu = document.querySelector(".menu");
+    if (!menu) return null;
+    const first = menu.firstElementChild;
+    const mr = menu.getBoundingClientRect();
+    const on = menu.querySelector('[role=menuitemcheckbox][aria-checked="true"]');
+    const text = on ? on.textContent : "";
+    let labelWhole = false;
+    if (on) {
+      const wrap = on.querySelector(".menu-text");
+      const labelNode = wrap ? [...wrap.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim() !== "") : null;
+      if (labelNode) {
+        const range = document.createRange();
+        range.selectNodeContents(labelNode);
+        const rects = [...range.getClientRects()];
+        labelWhole = rects.length > 0 && rects.every((r) => r.left >= mr.left - 0.5 && r.right <= mr.right + 0.5 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5);
+      }
+    }
+    return {
+      headingFirst: !!first && first.classList.contains("menu-heading"),
+      heading: first && first.classList.contains("menu-heading") ? first.textContent : "",
+      rows: [...menu.querySelectorAll(".menu-item")].map((row) => row.textContent),
+      checked: text,
+      checkedWhole: labelWhole,
+      inside: mr.left >= -0.5 && mr.right <= innerWidth + 0.5,
+      box: { left: mr.left, right: mr.right, top: mr.top, bottom: mr.bottom, width: mr.width },
+    };
+  })()`);
+
+async function phoneHeaderScreens() {
+  const savedText = pass.look["text.size"] ?? "normal";
+  const baseUsage = DRESS[paneA1]?.usage;
+  const phoneAt = async (w, h = 568) => {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await sleep(350);
+  };
+  const openApp = async (query, wait) => {
+    await send("Page.navigate", { url: `${base}/?${query}` });
+    if (!(await until(() => present(".agent-picker"), 20))) throw new Error(`the phone header did not come up at ${query}`);
+    if (wait && !(await until(wait, 15))) throw new Error(`the screen at ${query} did not settle`);
+    await sleep(300);
+  };
+  const targets = async () => {
+    for (const p of await probeTargets(".topbar .burger, .topbar .bell, .tools-btn", 44, 44)) failed(p);
+    for (const p of await probeTargets(".agent-picker", "own", 44)) failed(p);
+    for (const p of await probeTargets(".lens-switch > button", "own", 44)) failed(p);
+    const focus = ".topbar button, .topbar a[href], .topbar [role=tab], .topbar input, .topbar textarea, .composer button, .composer a[href], .composer [role=tab], .composer input, .composer textarea";
+    for (const p of await probeTargets(focus, 24, 24)) failed(p);
+  };
+  const rowsOk = async (label) => {
+    const rows = await controlRows();
+    check(rows.length <= 2, `${label}: the header has ${rows.length} control rows above the content, not at most two: ${JSON.stringify(rows)}`);
+  };
+
+  // at normal text, the default width of the app's first tab on screen: the agent's whole name on the top line, the
+  // place under it, the pill reading 62 %, every lens word whole (AC-001, AC-002, AC-007, AC-008)
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-header-${w}`, {
+      open: async () => {
+        await setPref("text.size", "normal");
+        await phoneAt(w, h);
+        await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .usage-pill"));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px`);
+        const p = await headerProbe();
+        check(p.agent.text === "Claude Code", `at ${w} px the picker's top line reads ${JSON.stringify(p.agent.text)}, not "Claude Code"`);
+        check(headerWordsWhole(p), `at ${w} px "Claude Code" is cut: ${JSON.stringify({ agent: p.agent, head: p.head, tail: p.tail })}`);
+        check(!!p.dot && !p.dotMeets.target && !p.dotMeets.place, `at ${w} px the attention dot is ${p.dot ? "over a line of words" : "missing"}`);
+        check(p.placeUnder && p.linesInPicker, `at ${w} px the place is not a second line under the target`);
+        check(p.name.text === "app" && !!p.name.box && p.name.box.width >= 2 * p.name.em - 0.5 && p.name.inside, `at ${w} px the project name is ${JSON.stringify(p.name)}, not "app" drawn inside the picker`);
+        check((await count(".title-sep")) === 0, "a separator still stands between the place and the target");
+        check(Math.abs(p.box.height - 44) <= 0.5, `at ${w} px the picker is ${p.box.height} px tall, not 44`);
+        check(!!p.pill && p.pill.ctx === "62%" && !!p.pill.pct && p.pill.pct.display !== "none" && p.pill.pct.box.width > 0, `at ${w} px the pill reads ${JSON.stringify(p.pill?.ctx)} with its sign ${JSON.stringify(p.pill?.pct)}`);
+        for (const l of p.lens) check(l.whole, `at ${w} px the ${l.lens} lens word is cut: ${l.word}`);
+        await targets();
+      },
+      expect: [".topbar .agent-picker .title-agent", ".topbar .agent-picker .picker-place", ".topbar .usage-pill"],
+      close: async () => {},
+    });
+  }
+
+  // larger text at the same widths: the two lines stay apart inside the picker; at 320 px the long lens words take an
+  // ellipsis inside their buttons before anything leaves the row, Chat and Git stay whole and no button is narrower
+  // than 24 px; from 375 px every lens word is whole (AC-008)
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-header-larger-${w}`, {
+      open: async () => {
+        await setPref("text.size", "larger");
+        await phoneAt(w, h);
+        await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .usage-pill"));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px, larger text`);
+        const p = await headerProbe();
+        check(p.placeUnder && p.linesInPicker && p.target.bottom <= p.place.top + 0.5, `at ${w} px larger the picker's two lines meet or leave it: ${JSON.stringify({ target: p.target, place: p.place, box: p.box })}`);
+        for (const l of p.lens) {
+          check(!l.spill, `at ${w} px larger the ${l.lens} word spills out of its button: ${JSON.stringify({ word: l.word, wordBox: l.word, btn: l.btn })}`);
+          check(l.btn.width >= 23.5, `at ${w} px larger the ${l.lens} button is ${l.btn.width} px wide, under 24`);
+          if (w >= 375 || l.lens === "chat" || l.lens === "git") check(l.whole, `at ${w} px larger the ${l.lens} lens word is cut: ${l.word}`);
+        }
+        await targets();
+      },
+      expect: [".topbar .agent-picker .title-agent"],
+      close: async () => {},
+    });
+  }
+
+  // the twin long names: the ending that differs stays on screen after the terminal lens and back, after picking the
+  // second tab, after the rotation and back, at 320 and at 390 px; one press or Enter opens the menu led by the place
+  // with the checked row's full name whole, and Esc returns the focus to the picker (AC-003, AC-004)
+  await screen("phone-header-twins", {
+    open: async () => {
+      dressTwinTabs = true;
+      await setPref("text.size", savedText);
+      const [one, two] = TWIN_TABS[pass.lang];
+      const [wordOne, wordTwo] = TWIN_DIFF[pass.lang];
+      const shown = () => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent ?? ""`);
+      const picked = (pane) => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(pane)}`);
+      await phoneAt(320, 568);
+      await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent === ${JSON.stringify(one)} && !!document.querySelector(".lens-pane:not([hidden])")`));
+      check(await tailWordShown(wordOne), `at 320 px the first tab's ending «${wordOne}» is not on screen`);
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) failed("the terminal lens did not open on the phone");
+      await palette("lens:chat");
+      await sleep(300);
+      check(await tailWordShown(wordOne), `after the terminal lens and back the ending «${wordOne}» left the screen`);
+      // one press: the menu is led by the place's full words and the checked row shows the first tab's name whole
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu on the phone");
+      const m1 = await menuProbe();
+      check(!!m1 && m1.headingFirst && m1.heading === "app", `the picker's menu starts with ${JSON.stringify(m1?.heading)}, not the place "app"`);
+      check(!!m1 && m1.checked.includes(one) && m1.checkedWhole && m1.inside, `the checked row does not show «${one}» whole inside the screen: ${JSON.stringify({ checked: m1?.checked, whole: m1?.checkedWhole, inside: m1?.inside, box: m1?.box })}`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 3))) failed("Esc did not close the picker's menu");
+      check(await evaluate(`document.activeElement?.classList.contains("agent-picker") === true`), "after Esc the focus is not back on the picker");
+      // the keyboard opens the menu and Escape returns the focus
+      await evaluate(`document.querySelector(".agent-picker")?.focus()`);
+      await activate();
+      if (!(await until(() => present(".menu"), 4))) failed("Enter on the picker opened no menu");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 3))) failed("Esc did not close the menu Enter opened");
+      check(await evaluate(`document.activeElement?.classList.contains("agent-picker") === true`), "after Esc the focus is not back on the picker");
+      // picking the second row moves the ending that differs onto the top line
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu for the second tab");
+      if (!(await pressMenuItem(wordTwo))) throw new Error(`the picker has no row naming «${wordTwo}»`);
+      if (!(await until(() => picked(paneA2), 6))) failed("picking the second row did not open its pane");
+      if (!(await until(async () => (await shown()) === two, 6))) failed(`the header does not name the second tab whole: ${await shown()}`);
+      check(await tailWordShown(wordTwo), `at 320 px the second tab's ending «${wordTwo}» is not on screen`);
+      // the rotation keeps the ending on its side and back
+      await phoneAt(844, 390);
+      await fitCheck(844);
+      check(await tailWordShown(wordTwo), `on its side the ending «${wordTwo}» left the screen`);
+      await phoneAt(320, 568);
+      await fitCheck(320);
+      check(await tailWordShown(wordTwo), `after turning back the ending «${wordTwo}» left the screen`);
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) failed("the terminal lens did not open on the second pane");
+      await palette("lens:chat");
+      await sleep(300);
+      check(await tailWordShown(wordTwo), `after the terminal lens and back the ending «${wordTwo}» left the screen`);
+      // at 390 px: the second tab's ending, then the first tab again and the second once more
+      await phoneAt(390, 844);
+      await fitCheck(390);
+      check(await tailWordShown(wordTwo), `at 390 px the second tab's ending «${wordTwo}» is not on screen`);
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu at 390 px");
+      if (!(await pressMenuItem(wordOne))) throw new Error(`the picker has no row naming «${wordOne}»`);
+      if (!(await until(() => picked(paneA1), 6))) failed("picking the first row at 390 px did not bring its pane back");
+      if (!(await until(async () => (await shown()) === one, 6))) failed("the header does not name the first tab whole again");
+      check(await tailWordShown(wordOne), `at 390 px the first tab's ending «${wordOne}» is not on screen`);
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu for the second tab at 390 px");
+      if (!(await pressMenuItem(wordTwo))) throw new Error(`the picker has no row naming «${wordTwo}» at 390 px`);
+      if (!(await until(() => picked(paneA2), 6))) failed("picking the second row at 390 px did not open its pane");
+      check(await tailWordShown(wordTwo), `at 390 px the second tab's ending «${wordTwo}» is not on screen`);
+    },
+    expect: [".agent-picker .title-agent-tail"],
+    close: async () => {
+      dressTwinTabs = false;
+      await closeAll();
+    },
+  });
+
+  // a pane on a remote machine: the machine leads the place line, the agent's name stays whole, and the menu names the
+  // whole place — "Pi box › release-notes-and-the-long-road-home" (AC-005)
+  await screen("phone-header-remote", {
+    open: async () => {
+      dressFleet = true;
+      await setPref("text.size", "normal");
+      for (const w of [320, 390]) {
+        await phoneAt(w, w === 320 ? 568 : 844);
+        await openApp("machine=e2e-pi&pane=e2e-long-p&lens=chat", () => evaluate(`document.querySelector(".agent-picker .title-machine")?.textContent === "Pi box ›" && !!document.querySelector(".topbar .usage-pill")`));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px on the Pi`);
+        const p = await headerProbe();
+        check(p.machine?.text === "Pi box ›" && p.machine.whole && p.machine.inside && !!p.name.box && p.name.box.width >= 2 * p.name.em - 0.5, `at ${w} px the remote picker's place does not start with "Pi box ›" over the project's name: ${JSON.stringify({ machine: p.machine, name: p.name })}`);
+        check(p.agent.text === "Claude Code" && headerWordsWhole(p), `at ${w} px "Claude Code" is not whole on the remote pane: ${JSON.stringify({ agent: p.agent, head: p.head, tail: p.tail })}`);
+        check(p.placeUnder && p.linesInPicker, `at ${w} px the remote place is not the second line`);
+        if (w === 320) {
+          await tap(".agent-picker");
+          if (!(await until(() => present(".menu"), 4))) throw new Error("the remote picker opened no menu");
+          const m = await menuProbe();
+          check(m?.heading === "Pi box › release-notes-and-the-long-road-home", `the remote menu is led by ${JSON.stringify(m?.heading)}, not the machine and the project's full name`);
+          await key("Escape", "Escape");
+          await until(async () => !(await present(".menu")), 3);
+        }
+      }
+    },
+    expect: [".agent-picker .picker-place .title-machine"],
+    close: async () => {
+      dressFleet = false;
+      await closeAll();
+    },
+  });
+
+  // the screen shared: no name the person gave, their folder or its path reaches the picker, its attributes or its
+  // menu; the place reads as a neutral name, the chip stands on the first row, and the page holds at 320 and 390 px
+  // (AC-006)
+  await screen("phone-header-sharing", {
+    open: async () => {
+      dressTwinTabs = true;
+      await setPref("text.size", "normal");
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      const [one, two] = TWIN_TABS[pass.lang];
+      const hidden = [one, two, "app", appDir];
+      const holds = (text) => hidden.some((h) => text.includes(h));
+      for (const w of [320, 390]) {
+        await phoneAt(w, w === 320 ? 568 : 844);
+        await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .sharing-chip"));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px with the screen shared`);
+        const at = await evaluate(`(() => {
+          const picker = document.querySelector(".topbar .agent-picker");
+          if (!picker) return null;
+          const chip = document.querySelector(".topbar .sharing-chip");
+          const pr = picker.getBoundingClientRect(), cr = chip ? chip.getBoundingClientRect() : null;
+          const labels = [picker.textContent, ...[...picker.querySelectorAll("*")].flatMap((e) => ["aria-label", "title"].map((a) => e.getAttribute(a) ?? ""))];
+          const place = picker.querySelector(".picker-place")?.textContent ?? "";
+          return { labels, place, sameLine: !!cr && Math.abs((cr.top + cr.bottom) / 2 - (pr.top + pr.bottom) / 2) <= 8 };
+        })()`);
+        check(!!at, `at ${w} px with the screen shared the header draws no picker`);
+        for (const text of at?.labels ?? []) check(!holds(text), `at ${w} px with the screen shared the picker says a hidden name: ${JSON.stringify(text)}`);
+        check((at?.place ?? "").length > 0 && !holds(at.place), `at ${w} px with the screen shared the place does not read as a neutral name: ${JSON.stringify(at?.place)}`);
+        check(at?.sameLine === true, `at ${w} px with the screen shared the chip is not on the first row`);
+        await tap(".agent-picker");
+        if (!(await until(() => present(".menu"), 4))) throw new Error(`the shared picker opened no menu at ${w} px`);
+        const menu = await menuProbe();
+        check(!!menu && !holds(menu.heading), `the shared menu's heading names a hidden place: ${JSON.stringify(menu?.heading)}`);
+        for (const row of menu?.rows ?? []) check(!holds(row), `the shared menu shows a hidden name: ${JSON.stringify(row)}`);
+        await key("Escape", "Escape");
+        await until(async () => !(await present(".menu")), 3);
+      }
+    },
+    expect: [".agent-picker", ".sharing-chip"],
+    close: async () => {
+      dressTwinTabs = false;
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await closeAll();
+    },
+  });
+
+  // a shell pane: no pill, its own words on the top line, the place under them, and the vacant lens switch keeps the
+  // second row where the agent pane's was (AC-009)
+  await screen("phone-header-shell", {
+    open: async () => {
+      await setPref("text.size", "normal");
+      await phoneAt(320, 568);
+      await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal`, () => present(".topbar .usage-pill"));
+      const agent = await headerProbe();
+      const shellWord = pass.lang === "ru" ? "терминал" : "terminal";
+      await openApp(`machine=local&pane=${encodeURIComponent(paneN)}&lens=terminal`, () => evaluate(`document.querySelector(".topbar .agent-picker .title-agent")?.textContent === ${JSON.stringify(shellWord)}`));
+      const shell = await headerProbe();
+      check((await count(".topbar .usage-pill")) === 0, "a shell pane draws a usage pill");
+      check(shell.agent.text === shellWord, `a shell's picker reads ${JSON.stringify(shell.agent.text)}, not ${JSON.stringify(shellWord)}`);
+      check(shell.placeUnder && shell.linesInPicker, "a shell's picker shows no place line under its words");
+      check(Math.abs(shell.box.top - agent.box.top) <= 0.5 && Math.abs(shell.box.height - agent.box.height) <= 0.5, `the shell's picker (${shell.box.top}/${shell.box.height}) is not where the agent pane's was (${agent.box.top}/${agent.box.height})`);
+      check((await count(".topbar .lens-switch.is-vacant")) === 1, "a shell keeps no vacant lens switch");
+      await fitCheck(320);
+    },
+    expect: [".agent-picker"],
+    close: async () => {},
+  });
+
+  // 0 %, 62 %, 100 % and an unknown context, with and without the plan marker: the pill reads its per cent sign, and the
+  // pill and every lens button stay exactly where they were while the marker comes and goes (AC-007)
+  await screen("phone-header-usage", {
+    open: async () => {
+      await setPref("text.size", "normal");
+      const states = [
+        { name: "62", usage: baseUsage, pct: "62%" },
+        { name: "0", usage: baseUsage ? { ...baseUsage, context: 0 } : undefined, pct: "0%" },
+        { name: "100", usage: baseUsage ? { ...baseUsage, context: baseUsage.window } : undefined, pct: "100%" },
+        { name: "unknown", usage: undefined, pct: "—" },
+      ];
+      for (const w of [320, 390]) {
+        await phoneAt(w, w === 320 ? 568 : 844);
+        let first = null;
+        for (const calm of [false, true]) {
+          calmLimits = calm;
+          for (const state of states) {
+            if (state.usage === undefined) delete DRESS[paneA1].usage;
+            else DRESS[paneA1].usage = state.usage;
+            await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .usage-pill"));
+            const p = await headerProbe();
+            check(!!p.pill && p.pill.ctx === state.pct, `at ${w} px, ${calm ? "with calm limits" : "with a plan warning"}, the pill reads ${JSON.stringify(p.pill?.ctx)}, not ${JSON.stringify(state.pct)}`);
+            check(!!p.pill && (state.pct === "—" ? p.pill.pct === null : !!p.pill.pct && p.pill.pct.display !== "none" && p.pill.pct.box.width > 0), `at ${w} px the pill's per cent sign is ${state.pct === "—" ? "drawn beside an unknown context" : "hidden or empty"} for ${state.pct}`);
+            check(!!p.pill?.mark && (calm ? !p.pill.mark.shown : p.pill.mark.shown && /is-amber|is-red/.test(p.pill.mark.className)), `at ${w} px for ${state.pct} the plan marker is ${JSON.stringify(p.pill?.mark)}, not ${calm ? "hidden" : "shown amber"}`);
+            const seen = { pill: p.pill.box, lens: p.lens.map((l) => ({ lens: l.lens, box: l.btn })) };
+            if (!first) first = seen;
+            else {
+              const near = (a, b) => Math.abs(a - b) <= 0.5;
+              check(near(seen.pill.left, first.pill.left) && near(seen.pill.width, first.pill.width) && near(seen.pill.height, first.pill.height), `at ${w} px the pill moved for ${state.pct} with ${calm ? "no" : "a"} plan warning: ${JSON.stringify({ now: seen.pill, first: first.pill })}`);
+              seen.lens.forEach((l, i) => {
+                const was = first.lens[i].box;
+                check(near(l.box.left, was.left) && near(l.box.width, was.width), `at ${w} px lens ${l.lens} moved for ${state.pct} with ${calm ? "no" : "a"} plan warning: ${JSON.stringify({ now: l.box, first: was })}`);
+              });
+            }
+          }
+        }
+      }
+      calmLimits = false;
+      if (baseUsage === undefined) delete DRESS[paneA1].usage;
+      else DRESS[paneA1].usage = baseUsage;
+    },
+    expect: [".topbar .usage-pill"],
+    close: async () => {
+      calmLimits = false;
+      if (baseUsage === undefined) delete DRESS[paneA1].usage;
+      else DRESS[paneA1].usage = baseUsage;
+      await closeAll();
+    },
+  });
+
+  // back to the phone pass's own look and viewport on the app's first pane, as the desk screens that follow expect
+  await setPref("text.size", savedText);
+  await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+  await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal`, () => present(".pane-area .pane-body"));
+}
+
 // ---- REM-52: terminal readability — keep at the person's text size on a wide grid, the whole-lines fit, the View rows'
 // shared / this-view split and the grouped key bar reaching every key in narrow portrait and landscape
 
@@ -6424,8 +6871,10 @@ async function runPass() {
       await palette("lens:terminal");
     },
   });
-  if (pass.phone) await phoneWidthScreens();
-  else await layoutTransitions();
+  if (pass.phone) {
+    await phoneWidthScreens();
+    await phoneHeaderScreens();
+  } else await layoutTransitions();
   if (!pass.phone)
     await screen("split-view", {
       open: async () => {

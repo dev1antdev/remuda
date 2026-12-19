@@ -133,14 +133,15 @@ that stands out.
   home: the header's `.lenses` under 920 px and on the compact layout, the tab strip's tools slot at a desk
   (`NARROW_QUERY` and `COMPACT_QUERY` in `lib/media.ts`; a compact landscape phone keeps it in the header too).
   **The usage pill** (`features/usage/UsagePill.tsx`) is there for every agent pane: its bar and `.usage-pill-ctx`
-  number wear the context's own tone (`is-amber` from 70 %, `is-red` from 90 %), and a separate `.usage-pill-mark`
-  carries a plan window, spend limit or covering budget at 80 % or more (`is-amber` / `is-red`). At a desk the
-  marker shows its few characters and the pill its cost ("≈ $4.20"); where the lens switch shares the header's row
-  (under 920 px and a phone on its side) the cost hides and the marker is an icon-only tinted chip, whose room is
-  kept while empty on the compact layout (`.usage-pill-mark.is-empty`). Under 480 px the bar and the context's
-  `.usage-pill-pct` sign also give way so the four lenses still fit beside it in a long language. The pill has no
-  `title`: its `aria-label` speaks all of it, and a press opens the usage summary (below). A shell has no pill, and
-  a viewer link's transcript none.
+  number (with its per cent sign at every width) wear the context's own tone (`is-amber` from 70 %, `is-red` from
+  90 %), and a separate `.usage-pill-mark` carries a plan window, spend limit or covering budget at 80 % or more
+  (`is-amber` / `is-red`). At a desk the marker shows its few characters and the pill its cost ("≈ $4.20"); where
+  the lens switch shares the header's row (under 920 px and a phone on its side) the cost hides and the marker is an
+  icon-only tinted chip, whose room is kept while empty on the compact layout (`.usage-pill-mark.is-empty`). On the
+  compact layout the figure (`.usage-pill-num`) also keeps the room of "100%" while the room lasts, so no context
+  value or warning moves the lenses. Under 480 px only the bar gives way so the four lenses still fit beside it in a
+  long language. The pill has no `title`: its `aria-label` speaks all of it, and a press opens the usage summary
+  (below). A shell has no pill, and a viewer link's transcript none.
 - **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][Files][View]`. The
   right group `[lens switch][Files][View]` is anchored right; the lens's own controls, the find bar and Run grow
   leftwards into the tabs' slack, so nothing after the tabs moves when a lens, count or shell/agent changes. The
@@ -152,15 +153,19 @@ that stands out.
   switch's room unseen (`.lens-switch.is-vacant`) and at a desk the Files button too (`.files-toggle.is-vacant`).
 - **The compact layout** (`COMPACT_QUERY`, lib/media.ts; a phone in portrait or on its side) has a header of two rows
   over the content: `[burger][.agent-picker][sharing chip][activity][⋯ .tools-btn]` and `[usage pill][lens switch]`.
-  The picker names the workspace and the pane's words (`.title-name` gives way first, `.title-agent` keeps its room)
-  and opens a menu of the workspace's tabs and split panes with the tab actions — the tab strip and the split-pane
-  row are not rendered there, other workspaces are behind the burger. The tools menu holds search, the lens's find
+  The picker is two lines — the pane on screen by its logo and words (`.picker-target`, `.title-agent`) over the
+  workspace's folder, the machine before it on a remote one (`.picker-place`, `.title-name`) — and opens a menu led
+  by that place's whole words, of the workspace's tabs and split panes with the tab actions — the tab strip and the
+  split-pane row are not rendered there, other workspaces are behind the burger. Where another tab of the workspace
+  shares the words' beginning, the words split into the `.title-agent-head` that gives way first and the
+  `.title-agent-tail` that differs and stays whole while the row has room. The tools menu holds search, the lens's find
   (opened as `.find-row` under the header while on), the run actions, the lens's View rows and the page's; a viewer
   keeps only the page's rows and the sharing mode. A dot on the picker says another pane of the workspace needs the
   person. On a short touch screen the keyboard in the composer hides the lens row, as it hides the rail.
 - **Nothing in a bar moves when state changes.** Reserve the room a count or a second button will need (the Changes
   count keeps it while empty, `.lens-badge.empty`; the usage pill's marker keeps its icon's room on the compact layout
-  while nothing is marked, `.usage-pill-mark.is-empty`). Transient status — offline, a new version, "Copied", an error — is
+  while nothing is marked, `.usage-pill-mark.is-empty`, and its figure the room of "100%" while it lasts,
+  `.usage-pill-num`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
 - The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch and the **Files** button
   (`FilesToggle`: `.btn.sm`, `.on` and `aria-pressed` while the rail is open) or the fold of the find bar, and the
@@ -189,8 +194,10 @@ that stands out.
   however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below the
   composer gives the permission mode chip a row of its own (`.composer-mode`, reserved for a Claude Code pane) with
   its whole words, and the tools, Stop and Send share the row below. On 384 px and below the lens switch's buttons
-  take `--fs-meta` and tighter padding, so the usage pill and the four lenses fit the row in a long language at the
-  larger text size without the page widening and scaling itself out.
+  take `--fs-meta` and tighter padding and the row reclaims its dead space (the badge's extra gap, the gaps and the
+  well's padding), so the usage pill and the four lenses fit the row in a long language at the larger text size
+  without the page widening and scaling itself out; a `.lens-word` that still lacks room ends in an ellipsis, never
+  Chat or Git, and no lens button is narrower than `--ctl-tap-min`.
 - **The Changes lens** lays its file list beside the selected file's diff on any lens at least 720 px wide — the
   `.review-nav` column at a fixed 300 px with its own scroll, the `.review-detail` beside it scrolling on its own —
   and on a narrower lens shows one column only, the list behind the head's file picker (`Popover`, `.review-picker`,
@@ -236,7 +243,9 @@ that stands out.
 - **An icon-only button says what it does through `Tip` and an `aria-label`**, never a `title` alone.
 - **A set of actions is a `Menu` with words** (`.menu`, `.menu-item`: an icon, the words, a hint, a shortcut), not a
   row of icons; a row carrying a mark is a checkbox item, its state read aloud; a row may wear an agent's logo
-  (`logo`) instead of an icon. A panel behind a button is a `Popover` (`.popover`), a tooltip a `Tip` (`.tip`).
+  (`logo`) instead of an icon. A menu fits the screen it opens on: `max-width` is the narrower of 320 px and the
+  screen less 8 px either side, so a row's words wrap inside it whole. A panel behind a button is a `Popover`
+  (`.popover`), a tooltip a `Tip` (`.tip`).
 - **The session's event timeline** over the chat is one row — the Events `.icon-btn` with its `Tip`, the track and the
   prompts switch — and one line of words (`.timeline`, `.timeline-row`, `.timeline-track`, `.timeline-line`). The track
   is one tab stop: ← → Home End pick a stretch, Enter opens its events, Esc clears it; a press or tap picks the nearest

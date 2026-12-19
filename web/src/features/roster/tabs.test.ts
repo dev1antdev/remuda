@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pane, Tab } from "./api";
-import { closeTabAsk, othersNeedYou, paneWords, pickerRows, STATUS_WORDS, tabAgent, tabFaces, tabPane } from "./tabs";
+import { closeTabAsk, othersNeedYou, paneWordParts, paneWords, pickerRows, STATUS_WORDS, tabAgent, tabFaces, tabPane } from "./tabs";
 
 const pane = (over: Partial<Pane> = {}): Pane => ({ id: "p", title: "", agent: "claude", cwd: "/x", focused: false, status: "idle", cols: 80, rows: 24, ...over }) as Pane;
 const tab = (id: string, number: number, panes: Pane[], over: Partial<Tab> = {}): Tab => ({ id, number, label: "", named: false, status: "idle", panes, ...over }) as unknown as Tab;
@@ -70,6 +70,55 @@ describe("paneWords", () => {
     const shell = split.panes[1]!;
     expect(paneWords([split], split, codex)).toBe("Codex");
     expect(paneWords([split], split, shell)).toBe("terminal");
+  });
+});
+
+describe("paneWordParts", () => {
+  // a tab named by the person, beside the faces of the workspace's other tabs
+  const named = (id: string, number: number, label: string) => tab(id, number, [pane({ id: `p-${id}` })], { named: true, label });
+  const parts = (me: Tab, others: Tab[], masked = false) => {
+    const parts = paneWordParts([me, ...others], me, me.panes[0]!, masked);
+    expect(parts.head + parts.tail).toBe(paneWords([me, ...others], me, me.panes[0]!, masked));
+    return parts;
+  };
+  const TWO = "Draw every screen of the page at two widths";
+  const THREE = "Draw every screen of the page at three widths";
+
+  it("leaves the words whole when no other face shares their first word, or they are a whole-word prefix of one", () => {
+    expect(parts(named("t1", 1, "Claude Code"), [named("t2", 2, "Codex")])).toEqual({ head: "Claude Code", tail: "" });
+    expect(parts(named("t1", 1, "Fix tests"), [named("t2", 2, "Fix tests again")])).toEqual({ head: "Fix tests", tail: "" });
+    expect(parts(named("t1", 1, "Deploy"), [named("t2", 2, "Deploy")])).toEqual({ head: "Deploy", tail: "" });
+    expect(parts(named("t1", 1, "Claude Code"), [tab("t2", 2, [pane({ id: "p2", agent: "" })])])).toEqual({ head: "Claude Code", tail: "" });
+  });
+
+  it("splits at the first whole word that differs from the face that shares the most, keeping the ending whole", () => {
+    expect(parts(named("t1", 1, TWO), [named("t2", 2, THREE)])).toEqual({ head: "Draw every screen of the page at ", tail: "two widths" });
+    expect(parts(named("t1", 1, THREE), [named("t2", 2, TWO)])).toEqual({ head: "Draw every screen of the page at ", tail: "three widths" });
+    expect(parts(named("t1", 1, "Fix tests again"), [named("t2", 2, "Fix tests")])).toEqual({ head: "Fix tests ", tail: "again" });
+    expect(parts(named("t1", 1, "a b c d"), [named("t2", 2, "a b x"), named("t3", 3, "a y")])).toEqual({ head: "a b ", tail: "c d" });
+    expect(parts(named("t1", 1, "Check A: x"), [named("t2", 2, "Check B: x"), named("t3", 3, "Other")])).toEqual({ head: "Check ", tail: "A: x" });
+  });
+
+  it("keeps a twin's number as the tail of the vendor's name", () => {
+    const one = tab("t1", 1, [pane({ id: "a" })]);
+    const two = tab("t2", 2, [pane({ id: "b" })]);
+    const parts = paneWordParts([one, two], two, two.panes[0]!);
+    expect(parts).toEqual({ head: "Claude Code ", tail: "2" });
+    expect(paneWordParts([one, two], one, one.panes[0]!)).toEqual({ head: "Claude Code ", tail: "1" });
+  });
+
+  it("compares only the masked faces while the screen is shared, never a name of the person's own", () => {
+    const billing = named("t1", 1, "acme-billing");
+    const payroll = named("t2", 4, "payroll");
+    expect(paneWordParts([billing, payroll], billing, billing.panes[0]!, true)).toEqual({ head: "Claude Code ", tail: "1" });
+    expect(paneWordParts([billing, payroll], payroll, payroll.panes[0]!, true)).toEqual({ head: "Claude Code ", tail: "4" });
+  });
+
+  it("names a split tab's pane as the vendor and splits nothing when that name is a prefix of another face", () => {
+    const split = tab("t1", 1, [pane({ id: "a", agent: "claude" }), pane({ id: "b", agent: "codex" }), pane({ id: "c", agent: "" })]);
+    const twin = tab("t2", 2, [pane({ id: "d" })]);
+    expect(paneWordParts([split, twin], split, split.panes[0]!)).toEqual({ head: "Claude Code", tail: "" });
+    expect(paneWordParts([split, twin], split, split.panes[2]!)).toEqual({ head: "terminal", tail: "" });
   });
 });
 
