@@ -5,7 +5,7 @@
 import { t, tn } from "@/lib/i18n";
 import type { OpenLens } from "@/app/openLens";
 import type { Machine, Pane, Session, Tab, WorkingSubagent } from "./api";
-import type { DialogKind } from "./questions";
+import type { Asked, DialogKind } from "./questions";
 import type { AgentRow, Display } from "./radar";
 import { entries, entryItems, stoppedOnLimit } from "./workspaces";
 import type { RadarPrefs } from "./radar";
@@ -226,6 +226,19 @@ export function opensWords(pref: OpenLens): string {
 export function askWords(p: Pane, asked: string | undefined): string {
   if (p.radar?.state === "blocked") return asked || t("waiting for your answer");
   return p.radar?.alert || t("waiting for your answer");
+}
+
+// InboxAsk is what a Needs-you row says under its agent: why it waits, the dialog's head beside that when the dialog
+// names a command, and what it asks — the command itself, drawn as code, or the ask in words
+export type InboxAsk = { reason: Reason; head: string; ask: string; code: boolean };
+
+// inboxAsk says what one waiting row asks: a hidden folder's row never reads the dialog, a blocked agent's command
+// comes from the dialog's own words, else the watchdog's note or what the screen says
+export function inboxAsk(p: Pane, asked: Asked | undefined, hidden: boolean): InboxAsk {
+  if (hidden) return { reason: "unknown", head: "", ask: t("waiting for your answer"), code: false };
+  const reason = reasonOf(p, asked?.kind);
+  if (p.radar?.state === "blocked" && asked?.command) return { reason, head: asked.head, ask: asked.command, code: true };
+  return { reason, head: "", ask: askWords(p, asked?.line), code: false };
 }
 
 // syncWords is the selected card's distance from its upstream, "↑2 ↓1", the zeros left out; "" when level or unknown

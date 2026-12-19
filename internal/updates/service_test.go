@@ -67,7 +67,29 @@ func TestRestartPlanNamesThePanesItMeans(t *testing.T) {
 	if plans := restartPlans(snap); len(plans) != 2 || plans[0].What != "restart-claude" || plans[1].What != "restart-codex" {
 		t.Fatalf("plans: %+v", plans)
 	}
-	if restartNote(snap, restart.Kinds("agents")) == "" || restartNote(snap, nil) != "" {
-		t.Fatal("restart note")
+}
+
+// OpenCode is an agent the updates carry, but not one remuda restarts chats of: no restart row, no booked chat.
+func TestOpenCodeIsUpdatedButItsChatsAreNotRestarted(t *testing.T) {
+	snap := &coreapi.Snapshot{Panes: []coreapi.PaneInfo{
+		{PaneID: "w1:p1", Agent: "opencode", AgentStatus: coreapi.StatusIdle, AgentSession: &coreapi.AgentSession{Kind: "id", Value: "abc"}},
+	}}
+	if u, n := restartPlan("opencode", snap); n != 0 || u.What != "" || u.Title != "" {
+		t.Fatalf("an OpenCode restart offered: %d %+v", n, u)
+	}
+	if plans := restartPlans(snap); len(plans) != 0 {
+		t.Fatalf("restart plans: %+v", plans)
+	}
+	report := &health.Report{Claude: "2.1.300", ClaudeVia: "native", Opencode: "2.6.3", OpencodeVia: "native"}
+	u, err := Plan("agents", report)
+	if err != nil || !strings.Contains(u.Command, "opencode upgrade") {
+		t.Fatalf("Update every agent: %q %v", u.Command, err)
+	}
+	// restart.Kinds says what a `restart-<kind>` row may name: opencode is an update, not a restart
+	if restart.Kinds("opencode") != nil {
+		t.Fatal("restart-opencode is a kind the restarter would try")
+	}
+	if !strings.Contains(strings.Join(restart.Kinds("agents"), ","), "opencode") {
+		t.Fatal("the agents' catalogue lacks opencode")
 	}
 }

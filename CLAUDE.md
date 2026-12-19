@@ -124,19 +124,27 @@ The folders, in the order this file lists them; what lives in each and why is in
   remote) for the page to poll (`GET /api/jobs/{id}`) and publishes
   `events.JobDone`, on which the vitals are re-read; `updates.Plan(what,
   report)` is the update command for
-  each agent of `health.Agents` (brew, npm or the agent's own updater, by
+  each agent of `health.Agents` (Claude Code, Codex, Gemini CLI, Kimi Code
+  and OpenCode; brew, npm or the agent's own updater, by
   where the binary lives), or every agent (`restart.Kinds("agents")` is
-  the same catalogue); `GET /api/machines/{id}/updates` lists
+  the same catalogue — but a restart knows the first four only, never
+  OpenCode's chats); `GET /api/machines/{id}/updates` lists
   them (`updates.Service.Available`), `POST …/update {what}` starts one
-  (`Service.Start`); `what=remuda` copies this very binary to a remote of
+  (`Service.Start`) and restarts no chat; `what=remuda` copies this very binary to a remote of
   the same OS/CPU and restarts its service; `what=remuda-release` has the
   machine (the local one too) download the newest GitHub release itself
   (`updates.ReleaseUpdate`). The UI: the
   concern "remuda vX is out" in the ⓘ with a Download & install button,
   the row in Updates, and one toast per version in App.tsx (pref
   `release.seen`) whose button opens the local machine's Updates on it.
-  `features/updates/Updates.tsx` shows the list, the command before "Run", the live log,
-  and the machine's recent jobs. Nothing uses sudo; everything runs as
+  `features/updates/Updates.tsx` shows the list with one "Update…" row
+  opening the machine's picker (`update-everywhere` with `machineId`),
+  the command before "Run", the live log,
+  and the machine's recent jobs; the ⓘ carries every agent out on one
+  line with the same "Update…". `features/updates/EverywhereDialog.tsx`
+  is the picker: a tick per step and per machine, only pending steps
+  across the fleet or every step of one machine. Nothing uses sudo;
+  everything runs as
   the user through the shell remuda already has on the machine.
 
 ## Invariants

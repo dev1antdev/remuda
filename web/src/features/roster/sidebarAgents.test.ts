@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, Pane, Session, Tab } from "./api";
 import { DEFAULT_RADAR } from "./radar";
+import type { Asked } from "./questions";
 import {
   agentKey,
   askWords,
   elbowOf,
   fleetTally,
+  inboxAsk,
   inboxShape,
   livePins,
   opensWords,
@@ -237,6 +239,16 @@ describe("words", () => {
     expect(askWords(pane({ radar: { state: "blocked" } }), "Bash command · rm -rf build")).toBe("Bash command · rm -rf build");
     expect(askWords(pane({ radar: { state: "blocked" } }), undefined)).toBe("waiting for your answer");
     expect(askWords(pane({ radar: { state: "working", alert: "stuck 25 min" } }), undefined)).toBe("stuck 25 min");
+  });
+
+  it("lays out what a Needs-you row says: reason, a known command with its head as code, else the words, never read for a hidden folder", () => {
+    const asked: Asked = { line: "Bash command · go build ./...", kind: "permission", command: "go build ./...", head: "Bash command" };
+    expect(inboxAsk(pane({ radar: { state: "blocked" } }), asked, false)).toEqual({ reason: "permission", head: "Bash command", ask: "go build ./...", code: true });
+    expect(inboxAsk(pane({ radar: { state: "blocked" } }), { ...asked, command: "", head: "" }, false)).toEqual({ reason: "permission", head: "", ask: "Bash command · go build ./...", code: false });
+    expect(inboxAsk(pane({ radar: { state: "blocked" } }), { line: "Which database?", kind: "question", command: "", head: "" }, false)).toEqual({ reason: "question", head: "", ask: "Which database?", code: false });
+    expect(inboxAsk(pane({ radar: { state: "blocked" } }), undefined, false)).toEqual({ reason: "unknown", head: "", ask: "waiting for your answer", code: false });
+    expect(inboxAsk(pane({ radar: { state: "working", alert: "stuck 25 min" } }), undefined, false)).toEqual({ reason: "stuck", head: "", ask: "stuck 25 min", code: false });
+    expect(inboxAsk(pane({ radar: { state: "blocked" } }), asked, true)).toEqual({ reason: "unknown", head: "", ask: "waiting for your answer", code: false });
   });
 
   it("says the distance from the upstream with the zeros left out, nothing when level or unknown", () => {

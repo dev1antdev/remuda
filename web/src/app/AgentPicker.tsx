@@ -1,10 +1,12 @@
-// The compact header's agent picker, where the tab strip rests on a phone: the workspace's name and the words of the
-// pane on screen, and a menu of every tab and split pane of this workspace — picking one opens it — with the actions
-// the strip's + and × carry for the person, never for a viewer.
+// The compact header's agent picker, where the tab strip rests on a phone: two lines — the pane on screen by its logo
+// and words (with the words where the pane differs from another tab, so two similar names stay apart) over the
+// workspace's folder, and the machine before it on a remote one — and a menu of every tab and split pane of this
+// workspace led by that place's full words, each row of it the tab's whole name — picking one opens it — with the
+// actions the strip's + and × carry for the person, never for a viewer.
 
 import { useSharing } from "@/features/roster/useSharing";
 import { folderOf } from "@/features/roster/workspaces";
-import { othersNeedYou, paneWords, pickerRows, STATUS_WORDS, tabFaces } from "@/features/roster/tabs";
+import { othersNeedYou, paneWordParts, pickerRows, STATUS_WORDS, tabFaces } from "@/features/roster/tabs";
 import { basename } from "@/lib/text";
 import { FolderIcon, Icon, Logo, Menu, type MenuItem } from "@/ui";
 import type { Located } from "./current";
@@ -19,8 +21,13 @@ export default function AgentPicker({ current, viewOnly }: { current: Located; v
   const folder = folderOf(session);
   const rows = pickerRows(session.tabs, pane, masked);
   const faceLabel = tabFaces(session.tabs, masked).get(tab.id)?.label ?? String(tab.number);
+  const { head, tail } = paneWordParts(session.tabs, tab, pane, masked);
   const dot = othersNeedYou(session.tabs, pane);
+  const remote = machine.id !== "local" ? `${share.machineLabel(machine)} ›` : "";
+  const folderName = masked ? share.folderName(machine.id, folder, session.name) : session.name;
+  const place = [remote, folderName].filter(Boolean).join(" ");
   const items: MenuItem[] = [
+    { heading: place },
     ...rows.map(
       (r): MenuItem => ({
         label: r.label,
@@ -50,21 +57,22 @@ export default function AgentPicker({ current, viewOnly }: { current: Located; v
       items={items}
       trigger={
         <button type="button" className={`btn ghost agent-picker${dot ? " has-news" : ""}`}>
-          {machine.id !== "local" && <span className="title-machine">{share.machineLabel(machine)} ›</span>}
-          {masked ? (
-            <>
-              <FolderIcon name={share.folderName(machine.id, folder, session.name)} />
-              <span className="title-name">{share.folderName(machine.id, folder, session.name)}</span>
-            </>
-          ) : (
-            <>
-              <FolderIcon icon={session.icon} name={basename(folder) || session.name} />
-              <span className="title-name">{session.name}</span>
-            </>
-          )}
-          <span className="title-sep" aria-hidden="true">/</span>
-          {pane.agent ? <Logo agent={pane.agent} /> : <Icon name="terminal" size={14} />}
-          <span className="title-agent">{paneWords(session.tabs, tab, pane, masked)}</span>
+          <span className="picker-target">
+            {pane.agent ? <Logo agent={pane.agent} /> : <Icon name="terminal" size={14} />}
+            <span className="title-agent">
+              <span className="title-agent-head">{head}</span>
+              {tail !== "" && <span className="title-agent-tail">{tail}</span>}
+            </span>
+          </span>
+          <span className="picker-place">
+            {remote !== "" && <span className="title-machine">{remote}</span>}
+            {masked ? (
+              <FolderIcon name={share.folderName(machine.id, folder, session.name)} size={12} />
+            ) : (
+              <FolderIcon icon={session.icon} name={basename(folder) || session.name} size={12} />
+            )}
+            <span className="title-name">{folderName}</span>
+          </span>
           {dot && <span className="sr-only">{t("another tab needs you")}</span>}
           <Icon name="chevron-down" size={12} />
         </button>

@@ -174,9 +174,10 @@ export function progressOf(session: Session, paneId: string | undefined): Progre
   return session.progress?.find((p) => p.pane === paneId && !p.outdated);
 }
 
-// cardWords is a card's second line beside its branch, now that a line per agent names each: what the agent the card
-// speaks for needs, is doing or said — a watchdog note, a question, a plan limit, its progress line while it works or
-// its last answer once finished; an outdated progress line is never said here
+// cardWords is a card's second line beside its branch, now that a line per agent names each and Needs you says what it
+// waits on: what the agent the card speaks for is doing or said — a plan limit, its progress line while it works or
+// its last answer once finished; an outdated progress line is never said here, and a question or a watchdog note is
+// the agent's own line and Needs you
 export function cardWords(item: WorkspaceItem): string {
   if (item.session.creating) return stepWords(item.session.creating);
   const lead = item.lead;
@@ -185,8 +186,7 @@ export function cardWords(item: WorkspaceItem): string {
     return tabs > 1 ? tn(tabs, "{n} tab", "{n} tabs") : t("terminal");
   }
   const radar = lead?.pane.radar;
-  if (radar?.alert) return radar.alert;
-  if (radar?.state === "blocked") return t("waiting for your answer");
+  if (radar?.alert || radar?.state === "blocked") return "";
   if (limited(lead)) return lead?.pane.limit?.continue_at ? t("stopped on its plan limit · continues after the reset") : t("stopped on its plan limit");
   const progress = progressOf(item.session, lead?.pane.id);
   if (radar?.state === "working") return progress?.text ?? "";

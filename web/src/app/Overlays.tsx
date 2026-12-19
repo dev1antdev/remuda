@@ -104,7 +104,7 @@ export default function Overlays() {
     <>
       {panel === "palette" && <CommandPalette />}
       {panel === "release" && host && <UpdatesDialog machine={host} what="remuda-release" onClose={actions.closePanel} />}
-      {dialog?.kind === "update-everywhere" && <EverywhereDialog onClose={actions.closeDialog} />}
+      {dialog?.kind === "update-everywhere" && <EverywhereDialog machineId={dialog.machineId} onClose={actions.closeDialog} />}
       {dialog?.kind === "fleet-setup" && <FleetDialog onClose={actions.closeDialog} />}
       {panel === "alerts" && !viewOnly && <AlertsPanel onClose={actions.closePanel} />}
       {panel === "activity" && <Activity onClose={actions.closePanel} />}

@@ -61,6 +61,13 @@ export const server: Dictionary = {
   "One step after another, each as its command says; a step that fails leaves the rest to run. The page's own remuda goes last: it restarts once its step ends.":
     "Шаг за шагом, каждый — как написано в его команде; неудачный шаг не останавливает остальные. remuda этой страницы — последним: он перезапустится, когда его шаг закончится.",
   "Close (it keeps running)": "Закрыть (продолжит работать)",
-  "Run all {n}": "Запустить все: {n}",
+  "Update on {machine}": "Обновить на {machine}",
+  "Update…": "Обновить…",
+  "Pick what to update on {machine}": "Выбрать, что обновить на {machine}",
+  "Run {n}": "Запустить: {n}",
+  "Command": "Команда",
+  "no newer version known": "новее версии не известно",
+  "Nothing remuda can update on {machine}.": "На {machine} remuda нечего обновлять.",
+  "OpenCode": "OpenCode",
   "remuda here is restarting onto its new version; the page offers a reload once it answers.": "remuda здесь перезапускается на новую версию; страница предложит перезагрузку, когда он ответит.",
 };

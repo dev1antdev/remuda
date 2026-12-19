@@ -32,6 +32,8 @@ type Report struct {
 	GeminiVia   string    `json:"gemini_via,omitempty"`
 	Kimi        string    `json:"kimi,omitempty"`
 	KimiVia     string    `json:"kimi_via,omitempty"`
+	Opencode    string    `json:"opencode,omitempty"`
+	OpencodeVia string    `json:"opencode_via,omitempty"`
 	Arch        string    `json:"arch,omitempty"` // arm64 | amd64
 	Remuda      string    `json:"remuda,omitempty"`
 	CodeServer  string    `json:"code_server,omitempty"`  // the release under ~/.local/opt/code-server, as the installer links it
@@ -62,17 +64,18 @@ type Report struct {
 
 // Latest is what the world offers right now.
 type Latest struct {
-	At     time.Time `json:"at"`
-	Claude string    `json:"claude,omitempty"`
-	Codex  string    `json:"codex,omitempty"`
-	Gemini string    `json:"gemini,omitempty"`
-	Kimi   string    `json:"kimi,omitempty"`
-	Remuda string    `json:"remuda,omitempty"`
-	Code   string    `json:"code,omitempty"` // the code-server this remuda installs (PinnedCode), not a check
+	At       time.Time `json:"at"`
+	Claude   string    `json:"claude,omitempty"`
+	Codex    string    `json:"codex,omitempty"`
+	Gemini   string    `json:"gemini,omitempty"`
+	Kimi     string    `json:"kimi,omitempty"`
+	Opencode string    `json:"opencode,omitempty"`
+	Remuda   string    `json:"remuda,omitempty"`
+	Code     string    `json:"code,omitempty"` // the code-server this remuda installs (PinnedCode), not a check
 }
 
 // Agents are the coding agents whose versions the vitals read, in the order every list of them keeps.
-var Agents = []string{"claude", "codex", "gemini", "kimi"}
+var Agents = []string{"claude", "codex", "gemini", "kimi", "opencode"}
 
 // PinnedCode is the code-server release this remuda's installer carries; the app sets it from internal/setup.
 var PinnedCode string
@@ -220,7 +223,7 @@ func Script() string {
 	return script.PATH + `
 LC_ALL=C; export LC_ALL
 if command -v sw_vers >/dev/null 2>&1; then echo "os=macOS $(sw_vers -productVersion 2>/dev/null)"; else echo "os=$(uname -s) $(uname -r)"; fi
-for a in claude codex gemini kimi; do c=$(command -v "$a" 2>/dev/null); if [ -n "$c" ]; then echo "$a=$("$a" --version 2>/dev/null | head -1)"; echo "${a}_path=$(readlink "$c" 2>/dev/null || printf %s "$c")"; fi; done
+for a in claude codex gemini kimi opencode; do c=$(command -v "$a" 2>/dev/null); if [ -n "$c" ]; then echo "$a=$("$a" --version 2>/dev/null | head -1)"; echo "${a}_path=$(readlink "$c" 2>/dev/null || printf %s "$c")"; fi; done
 echo "arch=$(uname -m)"
 echo "cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null)"
 r="$HOME/.local/bin/remuda"; [ -x "$r" ] || r="$r.exe"; if [ -x "$r" ]; then echo "remuda=$("$r" -version 2>/dev/null)"; fi
@@ -274,6 +277,10 @@ func Parse(out string) Report {
 			r.Kimi = semver.FindString(v)
 		case "kimi_path":
 			r.KimiVia = installedVia(v)
+		case "opencode":
+			r.Opencode = semver.FindString(v)
+		case "opencode_path":
+			r.OpencodeVia = installedVia(v)
 		case "arch":
 			switch v {
 			case "arm64", "aarch64":
@@ -325,7 +332,7 @@ func installedVia(path string) string {
 		return "npm"
 	case strings.Contains(path, "/homebrew/") || strings.Contains(path, "/Cellar/"):
 		return "brew"
-	case strings.Contains(path, "/.local/bin/") || strings.Contains(path, "/.local/share/claude/") || strings.Contains(path, "/.kimi-code/"):
+	case strings.Contains(path, "/.local/bin/") || strings.Contains(path, "/.local/share/claude/") || strings.Contains(path, "/.kimi-code/") || strings.Contains(path, "/.opencode/"):
 		return "native"
 	}
 	return ""
@@ -354,7 +361,7 @@ func (c *Collector) fetchLatest() {
 	for _, a := range []struct {
 		pkg string
 		dst *string
-	}{{"@openai/codex", &l.Codex}, {"@google/gemini-cli", &l.Gemini}, {"@moonshot-ai/kimi-code", &l.Kimi}} {
+	}{{"@openai/codex", &l.Codex}, {"@google/gemini-cli", &l.Gemini}, {"@moonshot-ai/kimi-code", &l.Kimi}, {"@opencode/cli", &l.Opencode}} {
 		if v, err := fetchJSON(ctx, "https://registry.npmjs.org/"+a.pkg+"/latest", "version"); err == nil {
 			*a.dst = semver.FindString(v)
 		} else {
@@ -379,6 +386,9 @@ func (c *Collector) fetchLatest() {
 	}
 	if l.Kimi == "" {
 		l.Kimi = c.latest.Kimi
+	}
+	if l.Opencode == "" {
+		l.Opencode = c.latest.Opencode
 	}
 	if l.Remuda == "" {
 		l.Remuda = c.latest.Remuda
@@ -460,6 +470,8 @@ func (r *Report) Agent(kind string) (version, via string) {
 		return r.Gemini, r.GeminiVia
 	case "kimi":
 		return r.Kimi, r.KimiVia
+	case "opencode":
+		return r.Opencode, r.OpencodeVia
 	}
 	return "", ""
 }
@@ -475,11 +487,13 @@ func (l Latest) Agent(kind string) string {
 		return l.Gemini
 	case "kimi":
 		return l.Kimi
+	case "opencode":
+		return l.Opencode
 	}
 	return ""
 }
 
-// Has says whether a version was read for that agent on the machine: claude, codex, gemini or kimi, and no other.
+// Has says whether a version was read for that agent on the machine: claude, codex, gemini, kimi or opencode, and no other.
 func (r *Report) Has(agent string) bool {
 	version, _ := r.Agent(agent)
 	return version != ""

@@ -678,6 +678,8 @@
   --ctp-on-accent: var(--ctp-on-peach);
   --ctp-accent-ink: var(--ctp-peach-ink);
   --ctp-on-amber: var(--ctp-on-yellow);
+  /* the share of the row's colour the changed words' mark is filled with (lib/legible.ts lifts the words over it) */
+  --ctp-diff-mark: 28%;
 }
 
 /* what every light theme derives (app/theme.ts puts data-theme="light" beside its flavour): white fields and overlays,
@@ -692,6 +694,8 @@
   --ctp-shadow-ink-soft: color-mix(in srgb, var(--ctp-text) 10%, transparent);
   --ctp-shadow-ink-deep: color-mix(in srgb, var(--ctp-text) 18%, transparent);
   --ctp-sheen: rgba(255, 255, 255, 0.6);
+  /* a light theme's mark keeps half the row's colour (lib/legible.ts lifts the words over it) */
+  --ctp-diff-mark: 50%;
   color-scheme: light;
 }
 
@@ -2695,7 +2699,7 @@ body.is-resizing iframe {
   min-width: 0;
   min-height: 1.35em;
   padding-left: 0;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   font-size: var(--fs-12);
   line-height: 1.35;
   white-space: nowrap;
@@ -2740,7 +2744,8 @@ body.is-resizing iframe {
   color: var(--fg-faint);
 }
 
-/* the workspace's menu takes the age's place under the pointer */
+/* the workspace's menu takes the age's place under the pointer; a card with no age keeps its room, unseen, so the
+   name beside it never gives way or comes back as the pointer crosses */
 .ws-main .ws-menu-btn {
   display: none;
   width: 20px;
@@ -2748,10 +2753,16 @@ body.is-resizing iframe {
   margin: -2px -2px -2px 0;
 }
 
+.ws-main:where(:not(:has(> .ws-line > .ws-age))) .ws-menu-btn {
+  display: inline-grid;
+  visibility: hidden;
+}
+
 /* an open menu keeps its button where it is: the menu hangs from it */
 .ws-main:hover .ws-menu-btn,
 .ws-main:focus-within .ws-menu-btn,
 .ws-main .ws-menu-btn[aria-expanded="true"] {
+  visibility: visible;
   display: inline-grid;
 }
 
@@ -2783,13 +2794,19 @@ body.is-resizing iframe {
 
 /* ---- the card's badges and its hover card, after Orca (CardBadges.tsx, CardDetails.tsx) ---- */
 
-/* the right end of the second line: the note, a plug while ports listen, the pull request; the words before them give way */
+/* the right end of the second line: the unreviewed-files count and the context chip, the note, a plug while ports
+   listen, the pull request; the words before them give way */
 .ws-tail {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
   margin-left: auto;
+}
+
+.ws-tail .ws-badge,
+.ws-tail .radar-ctx {
+  margin-left: 0;
 }
 
 /* a line with badges at its right gives the room first from its words, then from the Jira chip, whose status words go
@@ -3272,7 +3289,7 @@ body.is-resizing iframe {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   font-size: var(--fs-11);
 }
 
@@ -3536,10 +3553,9 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
-/* a state wears its colour on the mark, and on the words where they say why it needs you: an open question waits in
-   amber, a watchdog note or a plan-limit stop blocks in red */
+/* a state wears its colour on the mark: an open question waits in amber, a watchdog note or a plan-limit stop blocks
+   in red */
 .ws-item.is-blocked > .ws-main .radar-mark,
-.ws-item.is-blocked > .ws-main .ws-words,
 .radar-mark.blocked {
   color: var(--amber-ink);
 }
@@ -3571,8 +3587,7 @@ body.is-resizing iframe {
   color: var(--ctp-lavender);
 }
 
-.ws-item.is-alert > .ws-main .radar-mark,
-.ws-item.is-alert > .ws-main .ws-words {
+.ws-item.is-alert > .ws-main .radar-mark {
   color: var(--red-ink);
 }
 
@@ -3654,9 +3669,12 @@ body.is-resizing iframe {
   background: color-mix(in srgb, var(--amber) 9%, transparent);
 }
 
+/* a waiting row is three lines: where and when, the mark with its reason in words, and what it asks on its own line
+   at the full width of the text column (a known command in code type); under the pointer the row clears the block to
+   the sidebar's own surface, --bg-raised, on which every ink of the row reads at 4.5:1 in every theme */
 .inbox-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-height: 40px;
   padding: 3px 6px;
@@ -3666,7 +3684,7 @@ body.is-resizing iframe {
 }
 
 .inbox-row:hover {
-  background: var(--bg-hover);
+  background: var(--bg-raised);
 }
 
 .inbox-row.on {
@@ -3706,8 +3724,40 @@ body.is-resizing iframe {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   font-size: var(--fs-11);
+}
+
+.inbox-where .ws-age {
+  margin-left: auto;
+}
+
+.inbox-why {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--amber-ink);
+  font-size: var(--fs-12);
+  line-height: 1.35;
+}
+
+.inbox-reason {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.inbox-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+
+.inbox-head::before {
+  content: "·";
+  margin-right: var(--sp-4);
 }
 
 .inbox-ask {
@@ -3718,15 +3768,21 @@ body.is-resizing iframe {
   line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  color: var(--amber-ink);
+  color: var(--fg);
   font-size: var(--fs-12);
+  line-height: 1.35;
 }
 
-.inbox-reason {
-  font-weight: 600;
+/* a command the dialog names is drawn as code: readable at the code size, with nothing around it */
+.inbox-ask.is-command {
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+  background: none;
+  padding: 0;
+  border: 0;
 }
 
-.inbox-row.is-note .inbox-ask {
+.inbox-row.is-note .inbox-why {
   color: var(--red-ink);
 }
 
@@ -6057,6 +6113,8 @@ ul.pick-list {
   padding-left: 14px;
 }
 
+/* the tinted code rows and their tokens are lifted by lib/legible.ts (its code rows: add, del, secret, hit, is-added,
+   is-changed); the fills here are what it models */
 .fv-diff .add {
   background: var(--green-soft);
   color: var(--green);
@@ -6072,8 +6130,9 @@ ul.pick-list {
   margin-top: 8px;
 }
 
+/* git's note in the source column ("\ No newline at end of file") reads as the dim text */
 .fv-diff .meta {
-  color: var(--fg-faint);
+  color: var(--fg-dim);
 }
 
 /* the File tab's changed lines: a bar at the row's edge, the old lines shown in place */
@@ -6769,6 +6828,32 @@ ul.pick-list {
 .review.is-narrow .review-detail {
   gap: var(--sp-4);
   padding-top: var(--sp-4);
+}
+
+/* a short lens (useNarrow: under SHORT_BELOW of its own height, a phone on its side) is one column that scrolls as
+   one — the head, the risk strip, the file's head and diff, the foot — nothing held in place */
+.review.is-short {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.review.is-short > * {
+  flex: 0 0 auto;
+}
+
+.review.is-short .review-split,
+.review.is-short .review-main,
+.review.is-short .review-risks,
+.review.is-short .review-detail {
+  min-height: auto;
+}
+
+.review.is-short .review-risks,
+.review.is-short .review-detail {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
 }
 
 .review-risk-panel {
@@ -7661,7 +7746,8 @@ ul.pick-list {
 }
 
 /* on the compact layout the pill stands beside the lens switch alone: the marker keeps its room while nothing calls
-   for it, so the row never moves when a limit crosses 80 % */
+   for it, and the figure keeps the room of "100 %" while the room lasts, so neither the row nor a lens moves when a
+   warning crosses 80 % or a context value changes (REM-55, REM-67) */
 @media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
   .usage-pill-mark.is-empty {
     display: inline-flex;
@@ -7669,6 +7755,21 @@ ul.pick-list {
     height: 14px;
     overflow: hidden;
     visibility: hidden;
+  }
+
+  .usage-pill-num {
+    display: inline-grid;
+    justify-items: end;
+  }
+
+  .usage-pill-num::before {
+    content: "100%";
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+
+  .usage-pill-num > .usage-pill-ctx {
+    grid-area: 1 / 1;
   }
 }
 
@@ -9006,37 +9107,111 @@ button.usage-row:hover {
     flex: 1 1 0;
   }
 
-  /* the agent picker stands where the title was: the workspace's name and the pane's words, a menu of the workspace's
-     tabs behind it; the name gives way first, the pane's words keep their room (REM-44) */
+  /* the agent picker stands where the title was: two lines — the pane on screen by its logo and words, then the
+     workspace's folder (the machine before it on a remote one) — with a menu of the workspace's tabs behind it led
+     by that place; the words keep the top line to themselves and, where another tab shares their beginning, the head
+     gives way before the ending that tells them apart (REM-67) */
   .agent-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: center;
+    column-gap: 6px;
+    row-gap: 0;
     flex: 1 1 auto;
     min-width: 0;
     height: auto;
     min-height: var(--ctl);
-    justify-content: flex-start;
-    gap: 6px;
     padding: 0 var(--sp-4);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
+    text-align: start;
     position: relative;
   }
 
-  .agent-picker .title-machine {
-    flex-shrink: 1;
+  .picker-target,
+  .picker-place {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
     min-width: 0;
+    line-height: 1.25;
+  }
+
+  .picker-target {
+    grid-row: 1;
+    gap: 6px;
+    font-size: var(--fs-15);
+    font-weight: 500;
+    color: var(--fg);
+  }
+
+  .picker-place {
+    grid-row: 2;
+    gap: 4px;
+    font-size: var(--fs-meta);
+    font-weight: 500;
+    color: var(--fg-dim);
+  }
+
+  .picker-target > svg {
+    flex-shrink: 0;
+  }
+
+  .agent-picker .folder-icon {
+    margin-right: 0;
+  }
+
+  /* the project gives way before the machine's name, and the machine only when its own name is too long */
+  .agent-picker .title-machine {
+    flex: 0 0.01 auto;
+    min-width: 0;
+    margin-right: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .agent-picker > svg:last-child,
-  .agent-picker .radar-logo {
+  .agent-picker .title-name {
+    flex: 0 1000 auto;
+  }
+
+  /* the pane's words on the top line: the head is what another face shares and gives way first, the tail the words
+     that differ and stay whole while the row has room */
+  .agent-picker .title-agent {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-left: 0;
+    overflow: hidden;
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .agent-picker .title-agent-head {
+    flex: 0 1000 auto;
+    min-width: 1.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+
+  .agent-picker .title-agent-tail {
+    flex: 0 1 auto;
+    min-width: 1em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agent-picker > svg:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     flex-shrink: 0;
   }
 
-  .title-sep {
+  .agent-picker .radar-logo {
     flex-shrink: 0;
-    color: var(--fg-faint);
   }
 
   /* another pane of the workspace waits on the person: the dot the bell carries at rest */
@@ -9059,6 +9234,7 @@ button.usage-row:hover {
 
   .lens-switch {
     flex: 1;
+    min-width: 0;
     margin: 0;
   }
 
@@ -9066,10 +9242,24 @@ button.usage-row:hover {
     flex: 1;
   }
 
+  /* the four lenses share the row beside the pill down to a lens's least width; Chat and Git never give up a word,
+     a longer label gives way with an ellipsis only when the row runs out of room (REM-67) */
   .lens-switch > button {
-    min-width: 0;
+    min-width: var(--ctl-tap-min);
     flex: 1 1 auto;
     padding: 0 8px;
+  }
+
+  .topbar .lens-switch > button[data-lens="chat"],
+  .topbar .lens-switch > button[data-lens="git"] {
+    flex-shrink: 0;
+  }
+
+  .topbar .lens-word {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .sidebar {
@@ -10151,18 +10341,17 @@ body:has(.status-bar) .toasts {
 
 /* ---- the Git lens: a checkout's history as a graph, after git-graph (features/git) ---- */
 
-/* a phone's header holds four lenses beside the usage pill: the pill keeps its number and its tone, the buttons a little
-   less padding, so the row never runs past the screen in a language with long words */
+/* a phone's header holds four lenses beside the usage pill: the pill keeps its number, its per cent sign and its tone,
+   the buttons a little less padding, so the row never runs past the screen in a language with long words */
 @media (max-width: 480px) {
-  /* the pill gives way so the four lenses fit beside it in a long language at the larger text size: the bar, the
-     context's per cent sign and its cost go, and its room tightens */
+  /* the pill gives way so the four lenses fit beside it in a long language at the larger text size: the bar goes and
+     its room tightens; the figure keeps its per cent sign */
   .usage-pill {
     padding: 2px 6px;
     gap: var(--sp-4);
   }
 
-  .usage-pill-bar,
-  .usage-pill-pct {
+  .usage-pill-bar {
     display: none;
   }
 
@@ -10175,23 +10364,28 @@ body:has(.status-bar) .toasts {
   }
 }
 
-/* the narrowest phone: with a long language at the larger text size the pill and the four lenses still fit the row in
-   --fs-meta and tighter padding, so the page never widens and scales itself out (REM-44; the header's own redesign is
-   REM-50) */
+/* the narrowest phone: the pill and the four lenses keep the row in --fs-meta with the dead space reclaimed — the
+   badge's extra gap, the row's gaps and the well's padding, a lens's own padding — so the page never widens and scales
+   itself out; a long lens word takes an ellipsis before anything leaves the row (REM-67) */
 @media (max-width: 384px) {
   .lenses {
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
   }
 
   .lens-switch {
     min-width: 0;
-    padding: 2px;
+    padding: 1px;
+    gap: 1px;
   }
 
   .lens-switch > button {
-    padding: 0 4px;
+    padding: 0 3px;
     font-size: var(--fs-meta);
+  }
+
+  .topbar .lens-badge {
+    margin-left: 0;
   }
 }
 
@@ -12382,15 +12576,16 @@ body:has(.status-bar) .toasts {
   flex: 0 0 96px;
   white-space: nowrap;
 }
+/* the changed words: a share of the row's colour (--ctp-diff-mark, lib/legible.ts lifts the words over it) */
 .fv-mark {
   border-radius: var(--r-xs);
   color: inherit;
 }
 .fv-diff .add .fv-mark {
-  background: var(--green-ring);
+  background: color-mix(in srgb, var(--green) var(--ctp-diff-mark), transparent);
 }
 .fv-diff .del .fv-mark {
-  background: var(--red-ring);
+  background: color-mix(in srgb, var(--red) var(--ctp-diff-mark), transparent);
 }
 .review-diff.columns {
   min-width: 0;
@@ -12929,7 +13124,7 @@ body:has(.status-bar) .toasts {
 /* ---- menus (ui/Menu.tsx): rows with an icon slot, a hint, a shortcut; a checked row carries a tick in the slot ---- */
 .menu {
   min-width: 220px;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 16px));
   max-height: var(--radix-dropdown-menu-content-available-height, 80vh);
   overflow-y: auto;
   padding: var(--sp-4);
@@ -13485,7 +13680,7 @@ body:has(.status-bar) .toasts {
 }
 
 .review-hunk .fv-line.hunk.hunk-foot {
-  color: var(--fg-faint);
+  color: var(--fg-dim);
   margin-top: 0;
 }
 
@@ -14161,63 +14356,65 @@ body:has(.status-bar) .toasts {
   }
 }
 
-/* ---- syntax colours (lib/highlight.ts, drawn by ui/Tokens.tsx): Catppuccin's own mapping through the flavour's palette, so
-   a code fence in the chat and a diff row in the Changes lens wear the same hues in every flavour ---- */
+/* ---- syntax colours (lib/highlight.ts, drawn by ui/Tokens.tsx): Catppuccin's own mapping through the flavour's palette,
+   worn as the code inks of lib/legible.ts (--ctp-<slot>-code, the slot moved toward black or white until it reads at
+   4.5:1 on the base, the mantle and the overlay); the bare slot is the fallback before the injected sheet is on the
+   page ---- */
 .hl-comment {
-  color: var(--ctp-overlay1);
+  color: var(--ctp-overlay1-code, var(--ctp-overlay1));
   font-style: italic;
 }
 
 .hl-string {
-  color: var(--ctp-green);
+  color: var(--ctp-green-code, var(--ctp-green));
 }
 
 .hl-number,
 .hl-constant {
-  color: var(--ctp-peach);
+  color: var(--ctp-peach-code, var(--ctp-peach));
 }
 
 .hl-keyword {
-  color: var(--ctp-mauve);
+  color: var(--ctp-mauve-code, var(--ctp-mauve));
 }
 
 .hl-builtin {
-  color: var(--ctp-red);
+  color: var(--ctp-red-code, var(--ctp-red));
 }
 
 .hl-type {
-  color: var(--ctp-yellow);
+  color: var(--ctp-yellow-code, var(--ctp-yellow));
 }
 
 .hl-function {
-  color: var(--ctp-blue);
+  color: var(--ctp-blue-code, var(--ctp-blue));
 }
 
 .hl-operator {
-  color: var(--ctp-sky);
+  color: var(--ctp-sky-code, var(--ctp-sky));
 }
 
 .hl-punct {
-  color: var(--ctp-overlay2);
+  color: var(--ctp-overlay2-code, var(--ctp-overlay2));
 }
 
 .hl-tag {
-  color: var(--ctp-blue);
+  color: var(--ctp-blue-code, var(--ctp-blue));
 }
 
 .hl-attr {
-  color: var(--ctp-yellow);
+  color: var(--ctp-yellow-code, var(--ctp-yellow));
 }
 
 .hl-key {
-  color: var(--ctp-lavender);
+  color: var(--ctp-lavender-code, var(--ctp-lavender));
 }
 
-/* a diff row's own colour stays on its plain text; the tokens keep their hues over the soft fill */
+/* a diff row's own ink replaces a token's, lifted with the row's tokens by lib/legible.ts (the row's own ink reads at
+   4.5:1, so punctuation wears it whole rather than at a share) */
 .fv-diff .add .hl-punct,
 .fv-diff .del .hl-punct {
   color: inherit;
-  opacity: 0.75;
 }
 
 /* ---- text size and density (lib/look.ts; app/theme.ts puts data-text and data-density on the root): the type scale's

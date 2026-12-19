@@ -1,9 +1,10 @@
 package updates
 
-// Update everywhere: every update a connected machine has pending — the agents, code-server, remuda-core, a newer
-// release of remuda — listed as steps whose commands are shown before Run, then run one after another here, each
-// waiting for the job before it, the page's own host last, since its remuda restarts once its job ends. A step is run
-// only as it was shown: the plan is read again at Run and a step that moved is a StaleError, nothing started.
+// Update everywhere: every update a connected machine can take — the agents, code-server, remuda-core, a newer
+// release of remuda — listed as steps whose commands are shown before Run, each marked pending when something newer
+// is known; the steps chosen are run one after another here, each waiting for the job before it, the page's own host
+// last, since its remuda restarts once its job ends. A step is run only as it was shown: the plan is read again at
+// Run and a step that moved is a StaleError, nothing started.
 
 import (
 	"crypto/rand"
@@ -18,13 +19,14 @@ import (
 	"github.com/dev1antdev/remuda/internal/machines"
 )
 
-// Step is one update of the run: the machine, what, its title and the command shown.
+// Step is one update of the run: the machine, what, its title the command shown, and whether something newer is known.
 type Step struct {
 	Machine string `json:"machine"`
 	Label   string `json:"label"` // the machine's name, as the page shows it
 	What    string `json:"what"`
 	Title   string `json:"title"`
 	Command string `json:"command"`
+	Pending bool   `json:"pending"` // something newer is known now: ticked where the person picks the steps
 }
 
 // StepRun is a step as the run stands: waiting, running, ok, failed, or skipped when its machine went away.
@@ -74,7 +76,8 @@ func pendingUpdate(what string, r *health.Report, l health.Latest) bool {
 	return false
 }
 
-// machineSteps are the machine's pending updates in everywhereOrder.
+// machineSteps are every update the machine offers a run in everywhereOrder, each marked pending when something newer
+// is known.
 func (s *Service) machineSteps(mc *machines.Machine) []Step {
 	report := s.Health.Report(mc.ID())
 	if report == nil {
@@ -89,16 +92,22 @@ func (s *Service) machineSteps(mc *machines.Machine) []Step {
 	if mc.Local() {
 		order = everywhereOrder
 	}
+	return stepsOf(mc, order, offered, report, latest)
+}
+
+// stepsOf are the machine's offered updates in the order given, each marked pending when something newer is known.
+func stepsOf(mc *machines.Machine, order []string, offered map[string]Update, report *health.Report, latest health.Latest) []Step {
 	var steps []Step
 	for _, what := range order {
-		if u, ok := offered[what]; ok && pendingUpdate(what, report, latest) {
-			steps = append(steps, Step{Machine: mc.ID(), Label: mc.Label(), What: u.What, Title: u.Title, Command: u.Command})
+		if u, ok := offered[what]; ok {
+			steps = append(steps, Step{Machine: mc.ID(), Label: mc.Label(), What: u.What, Title: u.Title, Command: u.Command, Pending: pendingUpdate(what, report, latest)})
 		}
 	}
 	return steps
 }
 
-// EverywherePlan is every connected machine's pending updates, the page's own host last.
+// EverywherePlan is every update each connected machine can take, marked pending when something newer is known, the
+// page's own host last.
 func (s *Service) EverywherePlan() []Step {
 	var steps, host []Step
 	for _, mc := range s.Machines.All() {
@@ -257,22 +266,38 @@ func (s *Service) runBatch(batch *Batch) {
 	s.runs.mu.Unlock()
 }
 
-// stillPending says why a step shown at Run is not to run now — an earlier step of the run already saw to it, or its
-// command moved: a skip, not a failure; nil when it stands as it was shown
+// skipReason says why a step shown at Run is not to run now: its command moved, or an earlier step of the run already
+// saw to it — a skip, not a failure; "" when it stands as it was shown. A step picked by hand while nothing newer was
+// known is never skipped for lacking one; a step that was pending when shown is, once nothing newer is left.
+func skipReason(shown, now Step, found bool) string {
+	switch {
+	case !found:
+		return "nothing left to do: up to date now"
+	case now.Command != shown.Command:
+		return "its command changed since it was shown; look again"
+	case shown.Pending && !now.Pending:
+		return "nothing left to do: up to date now"
+	}
+	return ""
+}
+
+// stillPending says why a step shown at Run is not to run now: a skip, not a failure; nil when it stands as it was shown
 func (s *Service) stillPending(mc *machines.Machine, step Step) error {
 	// the step before this one changed what the machine has: ask it again, or the next step is decided on the probe
 	// the batch started with
 	s.Health.Refresh(mc)
-	for _, now := range s.machineSteps(mc) {
-		if now.What != step.What {
-			continue
+	var now Step
+	found := false
+	for _, st := range s.machineSteps(mc) {
+		if st.What == step.What {
+			now, found = st, true
+			break
 		}
-		if now.Command != step.Command {
-			return fmt.Errorf("its command changed since it was shown; look again")
-		}
-		return nil
 	}
-	return fmt.Errorf("nothing left to do: up to date now")
+	if why := skipReason(step, now, found); why != "" {
+		return errors.New(why)
+	}
+	return nil
 }
 
 // waitJob waits for a job to end: whether it ended, went well, and why not.

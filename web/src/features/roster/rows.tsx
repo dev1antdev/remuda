@@ -1,10 +1,10 @@
-// The rows under a machine, after Orca: every repository a folder — its icon, its name, how its agents stand — that a
-// click folds shut or open, and under it a card per workspace — its name or branch, its age, what its agent needs or
-// said — that opens the agent in one click, with a line per agent under it (AgentLines.tsx). The orders by priority
-// and by ticket prefix draw sections in the folders' place.
+// The rows under a machine, after Orca: every repository a folder — its icon, its name, and folded its agents' counts
+// — that a click folds shut or open, and under it a card per workspace — its name or branch and critical marks on the
+// first line, quieter metadata, the tail and what its agent said on the second — that opens the agent in one click,
+// with a line per agent under it (AgentLines.tsx). The orders by priority and by ticket prefix draw sections in the
+// folders' place.
 
 import type { KeyboardEvent, MouseEvent } from "react";
-import { fillClass } from "@/features/usage/format";
 import { FolderIcon, Icon, Menu, Tip, type MenuItem } from "@/ui";
 import { VENDOR_NAME } from "@/ui/brand";
 import type { Machine } from "./api";
@@ -23,7 +23,7 @@ import { branchShown, cardTarget, cardWords, entries, folderCounts, folderOf, it
 import { folderMenuItems, workspaceMenuItems } from "./WorkspaceMenu";
 import { AgentLines } from "./AgentLines";
 import { CreatingRow } from "./CreatingRow";
-import { HeadSummary, MutedMark, StateMarks } from "./marks";
+import { HeadSummary, MutedMark } from "./marks";
 import { syncTip, syncWords, tallyOf } from "./sidebarAgents";
 import { asleepTip } from "@/features/sleep/sleep";
 import { t, tn } from "@/lib/i18n";
@@ -125,10 +125,12 @@ function FolderView({ machine: m, folder, ...rest }: RowProps & { folder: Folder
             {n.fresh}
           </span>
         )}
-        <span className="machine-summary">
-          {isFolded ? <HeadSummary tally={tally} step={rest.step} /> : <StateMarks working={n.working} blocked={n.blocked} done={n.done} step={rest.step} />}
-          {quiet && isFolded && n.agents > 0 && <span className="machine-count">{n.agents}</span>}
-        </span>
+        {isFolded && (
+          <span className="machine-summary">
+            <HeadSummary tally={tally} step={rest.step} />
+            {quiet && n.agents > 0 && <span className="machine-count">{n.agents}</span>}
+          </span>
+        )}
         {rest.editable && folder.path && (
           <RowMenu className="ws-folder-menu" what={t("Folder actions")} items={() => folderMenuItems(m, folder, { name, masked: hidden })} />
         )}
@@ -201,7 +203,6 @@ function WorkspaceView({ machine: m, item, group, primary, compact, current, pre
   const target = cardTarget(item);
   const open = () => target && onSelect(m.id, target);
   const usage = !several ? pane?.usage : undefined;
-  const fill = usage && usage.window > 0 ? usage.context / usage.window : 0;
   const folder = s.dir || s.worktree?.checkout_path || pane?.cwd || "";
   const state = agent && pane ? `${agent} · ${hidden ? stateWords(d, pane.radar?.last_active, now, pane.radar?.since) : alert || stateWords(d, pane.radar?.last_active, now, pane.radar?.since)}` : "";
   const ownTip = hidden
@@ -222,19 +223,9 @@ function WorkspaceView({ machine: m, item, group, primary, compact, current, pre
         <span className="ws-line">
           {!agents && <span className="radar-mark">{s.asleep ? <Icon name="moon" size={12} /> : "$"}</span>}
           <span className="ws-name">{title}</span>
-          {s.review?.fresh ? (
-            <span className="ws-badge" title={tn(s.review.fresh, "{n} file changed since you last reviewed", "{n} files changed since you last reviewed")}>
-              {s.review.fresh}
-            </span>
-          ) : null}
           {!hidden && <CollisionMark machineId={m.id} session={s} className="ws-collide" compact />}
           <MutedMark session={s} />
-          {fill >= 0.5 && usage && (
-            <span className={`radar-ctx${fillClass(fill)}`} title={t("Context {pct}% full · {model} · ${cost}", { pct: Math.round(100 * fill), model: usage.name, cost: usage.cost.toFixed(2) })}>
-              {Math.round(100 * fill)}%
-            </span>
-          )}
-          <span className="ws-age">{shortAge(since(lead), now)}</span>
+          {item.rows.length === 0 && <span className="ws-age">{shortAge(since(lead), now)}</span>}
           {editable && <RowMenu className="ws-menu-btn" what={t("Workspace actions")} items={() => workspaceMenuItems(m, s, { name: hidden ? share.folderName(m.id, folderOf(s), s.name) : "", masked: hidden })} />}
         </span>
         <span className="ws-sub">
@@ -256,7 +247,7 @@ function WorkspaceView({ machine: m, item, group, primary, compact, current, pre
           )}
           {!hidden && s.jira?.[0] && <IssueChip issue={s.jira[0]} />}
           {words && <span className="ws-words">{words}</span>}
-          <CardBadges machine={m} session={s} name={s.name} details={card.details} editable={!!editable} onDetails={card.ask} />
+          <CardBadges machine={m} session={s} name={s.name} details={card.details} fresh={s.review?.fresh ?? 0} usage={usage} editable={!!editable} onDetails={card.ask} />
         </span>
         {card.node}
       </div>

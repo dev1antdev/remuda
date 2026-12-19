@@ -146,7 +146,7 @@ export default function Sidebar() {
         <span className="sidebar-find-words">{t("Find an agent")}</span>
         {!isTouch && <span className="sidebar-find-key" aria-hidden="true">{isMac ? "⌘K" : "Ctrl+K"}</span>}
       </button>
-      <NeedsYou waiting={waiting} questions={questions} share={share} now={now} selected={selected} />
+      <NeedsYou waiting={waiting} questions={questions} share={share} now={now} selected={selected} several={machines.length > 1} />
       <PinnedAgents pinned={pinnedRows(machines, kept)} share={share} prefs={prefs} step={step} now={now} selected={selected} onSelect={actions.selectPane} pins={kept} onPin={onPin} subFolded={subFolded} onFoldSubs={onFoldSubs} />
       {server && machines.length === 0 && (
         <Empty

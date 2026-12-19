@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { fetchQuestion } from "@/features/chat/api";
 import { documentVisible } from "@/lib/visibility";
-import { QUESTIONS_EVERY, askedOf, dialogKind, questionLine, sameQuestions, type Asked, type Asker } from "./questions";
+import { QUESTIONS_EVERY, askedOf, commandOf, dialogKind, questionLine, sameQuestions, type Asked, type Asker } from "./questions";
 
 export function useQuestions(askers: Asker[]): Map<string, Asked> {
   const [held, setHeld] = useState<Map<string, Asked>>(() => new Map());
@@ -27,7 +27,7 @@ export function useQuestions(askers: Asker[]): Map<string, Asked> {
         try {
           const question = await fetchQuestion(asker.machine, asker.pane);
           const line = questionLine(question);
-          if (line) next.set(asker.key, { line, kind: dialogKind(question!) });
+          if (line) next.set(asker.key, { line, kind: dialogKind(question!), ...commandOf(question) });
         } catch {
           // a pane that cannot be read holds nothing up
         }

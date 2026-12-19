@@ -4,10 +4,11 @@
 // the roster is dressed with agents (Fetch interception, nothing changes on the server) so the cards and the plan limits
 // have something to draw. Each screen is opened the way a person opens it (the palette by its
 // row's id, a click, a key), screenshotted, and checked: the words of the header, notices, code paths, badges,
-// metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, no sideways scroll, every
-// menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content clear of
-// the rail and the header, its landmarks there, no console error. Every failure is collected and named by pass,
-// screen and element; any one fails the run.
+// metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, and so does every text node of
+// the source column — a diff's, a file viewer's or a code fence's, changed words included, strictly, no sideways
+// scroll, every menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content
+// clear of the rail and the header, its landmarks there, no console error. Every failure is collected and named by
+// pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -323,16 +324,16 @@ const CHECKS = `(() => {
   return problems;
 })()`;
 
-// the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
+// the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links;
+// the sidebar's Needs-you rows, pinned place and card metadata, the deliberately dimmed asleep and stale cards aside
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
+  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words, .inbox-workspace, .inbox-machine, .inbox-why, .inbox-ask, .agent-line-where, .ws-item:not(.is-asleep):not(.is-idle_stale) > .ws-main .ws-sub";
 
-// the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
-// background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
-// message carries the tag, its first three classes, the two colours and the theme, never the words themselves
-const READABLE = `(() => {
-  const problems = [], seen = new Set();
-  const flavor = document.documentElement.dataset.flavor || "";
+// the colours of the page as the browser composes them, shared by the two probes below: a colour is [r, g, b, a] in
+// 0–255 and 0–1; over draws a translucent colour over what is behind it, in floating point; background walks an
+// element's ancestors and composites each translucent layer over the first opaque one, or over the body's own colour;
+// a gradient or an image behind gives null
+const PROBE_KIT = `
   const hex = (c) => "#" + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const parse = (value) => {
     const rgb = /^rgba?\\(([^)]+)\\)$/.exec(value);
@@ -398,13 +399,22 @@ const READABLE = `(() => {
     for (let i = layers.length - 1; i >= 0; i--) ground = over(layers[i], ground);
     return ground;
   };
+`;
+
+// the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
+// background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
+// message carries the tag, its first three classes, the two colours and the theme, never the words themselves
+const READABLE = `(() => {
+  const problems = [], seen = new Set();
+  const flavor = document.documentElement.dataset.flavor || "";${PROBE_KIT}
   for (const host of document.querySelectorAll(${JSON.stringify(READABLE_SELECT)})) {
     const worn = getComputedStyle(host).color;
     for (const el of [host, ...host.querySelectorAll("*")]) {
       if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
       // a descendant coloured on its own is another component's word, not this one's
       if (getComputedStyle(el).color !== worn) continue;
-      if (el.closest(":disabled, [aria-disabled='true'], .sr-only, [aria-hidden='true'], svg")) continue;
+      // a state mark (AgentShape) is a shape with an aria-label, not a word: its glyph sits on its own soft fill
+      if (el.closest(":disabled, [aria-disabled='true'], .sr-only, [aria-hidden='true'], svg, .agent-shape")) continue;
       if (typeof el.className === "string" && el.className.split(/\\s+/).some((c) => /^hl-/.test(c))) continue;
       if (!shown(el)) continue;
       const s = getComputedStyle(el);
@@ -432,6 +442,69 @@ const READABLE = `(() => {
   return problems;
 })()`;
 
+// the classes a diff line may wear, in the order the code probe names them
+const CODE_ROW_CLASSES = ["add", "del", "secret", "hit", "is-added", "is-changed", "is-old", "yours", "incoming", "meta", "hunk", "base", "marker"];
+
+// the code probe: every text node of the source column — a diff's or a file viewer's .fv-src, a fence's .md-pre code —
+// reads at 4.5:1 (3:1 when large) on what its ancestors really compose, the changed words' mark included; the layers
+// compose in floating point, as the browser draws them, and the floor is strict; a gradient or an image behind is a
+// problem, never skipped; the message names the syntax role, the row, the two colours and the theme, never a word of
+// the text. readings are the lowest ratio of each role, row and changed flag, for the report
+const CODE = `(() => {
+  const problems = [], seen = new Set(), readings = {};
+  const flavor = document.documentElement.dataset.flavor || "";${PROBE_KIT}
+  const rowClasses = ${JSON.stringify(CODE_ROW_CLASSES)};
+  for (const host of document.querySelectorAll(".fv-src, .md-pre code")) {
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if ((node.textContent ?? "").trim() === "") continue;
+      const el = node.parentElement;
+      if (!el || !shown(el)) continue;
+      let role = "plain";
+      for (let a = el; a; a = a.parentElement) {
+        const kind = [...a.classList].find((c) => /^hl-/.test(c));
+        if (kind) { role = kind; break; }
+        if (a === host) break;
+      }
+      const line = el.closest(".fv-line");
+      const worn = line ? rowClasses.filter((c) => line.classList.contains(c)) : [];
+      const row = line ? (worn.length ? worn.join(".") : "context") : "fence";
+      const changed = !!el.closest(".fv-mark");
+      const s = getComputedStyle(el);
+      const fg = parse(s.color);
+      if (!fg) continue;
+      let opacity = 1;
+      for (let a = el; a && a.nodeType === 1; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity) || 1;
+      fg[3] *= Math.max(0, Math.min(1, opacity));
+      if (fg[3] === 0) continue;
+      const ground = background(el);
+      const label = "code " + role + (changed ? " in a changed word" : "") + " on " + row;
+      if (!ground) {
+        const problem = label + " has no plain colour behind it (an image or a gradient) in " + flavor;
+        if (!seen.has(problem)) {
+          seen.add(problem);
+          problems.push(problem);
+        }
+        continue;
+      }
+      const drawn = over(fg, ground);
+      const ratio = contrast(drawn, ground);
+      const key = role + "|" + row + "|" + changed;
+      if (!readings[key] || ratio < readings[key].ratio) readings[key] = { flavor, role, row, changed, fg: hex(drawn), bg: hex(ground), ratio };
+      const size = parseFloat(s.fontSize);
+      const weight = Number(s.fontWeight) || (s.fontWeight === "bold" ? 700 : 400);
+      const floor = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
+      if (ratio >= floor) continue;
+      const problem = label + " reads at " + ratio.toFixed(3) + ":1 (" + hex(drawn) + " on " + hex(ground) + ") in " + flavor;
+      if (!seen.has(problem)) {
+        seen.add(problem);
+        problems.push(problem);
+      }
+    }
+  }
+  return { problems, readings: Object.values(readings) };
+})()`;
+
 let timelineOn = false;
 let shots = 0;
 // screen opens one screen, waits for its landmarks, checks it, shoots it and closes it again; a failure is noted, never thrown
@@ -445,6 +518,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
     await sleep(settle);
     for (const problem of await evaluate(CHECKS)) failed(problem);
     for (const problem of await evaluate(READABLE)) failed(problem);
+    for (const problem of (await evaluate(CODE)).problems) failed(problem);
     const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
     writeFileSync(`${out}/display/${pass.name}-${String(++shots).padStart(3, "0")}-${name}.jpg`, Buffer.from(shot.result.data, "base64"));
   } catch (error) {
@@ -551,6 +625,9 @@ let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, even
 let DRESS = {};
 // dressFleet adds the away and the two-workspace Pi machines to the browser's roster while the blocked screen runs
 let dressFleet = false;
+// dressCounters raises the repository's and its worktree's unreviewed counts and the repository's upstream distance,
+// for the screen proving a poll that changes counters moves nothing else
+let dressCounters = false;
 // dressNoReview deletes every workspace's review while the Review place's empty state runs
 let dressNoReview = false;
 // dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
@@ -1127,6 +1204,16 @@ const LONG_TABS = {
 };
 let dressBudget = false; // a budget covering every folder, for the usage summary's budget row
 let dressLongTabs = false;
+// REM-67: two long tab names that share a beginning and differ only at their ending, for the phone header's picker; the
+// word of each that differs is TWIN_DIFF's, whole-word case-sensitive
+const TWIN_TABS = {
+  en: ["Draw every screen of the page at two widths", "Draw every screen of the page at three widths"],
+  ru: ["Нарисовать каждый экран страницы в двух ширинах", "Нарисовать каждый экран страницы в трёх ширинах"],
+};
+const TWIN_DIFF = { en: ["two", "three"], ru: ["двух", "трёх"] };
+let dressTwinTabs = false;
+// calmLimits keeps every dressed plan window under 80 %, so the usage pill wears no marker while the usage states run
+let calmLimits = false;
 let fakeMode = "acceptEdits";
 let dressDenied = true;
 
@@ -1328,8 +1415,8 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
     machine.limits = {
       wrapped: true,
       windows: [
-        { agent: "claude", name: "5h", used: 62, resets_at: iso(now + 2 * 3600e3), at: iso(now), forecast: { runs_out_at: iso(now + 70 * 60e3), pace: 32.6 } },
-        { agent: "claude", name: "week", used: 86, resets_at: iso(now + 3 * 86400e3), at: iso(now), forecast: { lasts: true, pace: 0.2 } },
+        { agent: "claude", name: "5h", used: calmLimits ? 38 : 62, resets_at: iso(now + 2 * 3600e3), at: iso(now), forecast: { runs_out_at: iso(now + 70 * 60e3), pace: 32.6 } },
+        { agent: "claude", name: "week", used: calmLimits ? 54 : 86, resets_at: iso(now + 3 * 86400e3), at: iso(now), forecast: { lasts: true, pace: 0.2 } },
         { agent: "codex", name: "week", used: 31, resets_at: iso(now + 5 * 86400e3), at: iso(now) },
       ],
     };
@@ -1340,6 +1427,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       if (session.id === notes?.id) session.asleep = { at: iso(now - 40 * 60e3), agents: 2 }; // put to sleep: its card dims, its menu offers Wake
       if (session.id === app.id) {
         if (dressLongTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
+        if (dressTwinTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: TWIN_TABS[pass.lang][i] });
         session.jira = [{ key: "APP-12", summary: "Draw every screen", status: "In Review", category: "indeterminate", url: "https://example.atlassian.net/browse/APP-12" }];
         session.sync = { ahead: 2, behind: 1 }; // the selected card says how far it stands from its upstream
         // the ports its checkout serves, as the status bar's reading puts them on the roster: a plug on the card, a section of its hover card
@@ -1349,6 +1437,13 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
         ];
       }
       dressCollisions(session);
+      if (dressCounters) {
+        if (session.id === app.id) {
+          session.review = { ...(session.review ?? { changed: 0, fresh: 0 }), changed: 12, fresh: 12 };
+          session.sync = { ahead: 12, behind: 3 };
+        }
+        if (session.id === tree.id) session.review = { ...(session.review ?? { changed: 0, fresh: 0 }), changed: 9, fresh: 9 };
+      }
       if (session.id === app.id) session.ports = portsOfApp(); // the status bar counts them, the sidebar card draws them
       if (session.id === tree.id) session.ports = portsOfTree();
       for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
@@ -1587,6 +1682,12 @@ const DENIED = [
 // dressChat adds DENIED to the lens's answer for the dressed agent pane (a tail, last=N, carries none)
 async function dressChat({ requestId, request, responseStatusCode, responseHeaders = [] }) {
   const url = new URL(request.url);
+  // the fleet's Pi pane is a made-up machine: its chat is answered here, so nothing reaches the server for it
+  if (dressFleet && url.searchParams.get("pane") === "e2e-long-p") {
+    const chat = { session_id: "", sessions: [], turns: [] };
+    await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
+    return;
+  }
   if (viewerChat && url.searchParams.get("pane") === paneA1) {
     // one subagent's Open reads it as a transcript on its own (REM-46)
     const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000003", sessions: [], turns: activityTurns(), subagents: [{ id: "agent-e2e01", tool_id: "toolu_rb_Agent_18.5", description: "Find where the widths are set", kind: "Explore", status: "done", tools: 2, took: 120 }] };
@@ -2502,6 +2603,46 @@ const inView = async (expression, attr, winOnly = false) => {
   viewNote = out.text;
   return out.ok;
 };
+// resizeTo is a phone's viewport shrinking or turning: the lens re-measures on its own, and a lens under SHORT_BELOW
+// of its own height wears .is-short
+const resizeTo = async (w, h) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+  const ready = await until(() => evaluate(`(() => { if (Math.abs(innerWidth - ${w}) > 1 || Math.abs(innerHeight - ${h}) > 1) return false; const l = document.querySelector(${JSON.stringify(LENS)}); if (!l) return false; const r = l.getBoundingClientRect(); return l.classList.contains("is-short") === (r.height > 0 && r.height < 340); })()`), 6);
+  if (!ready) failed(`the lens did not re-measure at ${w} × ${h}`);
+  await sleep(250);
+};
+// pairShown says the picked file's first removed and added lines are whole in the detail's view, below the risk strip
+// and above the draft foot
+const pairShown = async (label) => {
+  const del = await inView(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.del')`, `${label}-del`);
+  check(del, `the first removed line is not wholly inside the detail's view: ${viewNote}`);
+  const add = await inView(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.add')`, `${label}-add`);
+  check(add, `the first added line is not wholly inside the detail's view: ${viewNote}`);
+  const bounds = await evaluate(`(() => {
+    const l = document.querySelector(${JSON.stringify(LENS)});
+    const detail = l?.querySelector(".review-detail");
+    const d = detail?.querySelector(".review-diff .fv-line.del");
+    const a = detail?.querySelector(".review-diff .fv-line.add");
+    const risks = l?.querySelector(".review-risks");
+    const foot = l?.querySelector(".review-draft-bar");
+    if (!d || !a || !risks) return null;
+    const strip = risks.getBoundingClientRect().bottom, floor = foot ? foot.getBoundingClientRect().top : innerHeight;
+    const db = d.getBoundingClientRect(), ab = a.getBoundingClientRect();
+    return { ok: db.top >= strip - 0.5 && db.bottom <= floor + 0.5 && ab.top >= strip - 0.5 && ab.bottom <= floor + 0.5, text: JSON.stringify({ strip: Math.round(strip), foot: Math.round(floor), del: [Math.round(db.top), Math.round(db.bottom)], add: [Math.round(ab.top), Math.round(ab.bottom)] }) };
+  })()`);
+  check(!!bounds?.ok, `the first pair is not between the risk strip and the foot: ${bounds?.text ?? "no pair"}`);
+};
+// secretShown says the possible-secret warning is whole in the window
+const secretShown = async (label) => {
+  const ok = await inView(`document.querySelector('${LENS} .review-secret')`, `${label}-secret`, true);
+  check(ok, `the possible-secret warning is not wholly inside the window: ${viewNote}`);
+};
+// pageStill says the document has not scrolled and overflows neither way
+const pageStill = () => evaluate(`(() => { const doc = document.scrollingElement; return !!doc && doc.scrollTop === 0 && doc.scrollLeft === 0 && doc.scrollWidth <= innerWidth && doc.scrollHeight <= innerHeight; })()`);
+// focusOutside says the focus is not in the detail (a pick leaves it where it was)
+const focusOutside = () => evaluate(`!document.activeElement?.closest?.(".review-detail")`);
+// noToken says the lens never shows the token the fixture's settings file carries
+const noToken = () => evaluate(`!document.querySelector(${JSON.stringify(LENS)})?.innerText.includes(${JSON.stringify(shuffledKey(40))})`);
 // rowTag reads what a file's row says in a tag (opening a narrow lens's picker for the moment, then closing it)
 const rowTag = async (path, cls) => {
   const row = await fileRow(path);
@@ -2511,6 +2652,91 @@ const rowTag = async (path, cls) => {
 };
 // the Viewed count of the foot's progress: 4 is the fixture's whole work
 const viewedWords = (n) => (pass.lang === "ru" ? `Просмотрено ${n} из 4` : `Viewed ${n} of 4`);
+
+// SWEEP_THEMES are the twenty-one flavours the code sweep walks; the page's stylesheet must declare each of them
+const SWEEP_THEMES = {
+  dark: ["frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa", "graphite"],
+  light: ["latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"],
+};
+// SWEEP_SHOTS are the flavours the sweep keeps a screenshot of, in all three views
+const SWEEP_SHOTS = ["graphite", "latte", "frappe", "nord", "tokyo-night", "github-light", "rose-pine-dawn"];
+
+// codeContrastSweep is the browser evidence for the code inks and the lifted rows of lib/legible.ts: the source column
+// of src/app.go — two columns, one column and the file viewer's File tab — measured in every one of the twenty-one
+// themes, the readings written as JSON and the seven named themes shot in all three views. The first desk pass alone
+// runs it; the pass's own prefs and view are put back afterwards
+async function codeContrastSweep() {
+  where = `${pass.name} › code-contrast`;
+  consoleErrors = [];
+  const began = Date.now();
+  try {
+    const declared = await evaluate(`(() => {
+      const ids = new Set();
+      for (const sheet of document.styleSheets) {
+        let rules;
+        try { rules = sheet.cssRules; } catch { continue; }
+        for (const rule of rules) for (const match of (rule.selectorText ?? "").matchAll(/:root\\[data-flavor="([a-z0-9-]+)"\\]/g)) ids.add(match[1]);
+      }
+      return [...ids].sort();
+    })()`);
+    const want = [...SWEEP_THEMES.dark, ...SWEEP_THEMES.light].sort();
+    if (JSON.stringify(declared) !== JSON.stringify(want)) failed(`the stylesheet declares the flavours ${declared.join(", ")}, not ${want.join(", ")}`);
+    const read = `(k) => localStorage.getItem("remuda." + k)`;
+    const before = await evaluate(`(() => { const read = ${read}; return { theme: read("theme"), dark: read("theme.dark"), light: read("theme.light"), split: read("review.split") }; })()`);
+    const restore = (key, raw) =>
+      evaluate(`(() => { if (${JSON.stringify(raw)} === null) localStorage.removeItem("remuda." + ${JSON.stringify(key)}); else localStorage.setItem("remuda." + ${JSON.stringify(key)}, ${JSON.stringify(raw)}); dispatchEvent(new StorageEvent("storage", { key: "remuda." + ${JSON.stringify(key)} })); })()`);
+    const dressed = (flavor) =>
+      until(() => evaluate(`document.documentElement.dataset.flavor === ${JSON.stringify(flavor)} && (document.getElementById("remuda-legible")?.textContent ?? "").includes(${JSON.stringify(`data-flavor="${flavor}"`)})`), 4);
+    const wear = async (flavor) => {
+      const side = SWEEP_THEMES.dark.includes(flavor) ? "dark" : "light";
+      await setPref("theme", side);
+      await setPref(side === "dark" ? "theme.dark" : "theme.light", flavor);
+      if (!(await dressed(flavor))) failed(`${flavor} never dressed the page`);
+      await evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`);
+    };
+    const path = () => evaluate(`document.querySelector(${JSON.stringify(`${LENS} .review-detail-path`)})?.textContent ?? ""`);
+    if (!(await until(() => present(`${LENS} .review-detail .review-diff`), 6))) throw new Error("the Changes lens shows no diff");
+    if (!(await path()).includes("src/app.go")) throw new Error(`the sweep expects src/app.go selected, not ${await path()}`);
+    const report = [];
+    const sweep = async (view, ready) => {
+      if (!(await ready())) failed(`the ${view} view never came up`);
+      for (const ids of Object.values(SWEEP_THEMES)) {
+        for (const flavor of ids) {
+          await wear(flavor);
+          const { problems, readings } = await evaluate(CODE);
+          for (const problem of problems) failed(`${view}: ${problem}`);
+          for (const reading of readings) report.push({ flavor: reading.flavor, view, role: reading.role, row: reading.row, changed: reading.changed, fg: reading.fg, bg: reading.bg, ratio: Math.round(reading.ratio * 1000) / 1000 });
+          if (!SWEEP_SHOTS.includes(flavor)) continue;
+          const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
+          writeFileSync(`${out}/display/${pass.name}-code-${flavor}-${view}.jpg`, Buffer.from(shot.result.data, "base64"));
+        }
+      }
+    };
+    const two = () => until(() => evaluate(`!!document.querySelector('${LENS} .review-detail .review-diff.columns')`), 4);
+    const one = () =>
+      until(() => evaluate(`(() => { const diff = document.querySelector('${LENS} .review-detail .review-diff'); return !!diff && !diff.classList.contains("columns"); })()`), 4);
+    await setPref("review.split", true);
+    await sweep("columns", two);
+    await setPref("review.split", false);
+    await sweep("one-column", one);
+    await tap(`${LENS} .review-detail-head .review-open`);
+    await sweep("file", () => until(() => present(".fv .fv-gutter .fv-line.is-changed"), 6));
+    await key("Escape", "Escape");
+    if (!(await until(async () => !(await present(".fv")), 3))) failed("Esc did not close the file viewer");
+    await restore("review.split", before.split);
+    await restore("theme.dark", before.dark);
+    await restore("theme.light", before.light);
+    await restore("theme", before.theme);
+    const own = pass.look["theme.dark"] ?? pass.look["theme.light"];
+    if (!(await dressed(own))) failed(`the pass's theme ${own} did not come back after the sweep`);
+    writeFileSync(`${out}/display/code-contrast-${pass.name}.json`, JSON.stringify(report, null, 2));
+  } catch (error) {
+    failed(error.message);
+  }
+  for (const error of consoleErrors) failed(`console error: ${error.slice(0, 300)}`);
+  const mine = failures.filter((f) => f.startsWith(where + ":"));
+  say(`${where} (${((Date.now() - began) / 1000).toFixed(1)} s)${mine.length ? ` — FAILED\n${mine.map((f) => `    ${f.slice(where.length + 2)}`).join("\n")}` : ""}`);
+}
 
 // changesScreens draws the lens on every pass: the list and the selected file's diff beside it on a desk, behind the
 // picker on a phone, with the words marked and coloured; the risk strip above the diff; the two columns at a desk;
@@ -2574,10 +2800,140 @@ async function changesScreens() {
       check(addIn, `the first added line is not wholly inside the detail's view: ${viewNote}`);
       const stripIn = await inView(`document.querySelector('${LENS} .review-secret')`, "secret-first", true);
       check(stripIn, `the possible-secret warning is not in the window with the selected file: ${viewNote}`);
+      // REM-66 AC-003: where the pair already stands in view, the pick scrolls nothing
+      check((await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`)) === 0, "the pick scrolled a detail whose first pair is already in view");
     },
     expect: [`${LENS} .review-detail .review-hunk`, `${LENS} .review-secret`],
     close: async () => {},
   });
+  if (pass.phone) {
+    // REM-66 AC-001/002/009/011: a file picked from the list shows its first removed and added lines whole and the
+    // warning in sight at every phone width, with no gesture, no page scroll and no focus moved into the detail
+    for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+      await screen(`changes-first-${w}x${h}`, {
+        open: async () => {
+          await resizeTo(w, h);
+          await pick("docs/notes.md");
+          if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+          await pick("src/app.go");
+          if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+          if (w === 320) check(!(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") ?? true`)), "the 320 × 568 lens wears is-short");
+          await pairShown(`first-${w}`);
+          await secretShown(`first-${w}`);
+          check(await focusOutside(), "the pick put the focus in the detail");
+          check(await pageStill(), "the page scrolled or overflows after the pick");
+          check(await noToken(), "the lens shows the token's value");
+        },
+        expect: [`${LENS} .review-detail .review-hunk`],
+        close: async () => {},
+      });
+    }
+    // REM-66 AC-004/006: picked at 390 × 844, shrinking to 320 × 568 brings the pair in view; once the person scrolls
+    // the detail, a resize leaves their scroll alone
+    await screen("changes-first-resized", {
+      open: async () => {
+        await resizeTo(390, 844);
+        await pick("docs/notes.md");
+        if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+        await pick("src/app.go");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+        check((await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`)) === 0, "the 390 × 844 pick scrolled a detail whose pair already stands in view");
+        await resizeTo(320, 568);
+        await pairShown("resized");
+        await secretShown("resized");
+        check(await pageStill(), "the page scrolled or overflows after the shrink");
+        const at = await evaluate(`(() => { const r = document.querySelector('${LENS} .review-detail')?.getBoundingClientRect(); return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null; })()`);
+        const before = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at[0], y: at[1], deltaX: 0, deltaY: -70 });
+        await sleep(300);
+        const scrolled = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        check(scrolled >= 0 && scrolled !== before, `the wheel did not scroll the detail: ${before} → ${scrolled}`);
+        await resizeTo(375, 812);
+        const taller = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        await resizeTo(320, 568);
+        const back = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        // the browser itself may clamp or anchor the scroll as the viewport grows; the app must never put it back where
+        // the auto-scroll left it
+        check(back !== before, `resizing after the person scrolled put the detail back where the auto-scroll left it: ${before} → ${scrolled} → ${taller} → ${back}`);
+      },
+      expect: [`${LENS} .review-detail .review-hunk`],
+      close: async () => {},
+    });
+    // REM-66 AC-005: picked on a short lens (a phone on its side) and turned to portrait with no touch on the detail
+    await screen("changes-rotated", {
+      open: async () => {
+        await resizeTo(568, 320);
+        check(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") === true`), "the 568 × 320 lens is not short");
+        await pick("docs/notes.md");
+        if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+        await pick("src/app.go");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+        await resizeTo(320, 568);
+        check(!(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") ?? true`)), "the 320 × 568 lens stayed short");
+        await pairShown("rotated");
+        await secretShown("rotated");
+      },
+      expect: [`${LENS} .review-detail .review-hunk`],
+      close: async () => {},
+    });
+    // REM-66 AC-007/008: a phone on its side scrolls the whole lens as one — both hunks, details, a draft and the
+    // verdicts all reachable, the page itself still and the token never shown
+    for (const [w, h] of [[568, 320], [844, 390]]) {
+      await screen(`changes-landscape-${w}x${h}`, {
+        open: async () => {
+          await resizeTo(w, h);
+          check(await evaluate(`(() => { const l = document.querySelector(${JSON.stringify(LENS)}); return !!l && l.classList.contains("is-short") && l.classList.contains("is-narrow") && !l.querySelector(".review-nav"); })()`), `the ${w} × ${h} lens is not one short column`);
+          await pick("src/app.go");
+          if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+          check(await evaluate(`(() => { const l = document.querySelector(${JSON.stringify(LENS)}); return !!l && l.scrollHeight > l.clientHeight; })()`), "the short lens does not scroll as one");
+          check(await pageStill(), "the page overflowed on the short lens");
+          check(await noToken(), "the lens shows the token's value");
+          const secret = `${LENS} .review-secret`;
+          await tap(`${secret} .review-secret-fix`);
+          if (!(await until(() => present(`${secret} .review-secret-details`), 3))) failed("How to fix did not unfold the advice on the short lens");
+          await tap(`${secret} .review-secret-fix`);
+          if (!(await until(async () => !(await present(`${secret} .review-secret-details`)), 3))) failed("How to fix did not fold the advice away");
+          const collisions = `${LENS} .review-risk-toggle.is-collisions`;
+          await tap(collisions);
+          if (!(await until(() => present(`${LENS} .review-risk-panel .review-collision`), 4))) failed("the collisions panel did not open on the short lens");
+          check((await count(`${LENS} .review-risk-panel .review-collision`)) === 2, "the collisions panel does not list two");
+          await tap(collisions);
+          if (!(await until(async () => !(await present(`${LENS} .review-risk-panel .review-collision`)), 3))) failed("the collisions panel did not close");
+          const line = await mark(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.commentable.add')`, "short-add");
+          await tap(line);
+          if (!(await until(() => present(`${LENS} .review-detail .review-comment textarea`), 3))) throw new Error("no comment box under the added line");
+          await send("Input.insertText", { text: "Say hello on the short lens." });
+          await tap(`${LENS} .review-detail .review-comment button[type=submit]`);
+          if (!(await until(() => present(`${LENS} .review-detail .review-note`), 3))) failed("the comment did not join the draft on the short lens");
+          await tap(`${LENS} .review-detail .review-note .icon-btn`);
+          if (!(await until(async () => !(await present(`${LENS} .review-detail .review-note`)), 3))) failed("the draft comment was not removed on the short lens");
+          const end = await evaluate(`(() => {
+            const l = document.querySelector(${JSON.stringify(LENS)});
+            l.scrollTop = l.scrollHeight;
+            const d = l.querySelector(".review-detail");
+            const lines = [...d.querySelectorAll(".fv-line")];
+            const last = lines[lines.length - 1]?.getBoundingClientRect();
+            const foot = l.querySelector(".review-draft-bar");
+            const floor = foot ? foot.getBoundingClientRect().top : innerHeight;
+            const verdicts = [...l.querySelectorAll(".review-verdicts .btn")];
+            return {
+              inside: !!last && last.top >= 0 && last.bottom <= innerHeight + 0.5 && last.bottom <= floor + 0.5,
+              verdicts: verdicts.length === 2 && verdicts.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5; }),
+              text: JSON.stringify({ last: last ? [Math.round(last.top), Math.round(last.bottom)] : null, floor: Math.round(floor), win: [innerWidth, innerHeight] }),
+            };
+          })()`);
+          check(end.inside, `the last line is not reachable clear of the foot on the short lens: ${end.text}`);
+          check(end.verdicts, `the verdicts are not reachable on the short lens: ${end.text}`);
+        },
+        expect: [`${LENS} .review-detail .review-hunk`],
+        close: async () => {},
+      });
+    }
+    // the phone pass goes back to its own size and file, as the screens after these expect
+    await resizeTo(pass.width, pass.height);
+    await pick("src/app.go");
+    if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go was not back on the detail after the phone sizes");
+  }
   await screen("changes-viewed", {
     open: async () => {
       // REM-49 AC-012: the Viewed toggle counts per file on this device; the saved baseline stays untouched
@@ -2648,6 +3004,8 @@ async function changesScreens() {
       if (pass.phone) await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
     },
   });
+  // the 21-theme sweep of the source column, on the first desk pass alone
+  if (pass === PASSES.find((p) => !p.phone)) await codeContrastSweep();
   await screen("changes-unfold", {
     open: async () => {
       const before = await diffRows();
@@ -4232,6 +4590,436 @@ async function phoneWidthScreens() {
   if (!(await until(() => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
   await palette("lens:terminal");
   await terminalReading();
+}
+
+// ---- REM-67: the phone header — the two-line picker, its menu, the pill's per cent sign and the lens row ----
+
+// HEADER_PROBE reads the phone header as the browser drew it: the picker's two lines and their boxes, whether each
+// box's own scroll fits its client, the attention dot's pseudo-element box beside them, the four lens words in their
+// buttons and the usage pill's figure, per cent sign and marker
+const HEADER_PROBE = `(() => {
+  const rect = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+  };
+  const whole = (el) => !!el && el.scrollWidth <= el.clientWidth + 1;
+  const inside = (r, o, slack = 0.5) => !!r && !!o && r.left >= o.left - slack && r.right <= o.right + slack && r.top >= o.top - slack && r.bottom <= o.bottom + slack;
+  const meets = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const picker = document.querySelector(".topbar .agent-picker");
+  if (!picker) return { picker: null };
+  const box = rect(picker);
+  const target = rect(picker.querySelector(".picker-target"));
+  const place = rect(picker.querySelector(".picker-place"));
+  const agent = picker.querySelector(".title-agent");
+  const head = picker.querySelector(".title-agent-head");
+  const tail = picker.querySelector(".title-agent-tail");
+  const name = picker.querySelector(".title-name");
+  const machine = picker.querySelector(".title-machine");
+  const dotStyle = getComputedStyle(picker, "::after");
+  let dot = null;
+  if (dotStyle.content !== "none" && dotStyle.visibility !== "hidden" && parseFloat(dotStyle.width) > 0) {
+    const w = parseFloat(dotStyle.width), h = parseFloat(dotStyle.height);
+    const left = box.right - parseFloat(dotStyle.right) - w, top = box.top + parseFloat(dotStyle.top);
+    dot = { left, top, right: left + w, bottom: top + h, width: w, height: h };
+  }
+  const lens = [...document.querySelectorAll(".topbar .lens-switch > button")].map((button) => {
+    const wordEl = button.querySelector(".lens-word");
+    const word = rect(wordEl), btn = rect(button);
+    return { lens: button.dataset.lens, word: wordEl ? wordEl.textContent : button.textContent, whole: whole(wordEl), word, btn, spill: !!word && !!btn && (word.right > btn.right + 0.5 || word.left < btn.left - 0.5 || word.top < btn.top - 0.5 || word.bottom > btn.bottom + 0.5) };
+  });
+  const pillEl = document.querySelector(".topbar .usage-pill");
+  let pill = null;
+  if (pillEl) {
+    const pctEl = pillEl.querySelector(".usage-pill-pct");
+    const markEl = pillEl.querySelector(".usage-pill-mark");
+    pill = {
+      box: rect(pillEl),
+      ctx: pillEl.querySelector(".usage-pill-ctx") ? pillEl.querySelector(".usage-pill-ctx").textContent : "",
+      num: rect(pillEl.querySelector(".usage-pill-num")),
+      pct: pctEl ? { display: getComputedStyle(pctEl).display, box: rect(pctEl) } : null,
+      mark: markEl ? { className: markEl.className, box: rect(markEl), shown: getComputedStyle(markEl).visibility !== "hidden" } : null,
+    };
+  }
+  return {
+    box, target, place,
+    placeUnder: !!target && !!place && place.top >= target.bottom - 0.5,
+    linesInPicker: !!target && !!place && target.top >= box.top - 0.5 && place.bottom <= box.bottom + 0.5,
+    agent: { text: agent ? agent.textContent : "", box: rect(agent), inside: inside(rect(agent), box) && inside(rect(agent), screen) },
+    head: { text: head ? head.textContent : "", whole: whole(head), box: rect(head) },
+    tail: { present: !!tail, text: tail ? tail.textContent : "", whole: whole(tail), box: rect(tail) },
+    name: { text: name ? name.textContent : "", box: rect(name), whole: whole(name), em: name ? parseFloat(getComputedStyle(name).fontSize) : 0, inside: inside(rect(name), box) && inside(rect(name), screen) },
+    machine: machine ? { text: machine.textContent, box: rect(machine), whole: whole(machine), inside: inside(rect(machine), box) } : null,
+    dot, dotMeets: { target: meets(dot, target), place: meets(dot, place) },
+    lens, pill,
+  };
+})()`;
+const headerProbe = () => evaluate(HEADER_PROBE);
+
+// headerWordsWhole says the picker's top line is drawn whole: its head (and the tail, where one differs) fit their
+// own boxes and every box lies inside the picker and the screen
+const headerWordsWhole = (p) =>
+  !!p?.box && p.agent.inside && p.head.whole && (!p.tail.present || (p.tail.whole && !!p.tail.box && p.tail.box.right <= p.box.right + 0.5));
+
+// tailWordShown says the word inside the picker's differing tail is drawn inside the tail, the picker and the screen:
+// a Range over the word's glyphs, not the text's content
+const tailWordShown = (word) =>
+  evaluate(`(() => {
+    const picker = document.querySelector(".topbar .agent-picker");
+    const tail = picker && picker.querySelector(".title-agent-tail");
+    if (!tail) return false;
+    const node = [...tail.childNodes].find((n) => n.nodeType === 3 && n.textContent.includes(${JSON.stringify(word)}));
+    if (!node) return false;
+    const at = node.textContent.indexOf(${JSON.stringify(word)});
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + ${JSON.stringify(word)}.length);
+    const box = tail.getBoundingClientRect(), pr = picker.getBoundingClientRect();
+    const rects = [...range.getClientRects()];
+    return rects.length > 0 && rects.every((r) => r.width > 0 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.left >= pr.left - 0.5 && r.right <= pr.right + 0.5 && r.right <= innerWidth + 0.5 && r.left >= -0.5);
+  })()`);
+
+// menuProbe reads the picker's opened menu: the first row is the place's heading; the checked row's label wraps whole
+// inside the menu and the screen; every row's words are listed for the sharing checks
+const menuProbe = () =>
+  evaluate(`(() => {
+    const menu = document.querySelector(".menu");
+    if (!menu) return null;
+    const first = menu.firstElementChild;
+    const mr = menu.getBoundingClientRect();
+    const on = menu.querySelector('[role=menuitemcheckbox][aria-checked="true"]');
+    const text = on ? on.textContent : "";
+    let labelWhole = false;
+    if (on) {
+      const wrap = on.querySelector(".menu-text");
+      const labelNode = wrap ? [...wrap.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim() !== "") : null;
+      if (labelNode) {
+        const range = document.createRange();
+        range.selectNodeContents(labelNode);
+        const rects = [...range.getClientRects()];
+        labelWhole = rects.length > 0 && rects.every((r) => r.left >= mr.left - 0.5 && r.right <= mr.right + 0.5 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5);
+      }
+    }
+    return {
+      headingFirst: !!first && first.classList.contains("menu-heading"),
+      heading: first && first.classList.contains("menu-heading") ? first.textContent : "",
+      rows: [...menu.querySelectorAll(".menu-item")].map((row) => row.textContent),
+      checked: text,
+      checkedWhole: labelWhole,
+      inside: mr.left >= -0.5 && mr.right <= innerWidth + 0.5,
+      box: { left: mr.left, right: mr.right, top: mr.top, bottom: mr.bottom, width: mr.width },
+    };
+  })()`);
+
+async function phoneHeaderScreens() {
+  const savedText = pass.look["text.size"] ?? "normal";
+  const baseUsage = DRESS[paneA1]?.usage;
+  const phoneAt = async (w, h = 568) => {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await sleep(350);
+  };
+  const openApp = async (query, wait) => {
+    await send("Page.navigate", { url: `${base}/?${query}` });
+    if (!(await until(() => present(".agent-picker"), 20))) throw new Error(`the phone header did not come up at ${query}`);
+    if (wait && !(await until(wait, 15))) throw new Error(`the screen at ${query} did not settle`);
+    await sleep(300);
+  };
+  const targets = async () => {
+    for (const p of await probeTargets(".topbar .burger, .topbar .bell, .tools-btn", 44, 44)) failed(p);
+    for (const p of await probeTargets(".agent-picker", "own", 44)) failed(p);
+    for (const p of await probeTargets(".lens-switch > button", "own", 44)) failed(p);
+    const focus = ".topbar button, .topbar a[href], .topbar [role=tab], .topbar input, .topbar textarea, .composer button, .composer a[href], .composer [role=tab], .composer input, .composer textarea";
+    for (const p of await probeTargets(focus, 24, 24)) failed(p);
+  };
+  const rowsOk = async (label) => {
+    const rows = await controlRows();
+    check(rows.length <= 2, `${label}: the header has ${rows.length} control rows above the content, not at most two: ${JSON.stringify(rows)}`);
+  };
+
+  // at normal text, the default width of the app's first tab on screen: the agent's whole name on the top line, the
+  // place under it, the pill reading 62 %, every lens word whole (AC-001, AC-002, AC-007, AC-008)
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-header-${w}`, {
+      open: async () => {
+        await setPref("text.size", "normal");
+        await phoneAt(w, h);
+        await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .usage-pill"));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px`);
+        const p = await headerProbe();
+        check(p.agent.text === "Claude Code", `at ${w} px the picker's top line reads ${JSON.stringify(p.agent.text)}, not "Claude Code"`);
+        check(headerWordsWhole(p), `at ${w} px "Claude Code" is cut: ${JSON.stringify({ agent: p.agent, head: p.head, tail: p.tail })}`);
+        check(!!p.dot && !p.dotMeets.target && !p.dotMeets.place, `at ${w} px the attention dot is ${p.dot ? "over a line of words" : "missing"}`);
+        check(p.placeUnder && p.linesInPicker, `at ${w} px the place is not a second line under the target`);
+        check(p.name.text === "app" && !!p.name.box && p.name.box.width >= 2 * p.name.em - 0.5 && p.name.inside, `at ${w} px the project name is ${JSON.stringify(p.name)}, not "app" drawn inside the picker`);
+        check((await count(".title-sep")) === 0, "a separator still stands between the place and the target");
+        check(Math.abs(p.box.height - 44) <= 0.5, `at ${w} px the picker is ${p.box.height} px tall, not 44`);
+        check(!!p.pill && p.pill.ctx === "62%" && !!p.pill.pct && p.pill.pct.display !== "none" && p.pill.pct.box.width > 0, `at ${w} px the pill reads ${JSON.stringify(p.pill?.ctx)} with its sign ${JSON.stringify(p.pill?.pct)}`);
+        for (const l of p.lens) check(l.whole, `at ${w} px the ${l.lens} lens word is cut: ${l.word}`);
+        await targets();
+      },
+      expect: [".topbar .agent-picker .title-agent", ".topbar .agent-picker .picker-place", ".topbar .usage-pill"],
+      close: async () => {},
+    });
+  }
+
+  // larger text at the same widths: the two lines stay apart inside the picker; at 320 px the long lens words take an
+  // ellipsis inside their buttons before anything leaves the row, Chat and Git stay whole and no button is narrower
+  // than 24 px; from 375 px every lens word is whole (AC-008)
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-header-larger-${w}`, {
+      open: async () => {
+        await setPref("text.size", "larger");
+        await phoneAt(w, h);
+        await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .usage-pill"));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px, larger text`);
+        const p = await headerProbe();
+        check(p.placeUnder && p.linesInPicker && p.target.bottom <= p.place.top + 0.5, `at ${w} px larger the picker's two lines meet or leave it: ${JSON.stringify({ target: p.target, place: p.place, box: p.box })}`);
+        for (const l of p.lens) {
+          check(!l.spill, `at ${w} px larger the ${l.lens} word spills out of its button: ${JSON.stringify({ word: l.word, wordBox: l.word, btn: l.btn })}`);
+          check(l.btn.width >= 23.5, `at ${w} px larger the ${l.lens} button is ${l.btn.width} px wide, under 24`);
+          if (w >= 375 || l.lens === "chat" || l.lens === "git") check(l.whole, `at ${w} px larger the ${l.lens} lens word is cut: ${l.word}`);
+        }
+        await targets();
+      },
+      expect: [".topbar .agent-picker .title-agent"],
+      close: async () => {},
+    });
+  }
+
+  // the twin long names: the ending that differs stays on screen after the terminal lens and back, after picking the
+  // second tab, after the rotation and back, at 320 and at 390 px; one press or Enter opens the menu led by the place
+  // with the checked row's full name whole, and Esc returns the focus to the picker (AC-003, AC-004)
+  await screen("phone-header-twins", {
+    open: async () => {
+      dressTwinTabs = true;
+      await setPref("text.size", savedText);
+      const [one, two] = TWIN_TABS[pass.lang];
+      const [wordOne, wordTwo] = TWIN_DIFF[pass.lang];
+      const shown = () => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent ?? ""`);
+      const picked = (pane) => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(pane)}`);
+      await phoneAt(320, 568);
+      await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent === ${JSON.stringify(one)} && !!document.querySelector(".lens-pane:not([hidden])")`));
+      check(await tailWordShown(wordOne), `at 320 px the first tab's ending «${wordOne}» is not on screen`);
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) failed("the terminal lens did not open on the phone");
+      await palette("lens:chat");
+      await sleep(300);
+      check(await tailWordShown(wordOne), `after the terminal lens and back the ending «${wordOne}» left the screen`);
+      // one press: the menu is led by the place's full words and the checked row shows the first tab's name whole
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu on the phone");
+      const m1 = await menuProbe();
+      check(!!m1 && m1.headingFirst && m1.heading === "app", `the picker's menu starts with ${JSON.stringify(m1?.heading)}, not the place "app"`);
+      check(!!m1 && m1.checked.includes(one) && m1.checkedWhole && m1.inside, `the checked row does not show «${one}» whole inside the screen: ${JSON.stringify({ checked: m1?.checked, whole: m1?.checkedWhole, inside: m1?.inside, box: m1?.box })}`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 3))) failed("Esc did not close the picker's menu");
+      check(await evaluate(`document.activeElement?.classList.contains("agent-picker") === true`), "after Esc the focus is not back on the picker");
+      // the keyboard opens the menu and Escape returns the focus
+      await evaluate(`document.querySelector(".agent-picker")?.focus()`);
+      await activate();
+      if (!(await until(() => present(".menu"), 4))) failed("Enter on the picker opened no menu");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 3))) failed("Esc did not close the menu Enter opened");
+      check(await evaluate(`document.activeElement?.classList.contains("agent-picker") === true`), "after Esc the focus is not back on the picker");
+      // picking the second row moves the ending that differs onto the top line
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu for the second tab");
+      if (!(await pressMenuItem(wordTwo))) throw new Error(`the picker has no row naming «${wordTwo}»`);
+      if (!(await until(() => picked(paneA2), 6))) failed("picking the second row did not open its pane");
+      if (!(await until(async () => (await shown()) === two, 6))) failed(`the header does not name the second tab whole: ${await shown()}`);
+      check(await tailWordShown(wordTwo), `at 320 px the second tab's ending «${wordTwo}» is not on screen`);
+      // the rotation keeps the ending on its side and back
+      await phoneAt(844, 390);
+      await fitCheck(844);
+      check(await tailWordShown(wordTwo), `on its side the ending «${wordTwo}» left the screen`);
+      await phoneAt(320, 568);
+      await fitCheck(320);
+      check(await tailWordShown(wordTwo), `after turning back the ending «${wordTwo}» left the screen`);
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) failed("the terminal lens did not open on the second pane");
+      await palette("lens:chat");
+      await sleep(300);
+      check(await tailWordShown(wordTwo), `after the terminal lens and back the ending «${wordTwo}» left the screen`);
+      // at 390 px: the second tab's ending, then the first tab again and the second once more
+      await phoneAt(390, 844);
+      await fitCheck(390);
+      check(await tailWordShown(wordTwo), `at 390 px the second tab's ending «${wordTwo}» is not on screen`);
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu at 390 px");
+      if (!(await pressMenuItem(wordOne))) throw new Error(`the picker has no row naming «${wordOne}»`);
+      if (!(await until(() => picked(paneA1), 6))) failed("picking the first row at 390 px did not bring its pane back");
+      if (!(await until(async () => (await shown()) === one, 6))) failed("the header does not name the first tab whole again");
+      check(await tailWordShown(wordOne), `at 390 px the first tab's ending «${wordOne}» is not on screen`);
+      await tap(".agent-picker");
+      if (!(await until(() => present(".menu"), 4))) throw new Error("the picker opened no menu for the second tab at 390 px");
+      if (!(await pressMenuItem(wordTwo))) throw new Error(`the picker has no row naming «${wordTwo}» at 390 px`);
+      if (!(await until(() => picked(paneA2), 6))) failed("picking the second row at 390 px did not open its pane");
+      check(await tailWordShown(wordTwo), `at 390 px the second tab's ending «${wordTwo}» is not on screen`);
+    },
+    expect: [".agent-picker .title-agent-tail"],
+    close: async () => {
+      dressTwinTabs = false;
+      await closeAll();
+    },
+  });
+
+  // a pane on a remote machine: the machine leads the place line, the agent's name stays whole, and the menu names the
+  // whole place — "Pi box › release-notes-and-the-long-road-home" (AC-005)
+  await screen("phone-header-remote", {
+    open: async () => {
+      dressFleet = true;
+      await setPref("text.size", "normal");
+      for (const w of [320, 390]) {
+        await phoneAt(w, w === 320 ? 568 : 844);
+        await openApp("machine=e2e-pi&pane=e2e-long-p&lens=chat", () => evaluate(`document.querySelector(".agent-picker .title-machine")?.textContent === "Pi box ›" && !!document.querySelector(".topbar .usage-pill")`));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px on the Pi`);
+        const p = await headerProbe();
+        check(p.machine?.text === "Pi box ›" && p.machine.whole && p.machine.inside && !!p.name.box && p.name.box.width >= 2 * p.name.em - 0.5, `at ${w} px the remote picker's place does not start with "Pi box ›" over the project's name: ${JSON.stringify({ machine: p.machine, name: p.name })}`);
+        check(p.agent.text === "Claude Code" && headerWordsWhole(p), `at ${w} px "Claude Code" is not whole on the remote pane: ${JSON.stringify({ agent: p.agent, head: p.head, tail: p.tail })}`);
+        check(p.placeUnder && p.linesInPicker, `at ${w} px the remote place is not the second line`);
+        if (w === 320) {
+          await tap(".agent-picker");
+          if (!(await until(() => present(".menu"), 4))) throw new Error("the remote picker opened no menu");
+          const m = await menuProbe();
+          check(m?.heading === "Pi box › release-notes-and-the-long-road-home", `the remote menu is led by ${JSON.stringify(m?.heading)}, not the machine and the project's full name`);
+          await key("Escape", "Escape");
+          await until(async () => !(await present(".menu")), 3);
+        }
+      }
+    },
+    expect: [".agent-picker .picker-place .title-machine"],
+    close: async () => {
+      dressFleet = false;
+      await closeAll();
+    },
+  });
+
+  // the screen shared: no name the person gave, their folder or its path reaches the picker, its attributes or its
+  // menu; the place reads as a neutral name, the chip stands on the first row, and the page holds at 320 and 390 px
+  // (AC-006)
+  await screen("phone-header-sharing", {
+    open: async () => {
+      dressTwinTabs = true;
+      await setPref("text.size", "normal");
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      const [one, two] = TWIN_TABS[pass.lang];
+      const hidden = [one, two, "app", appDir];
+      const holds = (text) => hidden.some((h) => text.includes(h));
+      for (const w of [320, 390]) {
+        await phoneAt(w, w === 320 ? 568 : 844);
+        await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .sharing-chip"));
+        await fitCheck(w);
+        await rowsOk(`at ${w} px with the screen shared`);
+        const at = await evaluate(`(() => {
+          const picker = document.querySelector(".topbar .agent-picker");
+          if (!picker) return null;
+          const chip = document.querySelector(".topbar .sharing-chip");
+          const pr = picker.getBoundingClientRect(), cr = chip ? chip.getBoundingClientRect() : null;
+          const labels = [picker.textContent, ...[...picker.querySelectorAll("*")].flatMap((e) => ["aria-label", "title"].map((a) => e.getAttribute(a) ?? ""))];
+          const place = picker.querySelector(".picker-place")?.textContent ?? "";
+          return { labels, place, sameLine: !!cr && Math.abs((cr.top + cr.bottom) / 2 - (pr.top + pr.bottom) / 2) <= 8 };
+        })()`);
+        check(!!at, `at ${w} px with the screen shared the header draws no picker`);
+        for (const text of at?.labels ?? []) check(!holds(text), `at ${w} px with the screen shared the picker says a hidden name: ${JSON.stringify(text)}`);
+        check((at?.place ?? "").length > 0 && !holds(at.place), `at ${w} px with the screen shared the place does not read as a neutral name: ${JSON.stringify(at?.place)}`);
+        check(at?.sameLine === true, `at ${w} px with the screen shared the chip is not on the first row`);
+        await tap(".agent-picker");
+        if (!(await until(() => present(".menu"), 4))) throw new Error(`the shared picker opened no menu at ${w} px`);
+        const menu = await menuProbe();
+        check(!!menu && !holds(menu.heading), `the shared menu's heading names a hidden place: ${JSON.stringify(menu?.heading)}`);
+        for (const row of menu?.rows ?? []) check(!holds(row), `the shared menu shows a hidden name: ${JSON.stringify(row)}`);
+        await key("Escape", "Escape");
+        await until(async () => !(await present(".menu")), 3);
+      }
+    },
+    expect: [".agent-picker", ".sharing-chip"],
+    close: async () => {
+      dressTwinTabs = false;
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await closeAll();
+    },
+  });
+
+  // a shell pane: no pill, its own words on the top line, the place under them, and the vacant lens switch keeps the
+  // second row where the agent pane's was (AC-009)
+  await screen("phone-header-shell", {
+    open: async () => {
+      await setPref("text.size", "normal");
+      await phoneAt(320, 568);
+      await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal`, () => present(".topbar .usage-pill"));
+      const agent = await headerProbe();
+      const shellWord = pass.lang === "ru" ? "терминал" : "terminal";
+      await openApp(`machine=local&pane=${encodeURIComponent(paneN)}&lens=terminal`, () => evaluate(`document.querySelector(".topbar .agent-picker .title-agent")?.textContent === ${JSON.stringify(shellWord)}`));
+      const shell = await headerProbe();
+      check((await count(".topbar .usage-pill")) === 0, "a shell pane draws a usage pill");
+      check(shell.agent.text === shellWord, `a shell's picker reads ${JSON.stringify(shell.agent.text)}, not ${JSON.stringify(shellWord)}`);
+      check(shell.placeUnder && shell.linesInPicker, "a shell's picker shows no place line under its words");
+      check(Math.abs(shell.box.top - agent.box.top) <= 0.5 && Math.abs(shell.box.height - agent.box.height) <= 0.5, `the shell's picker (${shell.box.top}/${shell.box.height}) is not where the agent pane's was (${agent.box.top}/${agent.box.height})`);
+      check((await count(".topbar .lens-switch.is-vacant")) === 1, "a shell keeps no vacant lens switch");
+      await fitCheck(320);
+    },
+    expect: [".agent-picker"],
+    close: async () => {},
+  });
+
+  // 0 %, 62 %, 100 % and an unknown context, with and without the plan marker: the pill reads its per cent sign, and the
+  // pill and every lens button stay exactly where they were while the marker comes and goes (AC-007)
+  await screen("phone-header-usage", {
+    open: async () => {
+      await setPref("text.size", "normal");
+      const states = [
+        { name: "62", usage: baseUsage, pct: "62%" },
+        { name: "0", usage: baseUsage ? { ...baseUsage, context: 0 } : undefined, pct: "0%" },
+        { name: "100", usage: baseUsage ? { ...baseUsage, context: baseUsage.window } : undefined, pct: "100%" },
+        { name: "unknown", usage: undefined, pct: "—" },
+      ];
+      for (const w of [320, 390]) {
+        await phoneAt(w, w === 320 ? 568 : 844);
+        let first = null;
+        for (const calm of [false, true]) {
+          calmLimits = calm;
+          for (const state of states) {
+            if (state.usage === undefined) delete DRESS[paneA1].usage;
+            else DRESS[paneA1].usage = state.usage;
+            await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`, () => present(".topbar .usage-pill"));
+            const p = await headerProbe();
+            check(!!p.pill && p.pill.ctx === state.pct, `at ${w} px, ${calm ? "with calm limits" : "with a plan warning"}, the pill reads ${JSON.stringify(p.pill?.ctx)}, not ${JSON.stringify(state.pct)}`);
+            check(!!p.pill && (state.pct === "—" ? p.pill.pct === null : !!p.pill.pct && p.pill.pct.display !== "none" && p.pill.pct.box.width > 0), `at ${w} px the pill's per cent sign is ${state.pct === "—" ? "drawn beside an unknown context" : "hidden or empty"} for ${state.pct}`);
+            check(!!p.pill?.mark && (calm ? !p.pill.mark.shown : p.pill.mark.shown && /is-amber|is-red/.test(p.pill.mark.className)), `at ${w} px for ${state.pct} the plan marker is ${JSON.stringify(p.pill?.mark)}, not ${calm ? "hidden" : "shown amber"}`);
+            const seen = { pill: p.pill.box, lens: p.lens.map((l) => ({ lens: l.lens, box: l.btn })) };
+            if (!first) first = seen;
+            else {
+              const near = (a, b) => Math.abs(a - b) <= 0.5;
+              check(near(seen.pill.left, first.pill.left) && near(seen.pill.width, first.pill.width) && near(seen.pill.height, first.pill.height), `at ${w} px the pill moved for ${state.pct} with ${calm ? "no" : "a"} plan warning: ${JSON.stringify({ now: seen.pill, first: first.pill })}`);
+              seen.lens.forEach((l, i) => {
+                const was = first.lens[i].box;
+                check(near(l.box.left, was.left) && near(l.box.width, was.width), `at ${w} px lens ${l.lens} moved for ${state.pct} with ${calm ? "no" : "a"} plan warning: ${JSON.stringify({ now: l.box, first: was })}`);
+              });
+            }
+          }
+        }
+      }
+      calmLimits = false;
+      if (baseUsage === undefined) delete DRESS[paneA1].usage;
+      else DRESS[paneA1].usage = baseUsage;
+    },
+    expect: [".topbar .usage-pill"],
+    close: async () => {
+      calmLimits = false;
+      if (baseUsage === undefined) delete DRESS[paneA1].usage;
+      else DRESS[paneA1].usage = baseUsage;
+      await closeAll();
+    },
+  });
+
+  // back to the phone pass's own look and viewport on the app's first pane, as the desk screens that follow expect
+  await setPref("text.size", savedText);
+  await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+  await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal`, () => present(".pane-area .pane-body"));
 }
 
 // ---- REM-68 (QC-04): the phone chat's own states in isolation — the denied count one line and its details across the
@@ -6255,6 +7043,106 @@ async function runPass() {
   });
   await usageSummaryScreens();
   await activityScreens();
+  // sidebarReadChecks (REM-69) checks what the sidebar really draws on the fixture: the known command in code type on
+  // its own line, whole, at the full width of the row's text; the selected agent's title whole in its two lines at its
+  // 12 px size; the card's first line free of counters, age and the fresh badge, the badge first in the second line's
+  // tail in the metadata ink; the open folder head free of counts; one machine's Needs-you row naming no machine
+  const sidebarReadChecks = async (label, { singleLine = true } = {}) => {
+    const read = await evaluate(`(() => {
+      const box = (el) => el?.getBoundingClientRect();
+      const card = ${firstCardOf("app")};
+      const line = card?.querySelector(".ws-line");
+      const sub = card?.querySelector(".ws-sub");
+      const tail = sub?.querySelector(".ws-tail");
+      const badge = tail?.querySelector(".ws-badge");
+      const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+      const row = rows.find((el) => el.querySelector(".inbox-ask")?.textContent === "go build ./...");
+      const ask = row?.querySelector(".inbox-ask");
+      const why = row?.querySelector(".inbox-why");
+      const text = row?.querySelector(".inbox-text");
+      const reason = row?.querySelector(".inbox-reason");
+      const mono = document.createElement("span");
+      mono.style.fontFamily = "var(--mono)";
+      const size = document.createElement("span");
+      size.style.fontSize = "calc(12px * var(--text-scale))";
+      document.body.append(mono, size);
+      const monoFamily = getComputedStyle(mono).fontFamily;
+      const wordSize = getComputedStyle(size).fontSize;
+      mono.remove();
+      size.remove();
+      const askStyle = ask ? getComputedStyle(ask) : null;
+      const selWords = document.querySelector(".ws-agent-line.on .ws-agent-words");
+      const selStyle = selWords ? getComputedStyle(selWords) : null;
+      const head = ${folderHead("app")};
+      const age = document.querySelector(".ws-item .ws-agent-line .ws-age");
+      const machineLabel = document.querySelector(".machine-label")?.textContent ?? "";
+      return {
+        askPresent: !!ask,
+        askText: ask?.textContent ?? "",
+        askCode: ask?.classList.contains("is-command") ?? false,
+        askMono: !!askStyle && askStyle.fontFamily === monoFamily,
+        askLines: askStyle ? Math.round(ask.clientHeight / parseFloat(askStyle.lineHeight)) : 0,
+        askClipY: ask ? ask.scrollHeight - ask.clientHeight : 99,
+        askClipX: ask ? ask.scrollWidth - ask.clientWidth : 99,
+        askBelow: ask && why ? box(ask).top >= box(why).bottom - 1 : false,
+        askWidth: ask && text && why && box(ask) && box(text) && box(why) ? { ask: box(ask).width, text: box(text).width, dx: Math.abs(box(ask).left - box(why).left) } : null,
+        reason: reason?.textContent ?? "",
+        head: why?.querySelector(".inbox-head")?.textContent ?? "",
+        square: why?.querySelector(".agent-shape.is-asking-square")?.textContent?.trim() === "?",
+        selClip: selWords ? selWords.scrollHeight - selWords.clientHeight : 99,
+        selLines: selStyle ? Math.round(selWords.clientHeight / parseFloat(selStyle.lineHeight)) : 0,
+        selSize: selStyle?.fontSize ?? "",
+        wantSize: wordSize,
+        lineAge: !!line?.querySelector(".ws-age"),
+        lineBadge: !!line?.querySelector(".ws-badge"),
+        lineCtx: !!line?.querySelector(".radar-ctx"),
+        fresh: badge?.textContent?.trim() ?? "",
+        freshFirst: !!badge && tail?.firstElementChild === badge,
+        subInk: sub ? getComputedStyle(sub).color : "",
+        ageInk: age ? getComputedStyle(age).color : "",
+        openCounts: !!head && (!!head.querySelector(".radar-mark") || !!head.querySelector(".head-summary")),
+        machines: row ? rows.filter((r) => r.querySelector(".inbox-machine")).length : -1,
+        aria: row?.getAttribute("aria-label") ?? "",
+        machineLabel,
+      };
+    })()`);
+    const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
+    check(read.askPresent && read.askText === "go build ./...", `${label}: the waiting command is not the whole “go build ./...” (${JSON.stringify(read.askText)})`);
+    check(read.askCode && read.askMono, `${label}: the known command is not drawn as code`);
+    check(read.askClipY <= 1 && read.askClipX <= 1, `${label}: the command is clipped (${read.askClipY} × ${read.askClipX})`);
+    check(read.askLines >= 1 && read.askLines <= (singleLine ? 1 : 2), `${label}: the command takes ${read.askLines} lines`);
+    check(read.askBelow, `${label}: the command does not stand on a line of its own under its reason`);
+    check(!!read.askWidth && read.askWidth.dx <= 1 && read.askWidth.text > 0 && read.askWidth.ask >= read.askWidth.text - 1, `${label}: the command does not span the text column`);
+    check(read.reason === permission && read.head === "Bash command" && read.square, `${label}: the row's reason, its head or its ? square is wrong (${JSON.stringify([read.reason, read.head, read.square])})`);
+    // the whole title in its two lines at every pass; a phone wearing the largest text keeps the budget instead (its
+    // 320 px drawer and the pin leave a long title at two lines with the end clamped)
+    if (!pass.phone || (pass.look["text.size"] ?? "normal") !== "larger") check(read.selClip <= 1, `${label}: the selected agent's title is clipped (${read.selClip} px)`);
+    else check(read.selLines >= 1 && read.selLines <= 2, `${label}: the selected agent's title takes ${read.selLines} lines, not its two-line budget`);
+    check(read.selSize === read.wantSize && read.selSize !== "", `${label}: the selected agent's title is ${read.selSize}, not ${read.wantSize}`);
+    check(!read.lineAge && !read.lineBadge && !read.lineCtx, `${label}: the card's first line still shows an age, a fresh badge or a context chip`);
+    check(read.fresh === "4" && read.freshFirst, `${label}: the fresh badge is not first in the second line's tail (${JSON.stringify([read.fresh, read.freshFirst])})`);
+    check(read.subInk === read.ageInk && read.subInk !== "", `${label}: the card's metadata ink is ${read.subInk}, not the agent line's age ${read.ageInk}`);
+    check(!read.openCounts, `${label}: an open folder head still draws its agents' counts`);
+    check(read.machines === 0, `${label}: one machine's Needs-you rows name a machine`);
+    check(read.machineLabel !== "" && read.aria.includes(read.machineLabel), `${label}: a row's name omits the machine (${JSON.stringify([read.machineLabel, read.aria])})`);
+    // folding the folder shows its summary with the needs chip, and opening it again takes the counts away
+    await tap(await mark(folderHead("app"), "app-folder-head"));
+    check(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3), `${label}: folding the app folder shows no needs chip`);
+    await tap(await mark(folderHead("app"), "app-folder-head"));
+    check(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3), `${label}: opening the app folder again leaves its summary or loses its cards`);
+    // at a desk the pointer resting on the card shows its ⋯ and moves neither the name nor anything beside it
+    if (!pass.phone) {
+      const width = () => evaluate(`(() => { const n = document.querySelector('[data-e2e="app-card-main"] .ws-name'); return n ? Math.round(n.clientWidth * 10) / 10 : -1; })()`);
+      await mark(`${firstCardOf("app")}?.querySelector(".ws-main")`, "app-card-main");
+      const before = await width();
+      await hover('[data-e2e="app-card-main"]');
+      await sleep(150);
+      check((await width()) === before, `${label}: hovering the card moves its name by ${(await width()) - before} px`);
+      check(await evaluate(`getComputedStyle(document.querySelector('[data-e2e="app-card-main"] .ws-menu-btn')).visibility === "visible"`), `${label}: hovering the card does not show its ⋯ button`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+      await sleep(150);
+    }
+  };
   await screen("sidebar", {
     open: async () => {
       await sidebarOpen();
@@ -6271,6 +7159,7 @@ async function runPass() {
     open: async () => {
       await sidebarOpen();
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
+      await sidebarReadChecks("sidebar-agents");
       const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
       check(
         await evaluate(`(() => { const row = [...document.querySelectorAll(".needs-you .inbox-row")].find((el) => el.querySelector(".inbox-ask")?.textContent.includes("go build ./...")); const label = row?.getAttribute("aria-label") ?? ""; return row?.querySelector(".inbox-reason")?.textContent === ${JSON.stringify(permission)} && label.includes(${JSON.stringify(permission)}) && label.includes("Codex"); })()`),
@@ -6285,7 +7174,6 @@ async function runPass() {
         "the asking agent's line wears no Waiting pill",
       );
       check(await evaluate(`!!document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square") && document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square").textContent.trim() === "?"`), "a waiting Needs you row does not wear the ? square");
-      if (!pass.phone) check(await evaluate(`(() => { const ask = [...document.querySelectorAll(".needs-you .inbox-ask")].find((el) => el.textContent.includes("go build ./...")); return !!ask && ask.scrollHeight <= ask.clientHeight + 1; })()`), "the waiting ask is cut instead of wrapping to two lines");
       const fold = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold")`, "subagents-fold");
       check(await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(fold)}); return !!b && b.getAttribute("aria-expanded") === "false" && b.textContent.includes("3"); })()`), "the subagents are not folded in a row saying 3 subagents");
       check(await evaluate(`!${firstCardOf("app")}?.querySelector(".sub-tree .sub-line")`), "the folded subagents still draw their tree");
@@ -6293,7 +7181,6 @@ async function runPass() {
       if (!(await until(() => evaluate(`${firstCardOf("app")}?.querySelectorAll(".sub-tree .sub-line").length === 3`), 3))) failed("opening the subagents row does not show the three sub-lines");
       check(await evaluate(`!!document.querySelector(".ws-item.on .ws-agent-line.on")`), "the selected agent's line is not marked on");
       check(await evaluate(`(() => { const line = document.querySelector(".ws-item.on .ws-agent-line.on"); const card = line?.closest(".ws-item"); return !!card && getComputedStyle(card, "::before").content === "none"; })()`), "the selected card still draws its own accent edge beside its selected line");
-      if (!pass.phone) check(await evaluate(`(() => { const words = document.querySelector(".ws-agent-line.on .ws-agent-words"); return !!words && words.scrollHeight <= words.clientHeight + 1; })()`), "the selected agent's title is clipped instead of whole in two lines");
       check(await evaluate(`!!${firstCardOf("app")}?.querySelector(".primary-tag")`), "the main checkout beside its worktree wears no primary tag");
       check(await evaluate(`${firstCardOf("app")}?.querySelector(".ws-sync")?.textContent === "↑2 ↓1"`), "the selected card does not say how far it stands from its upstream");
       check(await evaluate(`!!document.querySelector(".sidebar-foot .sidebar-foot-needs")`), "the foot does not link to the agent waiting");
@@ -6303,6 +7190,109 @@ async function runPass() {
     expect: [".needs-you .inbox-row", ".sub-tree .sub-line", ".ws-agent-line.shape-working", ".ws-agent-line.shape-done"],
     close: async () => {
       await setPref("sidebar.subagents.folded", {});
+    },
+  });
+  if (!pass.phone) {
+    // REM-69: the same sidebar read at 1280 px, where the default 304 px width holds
+    await screen("sidebar-agents-1280", {
+      open: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+        await sleep(350);
+        await sidebarOpen();
+        if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("at 1280 px the inbox does not say what the Codex asks");
+        check((await evaluate(`document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0`)) === 304, "the sidebar is not 304 px wide at 1280 px");
+        await sidebarReadChecks("sidebar-agents-1280");
+      },
+      expect: [".needs-you .inbox-ask.is-command", ".ws-item.on .ws-agent-line.on"],
+      close: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+        await sleep(300);
+      },
+    });
+    // REM-69: at the narrowest saved width (200 px) the command wraps within two lines, the reason stays whole and
+    // the sidebar does not run sideways (the machines are folded so the screen checks the Needs-you row alone: a
+    // card's second-line metadata is squeezed at this width by the existing give-way rules, REM-69's own scope aside);
+    // giving the width back puts it at 304 px
+    await screen("sidebar-agents-narrow", {
+      open: async () => {
+        await sidebarOpen();
+        await setPref("panel.sidebar", 200);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 3))) failed("the saved 200 px width is not applied");
+        await tap(".machine-toggle");
+        if (!(await until(() => evaluate(`!document.querySelector(".ws-item") && !!document.querySelector(".needs-you .inbox-row")`), 3))) failed("folding the machine does not leave the Needs-you row alone");
+        await sleep(150);
+        const read = await evaluate(`(() => {
+          const sidebar = document.querySelector(".sidebar");
+          const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+          const row = rows.find((el) => el.querySelector(".inbox-ask")?.textContent === "go build ./...");
+          const ask = row?.querySelector(".inbox-ask");
+          const reason = row?.querySelector(".inbox-reason");
+          const style = ask ? getComputedStyle(ask) : null;
+          return {
+            present: !!ask,
+            clipY: ask ? ask.scrollHeight - ask.clientHeight : 99,
+            lines: style ? Math.round(ask.clientHeight / parseFloat(style.lineHeight)) : 0,
+            reason: reason?.textContent ?? "",
+            reasonClipX: reason ? reason.scrollWidth - reason.clientWidth : 99,
+            overflow: sidebar ? sidebar.scrollWidth - sidebar.clientWidth : 99,
+          };
+        })()`);
+        check(read.present && read.lines >= 1 && read.lines <= 2 && read.clipY <= 1, `at 200 px the command wraps past two lines or is clipped (${JSON.stringify(read)})`);
+        check(read.reason === (pass.lang === "ru" ? "Разрешение" : "Permission") && read.reasonClipX <= 1, `at 200 px the row's reason is not whole (${JSON.stringify(read)})`);
+        check(read.overflow <= 1, `at 200 px the sidebar runs sideways by ${read.overflow} px`);
+      },
+      expect: [".needs-you .inbox-ask.is-command"],
+      close: async () => {
+        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+        await setPref("collapsed", {});
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
+        if (!(await until(() => present(".ws-item"), 3))) failed("opening the machine again does not bring its cards back");
+      },
+    });
+  }
+  // REM-69: counters changing during a poll move nothing — the waiting row, the selected line and the card's name keep
+  // their places, the folded folder and subagents stay folded, and the Needs-you count stays the same
+  await screen("sidebar-steady", {
+    open: async () => {
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("the steady queue does not show the waiting command");
+      await tap(await mark(folderHead("notes"), "notes-folder-head"));
+      if (!(await until(() => evaluate(`${folderHead("notes")}?.getAttribute("aria-expanded") === "false"`), 3))) failed("the notes folder did not fold");
+      const snap = () =>
+        evaluate(`(() => {
+          const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.top * 10) / 10, Math.round(r.height * 10) / 10]; };
+          const card = ${firstCardOf("app")};
+          const name = card?.querySelector(".ws-name");
+          const fold = card?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold");
+          return {
+            row: box(document.querySelector(".needs-you .inbox-row")),
+            line: box(document.querySelector(".ws-agent-line.on")),
+            name: name ? [Math.round(name.clientWidth * 10) / 10, Math.round(name.scrollWidth * 10) / 10] : null,
+            subFold: fold?.getAttribute("aria-expanded") ?? null,
+            notes: ${folderHead("notes")}?.getAttribute("aria-expanded") ?? null,
+            count: document.querySelector(".needs-you .badge")?.textContent ?? "",
+          };
+        })()`);
+      const before = await snap();
+      check(before.row && before.line && before.name && before.subFold === "false" && before.notes === "false" && before.count === "1", `the steady sidebar starts wrong: ${JSON.stringify(before)}`);
+      dressCounters = true;
+      await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+      if (!(await until(() => evaluate(`(${firstCardOf("app")})?.querySelector(".ws-tail .ws-badge")?.textContent?.trim() === "12"`), 20))) failed("a poll with the counters raised never showed the new fresh count");
+      const after = await snap();
+      const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);
+      check(near(before.row, after.row), `the waiting row moved during a poll: ${JSON.stringify([before.row, after.row])}`);
+      check(near(before.line, after.line), `the selected agent's line moved during a poll: ${JSON.stringify([before.line, after.line])}`);
+      check(near(before.name, after.name), `the card's name moved during a poll: ${JSON.stringify([before.name, after.name])}`);
+      check(after.subFold === "false", "a poll expanded the folded subagents");
+      check(after.notes === "false", "a poll expanded the folded folder");
+      check(after.count === before.count, `the Needs-you count changed with the counters: ${before.count} → ${after.count}`);
+    },
+    expect: [".needs-you .inbox-row", ".ws-tail .ws-badge"],
+    close: async () => {
+      dressCounters = false;
+      await setPref("wsFolded", {});
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
     },
   });
   // an agent pinned from its line's pin (under the pointer at a desk, always there on a phone) stands in the pinned
@@ -6378,6 +7368,24 @@ async function runPass() {
       check(await evaluate(`document.querySelector(".machine-offline")?.textContent === ${JSON.stringify(pass.lang === "ru" ? "недоступна" : "unreachable")}`), "the unreachable machine does not say it in words");
       check(await evaluate(`[...document.querySelectorAll(".ws-agent-line .ws-agent-words")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title workspace is not drawn");
       check((await evaluate(`document.querySelectorAll(".machine").length`)) >= 3, "the dressed fleet draws fewer than this machine, the away one and Pi");
+      // REM-69: with several machines every Needs-you row names its machine, the Pi's names Pi, and the stuck note is
+      // words, not code
+      const fleet = await evaluate(`(() => {
+        const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+        const pi = rows.find((row) => row.querySelector(".inbox-workspace")?.textContent === "api");
+        const note = rows.find((row) => row.classList.contains("is-note"));
+        return {
+          rows: rows.length,
+          named: rows.filter((row) => row.querySelector(".inbox-machine")).length,
+          pi: pi?.querySelector(".inbox-machine")?.textContent ?? "",
+          noteCode: note?.querySelector(".inbox-ask")?.classList.contains("is-command") ?? true,
+          noteHead: note?.querySelector(".inbox-head")?.textContent ?? "",
+          noteWhy: note?.querySelector(".inbox-why")?.querySelector(".agent-shape.is-note")?.textContent?.trim() ?? "",
+        };
+      })()`);
+      check(fleet.rows >= 3 && fleet.named === fleet.rows, `not every Needs-you row of the fleet names its machine: ${JSON.stringify(fleet)}`);
+      check(fleet.pi === "Pi box", `the Pi's waiting row names no Pi box: ${JSON.stringify(fleet.pi)}`);
+      check(!fleet.noteCode && fleet.noteHead === "" && fleet.noteWhy === "!", `the stuck row draws a note as a command or loses its ! square: ${JSON.stringify(fleet)}`);
     },
     expect: [".inbox-row.is-note", ".ws-agent-line.shape-note", ".machine-offline"],
     close: async () => {
@@ -6457,7 +7465,8 @@ async function runPass() {
             const ask = row.querySelector(".inbox-ask")?.textContent ?? "";
             const ws = row.querySelector(".inbox-workspace")?.textContent ?? "";
             const title = row.getAttribute("title") ?? "";
-            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
+            const code = row.querySelector(".inbox-ask.is-command") !== null || row.querySelector(".inbox-head") !== null;
+            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !code && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
           });
         })()`),
         "the shared queue leaks its ask or a real folder name, or does not say the reason is unknown",
@@ -6856,6 +7865,7 @@ async function runPass() {
   });
   if (pass.phone) {
     await phoneWidthScreens();
+    await phoneHeaderScreens();
     await phoneChatScreens();
   } else await layoutTransitions();
   if (!pass.phone)

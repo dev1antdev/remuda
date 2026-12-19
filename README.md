@@ -117,10 +117,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   a "3 subagents" row under its line, folded until you open it (or by a saved
   choice); open, they hang on thin tree lines, each a click to read its own
   conversation. On top of the sidebar, **Needs
-  you** lists every agent waiting on you, the longest wait first, with
-  what it asks read off its screen ("Bash command · rm -rf build") or the
-  watchdog's note; a "?" marks a question and a "!" a blocked note, the ask
-  wraps to two lines, and a click opens it, nothing is answered from there.
+  you** lists every agent waiting on you, the longest wait first: where and
+  how long (the machine named while there is more than one), the "?" or "!"
+  mark with the reason in words (Permission, Question, Stuck, or Reason
+  unknown), and on a line of its own the ask read off its screen — a known
+  shell command in code type ("go build ./...", with the dialog's head "Bash
+  command" beside the reason) or the watchdog's note, in words otherwise —
+  wrapped to two lines; a click opens it, nothing is answered from there.
+  A workspace's card keeps its name, its collision mark and its mute on the
+  first line (the age shows only on a card with no agent lines under it)
+  and the branch, counters, issue and the agent's words in quieter metadata
+  below.
   Under the sidebar's head, **Find an agent** opens the command palette: with nothing typed it starts with your
   pinned agents and what you ran from it lately, then every agent, the commands for the workspace on screen and the
   rest; typing searches everything as before. Under
@@ -129,7 +136,8 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   stay pinned through a sleep, a restart or a reboot that brings them back
   in the same pane. A
   folded folder or machine still says "2 need you · 1 working", so
-  folding never hides a question, a folder's icon wears a still ring
+  folding never hides a question (an open folder head does not repeat its
+  agents' counts), a folder's icon wears a still ring
   while its agents work, and the foot says "5 agents · 2 need you", the
   second part a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
   agent in the sidebar's order. Each agent wears its vendor's logo and hue
@@ -141,7 +149,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   shell as "terminal" — and + opens a terminal in the workspace's folder
   at once, or an agent.
 - **The card's badges and hover card**, after Orca and munza's
-  better-sidebar — at the right of a card's second line: a note icon, a
+  better-sidebar — at the right of a card's second line, first how many
+  unreviewed files changed since you last looked and the context chip from
+  half full on a one-agent card, then a note icon, a
   plug while its checkout serves ports, and its pull request as one icon
   and `#212` in its state's colour — green open, `#88 ✓` ready to merge,
   grey draft, violet merged, red closed, failing or in conflict, amber
@@ -150,8 +160,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   review handed to the agent). While an agent works, the card's second
   line says its own progress update ("Reproduced the bug; running
   regression tests." — its agent may publish one through the remuda MCP
-  tool `progress_update`), and once the session ends the update is marked
-  outdated. Rest the pointer on a card and its hover
+  tool `progress_update`; while the line's right end holds a note, a port,
+  a request or a review count, the hover card and Details show it instead),
+  and once the session ends the update is marked outdated. Rest the pointer on a card and its hover
   card comes beside it: the note in full, the agents' progress updates
   with the agent and when each was published (outdated ones dimmed and
   tagged), each pull request with its
@@ -327,8 +338,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   timelapse and its GIF, the diagrams and the Code editor all
   follow, and every theme is checked to read: text at 7:1 on its
   background, the dim grey, the status words, links and the accent as
-  text at 4.5:1 on the surfaces they sit on, focus indicators at 3:1, the
-  ink on every accent at 4.5:1.
+  text at 4.5:1 on the surfaces they sit on, syntax colours, diff text
+  and changed words at 4.5:1 on what is really behind them, focus
+  indicators at 3:1, the ink on every accent at 4.5:1.
 - **English or Russian** — the page speaks the language of your browser,
   or the one you pick in Settings › General › Language ("Язык: Русский" in
   the palette); a change reloads the page. The agents' answers, the
@@ -365,11 +377,14 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   interrupt first.
 - **A phone's header** — on a phone (a narrow screen, or a touch screen
   on its side) the header is two rows: the burger, the agent picker
-  (the workspace's name and the pane's words; its menu lists the
-  workspace's tabs and split panes, starts a terminal or an agent, renames
-  or closes the tab, and carries a dot while another pane needs you), the
+  (two lines: the pane on screen by its logo and its name or vendor, over
+  the workspace's folder and, on a remote machine, its name; its menu
+  starts with that place's full name and lists the workspace's tabs and
+  split panes, starts a terminal or an agent, renames or closes the tab,
+  and carries a dot while another pane needs you), the
   sharing chip, activity and the ⋯ tools menu on the first; the usage pill
-  and the Chat / Terminal / Changes / Git switch on the second. The tab
+  (the context's share with its per cent sign; its summary is a press
+  away) and the Chat / Terminal / Changes / Git switch on the second. The tab
   strip is not shown there. The ⋯ menu holds search, find in this
   conversation or the scrollback (opened as a row under the header while
   it is on), the project's run actions, the lens's View rows and the
@@ -755,23 +770,25 @@ remuda-core is installed by its own installer, the pinned release with its
 checksum verified, into `~/.local/bin`; a fresh one starts nothing until
 remuda connects to it, and one as new or newer is left as it is.
 Updates — remuda-core, Claude Code, Codex, Gemini CLI, Kimi Code,
-code-server and remuda itself on a remote machine — run from the page:
-the ⓘ beside a machine shows what is out of date with an Update button,
-the ⋯ menu has "Updates…"; each shows the
-exact command first and streams its output. After an
-agent update, the chats running that agent are restarted onto the new
-version: Claude Code is told its own `/restart` and comes back on the
-installed version with the conversation kept, in place; the others — and
-a Claude Code that does not have the command yet — are asked to leave
+OpenCode, code-server and remuda itself on a remote machine — run from
+the page: the ⓘ beside a machine names what is out of date on one line
+with an "Update…" button that opens the machine's picker, the ⋯ menu has
+"Updates…" with one "Update…" row for everything chosen in that picker
+and its own rows for the rest (MCP, deploying remuda, restarting chats);
+each shows the exact command first and streams its output. **An update
+never touches the chats running the agent**: restarting them is yours.
+"Restart Claude Code chats" restarts every one of that agent's chats on
+the machine — Claude Code is told its own `/restart` and comes back on
+the installed version with the conversation kept, in place; the others —
+and a Claude Code that does not have the command yet — are asked to leave
 (their own `/exit`) and started again in the same pane with the session
 resumed (`claude --resume`, `codex resume`, `gemini --resume`, `kimi
 --session`); a busy chat is restarted a little after it finishes, and a
 message half-typed in a chat's box is lost. A chat booked for later keeps
 its place across remuda's own restart — the booking is remembered in the
-state dir — so updating remuda in the same run does not cancel it. The same restart is
-offered on its own ("Restart Claude Code chats") for an agent that
-updated itself, and for one chat at a time from the workspace's ⋯ menu
-or the palette ("Restart Claude Code on its session…"): for an agent
+state dir — so updating remuda in the same run does not cancel it. The
+same restart is offered for one chat at a time from the workspace's ⋯
+menu or the palette ("Restart Claude Code on its session…"): for an agent
 that got stuck, the same restart in its pane, refused while it has a
 question open or is still working.
 
@@ -1155,10 +1172,13 @@ remuda's own release alone.
 Every machine's ⓘ shows the same body now (memory, temperature, clock,
 throttling, and a laptop's battery — how full, on battery or on its
 charger, read with `pmset` on a Mac and the power supply class on Linux,
-no sudo), and **Update everywhere** in Updates runs every connected
-machine's pending updates one after another — the agents, code-server,
-remuda-core, remuda's release — each command shown first, the cockpit
-itself last.
+no sudo), and **Update everywhere** in Updates opens every connected
+machine's pending updates with a tick each — you untick what you do not
+want and run the rest one after another: the agents, code-server,
+remuda-core, remuda's release, each command shown first, the cockpit
+itself last. Opened from one machine's Updates it lists every update
+that machine offers — the ones with something newer ticked, the rest to
+tick by hand.
 
 ## Docker / Portainer
 
@@ -1507,8 +1527,8 @@ pairing code from a device already signed in, once, then "Add to Home Screen" �
   token is still asked for.
 - Outbound: nothing, except (unless `-no-version-check`) one request to
   the npm registry and one to GitHub every six hours to learn the newest
-  Claude Code, Codex, Gemini CLI, Kimi Code and remuda, so a machine can
-  say it wants an update.
+  Claude Code, Codex, Gemini CLI, Kimi Code, OpenCode and remuda, so a
+  machine can say it wants an update.
 - Single bearer token, constant-time compared, no accounts. A signed-in
   browser holds a device cookie (a random secret, hashed on disk), never the
   token: a device is revoked in Settings without touching the others.
@@ -1785,7 +1805,11 @@ work, and the second opinion's one line; each opens its details on
 demand. A file with colliding lines has a note above its diff naming the
 lines of the base branch, the other workspace and which of the two lands
 first. The list and the diff scroll on their own and the foot never covers
-a line.
+a line. On a phone, a file you pick opens at its first change — the
+detail alone scrolls the least that shows the first removed and added
+lines, the warning stays in sight, and your own scroll is never moved
+again; on a phone on its side the whole lens scrolls as one, the file
+list behind the picker.
 **Approve…** on the foot opens the dialog; approving tells the agent the work is reviewed and it can carry on (a
 task it works on can move along) — pick *and ask the agent to commit* and
 it is **Approve & commit**: the agent commits the reviewed work and says

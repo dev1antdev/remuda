@@ -5,7 +5,7 @@
   lock, no fsmonitor hook, no stat refresh, so an agent's `git add` never
   meets an index.lock of ours; `script/readtest.LeavesIndex` checks a script
   for it on a real checkout), `Quote`, the `PATH` line (`~/.local/bin`, Homebrew, Kimi Code's own
-  `~/.kimi-code/bin`; on a Windows machine, in Git Bash's spelling of the
+  `~/.kimi-code/bin` and OpenCode's `~/.opencode/bin`; on a Windows machine, in Git Bash's spelling of the
   profile, herdr's stable alias `~/AppData/Local/Programs/Herdr/bin` before
   `$PATH` and npm's `~/AppData/Roaming/npm` after it — folders that are
   not there elsewhere), `InDir` / `InRepo` (cd, or answer nothing),
