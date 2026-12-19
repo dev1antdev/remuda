@@ -56,6 +56,7 @@ export const gitgraph: Dictionary = {
   // a commit's details
   "Commit {hash}": "Коммит {hash}",
   "Close the commit": "Закрыть коммит",
+  Refs: "Ссылки",
   Parents: "Родители",
   none: "нет",
   Committer: "Коммитер",

@@ -1,18 +1,21 @@
 // The two clocks the radar rows and the wall tiles share: the spinner's frame and "now" for the idle tiers.
 
 import { useEffect, useState } from "react";
+import { useMedia, REDUCED_MOTION_QUERY } from "@/lib/media";
 import type { Machine } from "./api";
 import { SPIN_MS } from "./radar";
 
-// useSpinner is the one clock behind every braille frame and pulsing question mark, ticking only while something moves
+// useSpinner is the one clock behind every braille frame and pulsing question mark, ticking only while something moves;
+// under reduced motion it holds the first frame and sets no interval
 export function useSpinner(moving: boolean): number {
   const [step, setStep] = useState(0);
+  const still = useMedia(REDUCED_MOTION_QUERY);
   useEffect(() => {
-    if (!moving) return;
+    if (!moving || still) return;
     const id = setInterval(() => setStep((s) => (s + 1) % 1_000_000), SPIN_MS);
     return () => clearInterval(id);
-  }, [moving]);
-  return step;
+  }, [moving, still]);
+  return still ? 0 : step;
 }
 
 // useClock is "now" for the idle tiers: every half minute, and at every roster change

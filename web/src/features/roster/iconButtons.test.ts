@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import agentLines from "./AgentLines.tsx?raw";
-import dialogs from "./dialogs.tsx?raw";
+import workspaceDialog from "./NewWorkspaceDialog.tsx?raw";
 import folderPicker from "./FolderPicker.tsx?raw";
 import healthButton from "./HealthButton.tsx?raw";
 import machineMenu from "./MachineMenu.tsx?raw";
@@ -37,7 +37,7 @@ function iconButtons(source: string): { tag: string; before: string[] }[] {
   return found;
 }
 
-const SOURCES = { agentLines, dialogs, folderPicker, healthButton, machineMenu, rows, sidebar, tabStrip, sourcePicker, removeWorktree, actionDialog, projectSettings, cardDetails };
+const SOURCES = { agentLines, workspaceDialog, folderPicker, healthButton, machineMenu, rows, sidebar, tabStrip, sourcePicker, removeWorktree, actionDialog, projectSettings, cardDetails };
 
 describe("the sidebar's icon-only buttons", () => {
   it("say what they do through a Tip — their own, or their menu's or popover's — and an aria-label, never a title (AGENTS.md)", () => {

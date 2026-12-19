@@ -11,7 +11,6 @@ import { COMPACT_QUERY, NARROW_QUERY, useMedia } from "@/lib/media";
 import { isMac, isTouch } from "@/lib/prefs";
 import { basename } from "@/lib/text";
 import { renameTab } from "@/features/roster/api";
-import { NO_MACHINES, startOn } from "@/features/roster/server";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
 import { ChatTools } from "@/features/chat/ChatTools";
@@ -30,13 +29,14 @@ import { agentWakeKey } from "@/features/sleep/sleep";
 import { shellOpened, subscribeWakes, wakesVersion } from "@/features/sleep/wakeAgent";
 import { AsleepNotice, WakePanel } from "@/features/sleep/WakePanel";
 import { machineWindows } from "@/features/usage/limits";
-import { Empty, Icon, Notice, PANELS, Resizer } from "@/ui";
+import { Icon, Notice, PANELS, Resizer } from "@/ui";
 import { WindowsPaths } from "@/ui/Markdown";
 import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
 import { inspectorTabs, sheetHolds, shownTab } from "./inspector";
+import NoPane from "./NoPane";
 import { keepsTerminal, lensOn, lensPanelId, lensTabId } from "./paneLens";
 import LensSwitch from "./LensSwitch";
 import { useLensMenuItems } from "./lensItems";
@@ -63,7 +63,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const splitAsked = app.use((s) => s.split);
   const wide = useMedia(SPLIT_QUERY);
   const split = splitOn(splitAsked && !!agent, wide, isTouch, lens); // the chat beside the terminal; lens is then the focused side
-  const { refresh, viewOnly, machines, server } = useRoster();
+  const { refresh, viewOnly, machines } = useRoster();
   useSyncExternalStore(subscribeWakes, wakesVersion, wakesVersion);
   const share = useSharing();
   const [revealed, setRevealed] = useState(""); // the pane shown anyway while sharing, until another is on screen
@@ -171,29 +171,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
       </main>
     );
   }
-  if (!current) {
-    return (
-      <main className="pane-area">
-        {server && machines.length === 0 ? (
-          <Empty icon="server" title={tr("No machine yet.")} hint={tr(NO_MACHINES)} />
-        ) : (
-          <Empty
-            icon="terminal"
-            title={tr("No pane selected.")}
-            hint={tr("Pick an agent in the sidebar to see its chat, its terminal and its changes.")}
-            action={
-              !viewOnly &&
-              machines.length > 0 && (
-                <button type="button" className="btn" onClick={() => actions.openDialog({ kind: "workspace", machineId: startOn(machines) })}>
-                  <Icon name="plus" size={14} /> {tr("Start an agent")}
-                </button>
-              )
-            }
-          />
-        )}
-      </main>
-    );
-  }
+  if (!current) return <NoPane />;
   const { machine, session, tab, pane } = current;
   const folder = folderOf(current);
   // an agent an idle sleep put to sleep: the person opening its pane gets the waking panel over a read-only

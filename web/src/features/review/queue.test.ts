@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, Pane, Risk, Session } from "@/features/roster/api";
-import { reviewQueue } from "./queue";
+import { queueState, reviewQueue } from "./queue";
 
 const pane = (id: string, agent: string): Pane => ({ id, title: id, agent, cwd: `/w/${id}`, focused: false, status: agent ? "idle" : "shell", cols: 80, rows: 24 });
 const session = (id: string, review: Session["review"], panes: Pane[], dir = `/w/${id}`): Session => ({ id, name: id, status: "idle", active_tab_id: `${id}-t`, dir, review, tabs: [{ id: `${id}-t`, label: "1", number: 1, named: false, status: "idle", panes }] });
@@ -46,5 +46,22 @@ describe("reviewQueue", () => {
 
   it("is empty when nothing is dirty anywhere", () => {
     expect(reviewQueue([machine("local", [session("clean", { changed: 0, fresh: 0 }, [pane("a", "claude")]), session("unknown", undefined, [pane("b", "claude")])])])).toEqual([]);
+  });
+});
+
+describe("queueState", () => {
+  it("says loading before the first roster answer, or offline if that read failed", () => {
+    expect(queueState(false, false, [], [])).toEqual({ kind: "loading", unreachable: [] });
+    expect(queueState(false, true, [], [])).toEqual({ kind: "offline", unreachable: [] });
+  });
+
+  it("lists what is in the queue, or says it is empty, and names the machines that could not be listed", () => {
+    const up = machine("local", [session("dirty", { changed: 1, fresh: 1 }, [pane("a", "claude")])]);
+    const down = machine("away", [], "error");
+    const waiting = machine("gog", [], "connecting");
+    const queue = reviewQueue([up, down, waiting]);
+    expect(queueState(true, false, [up, down, waiting], queue)).toEqual({ kind: "list", unreachable: [down, waiting] });
+    expect(queueState(true, false, [up, down], [])).toEqual({ kind: "empty", unreachable: [down] });
+    expect(queueState(true, true, [up], [])).toEqual({ kind: "empty", unreachable: [] });
   });
 });
