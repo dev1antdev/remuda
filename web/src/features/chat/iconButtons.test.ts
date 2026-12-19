@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import composer from "./Composer.tsx?raw";
+import composerMore from "./ComposerMore.tsx?raw";
 import findBar from "./FindBar.tsx?raw";
 import pinsDialog from "./PinsDialog.tsx?raw";
 import queueList from "./QueueList.tsx?raw";
@@ -31,7 +32,7 @@ function iconButtons(source: string): { tag: string; before: string[] }[] {
   return found;
 }
 
-const SOURCES = { composer, findBar, pinsDialog, queueList, quickPrompts, timelineBar, turnView };
+const SOURCES = { composer, composerMore, findBar, pinsDialog, queueList, quickPrompts, timelineBar, turnView };
 
 describe("the chat's icon-only buttons", () => {
   it("say what they do through a Tip — their own, or their menu's — and an aria-label, never a title (AGENTS.md)", () => {

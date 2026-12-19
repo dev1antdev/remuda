@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODE_ICON, isPermissionMode, modeTone, modeWords } from "./mode";
+import { MODE_ICON, isPermissionMode, longestModeWords, modeTone, modeWords } from "./mode";
 
 describe("the permission mode chip", () => {
   it("keeps only the modes the server names", () => {
@@ -16,5 +16,8 @@ describe("the permission mode chip", () => {
     expect(modeTone("bypass")).toBe("amber");
     expect(modeTone("plan")).toBeNull();
     expect(MODE_ICON.auto).toBe("sparkles");
+  });
+  it("names the longest mode's words, the room a narrow composer keeps for the chip", () => {
+    expect(longestModeWords()).toBe("bypass permissions");
   });
 });

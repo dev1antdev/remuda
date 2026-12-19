@@ -30,3 +30,7 @@ export const modeWords = (mode: PermissionMode): string => t(WORDS[mode]);
 
 // bypass alone wears the amber: it is the one mode that asks nothing
 export const modeTone = (mode: PermissionMode): "amber" | null => (mode === "bypass" ? "amber" : null);
+
+// longestModeWords is the longest mode's words in the page's language, the room a narrow composer keeps for the chip
+export const longestModeWords = (): string =>
+  (Object.keys(WORDS) as PermissionMode[]).map(modeWords).reduce((longest, words) => (words.length > longest.length ? words : longest), "");

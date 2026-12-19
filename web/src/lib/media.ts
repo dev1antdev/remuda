@@ -7,6 +7,10 @@ export const NARROW_QUERY = "(max-width: 920px)";
 // the agent picker in place of the tab strip, the sidebar as a drawer. styles.css carries the same query.
 export const COMPACT_QUERY = "(max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)";
 
+// PHONE_QUERY is the stylesheet's 600 px phone rules: the chat's inset and the composer's wrapping tools row, where
+// quick prompts, the queue and dictation move into one menu; the page reads it for the same width
+export const PHONE_QUERY = "(max-width: 600px)";
+
 // REDUCED_MOTION_QUERY is the stylesheet's reduced-motion query: the page stills every loop and marks hold still
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 

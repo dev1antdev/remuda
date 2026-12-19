@@ -3,10 +3,13 @@
 // line to bring back what was sent before; a quote of the answer put after what is typed; Alt+Enter keeps the text as a
 // note in the pane's shared queue (useQueue), sent only from the queue's own buttons. Its text and uploaded attachments
 // are kept on this device per pane and come back in the same conversation (`useSavedDraft`). It is one box: the
-// attachments' chips, the field across its whole width, then a row of its tools with Stop and Send at its end.
+// attachments' chips, the field across its whole width, then a row of its tools with Stop and Send at its end; on a
+// phone (PHONE_QUERY) the queue, dictation and quick prompts sit in one ⋯ menu, and the permission mode shares the row
+// when its words fit, else stands above it.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sendKeys } from "@/features/roster/api";
+import { PHONE_QUERY, useMedia } from "@/lib/media";
 import { isTouch } from "@/lib/prefs";
 import { errMsg } from "@/lib/text";
 import { filesFrom } from "@/lib/transfer";
@@ -21,7 +24,8 @@ import { leftAfterSend } from "./history";
 import { useHistory } from "./useHistory";
 import { applyPick, listFor, stillDismissed, tokenAt, type Dismissed, type Item } from "./complete";
 import { CompletionList, useCompletion } from "./Completion";
-import { ModeChip, type ScreenMode } from "./ModeChip";
+import { ComposerMore } from "./ComposerMore";
+import { ModeChip, ModeSizer, type ScreenMode } from "./ModeChip";
 import { QueueList } from "./QueueList";
 import { useQueue } from "./useQueue";
 import { withQuote } from "./quote";
@@ -50,6 +54,7 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     draftRev.current += 1;
     setDraftState(v);
   };
+  const narrow = useMedia(PHONE_QUERY); // the phone's composer: quick prompts, the queue and dictation in one ⋯ menu
   const [manage, setManage] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -201,6 +206,16 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
     const ups = await att.add(files);
     if (ups.length) insertAt(ups.map((u) => mention(u.rel)).join(" "));
   };
+
+  // pickPrompt fills a quick prompt's placeholders and puts the text at the caret, the field still focused
+  const pickPrompt = (text: string) => {
+    void expandPrompt(text, machineId, dir).then((filled) => {
+      insertAt(filled);
+      area.current?.focus();
+    });
+  };
+  // canQueue is whether the draft may be kept as a note: something typed, nothing uploading or transferring
+  const canQueue = !!draft.trim() && !att.uploading && !queue.busy && !queue.transferring;
 
   const removeAttachment = (a: Attachment) => {
     if (a.upload) {
@@ -399,52 +414,63 @@ export default function Composer({ machineId, paneId, working, dir, agent = "", 
             }}
           />
           <div className="composer-tools">
-            {agent === "claude" && <span className="composer-mode">{screen && <ModeChip machineId={machineId} paneId={paneId} screen={screen} />}</span>}
-            <Tip text={t("Attach files (up to {n}): they are uploaded into the pane's folder", { n: MAX_ATTACHMENTS })}>
-              <button type="button" className="icon-btn lg composer-attach" aria-label={t("Attach files")} disabled={att.items.length >= MAX_ATTACHMENTS} onClick={() => picker.current?.click()}>
-                <Icon name="paperclip" size={16} />
-              </button>
-            </Tip>
-            <QuickPromptsButton
-              dir={dir}
-              onPick={(text) =>
-                void expandPrompt(text, machineId, dir).then((filled) => {
-                  insertAt(filled);
-                  area.current?.focus();
-                })
-              }
-              onManage={() => setManage(true)}
-            />
-            <Tip text={t("Queue it as a note for the agent (Alt+↵): sent only when you press Send on it")}>
-              <button type="button" className="icon-btn lg composer-attach composer-queue" aria-label={t("Add to the queue")} disabled={!draft.trim() || att.uploading || queue.busy || queue.transferring} onClick={() => void queueDraft()}>
-                <Icon name="inbox" size={16} />
-              </button>
-            </Tip>
-            {dictation.supported && (
-              <Tip text={dictation.listening ? t("Stop dictating") : t("Dictate through this device's own speech recognition")}>
-                <button
-                  type="button"
-                  className={`icon-btn lg composer-attach composer-mic${dictation.listening ? " listening" : ""}`}
-                  aria-label={dictation.listening ? t("Stop dictating") : t("Dictate")}
-                  aria-pressed={dictation.listening}
-                  onClick={dictation.toggle}
-                >
-                  <Icon name="mic" size={16} />
+            {agent === "claude" && (
+              <span className="composer-mode">
+                {screen && <ModeChip machineId={machineId} paneId={paneId} screen={screen} />}
+                <ModeSizer />
+              </span>
+            )}
+            <div className="composer-actions">
+              <Tip text={t("Attach files (up to {n}): they are uploaded into the pane's folder", { n: MAX_ATTACHMENTS })}>
+                <button type="button" className="icon-btn lg composer-attach" aria-label={t("Attach files")} disabled={att.items.length >= MAX_ATTACHMENTS} onClick={() => picker.current?.click()}>
+                  <Icon name="paperclip" size={16} />
                 </button>
               </Tip>
-            )}
-            <span className="composer-gap" />
-            {working && (
-              <Tip text={t("Send Esc: the agent stops what it is doing")}>
-                <button type="button" className="btn danger soft composer-stop" aria-label={t("Stop")} onClick={() => void sendKeys(machineId, paneId, ["esc"]).catch((e) => setError(errMsg(e)))}>
-                  <Icon name="square" size={12} /> <span>{t("Stop")}</span>
-                </button>
-              </Tip>
-            )}
-            <button type="button" className="btn primary composer-send" disabled={sending || att.uploading || !draft.trim() || queue.transferring} onClick={() => void send()} title={isTouch ? t("Send") : t("Send (Enter)")}>
-              <span>{sending ? "…" : att.uploading ? t("Uploading…") : t("Send")}</span>
-              <Icon name="send" size={14} />
-            </button>
+              {narrow ? (
+                <ComposerMore dir={dir} canQueue={canQueue} onQueue={() => void queueDraft()} dictation={dictation} onPrompt={pickPrompt} onManage={() => setManage(true)} />
+              ) : (
+                <>
+                  <QuickPromptsButton dir={dir} onPick={pickPrompt} onManage={() => setManage(true)} />
+                  <Tip text={t("Queue it as a note for the agent (Alt+↵): sent only when you press Send on it")}>
+                    <button type="button" className="icon-btn lg composer-attach composer-queue" aria-label={t("Add to the queue")} disabled={!canQueue} onClick={() => void queueDraft()}>
+                      <Icon name="inbox" size={16} />
+                    </button>
+                  </Tip>
+                  {dictation.supported && (
+                    <Tip text={dictation.listening ? t("Stop dictating") : t("Dictate through this device's own speech recognition")}>
+                      <button
+                        type="button"
+                        className={`icon-btn lg composer-attach composer-mic${dictation.listening ? " listening" : ""}`}
+                        aria-label={dictation.listening ? t("Stop dictating") : t("Dictate")}
+                        aria-pressed={dictation.listening}
+                        onClick={dictation.toggle}
+                      >
+                        <Icon name="mic" size={16} />
+                      </button>
+                    </Tip>
+                  )}
+                </>
+              )}
+              <span className="composer-gap" />
+              {working ? (
+                <Tip text={t("Send Esc: the agent stops what it is doing")}>
+                  <button type="button" className="btn danger soft composer-stop" aria-label={t("Stop")} onClick={() => void sendKeys(machineId, paneId, ["esc"]).catch((e) => setError(errMsg(e)))}>
+                    <Icon name="square" size={12} /> <span>{t("Stop")}</span>
+                  </button>
+                </Tip>
+              ) : (
+                narrow && (
+                  // on a phone Stop keeps its room while the agent does not work, so the row breaks the same way
+                  <button type="button" className="btn danger soft composer-stop is-vacant" aria-hidden="true" tabIndex={-1} disabled>
+                    <Icon name="square" size={12} /> <span>{t("Stop")}</span>
+                  </button>
+                )
+              )}
+              <button type="button" className="btn primary composer-send" disabled={sending || att.uploading || !draft.trim() || queue.transferring} onClick={() => void send()} title={isTouch ? t("Send") : t("Send (Enter)")}>
+                <span>{sending ? "…" : att.uploading ? t("Uploading…") : t("Send")}</span>
+                <Icon name="send" size={14} />
+              </button>
+            </div>
           </div>
         </div>
       </div>

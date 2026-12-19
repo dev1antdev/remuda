@@ -252,8 +252,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   the blind ↑ ↓ Enter Esc. Beside the composer's tools a small chip says
   Claude Code's permission mode as its footer does — accept edits, plan,
   auto, manual, bypass in amber — and a tap cycles it with shift+tab, the
-  key a phone has no way to send; on a phone the chip stands on a row of
-  its own above the tools and says the mode in full.
+  key a phone has no way to send; on a phone the chip shares the tools
+  row while the mode's whole words fit beside Attach, ⋯, Stop and Send,
+  and stands on a row of its own above them when they do not, never cut.
 - **New workspace / close** — a terminal run in a new workspace of the
   core's `remuda` document (its name and the agent's model, extra
   arguments and first prompt under Options, whose collapsed line names
@@ -392,7 +393,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   or never answered stays in view under it, and opening the line shows
   the run as it was, original output included. Calls Claude Code was
   denied without asking are one line over the composer that opens to
-  the calls and the terminal.
+  the calls and the terminal: the count itself is the disclosure, one
+  line at every width, and opened the reason, the calls and the link lie
+  across the notice's width, bounded and scrolling inside it. On a phone
+  the composer's ⋯ menu holds quick prompts, the queue and dictation, so
+  the tools row keeps Attach, the permission mode, Stop and Send.
 - **Subagents of a long session** — the chat lists the subagents of the
   calls on screen and the ones still at work, not every one the session
   ever spawned: a conversation with two hundred of them opens at once,
@@ -1880,7 +1885,7 @@ same dialog the Jira place uses to send an issue. **Message several agents** (�
 the sidebar head, or the palette) sends one text to the agents you tick —
 everyone, the working ones, the resting ones, or by hand — each through
 the chat's own path in turn, and says how each went; an agent busy with a
-question refuses and is shown so, never queued. **Resume** an older conversation of a workspace: the chat lens's session picker lists them, and an older one picked there gets *Resume in a new tab* — a new tab in the same workspace with the agent started on that conversation (`claude --resume`, and the same for Codex, Gemini and Kimi). **Continue with another agent** (View menu, or the palette) hands the conversation to a different agent — Codex's take, a cheaper model, a fresh Claude when this one is stuck: a new tab in the same workspace, the agent you pick started there with the recap of the conversation and its last exchanges in full as its first prompt (how many is yours to say; the whole stays under 60 KB), the old pane left as it is, the handover noted in the activity. **Quick prompts** (⚡ in the composer) are saved texts, for every folder or one, shared by all your devices; `{dir}`, `{branch}` and `{file, the handover noted in the activity. **Fork** a conversation (the View menu, the workspace's ⋯ menu, or the palette): Claude Code or Codex goes on from a copy of it in a new tab — the same history, a second path to try — while this one goes on as it is (`claude --resume … --fork-session`, `codex fork`). **Quick prompts** (⚡ in the composer) are saved texts, the handover noted in the activity. **Move the work to another machine** (the workspace's ⋯ menu, or the palette) carries what an agent is doing to a clone of the same repository on another of your machines — close the laptop, carry on on the desktop: the branch and its commits (as a git bundle through remuda, nothing pushed), the staged and unstaged changes as they were and the new files land in a fresh worktree there, and the agent you pick starts in it with where the work came from and the gist of the conversation; every step shows as it runs, and the work and the agent here stay until you close them. **Quick prompts** (⚡ in the composer) are saved texts}` in one become the pane's folder, its branch and the file you last opened. **↑**
+question refuses and is shown so, never queued. **Resume** an older conversation of a workspace: the chat lens's session picker lists them, and an older one picked there gets *Resume in a new tab* — a new tab in the same workspace with the agent started on that conversation (`claude --resume`, and the same for Codex, Gemini and Kimi). **Continue with another agent** (View menu, or the palette) hands the conversation to a different agent — Codex's take, a cheaper model, a fresh Claude when this one is stuck: a new tab in the same workspace, the agent you pick started there with the recap of the conversation and its last exchanges in full as its first prompt (how many is yours to say; the whole stays under 60 KB), the old pane left as it is, the handover noted in the activity. **Quick prompts** (⚡ in the composer, or under its ⋯ menu on a phone) are saved texts, for every folder or one, shared by all your devices; `{dir}`, `{branch}` and `{file, the handover noted in the activity. **Fork** a conversation (the View menu, the workspace's ⋯ menu, or the palette): Claude Code or Codex goes on from a copy of it in a new tab — the same history, a second path to try — while this one goes on as it is (`claude --resume … --fork-session`, `codex fork`). **Quick prompts** (⚡ in the composer, or under its ⋯ menu on a phone) are saved texts, the handover noted in the activity. **Move the work to another machine** (the workspace's ⋯ menu, or the palette) carries what an agent is doing to a clone of the same repository on another of your machines — close the laptop, carry on on the desktop: the branch and its commits (as a git bundle through remuda, nothing pushed), the staged and unstaged changes as they were and the new files land in a fresh worktree there, and the agent you pick starts in it with where the work came from and the gist of the conversation; every step shows as it runs, and the work and the agent here stay until you close them. **Quick prompts** (⚡ in the composer, or under its ⋯ menu on a phone) are saved texts}` in one become the pane's folder, its branch and the file you last opened. **↑**
 on an empty line brings back what you sent before from this device to
 that folder, newest first; ↓ walks forward and back to the line you were
 writing.
@@ -1969,8 +1974,9 @@ how far it is and what it is on, in the agent's own words — "Plan 3/7 ·
 Building the page" — and unfolds to the list, and in the conversation each change to the list is one
 line, not a block of JSON. Read from the transcript, so a remote
 machine's agent has it too.
-**Dictation** (🎤) uses the browser's own speech recognition — Safari on
-iPhone, Chrome on the desk; nothing passes through remuda.
+**Dictation** (🎤; under the composer's ⋯ menu on a phone) uses the
+browser's own speech recognition — Safari on iPhone, Chrome on the desk;
+nothing passes through remuda.
 
 **Type `/` or `@`** in the composer and a list opens over it: `/` as the first character lists the slash commands the pane's agent knows — Claude Code's own, your commands and skills under `~/.claude`, the project's under its `.claude` — and `@` lists the folder's files as git sees them (Codex and Gemini panes get their own command lists); ↑ ↓ walk, ↵ or Tab picks, Esc closes, a tap picks on the phone. **Switch the model** (View menu, or the palette) tells a Claude Code pane `/model` with Opus, Sonnet, Haiku or an id you type: the terminal shows the switch, the next answer's foot line names the model, and Claude Code keeps the pick as its default for new sessions, as its own `/model` does.
 

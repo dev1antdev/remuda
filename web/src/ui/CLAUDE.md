@@ -159,7 +159,7 @@
   follow their button as the page scrolls, a click inside a menu or a
   popover stays there (React carries a portal's clicks up its own tree,
   into the row the button sits in), a menu's rows may be a function worked
-  out when it opens, and `open` / `onOpenChange` hold one from outside (the tree's right-click); a row's optional `id` is written as `data-item` for a screen's own checks; an open trigger is `[aria-expanded="true"]` in the
+  out when it opens, and `open` / `onOpenChange` hold one from outside (the tree's right-click); `keepFieldFocus` leaves the focus in an editable field when the menu was opened over one (the phone composer's ⋯: the keyboard stays up and the layout holds still); a row's optional `id` is written as `data-item` for a screen's own checks; an open trigger is `[aria-expanded="true"]` in the
   stylesheet, never `[data-state="open"]`, which the Tip over it
   overwrites with its own; every sidebar and card ⋯ is one of these — no
   menu at a fixed point any more — a tooltip never opens on a touch — every icon-only button of the

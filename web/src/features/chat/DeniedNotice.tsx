@@ -1,6 +1,7 @@
 // DeniedNotice is the chat's quiet word over the composer on the calls Claude Code denied without asking, nobody being
-// there to approve them: one warn line with the count, Show calls and a dismissal that holds until another call is
-// denied (denied.ts); opened, it gives the reason, each call with what it named and Open in the terminal.
+// there to approve them: one warn line whose count is the disclosure (the chevron opens it) and a dismissal that holds
+// until another call is denied (denied.ts); opened, the reason, each call with what it named and Open in the terminal
+// lie below the count across the notice's width.
 
 import { useId, useState } from "react";
 import { deniedCount, denialLine, type Denial } from "@/features/agents/deny";
@@ -20,27 +21,23 @@ export function DeniedNotice({ machineId, session, denied, onTerminal }: {
   const moreId = useId();
   if (!denied || !showsDenied(denied, dismissed)) return null;
   const { shown, more } = shownDenials(denied);
-  // the way to the terminal goes under the list, not beside it, so a phone gives the calls the notice's whole width
+  // the count and its chevron are one control, so collapsed the notice is one line; the terminal link stays under the
+  // calls, giving the list the whole width
   return (
-    <Notice
-      tone="warn"
-      icon="alert-triangle"
-      className="chat-notice chat-denied"
-      onDismiss={() => setDismissed(lastDenial(denied))}
-      action={
-        <button
-          type="button"
-          className="linkish chat-denied-toggle"
-          aria-expanded={open}
-          aria-controls={moreId}
-          onClick={() => setOpen(!open)}
-        >
-          <span>{open ? t("Hide calls") : t("Show calls")}</span>
-          <Icon name="chevron-down" size={12} />
-        </button>
-      }
-    >
-      <span className="chat-denied-head">{deniedCount(denied.length)}</span>
+    <Notice tone="warn" icon="alert-triangle" className="chat-notice chat-denied" onDismiss={() => setDismissed(lastDenial(denied))}>
+      <button
+        type="button"
+        className="linkish chat-denied-toggle"
+        aria-expanded={open}
+        aria-controls={moreId}
+        // keeping the focus where it was (the composer field) stops the phone's rail from returning under the finger
+        // and shifting the notice away before the click lands
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="chat-denied-head">{deniedCount(denied.length)}</span>
+        <Icon name="chevron-down" size={12} />
+      </button>
       <span id={moreId} className="chat-denied-more" hidden={!open}>
         <span className="chat-denied-reason">{deniedHead(denied.length)}</span>
         <span className="chat-denied-list">

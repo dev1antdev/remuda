@@ -83,7 +83,8 @@ that stands out.
 - Controls: `--ctl-lg` 36, `--ctl` 32 (a button, a field, a Select), `--ctl-sm` 28, `--ctl-xs` 24. They grow with the
   text size and an eighth under a finger (`--ctl-touch`); never set a control's height in px.
 - Targets: `--ctl-tap` 44 and `--ctl-tap-min` 24, fixed CSS px (a finger's target is measured in CSS px). Under a
-  finger the composer's controls are `--ctl-tap` square (Stop to Send at least `--sp-12` apart); a control in the tab
+  finger the composer's controls — Attach, the ⋯ menu or ⚡, Stop and Send — are `--ctl-tap` square (Stop to Send at
+  least `--sp-12` apart); a control in the tab
   strip reaches `--ctl-tap` tall through its hit area, never by growing the bar; an inline control's hit area is at
   least `--ctl-tap-min` square, never overlapping a neighbour's. The compact header's `.burger`, bell, tools menu
   (`.tools-btn`) and `.agent-picker` are `--ctl-tap`; a lens button reaches `--ctl-tap` tall through its hit area.
@@ -180,11 +181,17 @@ that stands out.
   View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing mode — and closed again when it cannot
   show. Its tab and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
-  however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below the
-  composer gives the permission mode chip a row of its own (`.composer-mode`, reserved for a Claude Code pane) with
-  its whole words, and the tools, Stop and Send share the row below. On 384 px and below the lens switch's buttons
-  take `--fs-meta` and tighter padding, so the usage pill and the four lenses fit the row in a long language at the
-  larger text size without the page widening and scaling itself out.
+  however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below
+  (`.composer-actions`) the composer's tools row holds Attach, the ⋯ menu (`ComposerMore`: quick prompts, the queue
+  and dictation in one `Menu`), Stop and Send; a Claude Code pane's permission mode chip (`.composer-mode`) shares
+  that row while its whole words fit beside them and wraps to a row of its own above when they do not, the hidden
+  sizer (`.composer-mode-sizer`, `ModeSizer`) reserving the longest mode's words and a vacant Stop (`.is-vacant`,
+  unseen) keeping Stop's room while the agent does not work, so the row breaks the same way whatever the mode, the
+  screen read or the turn; the words are never cut. On a short touch screen (`pointer: coarse` and `max-height:
+  500px`, the keyboard up or a phone on its side) the chat's notice and progress margins, the denied notice's
+  padding, the tools row's block padding and the composer's foot tighten. On 384 px and below the lens switch's
+  buttons take `--fs-meta` and tighter padding, so the usage pill and the four lenses fit the row in a long language
+  at the larger text size without the page widening and scaling itself out.
 - **The Changes lens** lays its file list beside the selected file's diff on any lens at least 720 px wide — the
   `.review-nav` column at a fixed 300 px with its own scroll, the `.review-detail` beside it scrolling on its own —
   and on a narrower lens shows one column only, the list behind the head's file picker (`Popover`, `.review-picker`,
@@ -319,7 +326,10 @@ that stands out.
   Opening the line shows the run as it was, and the person's own choice wins; while the find bar is open every fold
   is open so a search finds the rows. A message sent while the agent worked wears the person's bubble fill with its
   caption, never a dashed outline; another agent's is violet. Calls the agent was denied without asking are one
-  `warn` `Notice` line (`.chat-denied-toggle` opens it: the reason, the calls, Open in the terminal).
+  `warn` `Notice` line whose count is the disclosure (`.chat-denied-toggle`, `aria-expanded`; clamped to the notice's
+  width in normal words at spaces only): collapsed it is one line at every width, opened the reason, the calls
+  (their unbroken paths breaking anywhere) and Open in the terminal lie below across its width, at most `20dvh`
+  with their own scroll, and the dismissal sits at the line's end.
 - An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
   (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
   with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers

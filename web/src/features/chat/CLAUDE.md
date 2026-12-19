@@ -49,9 +49,27 @@
   words: red only for unresolved failures and true repeats (a retry of a failed call is not a repeat), fixed ones
   named neutrally. `Chat` passes `finding`; `TurnView` computes the recovered set per turn and passes it down.
 - `web/src/features/chat/DeniedNotice.tsx` (`denied.ts`, tested) — one `warn` `Notice` line over the composer for
-  the calls Claude Code was denied without asking: the count, a `.chat-denied-toggle` (Show calls / Hide calls,
-  `aria-expanded`) and dismiss (kept until another call is denied); opened, the reason (`deniedHead`), the calls
-  (up to 5, "+N more", `denialLine`) and Open in the terminal (`onTerminal`).
+  the calls Claude Code was denied without asking (REM-68): the count is the disclosure (`.chat-denied-toggle`
+  holding `.chat-denied-head`, `aria-expanded`/`aria-controls`) and dismiss is kept until another call is denied;
+  collapsed it is one line at any width, opened the reason (`deniedHead`), the calls (up to 5, "+N more",
+  `denialLine`) and Open in the terminal (`onTerminal`) lie below across the notice's width, capped at `20dvh` with
+  their own scroll. Its own CSS (`styles.css` `.chat-denied*`, `.notice-text` as `display: contents`) wraps normal
+  words only at spaces, the call list breaking paths anywhere.
+- `web/src/features/chat/ComposerMore.tsx` + `ModeChip.tsx` (`ModeSizer`) — on a phone (`PHONE_QUERY`, 600 px and
+  below) the composer's tools row keeps Attach, ⋯, Stop, Send and the mode chip: quick prompts, the queue and
+  dictation are rows of one `Menu` (`.composer-more`; `useQuickPromptRows` shared with the desk's ⚡, called at the
+  top of each component, never inside a menu's `items` factory); the menu opens with `keepFieldFocus`, leaving the
+  field's focus where it is, so the keyboard stays and the layout does not shift under the finger; the chip shares the
+  row while its whole words fit beside the actions (its padding the `--sp-4` step there and the row's spacer giving way
+  to nothing when it must), else wraps to a row of its own above them, the hidden `ModeSizer` reserving the longest
+  mode's words and a vacant Stop (`.is-vacant`, unseen) keeping Stop's room while the agent does not work, so the row
+  breaks the same way whatever the mode, the screen read or the turn. Above 600 px the tools are inline as before.
+- `web/src/features/chat/useFollowBottom.ts` — the chat log's follow: a reader at the end stays there; one who
+  scrolled away keeps their place. Observes the turns and the log itself (a notice opening, the composer growing, a
+  keyboard), so a shrunk log pins the newest turn again only while the reader follows; `.chat-log`'s vertical
+  spacing stands on the first and last turns, not its padding, so the log can shrink to nothing without overlapping
+  the notices below it. On a short coarse screen (`pointer: coarse` and `max-height: 500px`) the chat's margins and
+  paddings tighten so the progress line, the denied count and the composer fit above the log's turn.
 - `web/src/features/chat/attachments.ts` — `useAttachments` (upload at
   once, chips with thumbnails; `restore` brings back a kept draft's
   uploaded files via `fileUrl`, flags a missing one through `fsStat`);

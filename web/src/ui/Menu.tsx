@@ -19,13 +19,28 @@ export type MenuItem =
 // items may be a function: a row's menu then works its rows out only when it opens, not at every redraw of the row. A
 // click in the menu stays there: React carries a portal's events up its own tree, into the row the button sits in.
 // open and onOpenChange hold it from outside, for a row that opens its menu on a right-click too.
-export default function Menu({ trigger, tip, items, align = "end", side = "bottom", label, open, onOpenChange }: { trigger: ReactNode; tip?: ReactNode; items: MenuItem[] | (() => MenuItem[]); align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right"; label?: string; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+// onOpenAutoFocus is the focus scope's mount handler inside Radix's menu content: its runtime reads it, its public
+// type leaves it out. keepFieldFocus uses it to stay out of an editable field the menu was opened over
+type FocusKeep = { onOpenAutoFocus?: (event: Event) => void };
+
+export default function Menu({ trigger, tip, items, align = "end", side = "bottom", label, open, onOpenChange, keepFieldFocus = false }: { trigger: ReactNode; tip?: ReactNode; items: MenuItem[] | (() => MenuItem[]); align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right"; label?: string; open?: boolean; onOpenChange?: (open: boolean) => void; keepFieldFocus?: boolean }) {
   const opener = <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>;
+  // one opened over an editable field — the phone composer's ⋯ — leaves that field's focus where it is, so the
+  // keyboard stays up and the layout does not shift under the finger; opened from its own focused trigger (the
+  // keyboard's Enter) it still takes the focus in, so the arrows walk the rows
+  const keep: FocusKeep = keepFieldFocus
+    ? {
+        onOpenAutoFocus: (event) => {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active.closest("textarea, input, [contenteditable='true']")) event.preventDefault();
+        },
+      }
+    : {};
   return (
     <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
       {tip ? <Tip text={tip}>{opener}</Tip> : opener}
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align={align} side={side} sideOffset={6} collisionPadding={8} hideWhenDetached aria-label={label} onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu.Content {...keep} className="menu" align={align} side={side} sideOffset={6} collisionPadding={8} hideWhenDetached aria-label={label} onClick={(e) => e.stopPropagation()}>
           <MenuRows items={typeof items === "function" ? items() : items} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
