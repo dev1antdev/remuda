@@ -5,7 +5,7 @@ import { t, tn } from "@/lib/i18n";
 import { ago } from "@/lib/time";
 import type { FleetAction, FleetCell, FleetRow, FleetSection, FleetTable } from "./api";
 
-export const AGENT_TITLES: Record<string, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", kimi: "Kimi Code" };
+export const AGENT_TITLES: Record<string, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", kimi: "Kimi Code", opencode: "OpenCode" };
 const agentTitle = (agent = "") => AGENT_TITLES[agent] ?? agent;
 
 // the global instruction file each agent reads in every session

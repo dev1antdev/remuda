@@ -15,10 +15,10 @@ func Quote(s string) string {
 }
 
 // PATH comes first in every script that calls a tool: a non-interactive shell over ssh starts without the package
-// managers' bin dirs, or Kimi Code's own. On a Windows machine, in Git Bash's spelling of the profile's folders, herdr's
-// stable alias (the release on the account's PATH is the one the ssh connection began with, an update moves it) and
-// npm's global bin; elsewhere those two are folders that are not there.
-const PATH = `PATH="$HOME/.local/bin:$HOME/.kimi-code/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/AppData/Local/Programs/Herdr/bin:$PATH:$HOME/AppData/Roaming/npm"; export PATH`
+// managers' bin dirs, or Kimi Code's and OpenCode's own. On a Windows machine, in Git Bash's spelling of the profile's
+// folders, herdr's stable alias (the release on the account's PATH is the one the ssh connection began with, an update
+// moves it) and npm's global bin; elsewhere those two are folders that are not there.
+const PATH = `PATH="$HOME/.local/bin:$HOME/.kimi-code/bin:$HOME/.opencode/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/AppData/Local/Programs/Herdr/bin:$PATH:$HOME/AppData/Roaming/npm"; export PATH`
 
 // CwdOf defines the shell function `cwd_of PID`, which sets $cwd to the folder that process stands in, whole (a line
 // break at its end too), or to nothing: /proc's link on Linux, else lsof's in a UTF-8 locale (in C's it writes a byte

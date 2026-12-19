@@ -55,11 +55,6 @@ func (s *Service) Available(mc *machines.Machine) []Update {
 	}
 	offered := Offered(report, s.Health.Latest())
 	snap, _ := s.Watch.Snapshot(mc.ID())
-	for i := range offered {
-		if note := restartNote(snap, restart.Kinds(offered[i].What)); note != "" {
-			offered[i].Note += " " + note
-		}
-	}
 	if u, ok := s.deployPlan(mc, report); ok {
 		offered = append(offered, u)
 	}
@@ -208,24 +203,7 @@ func (s *Service) start(mc *machines.Machine, what, command string) (jobs.Job, e
 	if command != u.Command {
 		return jobs.Job{}, &StaleError{"the update changed since it was shown — look at it again"}
 	}
-	first, then := s.restartHooks(mc, what)
-	return s.Jobs.StartThen(mc, u.Title, u.run(), first, then), nil
-}
-
-// restartNote says what an agent update does to the chats afterwards.
-func restartNote(snap *coreapi.Snapshot, kinds []string) string {
-	if len(kinds) == 0 {
-		return ""
-	}
-	ready, busy := restart.Count(snap, kinds)
-	if ready+busy == 0 {
-		return ""
-	}
-	msg := fmt.Sprintf("Afterwards %d chat(s) here are restarted with their sessions resumed", ready+busy)
-	if busy > 0 {
-		msg += fmt.Sprintf(" (%d busy: once they have settled for a while)", busy)
-	}
-	return msg + "; a message half-typed in a chat's box is lost."
+	return s.Jobs.Start(mc, u.Title, u.run()), nil
 }
 
 // restartPlans offers a restart on its own for each agent with chats on the machine, for an agent that updated itself.
@@ -281,84 +259,6 @@ func restartWords(kind string) string {
 		return fmt.Sprintf("Each is told `%s`, so %s restarts in place with the conversation kept; one without the command is %s", in, title, leave)
 	}
 	return "Each is " + leave
-}
-
-// restartHooks reads the agents' versions before and after an update's script and restarts the chats of every agent whose version changed.
-func (s *Service) restartHooks(mc *machines.Machine, what string) (first func(say func(string)), then func(say func(string), failed error) error) {
-	kinds := restart.Kinds(what)
-	if len(kinds) == 0 {
-		return nil, nil
-	}
-	before := map[string]string{}
-	versions := func() map[string]string {
-		s.Health.Refresh(mc)
-		out := map[string]string{}
-		if rep := s.Health.Report(mc.ID()); rep != nil {
-			for _, k := range kinds {
-				v, _ := rep.Agent(k)
-				out[k] = v
-			}
-		}
-		return out
-	}
-	first = func(say func(string)) {
-		before = versions()
-		var have []string
-		for _, k := range kinds {
-			if before[k] != "" {
-				have = append(have, restart.Title(k)+" "+before[k])
-			}
-		}
-		if len(have) > 0 {
-			say("before: " + strings.Join(have, ", "))
-		}
-	}
-	then = func(say func(string), _ error) error { // a run that failed part way may still have moved an agent on
-		after := versions()
-		var changed []string
-		for _, k := range kinds {
-			now := after[k]
-			if now == "" {
-				if before[k] != "" {
-					say(fmt.Sprintf("could not read %s's version there now — use \"Restart %s chats\" if it did update", restart.Title(k), restart.Title(k)))
-				}
-				continue
-			}
-			if before[k] == now {
-				say(fmt.Sprintf("%s is still %s — its chats stay as they are", restart.Title(k), now))
-				continue
-			}
-			say(fmt.Sprintf("%s: %s → %s", restart.Title(k), firstNonEmpty(before[k], "?"), now))
-			changed = append(changed, k)
-		}
-		if len(changed) == 0 {
-			return nil
-		}
-		say("")
-		say("== chats onto the new version")
-		return chatsMoved(s.Restart.Now(mc, changed, say), say)
-	}
-	return first, then
-}
-
-// chatsMoved is the verdict on the chats an agent's update moves onto it: a machine connected without its remuda-core
-// has none this remuda sees, and the update itself went through.
-func chatsMoved(err error, say func(string)) error {
-	var noCore *machines.NoCoreError
-	if errors.As(err, &noCore) {
-		say("no chat there to move: " + err.Error())
-		return nil
-	}
-	return err
-}
-
-func firstNonEmpty(ss ...string) string {
-	for _, s := range ss {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }
 
 // deployPlan offers this very binary to a remote machine of the same OS and CPU whose remuda is behind or missing.

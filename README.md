@@ -750,23 +750,25 @@ remuda-core is installed by its own installer, the pinned release with its
 checksum verified, into `~/.local/bin`; a fresh one starts nothing until
 remuda connects to it, and one as new or newer is left as it is.
 Updates — remuda-core, Claude Code, Codex, Gemini CLI, Kimi Code,
-code-server and remuda itself on a remote machine — run from the page:
-the ⓘ beside a machine shows what is out of date with an Update button,
-the ⋯ menu has "Updates…"; each shows the
-exact command first and streams its output. After an
-agent update, the chats running that agent are restarted onto the new
-version: Claude Code is told its own `/restart` and comes back on the
-installed version with the conversation kept, in place; the others — and
-a Claude Code that does not have the command yet — are asked to leave
+OpenCode, code-server and remuda itself on a remote machine — run from
+the page: the ⓘ beside a machine names what is out of date on one line
+with an "Update…" button that opens the machine's picker, the ⋯ menu has
+"Updates…" with one "Update…" row for everything chosen in that picker
+and its own rows for the rest (MCP, deploying remuda, restarting chats);
+each shows the exact command first and streams its output. **An update
+never touches the chats running the agent**: restarting them is yours.
+"Restart Claude Code chats" restarts every one of that agent's chats on
+the machine — Claude Code is told its own `/restart` and comes back on
+the installed version with the conversation kept, in place; the others —
+and a Claude Code that does not have the command yet — are asked to leave
 (their own `/exit`) and started again in the same pane with the session
 resumed (`claude --resume`, `codex resume`, `gemini --resume`, `kimi
 --session`); a busy chat is restarted a little after it finishes, and a
 message half-typed in a chat's box is lost. A chat booked for later keeps
 its place across remuda's own restart — the booking is remembered in the
-state dir — so updating remuda in the same run does not cancel it. The same restart is
-offered on its own ("Restart Claude Code chats") for an agent that
-updated itself, and for one chat at a time from the workspace's ⋯ menu
-or the palette ("Restart Claude Code on its session…"): for an agent
+state dir — so updating remuda in the same run does not cancel it. The
+same restart is offered for one chat at a time from the workspace's ⋯
+menu or the palette ("Restart Claude Code on its session…"): for an agent
 that got stuck, the same restart in its pane, refused while it has a
 question open or is still working.
 
@@ -1150,10 +1152,13 @@ remuda's own release alone.
 Every machine's ⓘ shows the same body now (memory, temperature, clock,
 throttling, and a laptop's battery — how full, on battery or on its
 charger, read with `pmset` on a Mac and the power supply class on Linux,
-no sudo), and **Update everywhere** in Updates runs every connected
-machine's pending updates one after another — the agents, code-server,
-remuda-core, remuda's release — each command shown first, the cockpit
-itself last.
+no sudo), and **Update everywhere** in Updates opens every connected
+machine's pending updates with a tick each — you untick what you do not
+want and run the rest one after another: the agents, code-server,
+remuda-core, remuda's release, each command shown first, the cockpit
+itself last. Opened from one machine's Updates it lists every update
+that machine offers — the ones with something newer ticked, the rest to
+tick by hand.
 
 ## Docker / Portainer
 
@@ -1502,8 +1507,8 @@ pairing code from a device already signed in, once, then "Add to Home Screen" �
   token is still asked for.
 - Outbound: nothing, except (unless `-no-version-check`) one request to
   the npm registry and one to GitHub every six hours to learn the newest
-  Claude Code, Codex, Gemini CLI, Kimi Code and remuda, so a machine can
-  say it wants an update.
+  Claude Code, Codex, Gemini CLI, Kimi Code, OpenCode and remuda, so a
+  machine can say it wants an update.
 - Single bearer token, constant-time compared, no accounts. A signed-in
   browser holds a device cookie (a random secret, hashed on disk), never the
   token: a device is revoked in Settings without touching the others.

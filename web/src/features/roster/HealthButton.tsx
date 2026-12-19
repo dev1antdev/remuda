@@ -70,6 +70,10 @@ export function HealthButton({ machine: m, latest, serverVersion, viewOnly = fal
       actions.openFloat(m.id); // a shell there for `claude auth login`: remuda never signs in for the person
       return;
     }
+    if (what === "pick") {
+      actions.openDialog({ kind: "update-everywhere", machineId: m.id }); // the agents' bumps, picked by tick
+      return;
+    }
     setUpdateWhat(what);
   };
   const summary = list.length ? list.map((c) => share.redact(c.text)) : [h ? t("{machine}: all good — {os}", { machine: name, os: h.os ?? "" }) : t("Vitals not read yet")];
@@ -148,6 +152,15 @@ export function HealthButton({ machine: m, latest, serverVersion, viewOnly = fal
                 <dd>
                   {h.kimi}
                   {l?.kimi && newer(h.kimi, l.kimi) ? <span className="health-new"> → {l.kimi}</span> : null}
+                </dd>
+              </>
+            )}
+            {h.opencode && (
+              <>
+                <dt>{t("OpenCode")}</dt>
+                <dd>
+                  {h.opencode}
+                  {l?.opencode && newer(h.opencode, l.opencode) ? <span className="health-new"> → {l.opencode}</span> : null}
                 </dd>
               </>
             )}

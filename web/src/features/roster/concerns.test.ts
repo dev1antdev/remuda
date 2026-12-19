@@ -11,11 +11,29 @@ describe("concerns", () => {
     expect(concerns(undefined, undefined, "v0.5.0", false)).toEqual([]);
     expect(concerns(health({ claude: "2.1.325" }), { at: "", claude: "2.1.325" }, "v0.5.0", false)).toEqual([]);
   });
-  it("offers an update per agent", () => {
-    const h = health({ claude: "2.1.0", codex: "0.40.0", kimi: "2.0.0" });
+  it("offers every agent that is out on one line, picked in the Update… window", () => {
+    const h = health({ claude: "2.1.325", codex: "0.40.0", kimi: "2.0.0" });
     const list = concerns(h, { at: "", claude: "2.2.0", codex: "0.41.0", kimi: "2.1.1" }, "v0.5.0", false);
-    expect(keys(list)).toEqual(["claude", "codex", "kimi"]);
-    expect(list.map((c) => c.update)).toEqual(["claude", "codex", "kimi"]);
+    expect(keys(list)).toEqual(["agents"]);
+    expect(list[0]).toEqual({
+      key: "agents",
+      text: "Claude Code 2.2.0 is out (2.1.325 here); Codex 0.41.0 is out (0.40.0 here); Kimi Code 2.1.1 is out (2.0.0 here)",
+      update: "pick",
+    });
+  });
+  it("counts OpenCode with the agents, in its place after Kimi Code", () => {
+    const h = health({ opencode: "2.6.3", codex: "0.40.0" });
+    const list = concerns(h, { at: "", opencode: "2.6.4", codex: "0.41.0" }, "v0.5.0", false);
+    expect(list).toEqual([{ key: "agents", text: "Codex 0.41.0 is out (0.40.0 here); OpenCode 2.6.4 is out (2.6.3 here)", update: "pick" }]);
+    expect(concerns(health({ opencode: "2.6.4" }), { at: "", opencode: "2.6.4" }, "v0.5.0", false)).toEqual([]);
+  });
+  it("keeps Claude Code's status fault on its own row and names the newest of every other agent under it", () => {
+    const old = health({ claude: "2.1.323", codex: "0.40.0" });
+    const list = concerns(old, { at: "", claude: "2.1.330", codex: "0.41.0" }, "v0.9.0", false);
+    expect(keys(list)).toEqual(["claude", "agents"]);
+    expect(list[0]).toEqual({ key: "claude", text: "Claude Code 2.1.323 tells remuda-core no status: its agents show none until it is 2.1.325 or later", update: "claude" });
+    expect(list[1]?.text).toBe("Codex 0.41.0 is out (0.40.0 here)");
+    expect(list[1]?.update).toBe("pick");
   });
   it("says that a Claude Code older than 2.1.325 tells remuda-core no status, its update the same button", () => {
     const old = health({ claude: "2.1.323", remuda_core: "rc 0.2.0" });
@@ -68,6 +86,7 @@ describe("concerns", () => {
     expect(concerns(health({ error: "ssh: timeout" }), undefined, undefined, true)).toMatchObject([{ key: "err", bad: true }]);
   });
   it("labels the button by what the update does", () => {
+    expect(updateLabel("pick")).toBe("Update…");
     expect(updateLabel("claude")).toBe("Update");
     expect(updateLabel("remuda")).toBe("Deploy");
     expect(updateLabel("remuda-release")).toBe("Download & install");
@@ -79,7 +98,7 @@ describe("concerns", () => {
       setLang("ru");
       const list = concerns(health({ claude: "2.1.325", code_server: "4.90.0" }), { at: "", claude: "2.2.0", code: "4.99.0" }, "v0.5.0", false);
       expect(list.map((c) => c.text)).toEqual(["Вышел Claude Code 2.2.0 (здесь 2.1.325)", "remuda теперь ставит code-server 4.99.0 (здесь 4.90.0)"]);
-      expect(["claude", "remuda", "restart-claude"].map(updateLabel)).toEqual(["Обновить", "Развернуть", "Перезапустить"]);
+      expect(["pick", "claude", "remuda", "restart-claude"].map(updateLabel)).toEqual(["Обновить…", "Обновить", "Развернуть", "Перезапустить"]);
       expect(concerns(health({}), undefined, undefined, true, [], false)[0]?.text).toBe("remuda-core не установлен");
       expect(updateLabel("core")).toBe("Установить");
     });

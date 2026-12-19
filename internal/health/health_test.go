@@ -18,6 +18,8 @@ codex=codex-cli 0.153.0
 codex_path=/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js
 kimi=2.1.1
 kimi_path=/Users/x/.kimi-code/bin/kimi
+opencode=opencode v2.6.3
+opencode_path=/Users/x/.opencode/bin/opencode
 remuda=remuda v0.4.0-8-g3262e05
 df=/dev/disk3s5   482797652 188483048 271706504    41% 1511806 2717065040    0%   /System/Volumes/Data
 uptime=23:21  up 33 mins, 2 users, load averages: 6.52 3.32 3.43
@@ -28,6 +30,9 @@ uptime=23:21  up 33 mins, 2 users, load averages: 6.52 3.32 3.43
 	}
 	if r.Arch != "arm64" || r.Codex != "0.153.0" || r.CodexVia != "npm" || r.Kimi != "2.1.1" || r.KimiVia != "native" {
 		t.Fatalf("via/arch: %+v", r)
+	}
+	if r.Opencode != "2.6.3" || r.OpencodeVia != "native" {
+		t.Fatalf("opencode: %+v", r)
 	}
 	if r.DiskUsedPct != 41 || r.DiskFreeGB < 259 || r.DiskFreeGB > 260 {
 		t.Fatalf("disk: %+v", r)
@@ -64,7 +69,7 @@ func TestNewer(t *testing.T) {
 }
 
 func TestInstalledVia(t *testing.T) {
-	if installedVia("../Cellar/claude-code/2.1.285/bin/claude") != "brew" || installedVia("/opt/homebrew/bin/claude") != "brew" || installedVia("../lib/node_modules/@anthropic-ai/claude-code/cli.js") != "npm" || installedVia("/Users/x/.local/bin/claude") != "native" || installedVia("/Users/x/.nvm/versions/node/v22/bin/claude") != "npm" || installedVia("/Users/x/.kimi-code/bin/kimi") != "native" || installedVia("/usr/bin/claude") != "" {
+	if installedVia("../Cellar/claude-code/2.1.285/bin/claude") != "brew" || installedVia("/opt/homebrew/bin/claude") != "brew" || installedVia("../lib/node_modules/@anthropic-ai/claude-code/cli.js") != "npm" || installedVia("/Users/x/.local/bin/claude") != "native" || installedVia("/Users/x/.nvm/versions/node/v22/bin/claude") != "npm" || installedVia("/Users/x/.kimi-code/bin/kimi") != "native" || installedVia("/Users/x/.opencode/bin/opencode") != "native" || installedVia("/Users/x/.local/share/node_modules/@opencode/cli/bin/opencode") != "npm" || installedVia("/usr/bin/claude") != "" {
 		t.Fatal("via")
 	}
 }
@@ -174,33 +179,33 @@ func TestHasSaysWhatTheMachineHas(t *testing.T) {
 
 func TestAgentReadsTheReportsFields(t *testing.T) {
 	r := &Report{Claude: "2.1.285", ClaudeVia: "brew", Codex: "0.160.0", CodexVia: "npm",
-		Gemini: "1.2.3", GeminiVia: "native", Kimi: "2.1.1", KimiVia: "native"}
+		Gemini: "1.2.3", GeminiVia: "native", Kimi: "2.1.1", KimiVia: "native", Opencode: "2.6.3", OpencodeVia: "native"}
 	want := map[string][2]string{
 		"claude": {r.Claude, r.ClaudeVia}, "codex": {r.Codex, r.CodexVia},
-		"gemini": {r.Gemini, r.GeminiVia}, "kimi": {r.Kimi, r.KimiVia},
+		"gemini": {r.Gemini, r.GeminiVia}, "kimi": {r.Kimi, r.KimiVia}, "opencode": {r.Opencode, r.OpencodeVia},
 	}
 	for _, kind := range Agents {
 		if version, via := r.Agent(kind); version != want[kind][0] || via != want[kind][1] {
 			t.Errorf("%s: %q %q, want %q %q", kind, version, via, want[kind][0], want[kind][1])
 		}
 	}
-	if version, via := r.Agent("opencode"); version != "" || via != "" {
+	if version, via := r.Agent("cursor"); version != "" || via != "" {
 		t.Errorf("an agent the vitals do not read: %q %q", version, via)
 	}
 	var none *Report
 	if version, via := none.Agent("claude"); version != "" || via != "" {
 		t.Errorf("a nil report: %q %q", version, via)
 	}
-	l := Latest{Claude: "2.1.285", Codex: "0.160.0", Gemini: "1.2.3", Kimi: "2.1.1"}
-	for _, kind := range Agents {
-		if got := l.Agent(kind); got != want[kind][0] {
-			t.Errorf("latest %s: %q, want %q", kind, got, want[kind][0])
+	l := Latest{Claude: "2.1.285", Codex: "0.160.0", Gemini: "1.2.3", Kimi: "2.1.1", Opencode: "2.6.4"}
+	for kind, wantLatest := range map[string]string{"claude": l.Claude, "codex": l.Codex, "gemini": l.Gemini, "kimi": l.Kimi, "opencode": l.Opencode} {
+		if got := l.Agent(kind); got != wantLatest {
+			t.Errorf("latest %s: %q, want %q", kind, got, wantLatest)
 		}
 	}
-	if l.Agent("opencode") != "" {
+	if l.Agent("cursor") != "" {
 		t.Error("an agent that is not managed has a latest version")
 	}
-	if len(Agents) != 4 || Agents[0] != "claude" || Agents[3] != "kimi" {
+	if len(Agents) != 5 || Agents[0] != "claude" || Agents[3] != "kimi" || Agents[4] != "opencode" {
 		t.Errorf("the managed agents: %v", Agents)
 	}
 }

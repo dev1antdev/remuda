@@ -23,8 +23,8 @@ export const recoverChats = (machineId: string, panes?: string[]) =>
 // herdr's server stopped on a machine moved to remuda-core, every agent still running in it there with it
 export const stopHerdr = (machineId: string): Promise<{ stopped: boolean }> => sendJSON("POST", `/api/machines/${encodeURIComponent(machineId)}/herdr/stop`);
 
-// Update everywhere: one step per pending update of a connected machine, the page's own host last
-export type Step = { machine: string; label: string; what: string; title: string; command: string };
+// Update everywhere: one step per update a connected machine can take, the page's own host last; pending when something newer is known
+export type Step = { machine: string; label: string; what: string; title: string; command: string; pending: boolean };
 export type StepRun = Step & { state: "waiting" | "running" | "ok" | "failed" | "skipped"; job?: string; error?: string };
 export type Batch = { id: string; started: string; ended?: string; done: boolean; steps: StepRun[] };
 export const everywherePlan = (): Promise<Step[]> => getJSON<{ steps: Step[] }>("/api/updates/everywhere").then((r) => r.steps);

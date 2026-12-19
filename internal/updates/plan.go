@@ -1,7 +1,6 @@
 // Package updates is what a machine can update and how: remuda-core, the
 // agents and remuda itself, each a command the person sees before it runs
-// as a job, with the chats brought onto a new agent afterwards. Nothing
-// asks for sudo.
+// as a job. Nothing asks for sudo.
 package updates
 
 import (
@@ -138,6 +137,15 @@ func Plan(what string, r *health.Report) (Update, error) {
 			return Update{}, err
 		}
 		return Update{What: what, Title: "Update Kimi Code", Command: c + " && kimi --version", Note: "Running agents keep the old version until they are restarted."}, nil
+	case "opencode":
+		if r == nil || r.Opencode == "" {
+			return Update{}, fmt.Errorf("OpenCode is not installed there")
+		}
+		c, err := via(r.OpencodeVia, "brew upgrade opencode", "opencode upgrade", "opencode upgrade")
+		if err != nil {
+			return Update{}, err
+		}
+		return Update{What: what, Title: "Update OpenCode", Command: c + " && opencode --version", Note: "Running agents keep the old version until they are restarted."}, nil
 	case "agents":
 		var parts []string
 		brew := false // one refresh of the formulae for all of them

@@ -11,6 +11,7 @@ import { errMsg } from "@/lib/text";
 import { Dialog, Notice } from "@/ui";
 import { useQuery } from "@/lib/query";
 import { useSharing } from "@/features/roster/useSharing";
+import { pickable } from "./everywhere";
 import { tn, t as tr } from "@/lib/i18n";
 
 // missingText says why the update asked for is not on the machine's list
@@ -100,6 +101,13 @@ export default function UpdatesDialog({ machine, what, onClose, onDone }: {
       setJob(j);
     }, (e) => setErr(errMsg(e)));
   };
+  // the updates chosen in the Update… window; MCP, deploying remuda itself and restarting chats keep their own rows
+  const folded = (data ?? []).filter((u) => pickable(u.what));
+  const separate = (data ?? []).filter((u) => !pickable(u.what));
+  const openPick = () => {
+    onClose();
+    actions.openDialog({ kind: "update-everywhere", machineId: machine.id });
+  };
   const listShown = !job && !picked;
   useEffect(() => {
     if (!listShown) return;
@@ -173,7 +181,17 @@ export default function UpdatesDialog({ machine, what, onClose, onDone }: {
           {loading && <div className="notice hint">{tr("Looking…")}</div>}
           {data && data.length === 0 && <div className="empty">{tr("Nothing here that remuda knows how to update.")}</div>}
           <div className="updates-list">
-            {data?.map((u) => (
+            {folded.length > 0 && (
+              <button type="button" className="updates-row" onClick={openPick}>
+                <Icon name="refresh-cw" size={14} />
+                <span className="updates-row-text">
+                  <span>{tr("Update…")}</span>
+                  <span className="dim">{tr("Pick what to update on {machine}", { machine: label })}</span>
+                </span>
+                <Icon name="chevron-right" size={12} />
+              </button>
+            )}
+            {separate.map((u) => (
               <button key={u.what} type="button" className="updates-row" onClick={() => setPicked(u)}>
                 <Icon name={u.what.startsWith("restart-") ? "play" : u.what === "code" ? "code" : u.what === "mcp" ? "plug" : u.what === "core" || u.what.startsWith("remuda") ? "refresh-cw" : "sparkles"} size={14} />
                 <span className="updates-row-text">

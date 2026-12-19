@@ -1,8 +1,12 @@
 # internal/restart
 
-- **Chats follow an agent update** (`internal/restart`). When an update
-  job changed an agent's version (the vitals re-read right after), every
-  pane running that agent is restarted onto it. **Claude Code restarts in
+- **Chats restart only when the person asks** (`internal/restart`). An
+  agent update never restarts chats: the "Restart <agent> chats" row
+  (`what = restart-<kind>`, `Restarter.Now`) and the single chat's restart
+  (`Restarter.Pane`) are the only ones, and `Restart.Kinds` knows the four
+  agents whose chats it can restart (Claude Code, Codex, Gemini CLI, Kimi
+  Code) — OpenCode is an agent `health.Agents` reads and `updates.Plan`
+  updates, with no restart of its chats. **Claude Code restarts in
   place**: `AgentPrompt` with its own `/restart` (2.1.312, behind a flag
   of Claude Code's own, so not every build has it), which starts the
   installed version on the same session in the same process slot — the core
@@ -28,8 +32,8 @@
   go at once; working/blocked/unknown ones are booked and restarted after
   the watcher sees them settle (`events.PaneStatus` → `Restarter.OnStatus`,
   a 25 s timer, then its own job via `Restarter.Later`). A booking is kept
-  in `<state>/restart-bookings.json` (`Restarter.Open`), so an update whose
-  last step is remuda's own restart does not lose it: the next start arms
+  in `<state>/restart-bookings.json` (`Restarter.Open`), so a restart
+  booked just before remuda's own restart is not lost: the next start arms
   it from the machine's first snapshot once the chat is settled
   (`Restarter.OnSnapshot`). A pane without a session id
   is left alone; a pane that closes with its agent is reported. `what =

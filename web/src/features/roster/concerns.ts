@@ -39,11 +39,20 @@ function found(h: Health | undefined, latest: Latest | undefined, serverVersion:
   out.push(...retiringConcerns(more.retiring, more.retirements ?? [], now));
   if (!h) return out;
   if (remote && !h.remuda_core && !h.error) out.push({ key: "core", text: t("remuda-core is not installed"), bad: true, update: "core" });
-  if (h.claude && newer(h.claude, CORE_STATUS_CLAUDE)) out.push({ key: "claude", text: t("Claude Code {have} tells remuda-core no status: its agents show none until it is {version} or later", { have: h.claude, version: CORE_STATUS_CLAUDE }), update: "claude" });
-  else if (h.claude && latest?.claude && newer(h.claude, latest.claude)) out.push({ key: "claude", text: isOut("Claude Code", latest.claude, h.claude), update: "claude" });
-  if (h.codex && latest?.codex && newer(h.codex, latest.codex)) out.push({ key: "codex", text: isOut("Codex", latest.codex, h.codex), update: "codex" });
-  if (h.gemini && latest?.gemini && newer(h.gemini, latest.gemini)) out.push({ key: "gemini", text: isOut("Gemini CLI", latest.gemini, h.gemini), update: "gemini" });
-  if (h.kimi && latest?.kimi && newer(h.kimi, latest.kimi)) out.push({ key: "kimi", text: isOut("Kimi Code", latest.kimi, h.kimi), update: "kimi" });
+  // a Claude Code too old to tell remuda-core its status is a fault of its own; every newer agent goes on one line,
+  // picked in the Update… window
+  const statusOld = !!h.claude && newer(h.claude, CORE_STATUS_CLAUDE);
+  if (statusOld) out.push({ key: "claude", text: t("Claude Code {have} tells remuda-core no status: its agents show none until it is {version} or later", { have: h.claude, version: CORE_STATUS_CLAUDE }), update: "claude" });
+  const outLines: string[] = [];
+  const agentOut = (title: string, have?: string, latest?: string) => {
+    if (have && latest && newer(have, latest)) outLines.push(isOut(title, latest, have));
+  };
+  if (!statusOld) agentOut("Claude Code", h.claude, latest?.claude);
+  agentOut("Codex", h.codex, latest?.codex);
+  agentOut("Gemini CLI", h.gemini, latest?.gemini);
+  agentOut("Kimi Code", h.kimi, latest?.kimi);
+  agentOut("OpenCode", h.opencode, latest?.opencode);
+  if (outLines.length) out.push({ key: "agents", text: outLines.join("; "), update: "pick" });
   if (h.code_server && latest?.code && newer(h.code_server, latest.code)) out.push({ key: "code", text: t("code-server {version} is what remuda installs now ({have} here)", { version: latest.code, have: h.code_server }), update: "code" });
   if (remote && serverVersion && h.remuda && h.remuda !== serverVersion) out.push({ key: "ui", text: t("remuda there is {there}; this one is {here}", { there: h.remuda, here: serverVersion }), update: "remuda" });
   if (remote && serverVersion && !h.remuda) out.push({ key: "ui", text: t("no remuda deployed there — search and usage fall back to slower paths"), update: "remuda" });
@@ -73,4 +82,4 @@ export function serverTone(h: Health | undefined): "bad" | "warn" | "" {
 
 // updateLabel is the button's word for what an update does
 export const updateLabel = (what: string) =>
-  what === "remuda" ? t("Deploy") : what === "core" ? t("Install") : what === "remuda-release" ? t("Download & install") : what === "recover" ? t("Resume…") : what === "signin" ? t("Open a shell there") : what.startsWith("restart-") ? t("Restart") : t("Update");
+  what === "pick" ? t("Update…") : what === "remuda" ? t("Deploy") : what === "core" ? t("Install") : what === "remuda-release" ? t("Download & install") : what === "recover" ? t("Resume…") : what === "signin" ? t("Open a shell there") : what.startsWith("restart-") ? t("Restart") : t("Update");
