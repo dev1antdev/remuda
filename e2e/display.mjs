@@ -35,8 +35,17 @@ const ALL_PASSES = [
   { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "latte" } },
   { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
+// the Quiet Cockpit's reference states (REM-40's pack, REM-71): the desk in Graphite and the phone in Latte, both in
+// Russian at the default text size and the comfortable density — named in E2E_DISPLAY_PASSES, never in a plain run
+const REFERENCE_PASSES = [
+  { name: "ref-desk", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "graphite" } },
+  { name: "ref-phone", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "latte" } },
+];
 // E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those
-const PASSES = process.env.E2E_DISPLAY_PASSES ? ALL_PASSES.filter((p) => process.env.E2E_DISPLAY_PASSES.split(",").includes(p.name)) : ALL_PASSES;
+// a desk pass runs before a phone one, as in ALL_PASSES
+const PASSES = process.env.E2E_DISPLAY_PASSES
+  ? [...ALL_PASSES, ...REFERENCE_PASSES].filter((p) => process.env.E2E_DISPLAY_PASSES.split(",").includes(p.name)).sort((a, b) => Number(a.phone) - Number(b.phone))
+  : ALL_PASSES;
 const OVERLAYS = ".menu, .popover, .row-menu, .modal, .toast, .sel-pop, .float-term, .palette, .fv, .tip-card";
 const CONTENT = ".pane-area, .tasks-main, .code-mode, .queue, .float-term, .status-bar";
 
