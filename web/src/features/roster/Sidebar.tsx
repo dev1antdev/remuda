@@ -8,7 +8,7 @@ import { useCurrent } from "@/app/current";
 import { actions, app } from "@/app/store";
 import { useMedia } from "@/lib/media";
 import { isMac, isTouch, usePref } from "@/lib/prefs";
-import { Icon, Menu, Notice, Tip, type MenuItem } from "@/ui";
+import { Empty, Icon, Menu, Notice, Tip, type MenuItem } from "@/ui";
 import { removeMachine, type Machine } from "./api";
 import { HealthButton } from "./HealthButton";
 import { MachineMenu } from "./MachineMenu";
@@ -148,7 +148,21 @@ export default function Sidebar() {
       </button>
       <NeedsYou waiting={waiting} questions={questions} share={share} now={now} selected={selected} />
       <PinnedAgents pinned={pinnedRows(machines, kept)} share={share} prefs={prefs} step={step} now={now} selected={selected} onSelect={actions.selectPane} pins={kept} onPin={onPin} subFolded={subFolded} onFoldSubs={onFoldSubs} />
-      {server && machines.length === 0 && <p className="ws-empty">{t(NO_MACHINES)}</p>}
+      {server && machines.length === 0 && (
+        <Empty
+          small
+          icon="server"
+          title={t("No machine yet.")}
+          hint={t(NO_MACHINES)}
+          action={
+            !viewOnly && (
+              <button type="button" className="btn" onClick={() => actions.openDialog({ kind: "machine" })}>
+                {t("Add a PC…")}
+              </button>
+            )
+          }
+        />
+      )}
       {order.shown.map((m, at) => {
         const folded = !!collapsed[m.id];
         const mark = order.mark(m.id);
@@ -227,14 +241,19 @@ export default function Sidebar() {
               />
             )}
             {!folded && m.state === "connected" && workspaces === 0 && (
-              <p className="ws-empty">
-                {t("No workspaces here yet.")}{" "}
-                {!viewOnly && (
-                  <button type="button" className="linkish" onClick={() => actions.openDialog({ kind: "workspace", machineId: m.id })}>
-                    {t("New workspace…")}
-                  </button>
-                )}
-              </p>
+              <Empty
+                small
+                icon="folder"
+                title={t("No workspaces here yet.")}
+                hint={t("A workspace is a folder on this machine where agents and terminals run.")}
+                action={
+                  !viewOnly && (
+                    <button type="button" className="btn" onClick={() => actions.openDialog({ kind: "workspace", machineId: m.id })}>
+                      {t("New workspace…")}
+                    </button>
+                  )
+                }
+              />
             )}
           </div>
         );

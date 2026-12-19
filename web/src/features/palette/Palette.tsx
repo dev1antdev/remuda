@@ -1,28 +1,47 @@
-// The command palette on ⌘K: a line to type in, every agent as a row to jump to, every command the page
-// offers, ranked as you type; ↑ ↓ move, ↵ runs, Esc closes. What it lists comes from app/commands.
+// The command palette on ⌘K: a line to type in, then pinned agents, recent entries, every agent, the commands for
+// the pane on screen and every command the page offers, ranked as you type; ↑ ↓ move, ↵ runs, Esc closes. What it lists
+// comes from app/commands.
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { hueColor } from "@/features/roster/hue";
+import { PINS_KEY } from "@/features/roster/sidebarAgents";
+import { usePref } from "@/lib/prefs";
 import { Dialog, FolderIcon, Icon, Logo } from "@/ui";
 import { brandColor } from "@/ui/brand";
-import { rank, type Entry } from "./rank";
-import { t } from "@/lib/i18n";
+import { arrange, RECENT_KEY, recordable, remember, selectedAt, type Entry, type SectionKind } from "./rank";
+import { t, tc } from "@/lib/i18n";
+
+const HEADINGS: Partial<Record<SectionKind, string>> = { recent: "Recent", agents: "Agents", here: "This workspace", commands: "Commands" };
+
+// headingOf is the words over a section: the sidebar's own word for pinned agents, the rest from the dictionary
+function headingOf(kind: SectionKind): string | null {
+  if (kind === "pinned") return tc("sidebar", "Pinned");
+  const text = HEADINGS[kind];
+  return text ? t(text) : null;
+}
 
 export default function Palette({ entries, onClose }: { entries: (query: string) => Entry[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
-  const list = useMemo(() => {
-    const all = entries(query);
-    const typed = query.trim();
-    const of = (kind: Entry["kind"]) => rank(all.filter((e) => e.kind === kind && !e.always), typed);
-    return [...of("pane"), ...of("command"), ...all.filter((e) => e.always)];
-  }, [entries, query]);
-  const at = Math.min(index, Math.max(0, list.length - 1));
+  const [selected, setSelected] = useState<string | null>(null);
+  const [pins] = usePref<string[]>(PINS_KEY, []);
+  const [recent, setRecent] = usePref<string[]>(RECENT_KEY, []);
+  const sections = useMemo(() => arrange(entries(query), query, pins, recent), [entries, query, pins, recent]);
+  const { list, blocks } = useMemo(() => {
+    const list: Entry[] = [];
+    const blocks = sections.map((section) => {
+      const start = list.length;
+      list.push(...section.entries);
+      return { section, start };
+    });
+    return { list, blocks };
+  }, [sections]);
+  const at = selectedAt(list, selected);
   useEffect(() => {
     document.getElementById(`palette-${at}`)?.scrollIntoView({ block: "nearest" });
   }, [at]);
 
   const pick = (entry: Entry) => {
+    if (recordable(entry)) setRecent((prev) => remember(prev, entry.id));
     onClose();
     entry.run();
   };
@@ -30,7 +49,7 @@ export default function Palette({ entries, onClose }: { entries: (query: string)
     if (e.nativeEvent.isComposing) return; // an IME commit is not a pick
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      if (list.length) setIndex((at + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length);
+      if (list.length) setSelected(list[(at + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]!.id);
     } else if (e.key === "Enter") {
       e.preventDefault();
       const entry = list[at];
@@ -38,7 +57,6 @@ export default function Palette({ entries, onClose }: { entries: (query: string)
     }
   };
 
-  let lastKind: Entry["kind"] | "" = "";
   return (
     <Dialog onClose={onClose} className="palette" labelledBy="palette-label">
       <div className="palette-head">
@@ -56,17 +74,38 @@ export default function Palette({ entries, onClose }: { entries: (query: string)
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setIndex(0);
+            setSelected(null);
           }}
           onKeyDown={onKey}
         />
       </div>
-      <div className="palette-list" id="palette-list" role="listbox">
-        {list.map((entry, i) => {
-          const head = entry.kind !== lastKind && !entry.always ? <div className="palette-group">{entry.kind === "pane" ? t("Agents") : t("Commands")}</div> : null;
-          lastKind = entry.always ? "" : entry.kind;
+      <div className="palette-list" id="palette-list" role="listbox" aria-label={t("Jump to an agent or run a command")}>
+        {blocks.map(({ section, start }) => {
+          const heading = headingOf(section.kind);
           return (
-            <Row key={entry.id} entry={entry} id={`palette-${i}`} selected={i === at} head={head} onHover={() => setIndex(i)} onPick={() => pick(entry)} />
+            <div
+              key={section.kind}
+              role="group"
+              className="palette-section"
+              data-section={section.kind}
+              aria-labelledby={heading ? `palette-group-${section.kind}` : undefined}
+            >
+              {heading && (
+                <div className="palette-group" id={`palette-group-${section.kind}`} role="presentation">
+                  {heading}
+                </div>
+              )}
+              {section.entries.map((entry, j) => (
+                <Row
+                  key={entry.id}
+                  entry={entry}
+                  id={`palette-${start + j}`}
+                  selected={start + j === at}
+                  onHover={() => setSelected(entry.id)}
+                  onPick={() => pick(entry)}
+                />
+              ))}
+            </div>
           );
         })}
       </div>
@@ -86,41 +125,39 @@ export default function Palette({ entries, onClose }: { entries: (query: string)
   );
 }
 
-function Row({ entry, id, selected, head, onHover, onPick }: { entry: Entry; id: string; selected: boolean; head: React.ReactNode; onHover: () => void; onPick: () => void }) {
+function Row({ entry, id, selected, onHover, onPick }: { entry: Entry; id: string; selected: boolean; onHover: () => void; onPick: () => void }) {
   const pane = entry.pane;
   const markStyle = pane && pane.display === "working" && !pane.alert && pane.agent ? { color: brandColor(pane.agent) } : undefined;
   return (
-    <>
-      {head}
-      <div id={id} role="option" aria-selected={selected} data-entry={entry.id} className={`palette-row${entry.danger ? " danger" : ""}`} onMouseMove={onHover} onClick={onPick}>
-        {pane ? (
-          <>
-            <span className={`radar-mark ${pane.alert ? "alert" : pane.display}`} style={markStyle}>
-              {pane.mark}
+    <div id={id} role="option" aria-selected={selected} data-entry={entry.id} className={`palette-row${entry.danger ? " danger" : ""}`} onMouseMove={onHover} onClick={onPick}>
+      {pane ? (
+        <>
+          <span className={`radar-mark ${pane.alert ? "alert" : pane.display}`} style={markStyle}>
+            {pane.mark}
+          </span>
+          {pane.agent ? (
+            <Logo agent={pane.agent} />
+          ) : (
+            <span className="palette-icon">
+              <Icon name="terminal" size={14} />
             </span>
-            {pane.agent ? (
-              <Logo agent={pane.agent} />
-            ) : (
-              <span className="palette-icon">
-                <Icon name="terminal" size={14} />
-              </span>
-            )}
-          </>
-        ) : (
-          <span className="palette-icon">
-            <Icon name={entry.icon ?? "zap"} size={14} />
-          </span>
-        )}
-        <span className="palette-title">{entry.title}</span>
-        {entry.hint && (
-          <span className="palette-hint">
-            {entry.hue !== undefined && <i className="hue-dot" style={{ background: hueColor(entry.hue) }} />}
-            {pane && <FolderIcon icon={pane.folder.icon} name={pane.folder.name} size={12} />}
-            {entry.hint}
-          </span>
-        )}
-        {pane?.current ? <span className="palette-detail">{t("here now")}</span> : entry.detail ? <span className="palette-detail">{entry.detail}</span> : null}
-      </div>
-    </>
+          )}
+        </>
+      ) : (
+        <span className="palette-icon">
+          <Icon name={entry.icon ?? "zap"} size={14} />
+        </span>
+      )}
+      <span className="palette-title">{entry.title}</span>
+      {entry.hint && (
+        <span className="palette-hint">
+          {entry.hue !== undefined && <i className="hue-dot" style={{ background: hueColor(entry.hue) }} />}
+          {pane && <FolderIcon icon={pane.folder.icon} name={pane.folder.name} size={12} />}
+          {entry.hint}
+        </span>
+      )}
+      {pane?.current ? <span className="palette-detail">{t("here now")}</span> : entry.detail ? <span className="palette-detail">{entry.detail}</span> : null}
+      {entry.shortcut && <kbd className="palette-kbd">{entry.shortcut}</kbd>}
+    </div>
   );
 }

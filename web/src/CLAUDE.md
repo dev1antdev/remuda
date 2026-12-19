@@ -38,14 +38,17 @@
   (`app/themeCommands.ts`, tested: "Theme: follow the system", "Theme:
   always dark", "Theme: always light", then "Dark theme: Nord" … and
   "Light theme: …" for each, ids `theme-…`, so a viewer has them too);
-  Settings › Look: the mode, then the dark theme and the light theme as
-  rows of cards (`features/settings/ThemePicker.tsx` over
-  `themeCards.ts`, tested: each a `btn` with `.on` for the picked one —
-  a little window in the theme's base, mantle, text and dim text with
-  three accents, `previewHues`: the person's accent, red and green — and
-  its name under it, a radio group whose arrows, Home and End move the
-  pick, `stepChoice`), then the accent swatches drawn from the theme on
-  screen; `<meta name="theme-color">` follows); the terminal lens
+  Settings › Look: the mode as a System / Light / Dark switch
+  (`look-mode-switch` on `.fv-tabs`, a radio group whose arrows, Home and
+  End move the pick, `stepChoice`), a still sample of the chat in the
+  theme being worn (`ThemePreview.tsx`, every colour a page token), then
+  the dark theme, the light theme and the accent as rows that name the
+  current choice and open their galleries on demand — `ThemePicker.tsx`
+  over `themeCards.ts`, tested: each a `btn` with `.on` for the picked
+  one, a little window in the theme's base, mantle, text and dim text
+  with three accents, `previewHues`: the person's accent, red and green —
+  or the accent swatches; one gallery open at a time. The same at a desk
+  and on a phone. `<meta name="theme-color">` follows); the terminal lens
   takes `terminalTheme(flavor)` and a viewer's screen, the timelapse
   player and its GIF `ansiPalette(flavor)`, the theme's own terminal
   colours, so a screen shows the lens's colours; the tab's badge is drawn
@@ -84,8 +87,9 @@
   `lib/look.ts` holds the keys, the scales and the stacks, its test
   reads the stylesheet so the numbers cannot drift), a layer
   ladder (`--z-drawer` < `--z-dialog` < `--z-menu` < `--z-select`), three
-  shadows, `--ease`/`--fast`/`--base` for motion (and
-  `prefers-reduced-motion`). How to use all of it — the button families,
+  shadows, `--ease` with `--press`/`--fast`/`--base`/`--slow` for motion
+  (and `prefers-reduced-motion`: every loop rests, guarded by
+  `lib/motion.test.ts`). How to use all of it — the button families,
   `.on`, fields, rows, cards, badges, dots, the few context rules — is
   `docs/design.md`, the design book (`lib/designDoc.test.ts` checks every
   token and class it names against this stylesheet). Why two of its rules

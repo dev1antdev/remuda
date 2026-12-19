@@ -46,12 +46,27 @@ describe("needingMe, as Alt+N walks it", () => {
     const next = stepAgent(needingMe(roster, DEFAULT_RADAR, NOW), from, 1);
     return next && `${next.machineId}|${next.paneId}`;
   };
-  it("goes round the agents that need the person in the roster's order, a machine away and a shell left out", () => {
+  it("goes round the Needs-you queue in its order first, then the other needs in the roster's order, a machine away and a shell left out", () => {
     expect(walk("")).toBe("local|b");
-    expect(walk("local|b")).toBe("gog|d");
-    expect(walk("gog|d")).toBe("gog|a");
-    expect(walk("gog|a")).toBe("local|b");
+    expect(walk("local|b")).toBe("gog|a");
+    expect(walk("gog|a")).toBe("gog|d");
+    expect(walk("gog|d")).toBe("local|b");
     expect(walk("local|w")).toBe("local|b");
+  });
+  it("puts the longest wait first across machines, a finish after every queued agent, and a scratch question after the queue yet reachable", () => {
+    const recent = pane("r", "claude", { state: "blocked", since: NOW - 60_000 });
+    const old = pane("o", "codex", { state: "blocked", since: NOW - 6 * 60_000 });
+    const dup = pane("u", "claude", { state: "blocked", since: NOW - 2 * 60_000 });
+    const stuck = pane("a", "claude", { state: "working", alert: "stuck 25 min" });
+    const finished = pane("d", "claude", { state: "done" });
+    const scratch = pane("q", "claude", { state: "blocked" });
+    const local = machine("local", [recent, finished, dup]);
+    local.sessions[0]!.tabs.push({ ...local.sessions[0]!.tabs[0]!, id: "local-t2" });
+    local.sessions.push({ ...session("scratch", [scratch]), scratch: true });
+    const gog = machine("gog", [old, stuck]);
+    const order = needingMe([local, gog], DEFAULT_RADAR, NOW).map((a) => `${a.machineId}|${a.paneId}`);
+    expect(order).toEqual(["gog|o", "local|u", "local|r", "gog|a", "local|d", "local|q"]);
+    expect(new Set(order).size).toBe(order.length);
   });
   it("finds nobody when every agent is fine", () => {
     expect(needingMe([machine("local", [pane("w", "claude", { state: "working" })])], DEFAULT_RADAR, NOW)).toEqual([]);
