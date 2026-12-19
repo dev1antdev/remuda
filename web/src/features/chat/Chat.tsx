@@ -2,6 +2,7 @@
 // at the pane's pace; sending types into the live pane; text selected in an answer can be quoted into the reply.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { actions, app } from "@/app/store";
 import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import SendToAgent from "@/features/agents/SendToAgent";
@@ -25,7 +26,7 @@ import { isPinned, pinKey, pinOf, togglePin, type Pin } from "./pins";
 import { PlanBar } from "./PlanBar";
 import { promptedAt, type LiveRead } from "./progress";
 import { ProgressLine } from "./ProgressLine";
-import { PromptsList, usePromptsShown } from "./PromptsList";
+import { PromptsList } from "./PromptsList";
 import { QuestionCard } from "./QuestionCard";
 import { quoteText } from "./quote";
 import { revealTurn } from "./reveal";
@@ -39,10 +40,9 @@ import { useFollowBottom } from "./useFollowBottom";
 import { useQuote } from "./useQuote";
 import { useScreenRead } from "./useScreenRead";
 import { useUndoTurns } from "./useUndoTurns";
-import { useMedia } from "@/lib/media";
 import { t } from "@/lib/i18n";
 
-export default function Chat({ machineId, paneId, status, origin, dir, usage, workspaceId, agent, active = true, subagent, session, viewOnly = false, focused = true, notice }: {
+export default function Chat({ machineId, paneId, status, origin, dir, usage, workspaceId, agent, active = true, subagent, session, viewOnly = false, focused = true, promptsIn = null, notice }: {
   machineId: string;
   paneId: string; // "" shows a transcript on its own (a search jump), read-only
   status: string;
@@ -56,6 +56,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   subagent?: string; // with no pane: one subagent's own conversation, read-only
   session?: string; // with no pane: the session to show when no jump names it (the viewer)
   viewOnly?: boolean; // a viewer link signed the page in: the conversation shows, nothing is typed
+  promptsIn?: HTMLElement | null; // the inspector's slot the prompts list is drawn into; null while it shows something else or is closed
   notice?: ReactNode; // a word over the composer from elsewhere on the page: a plan limit the agent stopped on
 }) {
   const readOnly = !paneId;
@@ -144,8 +145,6 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   const screen = useScreenRead(machineId, paneId, { enabled: active && claude, working });
   const since = useMemo(() => promptedAt(turns), [turns]);
   const underWay = useMemo<LiveRead | null>(() => (working ? { progress: claude ? screen.read?.progress : undefined, readAt: screen.read?.at ?? 0, since } : null), [working, claude, screen.read, since]);
-  const [promptsShown] = usePromptsShown();
-  const phone = useMedia("(max-width: 919px)");
 
   // a search hit: scroll to its turn once that session is on screen, or say it is older than the loaded tail
   const pendingTurn = useRef<string | null>(jump?.turn ?? null);
@@ -304,8 +303,8 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
             />
           ))}
         </div>
-        {promptsShown && active && <PromptsList turns={turns} loading={chat === null} live={underWay} usage={usage} machineId={machineId} paneId={paneId} session={chat?.session_id} dir={dir} onOpenFile={onOpenFile} sheet={phone} />}
       </div>
+      {promptsIn && active && createPortal(<PromptsList turns={turns} loading={chat === null} live={underWay} usage={usage} machineId={machineId} paneId={paneId} session={chat?.session_id} dir={dir} onOpenFile={onOpenFile} />, promptsIn)}
       {!readOnly && !viewOnly && status === "input" && (
         <Notice tone="warn" icon="alert-triangle" className="chat-notice">
           <QuestionCard machineId={machineId} paneId={paneId} active={active} onKeys={keys}>

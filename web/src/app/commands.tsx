@@ -15,6 +15,7 @@ import { moving, useClock, useSpinner } from "@/features/roster/useClocks";
 import { useRoster } from "@/features/roster/useRoster";
 import { agentTitle, askRestart } from "@/features/updates/restartPane";
 import { isMac, usePref, writePref } from "@/lib/prefs";
+import { NARROW_QUERY, useMedia } from "@/lib/media";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, openLensOf, type OpenLens } from "./openLens";
 import { lensOn, lensesOf } from "./paneLens";
 import { basename, errMsg } from "@/lib/text";
@@ -79,6 +80,9 @@ function useCommands(): (query: string) => Entry[] {
   const chatSession = app.use((s) => s.chatSession);
   const chatLive = app.use((s) => s.chatLive);
   const footprint = app.use((s) => s.footprint);
+  const sheet = app.use((s) => s.sheet);
+  const inspectorTab = app.use((s) => s.inspectorTab);
+  const narrow = useMedia(NARROW_QUERY);
   const split = app.use((s) => s.split);
   const full = app.use((s) => s.full);
   const float = app.use((s) => !!s.float);
@@ -91,7 +95,7 @@ function useCommands(): (query: string) => Entry[] {
   const lens = lensOn(app.use((s) => s.lens), current?.pane.agent ?? ""); // a shell has its terminal alone
   const [radar] = usePref<RadarPrefs>("radar", DEFAULT_RADAR);
   const [timelineShown, setTimelineShown] = useTimelineShown();
-  const [promptsShown, setPromptsShown] = usePromptsShown();
+  const [promptsShown, togglePrompts] = usePromptsShown();
   const [ribbonShown, setRibbonShown] = useRibbonShown();
   const step = useSpinner(moving(machines));
   const now = useClock(machines);
@@ -187,7 +191,7 @@ function useCommands(): (query: string) => Entry[] {
         if (current.pane.agent) here("prompts", promptsShown ? t("Hide the prompts list") : t("Show the prompts list"), () => {
           actions.setMode("herdr");
           actions.setLens("chat");
-          setPromptsShown(!promptsShown);
+          togglePrompts();
         }, { hint: t("prompt by prompt, newest first: what each took, wrote and changed"), icon: "list", keywords: ["prompts", "timeline", "history", "turns", "messages", "tokens"] });
       }
       if (viewer) {
@@ -196,12 +200,14 @@ function useCommands(): (query: string) => Entry[] {
         here("find-viewer", t("Find in this transcript"), () => actions.openFind(), { hint: t("every match marked, Enter walks them"), shortcut: FIND_KEY, icon: "search", keywords: ["search", "text", "match", "highlight", "where"] });
         here("recap-viewer", t("Recap this transcript"), () => actions.openDialog({ kind: "recap", machineId: viewer.machine, paneId: "", session: viewer.session, dir: viewer.dir, title: basename(viewer.dir) || viewer.dir }), { hint: t("prompts, answers, tools, files, cost — Copy as Markdown"), icon: "sun", keywords: ["recap", "summary", "report"] });
         here("timeline-viewer", timelineShown ? t("Hide the session timeline") : t("Show the session timeline"), () => setTimelineShown(!timelineShown), { hint: t("prompts and answers in time over the transcript; the first error, the longest call, loops and questions marked"), icon: "clock", keywords: ["timeline", "history", "highlights", "errors", "loop", "overview", "map", "time"] });
-        here("prompts-viewer", promptsShown ? t("Hide the prompts list") : t("Show the prompts list"), () => setPromptsShown(!promptsShown), { hint: t("prompt by prompt, newest first: what each took, wrote and changed"), icon: "list", keywords: ["prompts", "timeline", "history", "turns", "messages", "tokens"] });
+        here("prompts-viewer", promptsShown ? t("Hide the prompts list") : t("Show the prompts list"), togglePrompts, { hint: t("prompt by prompt, newest first: what each took, wrote and changed"), icon: "list", keywords: ["prompts", "timeline", "history", "turns", "messages", "tokens"] });
       }
 
       command("ribbon", ribbonShown ? t("Hide the activity ribbon") : t("Show the activity ribbon"), () => setRibbonShown(!ribbonShown), { hint: t("the last 30 minutes of the agent's work, coloured by what it did"), icon: "layers", keywords: ["ribbon", "activity", "herd", "last 30 minutes", "what it did", "tools", "quiet"] });
       if (current && !viewer && mode === "herdr") here("full", full ? t("Leave full screen") : t("Full screen"), full ? leaveFull : enterFull, { hint: full ? `${fullKeyWords(isMac)} · ${t("the header and the sidebar back")}` : `${fullKeyWords(isMac)} · ${t("the lens takes the whole screen; Esc leaves")}`, icon: full ? "minimize" : "maximize", keywords: ["fullscreen", "zen", "focus", "maximize", "screen"] });
-      command("rail", footprint ? t("Hide the files rail") : t("Show the files rail"), actions.toggleFootprint, { hint: t("the files the agent touched, beside the lenses"), icon: "folder", keywords: ["footprint", "files"] });
+      const railOpen = narrow ? sheet : footprint;
+      const railShown = railOpen && inspectorTab !== "prompts";
+      command("rail", railShown ? t("Hide the files rail") : t("Show the files rail"), () => (railShown ? actions.closeInspector(narrow) : actions.openInspector("files", narrow)), { hint: t("the files the agent touched, beside the lenses"), icon: "folder", keywords: ["footprint", "files"] });
       command("panels", t("Reset the panels' widths"), resetPanels, { hint: t("the sidebar, the files rail, the review queue and a task's detail back to their usual widths"), icon: "layers", keywords: ["resize", "width", "sidebar", "panel", "rail", "columns"] });
       command("activity", t("Activity"), () => actions.openPanel("activity"), { hint: t("what happened across the agents while you were away"), icon: "bell", keywords: ["feed", "history", "log", "news", "notifications", "away"] });
       command("broadcast", t("Message several agents…"), () => actions.openDialog({ kind: "broadcast" }), { hint: t("one text to the agents you tick, each in turn"), icon: "send", keywords: ["broadcast", "all", "every", "everyone", "prompt", "compact", "send"] });
@@ -262,6 +268,6 @@ function useCommands(): (query: string) => Entry[] {
       const shown = share.on ? commands.map((entry) => ({ ...entry, title: share.redact(entry.title), hint: entry.hint && share.redact(entry.hint) })) : commands;
       return [...panes, ...(viewOnly ? shown.filter((entry) => viewerCommand(entry.id)) : shown)];
     },
-    [machines, viewOnly, jiraSite, server, scenes, mode, lens, viewer, chatSession, chatLive, footprint, split, full, float, themePref, openLens, darkFlavor, lightFlavor, textSize, current, radar, timelineShown, setTimelineShown, promptsShown, setPromptsShown, ribbonShown, setRibbonShown, step, now, goNext, share],
+    [machines, viewOnly, jiraSite, server, scenes, mode, lens, viewer, chatSession, chatLive, footprint, sheet, inspectorTab, narrow, split, full, float, themePref, openLens, darkFlavor, lightFlavor, textSize, current, radar, timelineShown, setTimelineShown, promptsShown, togglePrompts, ribbonShown, setRibbonShown, step, now, goNext, share],
   );
 }

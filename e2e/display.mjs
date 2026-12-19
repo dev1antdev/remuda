@@ -3053,7 +3053,7 @@ async function filesScreens() {
         await palette("lens:chat");
         if (!(await present(".footprint"))) await tap(".files-toggle");
         if (!(await until(() => present(`${RAIL} .footprint-tabs`), 5))) throw new Error("the files rail did not open for its tree");
-        await tap(`${RAIL} .footprint-tabs button:last-child`);
+        await tap(`${RAIL} .footprint-tabs [data-tab="project"]`);
         if (!(await until(() => evaluate(`!!(${treeRow("src")})`), 10))) throw new Error("the Project tab lists no src folder");
         check(await evaluate(`!!${treeRow("src")}?.querySelector('.tree-dot.on')`), "src, holding changes, wears no dot");
         check(await evaluate(`!!${treeRow("old.txt")}?.classList.contains('is-gone')`), "the deleted old.txt is not listed as gone");
@@ -3120,7 +3120,7 @@ async function filesScreens() {
       await key("Escape", "Escape");
       if (!(await until(async () => !(await present(".fv")), 3))) failed("Esc did not close the file viewer");
       if (!pass.phone) {
-        await tap(`${RAIL} .footprint-tabs button:first-child`);
+        await tap(`${RAIL} .footprint-tabs [data-tab="agent"]`);
         if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
         if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after its screens");
       }
@@ -4551,6 +4551,282 @@ async function deskNav() {
 const branchMatches = () =>
   evaluate(`(() => { const a = document.querySelector(".topbar .title-branch-name")?.textContent ?? ""; const b = document.querySelector(".status-bar .status-branch-name")?.textContent ?? ""; return a !== "" && a === b; })()`);
 
+// REM-61: the inspector beside the lenses — Files (Agent, Project) and the prompts list in one contextual area, one
+// tab at a time, never a second column. Run on the last desk pass.
+async function inspectorDeskScreens() {
+  await screen("inspector-prompts", {
+    open: async () => {
+      promptsChat = true;
+      await evaluate(`(() => { for (const k of ["footprint", "footprint.tab", "panel.rail"]) localStorage.removeItem("remuda." + k); })()`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back for the inspector");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log"), 8))) throw new Error("the chat lens did not come up for the inspector");
+      const wide = () => evaluate(`document.querySelector(".pane-body > .footprint")?.getBoundingClientRect().width ?? 0`);
+      const promptsRow = pass.lang === "ru" ? "Промпты" : "Prompts";
+      const openPrompts = async () => {
+        await tap(".view-btn");
+        if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the View menu did not open");
+        if (!(await pressMenuItem(promptsRow))) throw new Error("the View menu offers no Prompts row");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the View menu did not close");
+        if (!(await until(() => present('.pane-body > .footprint [data-tab="prompts"][aria-pressed="true"]'), 6))) throw new Error("the Prompts tab did not open in the inspector");
+      };
+      // Files opens the inspector on the files, Agent first
+      await tap(".files-toggle");
+      if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("Files opened no inspector");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "Files did not open the inspector on Agent");
+      const before = await wide();
+      // View › Prompts: the same area on its Prompts tab, the same width, never a column of the chat
+      await openPrompts();
+      if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the Prompts tab lists no prompt");
+      check((await count(".pane-body > .footprint")) === 1, `the desk draws ${await count(".pane-body > .footprint")} inspectors beside the lenses, not one`);
+      check((await count(".chat-main > .prompts")) === 0, "the prompts list is still a column beside the log");
+      const onPrompts = await wide();
+      check(Math.abs(onPrompts - before) <= 0.5, `switching the inspector to Prompts changed its width from ${before} to ${onPrompts}`);
+      // the terminal lens: Prompts cannot open, Agent shows, the width stays and the terminal's screen keeps its width across the cycle
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come up");
+      if (!(await until(() => evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.disabled === true`), 4))) failed("the Prompts tab is not disabled on the terminal lens");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "the terminal lens does not fall back to the Agent tab");
+      check(Math.abs((await wide()) - before) <= 0.5, `switching to the terminal changed the inspector's width from ${before} to ${await wide()}`);
+      check((await evaluate(`localStorage.getItem("remuda.footprint.tab")`)) === '"prompts"', "the saved tab is not prompts while the terminal shows Agent");
+      const terminalWide = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-screen")?.getBoundingClientRect().width ?? 0`);
+      const xterm = await terminalWide();
+      await palette("lens:chat");
+      if (!(await until(() => present('.pane-body > .footprint [data-tab="prompts"][aria-pressed="true"]'), 8))) failed("back on the chat the inspector does not show the Prompts tab again");
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come back");
+      if (!(await until(async () => Math.abs((await terminalWide()) - xterm) <= 1, 4))) failed(`the terminal's screen width changed across the lens switch: ${xterm} → ${await terminalWide()}`);
+      // Files closes the inspector on any tab; opening it again lands on the files, the saved Prompts written back as Agent
+      await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) throw new Error("the Files button did not close the inspector");
+      await tap(".files-toggle");
+      if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("the Files button opened no inspector again");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "Files reopened the inspector on Prompts, not Agent");
+      check((await evaluate(`localStorage.getItem("remuda.footprint.tab")`)) === '"agent"', "Files did not write the saved tab back as agent");
+      // the cross at a desk closes the inspector and hands the focus to the Files button
+      await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log"), 8))) throw new Error("the chat lens did not come up");
+      await openPrompts();
+      // the View button's tooltip (opened by the focus the menu returned to it) can still lie over the ×: let it go
+      await evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+      if (!(await until(async () => !(await present(".tip")), 3))) failed("the tooltip over the inspector's × did not go");
+      await tap(".footprint-close");
+      if (!(await until(async () => !(await present(".footprint")), 4))) throw new Error("the inspector's × did not close it");
+      check(await evaluate(`document.activeElement?.classList?.contains("files-toggle") === true`), `the inspector's × left the focus on ${await evaluate("document.activeElement?.className || document.activeElement?.tagName")}, not the Files button`);
+      // another agent's pane: its own files and prompts, never the first pane's cards
+      await openPrompts();
+      if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the Prompts tab lists no card before the pane switch");
+      await tap(await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-asking")`, "agent-asking"));
+      if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA2)}`), 6))) throw new Error("picking the other agent's line did not open its pane");
+      if (!(await until(() => evaluate(`!!document.querySelector('.pane-body > .footprint [data-tab="prompts"][aria-pressed="true"]')`), 6))) throw new Error("the other agent's inspector does not show its Prompts tab");
+      await until(async () => !(await evaluate(`[...document.querySelectorAll(".pane-body > .footprint .prompts .prompt")].some((c) => c.textContent.includes("Draw the prompts list"))`)), 10);
+      check(await evaluate(`(() => { const box = document.querySelector(".pane-body > .footprint .prompts"); return !!box && ![...box.querySelectorAll(".prompt")].some((c) => c.textContent.includes("Draw the prompts list")); })()`), "the other agent's inspector still lists the first pane's prompts");
+      // back on the first pane, a poll arriving while the inspector is open neither closes it nor moves the focus
+      await tap(await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working")`, "agent-working"));
+      if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA1)}`), 6))) throw new Error("picking the first agent's line did not open its pane");
+      if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the first pane's prompts did not come back");
+      await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.focus()`);
+      await evaluate(`window.__inspectorFocus = document.activeElement; window.__inspectorTab = document.querySelector('.pane-body > .footprint [data-tab="prompts"]');`);
+      await sleep(3000);
+      check(await evaluate(`document.activeElement === window.__inspectorFocus`), "an arriving poll moved the focus out of the inspector");
+      check(await evaluate(`window.__inspectorTab?.isConnected === true && document.querySelector(".pane-body > .footprint")?.contains(window.__inspectorTab) === true`), "an arriving poll remounted the inspector");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.getAttribute("aria-pressed") === "true"`), "an arriving poll changed the inspector's tab");
+      await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the inspector at the end");
+    },
+    expect: [".tabstrip .lens-switch", ".files-toggle"],
+    close: async () => {
+      promptsChat = false;
+      await evaluate(`(() => { localStorage.removeItem("remuda.footprint"); localStorage.removeItem("remuda.footprint.tab"); localStorage.removeItem("remuda.panel.rail"); })()`);
+    },
+  });
+  // the terminal lens keeps the inspector on its files with the Prompts tab disabled (and in the evidence's screenshot)
+  await screen("inspector-terminal", {
+    open: async () => {
+      if (!(await present(".pane-body > .footprint"))) await tap(".files-toggle");
+      if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("Files opened no inspector");
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come up");
+      if (!(await until(() => evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.disabled === true`), 4))) failed("the Prompts tab is not disabled on the terminal lens");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "the terminal lens does not show the Agent tab with Prompts disabled");
+      // the Files button's tip goes before the screen is shot, so the disabled Prompts tab shows
+      await evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pass.width / 2), y: Math.round(pass.height / 2) });
+      await until(async () => !(await present(".tip")), 3);
+    },
+    expect: [".pane-body > .footprint .footprint-tabs", ".lens-pane:not([hidden]) .xterm-screen"],
+    close: async () => {
+      if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the inspector after the terminal's screen");
+    },
+  });
+  // 900 px: the narrow layout — the inspector is a sheet opened from the View menu, never the desk rail
+  await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 720, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  await inspectorNarrowScreens();
+  await screen("inspector-narrow-resize", {
+    open: async () => {
+      await evaluate(`localStorage.setItem("remuda.footprint", "true")`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back at 900 px");
+      await sleep(300);
+      check((await count(".pane-body > .footprint")) === 0, "at 900 px a saved footprint pref still mounts the desk inspector");
+      await tap(".view-btn");
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the View menu did not open at 900 px");
+      if (!(await pressMenuItem(pass.lang === "ru" ? "Файлы…" : "Files…"))) throw new Error("the View menu offers no Files… row at 900 px");
+      if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet at 900 px");
+      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("widening past 920 px left the sheet open");
+      check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "true", "widening past 920 px changed the saved footprint");
+      if (!(await until(() => present(".pane-body > .footprint"), 4))) failed("at 1280 px the saved footprint shows no desk inspector");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the desk inspector did not follow the saved Project tab");
+      await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 720, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      check((await count(".modal.inspector-sheet")) === 0, "narrowing back to 900 px reopened the sheet");
+      check((await count(".pane-body > .footprint")) === 0, "at 900 px the desk inspector is still mounted");
+    },
+    expect: [".pane-area .pane-body"],
+    close: async () => {
+      await evaluate(`(() => { localStorage.removeItem("remuda.footprint"); localStorage.removeItem("remuda.footprint.tab"); })()`);
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(350);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the narrow inspector");
+    },
+  });
+}
+
+// REM-61 under 920 px: no desk inspector is mounted; Files… in the ⋯ menu (compact) or the View menu (769–920 px)
+// opens the inspector's sheet at a press, on an agent pane; Esc and the × give the focus back; nothing is saved and a
+// reload, a resize or the sharing veil never reopen it
+async function inspectorNarrowScreens() {
+  // a phone's plan-offer toast spans the width over the short sheet's head: dismissed here and armed again afterwards
+  // for the plan-offer-toast screen that follows
+  const offer = '[data-toast^="plan-offer-"]';
+  const rearmOffer = pass.phone && (await present(offer));
+  if (rearmOffer) {
+    await evaluate(`document.querySelector('${offer} .icon-btn')?.click()`);
+    if (!(await until(async () => !(await present(offer)), 4))) failed("the plan-offer toast did not dismiss");
+  }
+  // a tooltip (opened by the focus a menu hands back, or the pointer left where a row was) takes Esc first, and a
+  // sheet still rising moves under a tap: both let go before the sheet's keys and tabs
+  const settle = async () => {
+    await evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pass.width / 2), y: Math.round(pass.height / 2) });
+    await until(async () => !(await present(".tip")), 3);
+  };
+  await screen("inspector-narrow", {
+    open: async () => {
+      const menu = pass.phone ? ".tools-btn" : ".view-btn";
+      const filesWords = pass.lang === "ru" ? "Файлы…" : "Files…";
+      const hasFilesRow = () => evaluate(`[...document.querySelectorAll(".menu .menu-item")].some((row) => row.textContent.includes(${JSON.stringify(filesWords)}))`);
+      const openMenu = async () => {
+        await tap(menu);
+        if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the page's menu did not open");
+      };
+      const viaFiles = async () => {
+        await openMenu();
+        if (!(await pressMenuItem(filesWords))) throw new Error("the menu offers no Files… row");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the page's menu did not close after Files…");
+        if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet");
+        await sleep(300); // the sheet's rise done before a tap measures it
+      };
+      // a saved desk rail opens nothing here
+      await evaluate(`(() => { localStorage.setItem("remuda.footprint", "true"); localStorage.removeItem("remuda.footprint.tab"); })()`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the page did not come back at the narrow width");
+      await sleep(350);
+      check((await count(".pane-body > .footprint")) === 0, "under 920 px a footprint pref still mounts the desk inspector");
+      check((await count(".modal.inspector-sheet")) === 0, "under 920 px a saved footprint pref opens the sheet by itself");
+      check((await count(".footprint")) === 0, "under 920 px the page draws a files rail");
+      // the agent pane's menu offers Files…; it opens the sheet on the saved tab, the focus inside it
+      await openMenu();
+      check(await hasFilesRow(), "the narrow page's menu offers no Files… row on an agent pane");
+      if (!(await pressMenuItem(filesWords))) throw new Error("the menu's Files… row could not be pressed");
+      if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the page's menu did not close after Files…");
+      if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet");
+      check(await evaluate(`!!document.querySelector(".modal.inspector-sheet .footprint")?.contains(document.activeElement)`), "the sheet did not take the focus");
+      check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Agent tab");
+      check((await count(".pane-body > .footprint")) === 0, "the sheet mounted the desk inspector too");
+      // Esc closes the sheet and gives the focus back to the menu button it opened from
+      await settle();
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("Esc did not close the sheet");
+      check(await evaluate(`document.activeElement?.matches?.(${JSON.stringify(menu)}) === true`), `closing the sheet left the focus on ${await evaluate("document.activeElement?.className || document.activeElement?.tagName")}, not the menu button`);
+      // the saved tab: Project stays, and opening again lands on it
+      await viaFiles();
+      await settle();
+      await tap('.modal.inspector-sheet [data-tab="project"]');
+      if (!(await until(() => evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), 4))) failed("the sheet's Project tab did not open");
+      check((await evaluate(`localStorage.getItem("remuda.footprint.tab")`)) === '"project"', "picking Project in the sheet did not keep footprint.tab=project");
+      await settle();
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("Esc did not close the sheet after Project");
+      await viaFiles();
+      if (!(await until(() => evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), 4))) failed("the sheet did not reopen on the saved Project tab");
+      // a reload never reopens the sheet, and nothing about it is saved
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the page did not come back after the sheet's reload");
+      await sleep(350);
+      check((await count(".modal.inspector-sheet")) === 0, "a reload reopened the sheet");
+      check((await count(".footprint")) === 0, "a reload with the sheet open left a files rail");
+      check(!(await evaluate(`Object.keys(localStorage).some((k) => k.toLowerCase().includes("sheet"))`)), "a pref for the sheet was written to storage");
+      // a shell pane has no inspector: its menu offers no Files… row
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the shell pane did not come up");
+      await sleep(350);
+      await openMenu();
+      check(!(await hasFilesRow()), "a shell pane's menu offers a Files… row although it has no inspector");
+      await key("Escape", "Escape");
+      await until(async () => !(await present(".menu .menu-item")), 3);
+      // while the sharing veil is over the pane the sheet closes and does not come back with the veil gone
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the agent pane did not come back");
+      await sleep(350);
+      await viaFiles();
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      if (!(await until(() => present(".sharing-veil"), 6))) failed("sharing drew no veil over the narrow pane");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sharing veil did not close the sheet");
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      if (!(await until(async () => !(await present(".sharing-veil")), 6))) failed("turning sharing off left the veil");
+      await sleep(350);
+      check((await count(".modal.inspector-sheet")) === 0, "the sheet came back once the sharing veil went");
+      check((await count(".footprint")) === 0, "the narrow page drew a files rail after sharing went");
+    },
+    expect: [".pane-area .pane-body"],
+    close: async () => {
+      // the saved tab (Project, picked in the sheet) stays for the 900 px checks that follow on the desk pass
+      await evaluate(`localStorage.removeItem("remuda.footprint")`);
+    },
+  });
+  // the sheet on the files (its screenshot is the narrow pass's evidence), opened by the page's own menu
+  await screen("inspector-files-sheet", {
+    open: async () => {
+      const menu = pass.phone ? ".tools-btn" : ".view-btn";
+      const filesWords = pass.lang === "ru" ? "Файлы…" : "Files…";
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the agent pane did not come back for the sheet's screen");
+      await sleep(350);
+      await tap(menu);
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the page's menu did not open");
+      if (!(await pressMenuItem(filesWords))) throw new Error("the menu offers no Files… row");
+      if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the page's menu did not close after Files…");
+      if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet");
+      await sleep(300);
+      check((await count(".pane-body > .footprint")) === 0, "under 920 px the sheet also mounted the desk inspector");
+      check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Project tab");
+    },
+    expect: [".modal.inspector-sheet .footprint-tabs"],
+    close: async () => {
+      await settle();
+      await tap(".footprint-close");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sheet's × did not close it");
+    },
+  });
+  if (rearmOffer) await setPref("limits.offers.seen", []); // the plan-offer-toast screen that follows sees it again
+}
+
 async function workspaceNavScreens() {
   if (pass.phone) {
     // under 920 px the header keeps the lens switch beside the usage pill and the tab strip offers no Files button
@@ -4619,6 +4895,7 @@ async function workspaceNavScreens() {
         check(await evaluate(`document.querySelector(".lens-switch [data-lens=terminal]")?.getAttribute("aria-selected") === "true"`), "leaving full screen over the terminal on a phone moved the lens");
       },
     });
+    await inspectorNarrowScreens();
     return;
   }
 
@@ -4698,6 +4975,8 @@ async function workspaceNavScreens() {
       if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come back");
     },
   });
+  // the last desk pass checks the one contextual inspector and its sheet at 900 px (REM-61)
+  if (pass === PASSES.filter((p) => !p.phone).at(-1)) await inspectorDeskScreens();
 
   // switching lenses, opening the find bar and coming back moves nothing and mounts no lens twice
   await screen("nav-lenses", {
@@ -5101,7 +5380,7 @@ async function workspaceNavScreens() {
       await tap(".files-toggle");
       if (!(await until(() => present(".footprint"), 5))) throw new Error("the Files button opened no rail");
       if (!(await stampPane("git"))) throw new Error("no lens on screen to stamp");
-      await tap(".footprint .footprint-tabs button:last-child");
+      await tap(".footprint .footprint-tabs [data-tab=\"project\"]");
       if (!(await until(() => evaluate(`!!(${treeRow("README.md")})`), 10))) throw new Error("the Project tab lists no README.md");
       await tap(await mark(`${treeRow("README.md")}?.querySelector('.tree-open')`, "tree-readme"));
       if (!(await until(() => present(".fv"), 6))) throw new Error("the file viewer did not open from the rail");
@@ -5137,6 +5416,24 @@ async function workspaceNavScreens() {
       check((await count(".lens-switch")) === 0, "a transcript on its own draws a lens switch");
       check((await count(".files-toggle")) === 0, "a transcript on its own draws a Files button");
       check(await evaluate(`document.querySelector(".topbar .title-agent")?.textContent?.includes("transcript") === true || document.querySelector(".topbar .title-agent")?.textContent?.includes("расшифровк") === true`), "the header does not name a transcript");
+      // REM-61: the transcript has the inspector with its one Prompts tab, inside the viewer's pane body
+      await palette("prompts-viewer");
+      if (!(await until(() => present(pass.phone ? ".modal.inspector-sheet .footprint" : ".viewer-bar + .pane-body > .footprint"), 6))) throw new Error("the transcript's Prompts opened no inspector");
+      check(await evaluate(`!!document.querySelector('.footprint [data-tab="prompts"]') && !document.querySelector('.footprint [data-tab="agent"]')`), "the transcript's inspector offers more than its one Prompts tab");
+      // the sharing veil covers the transcript's pane body: the inspector is not rendered and no sheet shows
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      if (!(await until(() => present(".sharing-veil"), 6))) failed("sharing drew no veil over the transcript");
+      check((await count(".footprint")) === 0, "the transcript's inspector shows while the sharing veil covers it");
+      check((await count(".modal.inspector-sheet")) === 0, "the transcript's sheet shows while the sharing veil covers it");
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      if (!(await until(async () => !(await present(".sharing-veil")), 6))) failed("turning sharing off left the transcript's veil");
+      await sleep(300);
+      if (!pass.phone) {
+        if (!(await until(() => present(".viewer-bar + .pane-body > .footprint"), 4))) failed("the transcript's inspector did not come back with sharing off");
+        await tap(".footprint-close");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("the transcript inspector's × did not close it");
+        check(await evaluate(`document.activeElement?.matches?.(".viewer-bar .view-btn") === true`), `the transcript inspector's × left the focus on ${await evaluate("document.activeElement?.className || document.activeElement?.tagName")}, not the viewer bar's View button`);
+      } else check((await count(".modal.inspector-sheet")) === 0, "the transcript's sheet came back once sharing went");
     },
     expect: [".viewer-bar"],
     close: async () => {
@@ -5876,19 +6173,40 @@ async function runPass() {
     expect: [".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed", ".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io", ".lens-pane:not([hidden]) .tool-card .tool-spin"],
     close: async () => {},
   });
+  // REM-61: the prompts list is the inspector's Prompts tab — the same area beside the log at a desk, the bottom
+  // sheet on a phone — never a column of its own
   await screen("chat-prompts", {
     open: async () => {
       promptsChat = true;
       if (!(await present(".lens-pane:not([hidden]) .chat-log"))) await palette("lens:chat"); // the screen before left it on
       if (!(await until(() => present(".lens-pane:not([hidden]) .tool-card"), 20))) throw new Error("the answer's calls are not one card");
+      // a hand in the composer as a person pressing ⌘K has: the palette's opener, and so the sheet's way back
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.focus()`);
       await palette("prompts");
       if (!(await until(() => present(".prompts .prompt"), 10))) throw new Error("the prompts list did not open");
+      check((await count(".chat-main > .prompts")) === 0, "the prompts list is still a column beside the log");
+      check((await count(".prompts-scrim")) === 0, "the prompts list draws a scrim of its own");
+      if (pass.phone) {
+        if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) failed("the prompts opened no bottom sheet on the phone");
+        check(await evaluate(`!!document.querySelector(".modal.inspector-sheet .footprint")?.contains(document.activeElement)`), "the sheet did not take the focus");
+      } else {
+        check((await count(".pane-body > .footprint")) === 1, `the desk draws ${await count(".pane-body > .footprint")} inspectors beside the lenses, not one`);
+        check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.getAttribute("aria-pressed") === "true"`), "the inspector's Prompts tab is not the one shown");
+      }
       await tap(".prompts .prompt:nth-child(2) .prompt-head");
       if (!(await until(() => present(".prompts .prompt.is-open .prompt-reply"), 5))) failed("a card of the prompts list did not open in place");
     },
     expect: [".lens-pane:not([hidden]) .tool-fold", ".prompts .prompt.is-live .prompt-working", ".prompts .prompt.is-open .prompt-reply"],
     close: async () => {
-      if (await present(".prompts")) await palette("prompts");
+      if (pass.phone) {
+        if (await present(".footprint-close")) await tap(".footprint-close");
+        if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sheet's × did not close the prompts list");
+        check(await evaluate(`document.activeElement !== document.body`), "closing the sheet left the focus on the page's body");
+      } else {
+        if (await present(".prompts")) await palette("prompts");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Prompts switch did not close the inspector");
+        check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "false", "hiding the prompts through its switch did not keep footprint=false");
+      }
       promptsChat = false;
       await palette("lens:terminal");
     },

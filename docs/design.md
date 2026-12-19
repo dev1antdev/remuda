@@ -170,9 +170,15 @@ that stands out.
   name; a count of zero keeps its room unseen (`.is-vacant`); pressed it opens the next as Alt+N and stays in full
   screen, and a polite live region says the count — and the `.full-leave` Leave button, whose words hide on a
   narrow desk strip while its `aria-label` and `Tip` keep naming it.
-- **The files rail** is closed until the person opens it (no saved `footprint` pref): the Files button at a desk or
-  the palette's rail command opens it; a saved open state and its width (`panel.rail`) stay after reload. Its tab
-  and its width are per device.
+- **The inspector** beside the lenses is one contextual area, closed until the person opens it (no saved `footprint`
+  pref): the Files button at a desk or the palette's rail command opens it on the files, every Prompts switch opens
+  it on the Prompts tab (a transcript on its own has that tab alone); a saved open state and its width
+  (`panel.rail`) stay after reload. Its tabs (`.footprint-tabs [data-tab]`) are Agent, Project and Prompts, Prompts
+  disabled while the chat is off screen; its head carries the × (`.footprint-close`), and its Prompts body
+  `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is mounted: the
+  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press from the
+  View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing mode — and closed again when it cannot
+  show. Its tab and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
   however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below the
   composer gives the permission mode chip a row of its own (`.composer-mode`, reserved for a Claude Code pane) with
@@ -281,7 +287,8 @@ that stands out.
   and `.issue-bone` too), still under reduced motion.
 - `Dialog` is the only modal: one scrim, a head with an optional lead control (the Back button on a phone), icon,
   title, controls and ×, Escape, focus in and back out, `#root` inert while open. `FormDialog` and `ConfirmDialog`
-  build on it. A note in place is a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
+  build on it, and the inspector's bottom sheet at 920 px and below (`.modal.inspector-sheet`). A note in place is
+  a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
 - **Settings** (`.settings-dialog`, `features/settings/SettingsDialog.tsx`) is two panes at a desk, up to 1000 px
   wide: `.settings-side` holds `.settings-find`, the search field (a combobox over `.settings-results`, whose
   `.settings-hit` rows name the setting and where it sits), and `.settings-nav`, the five groups — Interface (this

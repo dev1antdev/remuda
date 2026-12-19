@@ -15,6 +15,7 @@ import { keepNewest, type OnPageAlert } from "@/features/alerts/onpage";
 import { modeOf, readURL } from "./url";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, lensToOpen, openLensOf } from "./openLens";
 import { heldSelection, type Located } from "./shownPane";
+import { TAB_PREF, filesTab, tabOf, type InspectorTab } from "./inspector";
 
 export type Lens = "chat" | "terminal" | "changes" | "git";
 export type Mode = "herdr" | "jira" | "code" | "review";
@@ -87,7 +88,9 @@ export type AppState = {
   viewer: Viewer | null; // a transcript on its own: a search hit's session, or one subagent of a conversation
   jump: Jump | null;
   codeOpened: boolean; // the Code mode stays mounted once opened, so the editor never reloads
-  footprint: boolean; // the files rail beside the lenses, a per-device pref: closed until the person opens it (the tab strip's Files button, the palette)
+  footprint: boolean; // the inspector beside the lenses at a desk, a per-device pref: closed until the person opens it (the tab strip's Files button, the palette, the sheet's Files row under 920 px)
+  inspectorTab: InspectorTab; // the tab the inspector was last asked for, a per-device pref (footprint.tab)
+  sheet: boolean; // the inspector as a bottom sheet under 920 px: never saved, closed when it can no longer show (PaneArea)
   codeFile: { machineId: string; folder: string; path: string; line?: number; n: number } | null; // a file the Code mode is asked to open, once; folder "" keeps the one picked
   chatSession: string | null; // an older session of its folder the chat lens shows instead of the pane's live one; the export follows it
   chatLive: string | null; // the pane's own session id while its chat lens is mounted, so the pins list can tell its pins from an older session's
@@ -125,6 +128,8 @@ export const app = createStore<AppState>({
   jump: linked,
   codeOpened: mode === "code",
   footprint: readPref("footprint", false),
+  inspectorTab: tabOf(readPref(TAB_PREF, "agent")),
+  sheet: false,
   codeFile: null,
   chatSession: null,
   chatLive: null,
@@ -167,7 +172,7 @@ export const actions = {
     app.set({ lens });
   },
   setMode(mode: Mode) {
-    app.set((s) => ({ mode, codeOpened: s.codeOpened || mode === "code", full: false }));
+    app.set((s) => ({ mode, codeOpened: s.codeOpened || mode === "code", full: false, sheet: false }));
     writePref("mode", mode);
   },
   // openReview takes the person to the Review mode on a folder's changes: a task's worktree, from the task
@@ -258,10 +263,34 @@ export const actions = {
   clearJump() {
     app.set({ jump: null });
   },
+  setInspectorTab(tab: InspectorTab) {
+    app.set({ inspectorTab: tab });
+    writePref(TAB_PREF, tab);
+  },
+  // openInspector opens the inspector on what was asked for — the files (Project stays when it was asked for, a saved
+  // Prompts comes back as Agent) or the prompts; a narrow screen opens the sheet, a desk the rail (the footprint pref)
+  openInspector(content: "files" | "prompts", narrow: boolean) {
+    const tab = content === "prompts" ? "prompts" : filesTab(app.get().inspectorTab);
+    app.set(narrow ? { inspectorTab: tab, sheet: true } : { inspectorTab: tab, footprint: true });
+    writePref(TAB_PREF, tab);
+    if (!narrow) writePref("footprint", true);
+  },
+  closeInspector(narrow: boolean) {
+    if (narrow) app.set({ sheet: false });
+    else {
+      app.set({ footprint: false });
+      writePref("footprint", false);
+    }
+  },
   toggleFootprint() {
-    const footprint = !app.get().footprint;
-    app.set({ footprint });
-    writePref("footprint", footprint);
+    if (app.get().footprint) actions.closeInspector(false);
+    else actions.openInspector("files", false);
+  },
+  // togglePrompts opens the inspector on the prompts, or closes it when the prompts are already what is shown
+  togglePrompts(narrow: boolean) {
+    const s = app.get();
+    if ((narrow ? s.sheet : s.footprint) && s.inspectorTab === "prompts") actions.closeInspector(narrow);
+    else actions.openInspector("prompts", narrow);
   },
   // the Code mode on that machine and folder, with the file open
   showChatSession(chatSession: string | null) {
