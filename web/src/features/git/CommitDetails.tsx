@@ -1,23 +1,35 @@
-// The commit picked, under the graph: what the history already knows shows at once — the hash, the parents, the
-// author, the date and its age — then the message's body, the committer and the files with their lines as git answers;
-// a file opens its patch.
+// The commit picked, under the graph: what the history already knows shows at once — the hash, the refs by their full
+// names, the parents, the author, the date and its age — then the message's body, the committer and the files with
+// their lines as git answers; a file opens its patch. A ref opens the menu its label in the row opens.
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@/lib/query";
 import { FileIcon, Icon, Tip } from "@/ui";
-import { readCommit, readPatch, type Commit, type CommitDetail, type GitFile } from "./api";
+import { readCommit, readPatch, type Commit, type CommitDetail, type GitFile, type Ref } from "./api";
 import { CommitDiff } from "./CommitDiff";
+import { ICON } from "./GraphRow";
+import { under, type MenuPoint } from "./GraphTable";
+import { labelsOf } from "./labels";
 import { dateWords, filesWords, stampWords } from "./words";
 import { t, tc } from "@/lib/i18n";
 
 const STATUS_TONE: Record<string, string> = { A: "add", D: "del", R: "ren", C: "ren", M: "mod", T: "mod" };
 
-export function CommitDetails({ machineId, dir, commit, now, onClose }: { machineId: string; dir: string; commit: Commit; now: number; onClose: () => void }) {
+export function CommitDetails({ machineId, dir, commit, remotes, now, onRef, onClose }: {
+  machineId: string;
+  dir: string;
+  commit: Commit;
+  remotes: boolean;
+  now: number;
+  onRef?: (ref: { kind: Ref["kind"]; name: string }, at: MenuPoint) => void; // the person's alone
+  onClose: () => void;
+}) {
   const [file, setFile] = useState<GitFile | null>(null);
   useEffect(() => setFile(null), [commit.hash]);
   const detail = useQuery(() => readCommit(machineId, dir, commit.hash), [machineId, dir, commit.hash]);
   const patch = useQuery(() => (file ? readPatch(machineId, dir, commit.hash, file) : Promise.resolve("")), [machineId, dir, commit.hash, file?.path, file?.from], { enabled: !!file });
   const d = detail.data;
+  const refs = labelsOf(commit, remotes).flatMap((label) => label.parts.map((part) => ({ part, current: label.head && part.kind === "branch" })));
   return (
     <section className="git-details" aria-label={t("Commit {hash}", { hash: commit.hash.slice(0, 8) })}>
       <div className="git-details-head">
@@ -52,6 +64,32 @@ export function CommitDetails({ machineId, dir, commit, now, onClose }: { machin
             <dl className="git-meta">
               <dt>{tc("git", "Commit")}</dt>
               <dd className="mono git-meta-hash">{commit.hash}</dd>
+              {refs.length > 0 && (
+                <>
+                  <dt>{t("Refs")}</dt>
+                  <dd className="git-meta-refs">
+                    {refs.map(({ part, current }) => {
+                      const icon = current ? "check" : ICON[part.kind];
+                      const body = (
+                        <>
+                          {icon && <Icon name={icon} size={12} />}
+                          {part.name}
+                        </>
+                      );
+                      const key = `${part.kind}:${part.name}`;
+                      return onRef && part.kind !== "head" ? (
+                        <button key={key} type="button" className="linkish git-meta-ref" data-ref-kind={part.kind} data-ref-name={part.name} onClick={(e) => onRef({ kind: part.kind, name: part.name }, under(e.currentTarget))}>
+                          {body}
+                        </button>
+                      ) : (
+                        <span key={key} className="git-meta-ref">
+                          {body}
+                        </span>
+                      );
+                    })}
+                  </dd>
+                </>
+              )}
               <dt>{t("Parents")}</dt>
               <dd className="mono">{commit.parents.map((p) => p.slice(0, 8)).join(", ") || t("none")}</dd>
               <dt>{t("Author")}</dt>

@@ -120,7 +120,7 @@ export function Budgets({ budgets, machines, editable }: { budgets: BudgetStatus
           </button>
         )}
       </h3>
-      {budgets.length === 0 && <div className="empty">{t("No budgets yet: a limit per day, week or month, on everything or one machine or folder. The usage pill turns amber at 80 %, a push comes at 80 % and at the limit.")}</div>}
+      {budgets.length === 0 && <div className="empty">{t("No budgets yet: a limit per day, week or month, on everything or one machine or folder. The usage pill shows a marker at 80 %, a push comes at 80 % and at the limit.")}</div>}
       {budgets.map((b) => {
         const r = ratio(b);
         const tone = budgetTone(r);

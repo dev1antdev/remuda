@@ -24,6 +24,17 @@ describe("keyGroups", () => {
     expect(rows).toContain("Changes: ⌘ ↵");
     expect(rows).toContain("Timelapse: Space");
     expect(rows).toContain("Timelapse: ↵ ⇧ ↵");
+    expect(rows).toContain("Git: ↑ ↓");
+    expect(rows).toContain("Git: Home End");
+    expect(rows).toContain("Git: ↵ Space");
+    expect(rows).toContain("Git: Esc");
+  });
+
+  it("names the Git lens's keys in Russian too", () => {
+    setLang("ru");
+    const git = keyGroups(true).find((g) => g.title === "Git");
+    expect(git?.rows.map((r) => r.what)).toContain("коммит выше или ниже; его детали следуют за ним");
+    expect(git?.rows.map((r) => r.keys).flat()).toContain("Пробел");
   });
 
   it("lists the header's lens keys in both languages", () => {
@@ -50,6 +61,14 @@ describe("keyGroups", () => {
     expect(flat(false).some((k) => k.includes("⌘"))).toBe(false);
   });
 
+  it("lists the full-screen chord on every page, a viewer's too", () => {
+    const everywhere = (mac: boolean, viewOnly: boolean) => keyGroups(mac, viewOnly)[0]!.rows.map((r) => r.keys.join(" "));
+    expect(everywhere(true, false)).toContain("⌘ ⇧ ↵");
+    expect(everywhere(false, false)).toContain("Ctrl ⇧ ↵");
+    expect(everywhere(true, true)).toContain("⌘ ⇧ ↵");
+    expect(everywhere(true, false)).toContain("Esc");
+  });
+
   it("leaves out for a viewer the keys of what a viewer has not got, and keeps finding and moving about", () => {
     const rows = (viewOnly: boolean) => keyGroups(true, viewOnly).flatMap((g) => g.rows.map((r) => `${g.title}: ${r.keys.join(" ")}`));
     const viewer = rows(true);
@@ -57,6 +76,9 @@ describe("keyGroups", () => {
     expect(viewer).toContain("Everywhere: Alt N");
     expect(viewer).toContain("Chat: ⌘ F");
     expect(viewer).toContain("Timelapse: Space");
+    expect(viewer).toContain("Git: ↑ ↓");
+    expect(viewer).toContain("Git: ↵ Space");
+    expect(viewer).toContain("Git: Esc");
     expect(viewer).not.toContain("Everywhere: Alt Z");
     expect(viewer).not.toContain("Everywhere: ⌃ `");
     expect(viewer).not.toContain("Chat: ↵");

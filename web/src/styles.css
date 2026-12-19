@@ -139,10 +139,12 @@
   --z-menu: 40;
   --z-select: 60;
 
-  /* motion */
+  /* motion — a press, a hover or a floating surface, a disclosure or a dialog, a drawer or a toast (docs/design.md) */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --press: 90ms;
   --fast: 120ms;
   --base: 180ms;
+  --slow: 220ms;
 
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
@@ -1265,6 +1267,7 @@ button {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -1297,7 +1300,7 @@ button {
   background: transparent;
   color: var(--fg-dim);
   flex-shrink: 0;
-  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .icon-btn.sm {
@@ -1372,7 +1375,7 @@ a.btn {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), filter var(--fast) var(--ease), transform var(--fast) var(--ease);
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), filter var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .btn:hover:not(:disabled) {
@@ -1426,7 +1429,7 @@ a.btn {
   color: var(--on-accent);
   font-weight: 600;
   box-shadow: var(--inset-top), var(--shadow-sm);
-  transition: filter var(--fast) var(--ease), transform var(--fast) var(--ease), opacity var(--fast);
+  transition: filter var(--fast) var(--ease), transform var(--press) var(--ease), opacity var(--fast);
 }
 
 .btn.primary:hover:not(:disabled),
@@ -1643,6 +1646,12 @@ input[type="checkbox"]:hover:not(:checked) {
   box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent-ink);
 }
 
+/* a tab that cannot open (the inspector's Prompts while the chat is off screen) reads as shut, never hovered */
+.fv-tabs button:disabled {
+  color: var(--fg-faint);
+  cursor: default;
+}
+
 .tabs-tools .kb-toggle {
   width: 28px;
   padding: 0;
@@ -1670,6 +1679,43 @@ input[type="checkbox"]:hover:not(:checked) {
   visibility: hidden;
 }
 
+/* full screen's own controls: the quiet count of the other agents that need the person — a mark and a count, never a
+   name — and the Leave button. In the tab strip's tools they stand first, growing leftwards into the tabs' slack, so
+   nothing after the tabs moves */
+.full-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tabs-tools > .full-tools {
+  margin-right: var(--sp-8);
+}
+
+/* a count of zero keeps the indicator's room unseen, as an empty Changes count does */
+.full-needs.is-vacant {
+  visibility: hidden;
+}
+
+.full-needs-count {
+  min-width: 2ch;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the compact layout, a transcript on its own and an empty pane area draw no tab strip: full screen's controls stand
+   in a row of their own at the top of the pane area, right-aligned like the strip's tools, past the notch */
+.full-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-8) var(--sp-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
 /* at a desk the strip's tools compact by the strip's own width (never the phone layout's, under 920 px):
    stage 1: the lens switch goes to the metadata size, Run goes without its word (as under a finger) and the find
    field is narrower; stage 2: the tabs take a line of their own and the tools sit right-aligned beneath them;
@@ -1683,6 +1729,10 @@ input[type="checkbox"]:hover:not(:checked) {
     .tabs-tools > .lens-switch > button {
       padding: 0 var(--sp-8);
       font-size: var(--fs-meta);
+    }
+
+    .tabs-tools .full-leave .full-leave-words {
+      display: none;
     }
 
     .tabs-tools .run-name {
@@ -1970,7 +2020,8 @@ input[type="checkbox"]:hover:not(:checked) {
 .issue-bone,
 .pr-row.is-ghost,
 .pr-ghost-line,
-.pr-ghost-block {
+.pr-ghost-block,
+.bone {
   border-radius: var(--r-xs);
   background: linear-gradient(100deg, var(--bg-quiet) 30%, var(--bg-quiet-hover) 50%, var(--bg-quiet) 70%) 0 0 / 300% 100%;
   animation: shimmer 1.6s linear infinite;
@@ -1992,7 +2043,8 @@ input[type="checkbox"]:hover:not(:checked) {
   .issue-bone,
   .pr-row.is-ghost,
   .pr-ghost-line,
-  .pr-ghost-block {
+  .pr-ghost-block,
+  .bone {
     animation: none;
   }
 }
@@ -3670,6 +3722,10 @@ body.is-resizing iframe {
   font-size: var(--fs-12);
 }
 
+.inbox-reason {
+  font-weight: 600;
+}
+
 .inbox-row.is-note .inbox-ask {
   color: var(--red-ink);
 }
@@ -3798,26 +3854,9 @@ body.is-resizing iframe {
   min-width: 2.5em;
 }
 
-/* a folder's icon glows softly while one of its agents works; under reduced motion it holds a still ring */
+/* a folder's icon wears a still accent ring while one of its agents works */
 .ws-folder-head.is-working .folder-icon {
-  animation: icon-glow 2.4s ease-in-out infinite;
-}
-
-@keyframes icon-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 1px var(--accent-soft);
-  }
-  50% {
-    box-shadow: 0 0 6px 2px var(--accent-ring);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ws-folder-head.is-working .folder-icon {
-    animation: none !important;
-    box-shadow: 0 0 0 1px var(--accent-ring);
-  }
+  box-shadow: 0 0 0 1px var(--accent-ring);
 }
 
 /* a plan window in the machine's ⓘ, in the tone its use earns */
@@ -4629,15 +4668,15 @@ body.is-resizing iframe {
 .keybar {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+  gap: var(--sp-4);
+  padding: var(--sp-8) var(--sp-8) calc(var(--sp-8) + env(safe-area-inset-bottom));
   background: var(--bg-raised);
   border-top: 1px solid var(--line);
 }
 
 .keybar-row {
   display: flex;
-  gap: 5px;
+  gap: var(--sp-4);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -4646,28 +4685,50 @@ body.is-resizing iframe {
   height: 0;
 }
 
+/* the fade at an end that still holds keys off screen: a mask reads only alpha */
+.keybar-row[data-more~="start"] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--sp-24));
+}
+
+.keybar-row[data-more~="end"] {
+  mask-image: linear-gradient(to left, transparent, currentColor var(--sp-24));
+}
+
+.keybar-row[data-more~="start"][data-more~="end"] {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--sp-24), currentColor calc(100% - var(--sp-24)), transparent);
+}
+
+.keybar-group {
+  display: flex;
+  gap: var(--sp-4);
+  flex-shrink: 0;
+}
+
+.keybar-group + .keybar-group {
+  border-left: 1px solid var(--line);
+  padding-left: var(--sp-4);
+}
+
 .keybar .key {
-  height: 30px;
-  min-width: 38px;
-  padding: 0 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-input);
+  height: var(--ctl-sm);
+  min-width: var(--ctl-sm);
+  padding: 0 var(--sp-8);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: var(--bg-quiet);
   color: var(--fg);
   font-family: var(--mono);
   font-size: var(--fs-13);
   flex-shrink: 0;
-  box-shadow: var(--inset-top), 0 1px 0 var(--shadow-ink);
-  transition: background var(--fast) var(--ease), transform var(--fast) var(--ease);
+  transition: background var(--fast) var(--ease), transform var(--press) var(--ease);
 }
 
 .keybar .key:hover {
-  background: var(--bg-hover);
+  background: var(--bg-quiet-hover);
 }
 
 .keybar .key:active {
   transform: translateY(1px);
-  box-shadow: none;
 }
 
 .keybar .key:disabled {
@@ -4676,18 +4737,17 @@ body.is-resizing iframe {
 }
 
 .keybar .key.kb-wide {
-  min-width: 64px;
+  min-width: calc(var(--ctl-sm) * 2);
 }
 
 .keybar .key.kb-on {
   background: var(--accent-soft);
-  border-color: var(--accent-ring);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
   color: var(--accent-ink);
 }
 
-.keybar-row2 button {
-  height: 26px;
-  padding: 0 9px;
+.keybar-row2 .key {
+  height: var(--ctl-xs);
   color: var(--fg-dim);
   font-size: var(--fs-12);
 }
@@ -4711,11 +4771,6 @@ body.is-resizing iframe {
   display: flex;
   flex-direction: column;
   gap: var(--gap-row);
-}
-
-/* beside the prompts list the log keeps its left edge under the bars and gives its right inset to the list */
-.chat-main:has(> .prompts) > .chat-log {
-  padding-right: 18px;
 }
 
 .chat-empty {
@@ -6212,13 +6267,6 @@ ul.pick-list {
   white-space: nowrap;
 }
 
-.tasks-search {
-  width: 200px;
-  max-width: 40vw;
-  border-radius: 99px;
-  padding: 0 14px;
-}
-
 .tasks-list {
   flex: 1;
   overflow-y: auto;
@@ -7235,10 +7283,23 @@ ul.pick-list {
 
 /* ---- schedules ---- */
 
+.schedules-overview {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+}
+
 .schedules-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.schedule-bone {
+  display: block;
+  height: calc(var(--sp-48) + var(--sp-8));
+  border-radius: var(--r-sm);
 }
 
 .schedule {
@@ -7280,11 +7341,13 @@ ul.pick-list {
   color: var(--fg);
 }
 
-.schedule-sub .ok {
+.schedule-sub .ok,
+.schedules-overview .ok {
   color: var(--green-ink);
 }
 
-.schedule-sub .bad {
+.schedule-sub .bad,
+.schedules-overview .bad {
   color: var(--red-ink);
 }
 
@@ -7311,7 +7374,7 @@ ul.pick-list {
 }
 
 .chat-denied-toggle .icon {
-  transition: transform var(--fast) var(--ease);
+  transition: transform var(--base) var(--ease);
 }
 
 .chat-denied-toggle[aria-expanded="true"] .icon {
@@ -7451,6 +7514,214 @@ ul.pick-list {
 
 .usage-pill-cost {
   color: var(--fg-dim);
+}
+
+/* the pill's context figure and bar wear the context's own tone; a plan window, spend limit or budget at 80 % or
+   more gets a separate marker beside them, so a full context and an almost spent limit never share one colour */
+.usage-pill-ctx.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-pill-ctx.is-red {
+  color: var(--red-ink);
+}
+
+.usage-pill-bar.is-amber > span {
+  background: var(--amber);
+}
+
+.usage-pill-bar.is-red > span {
+  background: var(--red);
+}
+
+.usage-pill-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-pill-mark.is-empty {
+  display: none;
+}
+
+.usage-pill-mark.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-pill-mark.is-red {
+  color: var(--red-ink);
+}
+
+.usage-pill-mark > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+/* wherever the lens switch shares the header's row — under 920 px and a phone on its side — the marker keeps its icon
+   and its tone alone, a tinted chip, and the pill keeps its cost in the accessible name and the summary: the row has
+   only the slack the title gives it in a long language at the larger text size */
+@media (max-width: 920px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .usage-pill-mark-text,
+  .usage-pill-cost {
+    display: none;
+  }
+
+  .usage-pill-mark {
+    padding: 1px 2px;
+    border-radius: var(--r-xs);
+  }
+
+  .usage-pill-mark.is-amber {
+    background: var(--amber-soft);
+  }
+
+  .usage-pill-mark.is-red {
+    background: var(--red-soft);
+  }
+}
+
+/* on the compact layout the pill stands beside the lens switch alone: the marker keeps its room while nothing calls
+   for it, so the row never moves when a limit crosses 80 % */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .usage-pill-mark.is-empty {
+    display: inline-flex;
+    width: 16px;
+    height: 14px;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+
+/* ---- the usage summary behind the pill (features/usage/UsageSummary.tsx): context, plan limits, budgets, cost ---- */
+.popover.usage-summary {
+  width: min(360px, 92vw);
+  padding: var(--sp-16);
+  font-size: var(--fs-12);
+}
+
+.usage-sum-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-12);
+}
+
+.usage-summary-title {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.usage-summary-where {
+  color: var(--fg-dim);
+  font-weight: 400;
+}
+
+.usage-summary-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.usage-summary-head {
+  margin: 0;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  color: var(--fg-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.usage-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--sp-8);
+}
+
+.usage-summary-name {
+  min-width: 0;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-summary-pct {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-summary-pct.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-summary-pct.is-red {
+  color: var(--red-ink);
+}
+
+.usage-summary-bar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.usage-summary-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-xs);
+  background: var(--green);
+}
+
+.usage-summary-bar.is-amber > span {
+  background: var(--amber);
+}
+
+.usage-summary-bar.is-red > span {
+  background: var(--red);
+}
+
+.usage-summary-sub {
+  grid-column: 1 / -1;
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+}
+
+.usage-summary-forecast {
+  color: var(--fg-faint);
+}
+
+.usage-summary-forecast.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-summary-text {
+  margin: 0;
+  color: var(--fg);
+}
+
+.usage-summary-note {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: var(--fs-11);
+}
+
+.usage-summary-note.is-amber {
+  color: var(--amber-ink);
+}
+
+.usage-summary-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--line);
 }
 
 .notice.warn.is-red {
@@ -8091,6 +8362,15 @@ button.usage-row:hover {
   animation: turn-hit 2.6s var(--ease);
 }
 
+/* under reduced motion a found turn holds a still ring while it is the hit */
+@media (prefers-reduced-motion: reduce) {
+  .turn.turn-hit {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent-ring);
+    background: var(--accent-soft);
+  }
+}
+
 /* the session's timeline over the chat: one recorded event per prompt, call, failure, retry, question, compaction and
    completion along one squeezed track, the marks coloured by kind, the words of the stretch under it */
 .timeline {
@@ -8725,7 +9005,7 @@ button.usage-row:hover {
     left: 0;
     width: min(82vw, 320px);
     transform: translateX(-100%);
-    transition: transform 0.22s var(--ease);
+    transition: transform var(--slow) var(--ease);
     padding-top: env(safe-area-inset-top);
     box-shadow: var(--shadow-lg);
     border-right: 0;
@@ -8766,6 +9046,26 @@ button.usage-row:hover {
   body:has(.composer textarea:focus) .topbar .lenses,
   body:has(.composer textarea:focus) .rail {
     display: none;
+  }
+
+  /* a short touch screen: the key bar lies in one line, row 1 whole and row 2 scrolling beside it */
+  .keybar {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-8);
+  }
+
+  .keybar-row {
+    min-width: 0;
+  }
+
+  .keybar-row:not(.keybar-row2) {
+    flex: 0 1 auto;
+  }
+
+  .keybar-row2 {
+    flex: 1 1 0;
+    min-width: calc(var(--ctl-lg) * 3);
   }
 }
 
@@ -8834,17 +9134,6 @@ button.usage-row:hover {
     flex-basis: 100%;
   }
 
-  /* the search takes a row of its own with the head's icon buttons beside it, never a row each */
-  .tasks-head h1:has(+ .tasks-search) {
-    flex-basis: 100%;
-  }
-
-  .tasks-search {
-    flex: 1 1 calc(100% - 112px);
-    width: auto;
-    min-width: 0;
-    max-width: none;
-  }
 
   .board {
     padding: 0 12px 12px;
@@ -8892,10 +9181,13 @@ button.usage-row:hover {
     padding-right: 8px;
   }
 
+  .keybar .key,
+  .keybar-row2 .key {
+    height: var(--ctl);
+  }
+
   .keybar .key {
-    height: 34px;
-    padding: 0 12px;
-    font-size: var(--fs-13);
+    padding: 0 var(--sp-12);
   }
 }
 
@@ -8944,9 +9236,10 @@ button.usage-row:hover {
     height: 32px;
   }
 
-  .keybar .key {
-    height: 40px;
-    min-width: 42px;
+  .keybar .key,
+  .keybar-row2 .key {
+    height: var(--ctl-lg);
+    min-width: var(--ctl-lg);
   }
 
   .ws-main,
@@ -9070,6 +9363,11 @@ button.usage-row:hover {
 
   .agent-picker {
     min-height: var(--ctl-tap);
+  }
+
+  /* full screen's row on the compact layout: its buttons reach --ctl-tap, never only the text's line */
+  .full-row .btn {
+    height: var(--ctl-tap);
   }
 
   .lens-switch > button {
@@ -9719,7 +10017,7 @@ body:has(.status-bar) .toasts {
   font-size: var(--fs-13);
   box-shadow: var(--shadow-md);
   pointer-events: auto;
-  animation: toast-in var(--base) var(--ease);
+  animation: toast-in var(--slow) var(--ease);
 }
 
 /* a toast comes in from the corner it lives in */
@@ -9777,12 +10075,24 @@ body:has(.status-bar) .toasts {
 /* a phone's header holds four lenses beside the usage pill: the pill keeps its number and its tone, the buttons a little
    less padding, so the row never runs past the screen in a language with long words */
 @media (max-width: 480px) {
-  .usage-pill-bar {
+  /* the pill gives way so the four lenses fit beside it in a long language at the larger text size: the bar, the
+     context's per cent sign and its cost go, and its room tightens */
+  .usage-pill {
+    padding: 2px 6px;
+    gap: var(--sp-4);
+  }
+
+  .usage-pill-bar,
+  .usage-pill-pct {
     display: none;
   }
 
+  .topbar .lenses {
+    gap: 6px;
+  }
+
   .lens-switch > button {
-    padding: 0 6px;
+    padding: 0 4px;
   }
 }
 
@@ -9927,7 +10237,12 @@ body:has(.status-bar) .toasts {
 .git-row.on,
 .git-rows .git-row.on:hover {
   background: var(--bg-active);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent-ink);
+}
+
+/* the scroller clips an outside outline: the row's ring sits just inside its edge */
+.git-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .git-row.is-merge .git-subject,
@@ -9980,11 +10295,45 @@ body:has(.status-bar) .toasts {
   overflow: hidden;
 }
 
+/* a row's description: the refs take at most half its width (a chip past that shrinks to an ellipsis), the subject
+   the rest — gap 0 so a row without refs starts its subject where it did, the refs' own margin apart from it */
+.git-rows .git-desc {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  gap: 0;
+}
+
 .git-subject {
+  grid-column: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.5;
+}
+
+.git-refs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: 6px;
+  overflow: hidden;
+}
+
+/* a narrow lens keeps the first label and a count of the rest: every ref stays listed in the commit's details */
+.badge.git-refs-more {
+  display: none;
+  flex: none;
+}
+
+@container git-lens not (min-width: 600px) {
+  .git-refs > .git-label ~ .git-label {
+    display: none;
+  }
+
+  .badge.git-refs-more {
+    display: inline-grid;
+  }
 }
 
 .git-date,
@@ -10031,8 +10380,11 @@ body:has(.status-bar) .toasts {
   width: var(--ctl-xs);
 }
 
+/* a chip shrinks past its name, not past its icon and four characters of it: the floor is its border 2 px, a part's
+   padding 10 px, the icon 12 px and its gap 3 px, then the characters, so a name never squeezes to nothing */
 .git-label {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: calc(27px + 4ch);
   display: inline-flex;
   align-items: stretch;
   height: 18px;
@@ -10045,10 +10397,25 @@ body:has(.status-bar) .toasts {
   user-select: none; /* a double-click checks the branch out, it selects no word */
 }
 
+/* a branch with a remote riding on it keeps the rider's padding and six characters of its remote's name besides */
+.git-label:has(.is-rider) {
+  min-width: calc(37px + 10ch);
+}
+
+/* a detached HEAD's label carries no icon: its border, its padding and four characters */
+.git-label.is-head {
+  min-width: calc(12px + 4ch);
+}
+
+.git-label.is-head .git-label-part {
+  min-width: calc(10px + 4ch);
+}
+
 .git-label-part {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  min-width: calc(25px + 4ch);
   padding: 0 5px;
   color: var(--fg);
 }
@@ -10057,7 +10424,18 @@ body:has(.status-bar) .toasts {
   flex: none;
 }
 
+.git-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+
+/* the rider's floor is its padding and six characters of its remote's name */
 .git-label-part.is-rider {
+  flex: 0 1 auto;
+  min-width: calc(10px + 6ch);
   border-left: 1px solid var(--lane);
   background: color-mix(in srgb, var(--lane) 14%, transparent);
   color: var(--fg-dim);
@@ -10170,6 +10548,22 @@ body:has(.status-bar) .toasts {
 
 .git-meta dd.git-meta-hash {
   color: var(--accent-ink);
+}
+
+.git-meta-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.git-meta-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--ctl-xs);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .git-message {
@@ -11302,6 +11696,31 @@ body:has(.status-bar) .toasts {
   margin: auto;
 }
 
+.queue.is-state {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-16);
+  padding: var(--sp-24);
+}
+
+.queue.is-state .queue-head {
+  align-self: stretch;
+}
+
+.queue-bones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  width: min(100%, 360px);
+}
+
+.queue-bone {
+  display: block;
+  height: var(--row-h);
+  border-radius: var(--r-sm);
+}
+
 @media (max-width: 920px) {
   .queue.has-pick .queue-list {
     display: none;
@@ -11462,6 +11881,57 @@ body:has(.status-bar) .toasts {
   justify-content: flex-start;
 }
 
+/* the activity dialog keeps one height whatever the filters or the grouping show: the filter row stays pinned over the
+   scrolling list, so nothing in it moves */
+.activity-dialog {
+  height: 84dvh;
+}
+
+.activity-dialog .activity-filter {
+  position: sticky;
+  top: calc(var(--sp-20) * -1);
+  z-index: 1;
+  margin: calc(var(--sp-20) * -1) calc(var(--sp-20) * -1) 10px;
+  padding: var(--sp-20) var(--sp-20) var(--sp-8);
+  background: var(--bg-overlay);
+}
+
+.activity-group {
+  margin-bottom: 10px;
+}
+
+.activity-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-bottom: 4px;
+}
+
+.activity-group-open {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.activity-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-group-open > svg,
+.activity-group-open > .radar-logo {
+  flex-shrink: 0;
+}
+
+.activity-group-mark {
+  flex-shrink: 0;
+}
+
 /* ---- the files rail: what the agent touched this session, beside the lenses ---- */
 .pane-body {
   flex: 1;
@@ -11604,6 +12074,9 @@ body:has(.status-bar) .toasts {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.footprint-head .footprint-close {
+  flex-shrink: 0;
 }
 .fp-path .fp-icon {
   align-self: center;
@@ -11750,10 +12223,36 @@ body:has(.status-bar) .toasts {
     opacity: 1;
   }
 }
-@media (max-width: 920px) {
-  .footprint {
-    display: none;
-  }
+/* the inspector's Prompts tab: the body the chat portals the prompts list into */
+.inspector-prompts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* the inspector's sheet at 920 px and below: a Dialog from the bottom edge, holding the inspector's own scroll */
+.modal.inspector-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 72dvh;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  gap: 0;
+  overflow: hidden;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+.modal.inspector-sheet > * {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.footprint.is-sheet {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  border-left: 0;
 }
 
 /* ---- the review's two columns, the changed words, the keys ---- */
@@ -11768,6 +12267,7 @@ body:has(.status-bar) .toasts {
 }
 .review-keys kbd,
 .palette-foot kbd,
+.palette-kbd,
 .keys-dialog kbd {
   display: inline-block;
   min-width: 16px;
@@ -11893,6 +12393,13 @@ body:has(.status-bar) .toasts {
   gap: 1px;
 }
 
+.palette-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
 .palette-group {
   padding: 8px 10px 3px;
   font-size: var(--fs-11);
@@ -11967,6 +12474,11 @@ body:has(.status-bar) .toasts {
   text-overflow: ellipsis;
 }
 
+.palette-kbd {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .palette-foot {
   display: flex;
   gap: 14px;
@@ -11993,6 +12505,10 @@ body:has(.status-bar) .toasts {
 @media (pointer: coarse) {
   .palette-row {
     min-height: 40px;
+  }
+
+  .palette-kbd {
+    display: none;
   }
 }
 
@@ -12479,8 +12995,10 @@ body:has(.status-bar) .toasts {
   animation: pop var(--fast) var(--ease);
 }
 
-/* ---- Settings (features/settings/SettingsDialog.tsx): the list of sections beside the one picked ---- */
+/* ---- Settings (features/settings/SettingsDialog.tsx): the list of sections beside the one picked at a desk; on a
+   phone one full-screen view at a time — the index (search and the groups) or a section with Back, Find and Close ---- */
 .modal.settings-dialog {
+  width: min(96vw, 1000px);
   height: min(84dvh, 700px);
   padding: 0;
   gap: 0;
@@ -12496,7 +13014,67 @@ body:has(.status-bar) .toasts {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 10px 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.settings-find {
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.settings-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.settings-hit:hover,
+.settings-hit.on {
+  background: var(--bg-active);
+}
+
+.settings-hit .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--fg-dim);
+}
+
+.settings-hit-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.settings-hit-name {
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+
+.settings-hit-where {
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
 }
 
 .settings-nav {
@@ -12504,10 +13082,11 @@ body:has(.status-bar) .toasts {
   flex-direction: column;
   gap: 16px;
   min-height: 0;
-  padding: 14px 10px 16px;
-  overflow-y: auto;
-  border-right: 1px solid var(--line);
-  background: var(--bg-raised);
+  padding: 0;
+}
+
+.settings-nav[hidden] {
+  display: none;
 }
 
 .settings-nav-group {
@@ -12527,7 +13106,18 @@ body:has(.status-bar) .toasts {
 }
 
 .settings-nav-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
   padding: 0 10px 5px;
+}
+
+.settings-nav-scope {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--fg-dim);
 }
 
 .btn.settings-nav-item {
@@ -12554,6 +13144,10 @@ body:has(.status-bar) .toasts {
   color: inherit;
 }
 
+.settings-nav-go {
+  display: none;
+}
+
 .settings-nav-label {
   min-width: 0;
   overflow: hidden;
@@ -12566,6 +13160,29 @@ body:has(.status-bar) .toasts {
   min-height: 0;
   padding: 18px 22px 22px;
   overflow-y: auto;
+}
+
+.settings-pane:focus {
+  outline: none;
+}
+
+.settings-scope {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+/* the row a setting's search found: marked for a moment, with the focus on it */
+.settings-pane .is-found {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  transition: background var(--base) var(--ease), outline-color var(--base) var(--ease);
 }
 
 .settings-section {
@@ -12602,50 +13219,58 @@ body:has(.status-bar) .toasts {
   border-top: 0;
 }
 
-/* on a phone the list is a row of chips over the section, the one on screen brought into view */
-@media (max-width: 700px) {
+/* on a phone Settings fills the screen: the index (search and the groups) or a section, one at a time */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
   .modal.settings-dialog {
-    height: min(88dvh, 760px);
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .settings-dialog > .modal-head {
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  }
+
+  .settings-dialog > .modal-head h2 > .icon {
+    display: none;
   }
 
   .settings-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
-  .settings-nav {
-    flex-direction: row;
-    gap: 6px;
-    padding: 10px 12px;
-    overflow: auto hidden;
+  .settings-body[data-view="section"] .settings-side {
+    display: none;
+  }
+
+  .settings-body[data-view="index"] .settings-pane {
+    display: none;
+  }
+
+  .settings-side {
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
     border-right: 0;
-    border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-  }
-
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .settings-nav-group {
-    display: contents;
-  }
-
-  .settings-nav-head {
-    display: none;
   }
 
   .btn.settings-nav-item {
-    width: auto;
-    gap: 7px;
-    padding: 0 12px;
-    border-radius: var(--r-xl);
-    background: var(--bg-quiet);
-    white-space: nowrap;
+    height: auto;
+    min-height: var(--ctl-lg);
+    gap: 10px;
+  }
+
+  .settings-nav-go {
+    display: inline-flex;
+    margin-left: auto;
+    color: var(--fg-dim);
   }
 
   .settings-pane {
-    padding: 14px 16px 18px;
+    padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
   }
 }
 
@@ -12803,10 +13428,7 @@ body:has(.status-bar) .toasts {
 .accent-swatches {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 2px;
-  max-width: 220px;
-  flex-shrink: 0;
 }
 
 .accent-swatch .swatch {
@@ -12819,20 +13441,153 @@ body:has(.status-bar) .toasts {
   box-shadow: 0 0 0 2px var(--bg-overlay), 0 0 0 3.5px var(--accent);
 }
 
-@media (max-width: 920px) {
-  .accent-swatches {
-    max-width: 160px;
-  }
-}
-
-/* the dark and the light theme as rows of cards (features/settings/ThemePicker.tsx): each a little window in the theme's
-   own colours, set inline from lib/theme.ts, with its name under it */
-.settings-dialog .settings-row.settings-themes {
+/* the mode as a System / Light / Dark switch across the row (features/settings/LookSection.tsx) */
+.settings-dialog .settings-row.look-mode {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
+.look-mode-switch {
+  align-self: stretch;
+}
+
+.look-mode-switch > button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* the dark, light and accent rows that open their gallery on demand: a face, the words, the current choice, a chevron */
+.look-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.btn.look-pick {
+  height: auto;
+  min-height: var(--ctl-lg);
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--sp-12);
+  padding: var(--sp-4) var(--sp-8);
+  white-space: normal;
+  text-align: left;
+}
+
+.look-pick-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 1px solid;
+  border-radius: var(--r-sm);
+}
+
+.look-pick-face > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.swatch.look-pick-swatch {
+  width: 18px;
+  height: 18px;
+  margin-inline: 10px;
+}
+
+.look-pick-name {
+  font-size: var(--fs-13);
+}
+
+.look-pick-value {
+  margin-left: auto;
+  font-size: var(--fs-13);
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+}
+
+.look-pick > .icon:last-child {
+  flex-shrink: 0;
+  color: var(--fg-dim);
+}
+
+.look-gallery {
+  padding: 0 2px 4px;
+}
+
+/* the sample chat in the theme being worn (features/settings/ThemePreview.tsx): every colour is a page token */
+.theme-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.theme-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.theme-preview-agent {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.theme-preview-when {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+.theme-preview-text {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--fg);
+}
+
+.theme-preview-run {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-12);
+  min-height: var(--ctl);
+  border-radius: var(--r-md);
+  background: var(--bg-input);
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+
+.theme-preview-run code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.theme-preview-ok {
+  flex-shrink: 0;
+  color: var(--green-ink);
+}
+
+.theme-preview-took {
+  flex-shrink: 0;
+  color: var(--fg-dim);
+}
+
+.theme-preview-go {
+  flex-shrink: 0;
+  color: var(--accent-ink);
+}
+
+/* the dark and the light theme as rows of cards (features/settings/ThemePicker.tsx): each a little window in the theme's
+   own colours, set inline from lib/theme.ts, with its name under it */
 .theme-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
@@ -13025,6 +13780,12 @@ body:has(.status-bar) .toasts {
 .start-options-toggle {
   align-self: flex-start;
   margin: -4px 0 0 -6px;
+}
+
+.start-options-fold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
 }
 
 .start-options label small {
@@ -15818,11 +16579,73 @@ button.pr-line:hover {
   margin-top: 4px;
 }
 
-/* ---- the Jira mode (features/jira/Jira.tsx): the issues, the one open and the ways to hand it to an agent ---- */
+/* ---- the Jira mode (features/jira/JiraMode.tsx): the search first, the filter behind Filter, the issues, the one
+   open and the ways to hand it to an agent ---- */
+.jira-head h1 {
+  flex: 0 0 auto;
+}
+
+.jira-search {
+  flex: 1 1 320px;
+  max-width: 720px;
+}
+
+/* the clear button keeps its room while the search is empty */
+.jira-search:has(input:placeholder-shown) .icon-btn {
+  visibility: hidden;
+}
+
+.jira-filter-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* the dot beside the Filter button's words says the list is read with a custom JQL */
+.jira-filter-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: var(--accent-ink);
+}
+
+.jira-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: 0 20px 8px;
+}
+
+.jira-filter-row {
+  display: flex;
+  gap: var(--sp-8);
+}
+
 .jira-jql {
   flex: 1;
-  min-width: 120px;
+  min-width: 0;
   font-family: var(--mono);
+  resize: vertical;
+}
+
+.jira-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+}
+
+.jira-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.jira-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .jira-row .jira-chip {
@@ -15830,11 +16653,17 @@ button.pr-line:hover {
   flex-shrink: 0;
 }
 
-.jira-row-type,
-.jira-row-who {
-  font-size: var(--fs-11);
-  color: var(--fg-dim);
+.jira-row-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+.jira-row.is-skeleton {
+  cursor: default;
 }
 
 .jira-more {
@@ -15863,10 +16692,23 @@ button.pr-line:hover {
   gap: 8px;
 }
 
+/* the launch foot stays at the panel's bottom over the scrolling description, edge to edge and flush to the bottom:
+   the panel gives up its own bottom padding so the foot's background reaches the screen's foot */
+.jira-detail {
+  padding-bottom: 0;
+}
+
 .jira-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  margin-inline: -18px;
+  padding-inline: 18px;
+  padding-bottom: var(--sp-16);
+  background: var(--bg-raised);
 }
 
 .jira-place {
@@ -15877,8 +16719,58 @@ button.pr-line:hover {
   color: var(--fg-dim);
 }
 
+.jira-start-why {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
 .jira-actions {
   flex-wrap: wrap;
+}
+
+.jira-start {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.jira-send {
+  flex: 0 0 auto;
+}
+
+/* a phone: the title, the search, then the Filter button and Refresh on one row; the JQL field stacks above Reset;
+   the launch foot's own padding carries the safe area */
+@media (max-width: 768px) {
+  .jira-head h1 {
+    flex-basis: 100%;
+  }
+
+  .jira-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .jira-filter-btn {
+    flex: 1 1 auto;
+  }
+
+  .jira-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .jira-foot {
+    padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom));
+  }
+
+  /* the error's buttons take a line of their own under Jira's words */
+  .tasks-notice {
+    flex-wrap: wrap;
+  }
+
+  .jira-notice-actions {
+    flex: 1 1 100%;
+  }
 }
 
 /* ---- backups (features/settings/BackupSection.tsx): the cockpit's state copied to another machine ---- */
@@ -16731,7 +17623,7 @@ button.pr-line:hover {
 .tool-chevron {
   flex-shrink: 0;
   color: var(--fg-faint);
-  transition: transform var(--fast) var(--ease);
+  transition: transform var(--base) var(--ease);
 }
 
 .tool-row[open] > summary .tool-chevron {
@@ -16811,15 +17703,12 @@ button.pr-line:hover {
   white-space: nowrap;
 }
 
-/* the prompts list: a column beside the log at a desk, a sheet from the bottom on a phone */
+/* the prompts list fills the inspector's Prompts tab: a desk column or the bottom sheet; the chat draws it there */
 .prompts {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  width: 340px;
-  flex-shrink: 0;
-  min-height: 0;
-  border-left: 1px solid var(--line);
-  background: var(--bg);
 }
 
 .prompts-head {
@@ -16828,13 +17717,8 @@ button.pr-line:hover {
   gap: 8px;
   height: 40px;
   flex-shrink: 0;
-  padding: 0 8px 0 14px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
-}
-
-.prompts-title {
-  font-weight: 600;
-  font-size: var(--fs-13);
 }
 
 .prompts-meta {
@@ -17055,33 +17939,6 @@ button.pr-line:hover {
   font-family: var(--mono);
 }
 
-.prompts-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-drawer);
-  background: var(--scrim);
-}
-
-.prompts.is-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--z-drawer);
-  width: auto;
-  max-height: 72%;
-  border-left: 0;
-  border-top: 1px solid var(--line-strong);
-  border-radius: var(--r-xl) var(--r-xl) 0 0;
-  box-shadow: var(--shadow-lg);
-}
-
-@media (max-width: 1180px) and (min-width: 920px) {
-  .prompts {
-    width: 290px;
-  }
-}
-
 .prompt-full .md p,
 .prompt-sent-text .md p {
   margin: 0;
@@ -17255,10 +18112,18 @@ button.pr-line:hover {
 }
 
 .nw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-4);
   margin: 0;
   padding: 10px;
   font-size: var(--fs-12);
-  color: var(--fg-faint);
+  color: var(--fg-dim);
+}
+
+.nw-empty p {
+  margin: 0;
 }
 
 .nw-details {
@@ -17314,6 +18179,83 @@ button.pr-line:hover {
   white-space: nowrap;
   font: var(--fs-12) / 1.4 var(--mono);
   color: var(--fg-faint);
+}
+
+.nw-confirm {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-20));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  margin: 0 calc(-1 * var(--sp-20)) calc(-1 * var(--sp-20));
+  padding: var(--sp-12) var(--sp-20) var(--sp-20);
+  border-top: 1px solid var(--line);
+  background: var(--bg-overlay);
+}
+
+.new-worktree {
+  scroll-padding-bottom: calc(var(--sp-48) * 5);
+}
+
+.start-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.start-summary dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: 0;
+}
+
+.start-summary-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-8);
+  align-items: baseline;
+}
+
+.start-summary dt {
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+}
+
+.start-summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+  font-size: var(--fs-12);
+}
+
+.start-summary dd.is-vacant {
+  color: var(--fg-dim);
+}
+
+.start-summary dd.mono {
+  font-family: var(--mono);
+}
+
+.start-summary-effects {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+}
+
+.start-summary-effects li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nw-foot {
@@ -17761,7 +18703,8 @@ button.pr-line:hover {
 }
 
 /* the search is a field of the design system's own, its icon beside it as the palette's is */
-.issue-search {
+.issue-search,
+.jira-search {
   display: flex;
   flex: 1 1 240px;
   align-items: center;
@@ -17771,6 +18714,7 @@ button.pr-line:hover {
 }
 
 .issue-search input,
+.jira-search input,
 .issue-repos-filter input {
   flex: 1;
   min-width: 0;

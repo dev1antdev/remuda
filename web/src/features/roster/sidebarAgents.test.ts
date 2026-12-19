@@ -8,7 +8,10 @@ import {
   fleetTally,
   inboxShape,
   livePins,
+  opensWords,
   pinnedRows,
+  reasonOf,
+  reasonWords,
   shapeOf,
   stepAgent,
   subagentCount,
@@ -88,6 +91,51 @@ describe("waitingAgents", () => {
       machine("pi", [session("x", [away])], "error"),
     ];
     expect(waitingAgents(machines).map((w) => w.key)).toEqual([agentKey("mac", old.id), agentKey("gog", recent.id), agentKey("gog", unstamped.id)]);
+  });
+
+  it("lists each waiting pane once, though it stands in two tabs, and once per machine for the same pane id", () => {
+    const waiting = pane({ radar: { state: "blocked", since: ago(5) } });
+    const twice = session("api", [waiting]);
+    twice.tabs.push(tab([waiting]));
+    const machines = [machine("gog", [twice]), machine("mac", [session("web", [waiting])])];
+    expect(waitingAgents(machines).map((w) => w.key)).toEqual([agentKey("gog", waiting.id), agentKey("mac", waiting.id)]);
+  });
+
+  it("leaves out the resolved, a scratch session and the machines not connected", () => {
+    const resolved = pane({ radar: { state: "working", since: ago(10) } });
+    const stuck = pane({ radar: { state: "working", since: ago(30), alert: "stuck 25 min" } });
+    const away = pane({ radar: { state: "blocked", since: ago(60) } });
+    const machines = [
+      machine("gog", [session("api", [resolved, stuck])]),
+      machine("pi", [session("x", [away])], "connecting"),
+      machine("box", [session("y", [away])], "error"),
+    ];
+    expect(waitingAgents(machines).map((w) => w.key)).toEqual([agentKey("gog", stuck.id)]);
+  });
+});
+
+describe("reasonOf", () => {
+  it("names a permission or a question by the dialog, a stuck agent by its note, and nothing guessed", () => {
+    expect(reasonOf(pane({ radar: { state: "blocked" } }), "permission")).toBe("permission");
+    expect(reasonOf(pane({ radar: { state: "blocked", alert: "waiting for your answer for 15 min" } }), "question")).toBe("question");
+    expect(reasonOf(pane({ radar: { state: "blocked" } }), "unknown")).toBe("unknown");
+    expect(reasonOf(pane({ radar: { state: "blocked" } }), undefined)).toBe("unknown");
+    expect(reasonOf(pane({ radar: { state: "working", alert: "stuck 25 min" } }), undefined)).toBe("stuck");
+    expect(reasonOf(pane({ radar: { state: "working", alert: "stuck 25 min" } }), "permission")).toBe("stuck");
+    expect(reasonOf(pane({ radar: { state: "working" } }), undefined)).toBe("unknown");
+  });
+
+  it("says each reason in words", () => {
+    expect(reasonWords("permission")).toBe("Permission");
+    expect(reasonWords("question")).toBe("Question");
+    expect(reasonWords("stuck")).toBe("Stuck");
+    expect(reasonWords("unknown")).toBe("Reason unknown");
+  });
+
+  it("says where a row opens its agent, as the open.lens pref sets it", () => {
+    expect(opensWords("terminal")).toBe("Opens in the terminal");
+    expect(opensWords("chat")).toBe("Opens the chat");
+    expect(opensWords("keep")).toBe("Opens in the lens on screen");
   });
 });
 

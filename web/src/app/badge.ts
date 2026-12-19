@@ -5,6 +5,7 @@
 
 import type { Machine, Pane } from "@/features/roster/api";
 import { displayOf, type RadarPrefs } from "@/features/roster/radar";
+import { agentKey, waitingAgents } from "@/features/roster/sidebarAgents";
 import type { ShellTone } from "@/lib/shell";
 
 export type Need = "question" | "note" | "done";
@@ -28,14 +29,24 @@ export function needsMe(pane: Pane, radar: RadarPrefs, now: number): boolean {
   return d === "blocked" || d === "done";
 }
 
-// needingMe is every agent on a connected machine that needs the person, in the roster's order: Alt+N walks it
+// needingMe is every agent on a connected machine that needs the person, each once: the Needs-you queue in its order
+// first, then the other needs in the roster's order; Alt+N walks it
 export function needingMe(machines: Machine[], radar: RadarPrefs, now: number): { machineId: string; paneId: string }[] {
-  const out: { machineId: string; paneId: string }[] = [];
+  const queued = waitingAgents(machines).map((w) => ({ machineId: w.machine.id, paneId: w.pane.id }));
+  const seen = new Set(queued.map((a) => agentKey(a.machineId, a.paneId)));
+  const out = [...queued];
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
     for (const session of machine.sessions)
-      for (const tab of session.tabs) for (const pane of tab.panes) if (needOf(pane, radar, now)) out.push({ machineId: machine.id, paneId: pane.id });
-  }
+      for (const tab of session.tabs)
+        for (const pane of tab.panes) {
+          if (!needOf(pane, radar, now)) continue;
+          const key = agentKey(machine.id, pane.id);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({ machineId: machine.id, paneId: pane.id });
+        }
+    }
   return out;
 }
 
@@ -55,14 +66,16 @@ export function pressing(a: Need | null, b: Need | null): Need | null {
   return RANK[b] > RANK[a] ? b : a;
 }
 
-// badgeOf counts the agents on connected machines that need the person and the need of the most pressing of them
-export function badgeOf(machines: Machine[], radar: RadarPrefs, now: number): Badge {
+// badgeOf counts the agents on connected machines that need the person and the need of the most pressing of them;
+// except leaves one pane out — the pane on screen, for the indicator in full screen
+export function badgeOf(machines: Machine[], radar: RadarPrefs, now: number, except?: { machineId: string; paneId: string } | null): Badge {
   const badge: Badge = { count: 0, need: null };
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
     for (const session of machine.sessions)
       for (const tab of session.tabs)
         for (const pane of tab.panes) {
+          if (except && except.machineId === machine.id && except.paneId === pane.id) continue;
           const need = needOf(pane, radar, now);
           if (!need) continue;
           badge.count++;

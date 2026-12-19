@@ -100,8 +100,16 @@ that stands out.
 - Depth: `--shadow-sm` (a filled button), `--shadow-md` (anything floating), `--shadow-lg` (dialogs, drawers);
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
   `--z-dialog` < `--z-menu` < `--z-select`.
-- Motion: `--ease` with `--fast` (120 ms, hover and press) or `--base` (180 ms, appearing). A floating surface grows
-  out of the button it hangs from; a toast slides in from its corner. `prefers-reduced-motion` stills it all.
+- Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
+  a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
+  or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,
+  borders and shadows change in place, and nothing changes a width, a height or a position, so nothing moves under the
+  pointer and the terminal never refits mid-animation. A floating surface grows out of the button it hangs from; a
+  toast slides in from its corner. A loop runs only for something under way — a spinner, the braille working mark, an
+  alert's pulse, a working dot, the microphone, a loading shimmer — never as decoration: a working folder's icon wears
+  a still `--accent-ring`. `prefers-reduced-motion` stills it all: transitions and entries settle at once, every loop
+  rests (a spinner's glyph, the braille mark's first frame, a steady "?"), the shimmer is a quiet fill, a found turn a
+  still ring, and the words beside carry the progress.
 
 ## Layout
 
@@ -118,6 +126,15 @@ that stands out.
   naming the pane's words, and on the compact layout below it is a phone's two-row header. The lens switch has one
   home: the header's `.lenses` under 920 px and on the compact layout, the tab strip's tools slot at a desk
   (`NARROW_QUERY` and `COMPACT_QUERY` in `lib/media.ts`; a compact landscape phone keeps it in the header too).
+  **The usage pill** (`features/usage/UsagePill.tsx`) is there for every agent pane: its bar and `.usage-pill-ctx`
+  number wear the context's own tone (`is-amber` from 70 %, `is-red` from 90 %), and a separate `.usage-pill-mark`
+  carries a plan window, spend limit or covering budget at 80 % or more (`is-amber` / `is-red`). At a desk the
+  marker shows its few characters and the pill its cost ("≈ $4.20"); where the lens switch shares the header's row
+  (under 920 px and a phone on its side) the cost hides and the marker is an icon-only tinted chip, whose room is
+  kept while empty on the compact layout (`.usage-pill-mark.is-empty`). Under 480 px the bar and the context's
+  `.usage-pill-pct` sign also give way so the four lenses still fit beside it in a long language. The pill has no
+  `title`: its `aria-label` speaks all of it, and a press opens the usage summary (below). A shell has no pill, and
+  a viewer link's transcript none.
 - **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][Files][View]`. The
   right group `[lens switch][Files][View]` is anchored right; the lens's own controls, the find bar and Run grow
   leftwards into the tabs' slack, so nothing after the tabs moves when a lens, count or shell/agent changes. The
@@ -136,14 +153,32 @@ that stands out.
   keeps only the page's rows and the sharing mode. A dot on the picker says another pane of the workspace needs the
   person. On a short touch screen the keyboard in the composer hides the lens row, as it hides the rail.
 - **Nothing in a bar moves when state changes.** Reserve the room a count or a second button will need (the Changes
-  count keeps it while empty, `.lens-badge.empty`). Transient status — offline, a new version, "Copied", an error — is
+  count keeps it while empty, `.lens-badge.empty`; the usage pill's marker keeps its icon's room on the compact layout
+  while nothing is marked, `.usage-pill-mark.is-empty`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
 - The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch and the **Files** button
   (`FilesToggle`: `.btn.sm`, `.on` and `aria-pressed` while the rail is open) or the fold of the find bar, and the
   **View** menu. Never a row of icons in the header.
-- **The files rail** is closed until the person opens it (no saved `footprint` pref): the Files button at a desk or
-  the palette's rail command opens it; a saved open state and its width (`panel.rail`) stay after reload. Its tab
-  and its width are per device.
+- **Full screen** keeps the store's one `full` state: the header, the sidebar, the files rail, the resizers and the
+  status bar go and the tab strip stays. The chord ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, toggles it from anywhere —
+  the terminal and the composer included, caught before them and always consumed — never over an open dialog, panel,
+  confirm, file viewer or menu; Esc leaves an Esc nothing else took. While on, `FullTools` (`.full-tools`) stands
+  first in the tab strip's tools where the strip is drawn, growing leftwards into the tabs' slack so nothing after
+  the tabs moves; on the compact layout, for a transcript on its own and with no pane it stands in a `.full-row` at
+  the top of the pane area instead (its buttons reach `--ctl-tap` under a finger). It holds the `.full-needs`
+  indicator — the mark of the most pressing need and the count of the other agents that need the person, never a
+  name; a count of zero keeps its room unseen (`.is-vacant`); pressed it opens the next as Alt+N and stays in full
+  screen, and a polite live region says the count — and the `.full-leave` Leave button, whose words hide on a
+  narrow desk strip while its `aria-label` and `Tip` keep naming it.
+- **The inspector** beside the lenses is one contextual area, closed until the person opens it (no saved `footprint`
+  pref): the Files button at a desk or the palette's rail command opens it on the files, every Prompts switch opens
+  it on the Prompts tab (a transcript on its own has that tab alone); a saved open state and its width
+  (`panel.rail`) stay after reload. Its tabs (`.footprint-tabs [data-tab]`) are Agent, Project and Prompts, Prompts
+  disabled while the chat is off screen; its head carries the × (`.footprint-close`), and its Prompts body
+  `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is mounted: the
+  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press from the
+  View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing mode — and closed again when it cannot
+  show. Its tab and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
   however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below the
   composer gives the permission mode chip a row of its own (`.composer-mode`, reserved for a Claude Code pane) with
@@ -169,6 +204,15 @@ that stands out.
   (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and
   the counts stay in the list behind the picker) and trims the outer padding and gaps so the changed lines sit under
   the risk strip.
+- **The Git lens** draws each commit as a 24 px row (`.git-row`): the graph's lanes, then the description, then the date
+  and — from 600 px of the lens — the author and the commit. The description (`.git-desc`) is a grid of the refs and the
+  subject: the labels (`.git-refs`) take at most half of it, a chip past that shrinking to an ellipsis
+  (`.git-label-text`), and the subject keeps the rest. Under 600 px of the lens a row shows only its first label and a
+  `.badge.quiet` count of the others (`.git-refs-more`), so the subject stays readable on a phone; every ref is listed
+  whole in the commit's details (`.git-meta-ref`), and for the person each opens the menu its label opens. The grid
+  takes one Tab stop (the picked commit, else the first), ↑ ↓ Home End pick a commit never the uncommitted row, ↵ or
+  Space is a click on the focused row, Esc closes the details, and the picked row stays in the scroller's view. The
+  focus ring of a row is drawn inside its edge (`outline-offset: -2px`), as a selected diff line's is.
 - Lenses stay mounted once shown; only the one on screen polls. The chat is one centred column of at most 880 px.
 
 ## Components
@@ -178,7 +222,11 @@ that stands out.
   so do a selected sidebar row, tab and split pane — never `.sel`, which is the Select's own class.
 - A button is styled by its family, not by where it sits. The only context rules are components whose children are
   the component: the segmented controls (`.lens-switch`, `.fv-tabs`), a row's menu (`.row-menu`), the key bar
-  (`.keybar .key`).
+  (`.keybar .key`) — its keys in the quiet fill (`--bg-quiet`, hover `--bg-quiet-hover`), `--r-xs`, `--ctl-sm` and
+  its second row `--ctl-xs` with a mouse or `--ctl-lg` under a finger, a held modifier in the `.on` look
+  (`--accent-soft`, `--accent-ink`). Its keys stand in `.keybar-group` groups divided by a `--line` hairline, a row
+  that scrolls fading the end that still holds keys (`data-more`, a `mask-image` `--sp-24` wide), and on a short
+  touch screen the bar lies in one line.
 - **An icon-only button says what it does through `Tip` and an `aria-label`**, never a `title` alone.
 - **A set of actions is a `Menu` with words** (`.menu`, `.menu-item`: an icon, the words, a hint, a shortcut), not a
   row of icons; a row carrying a mark is a checkbox item, its state read aloud; a row may wear an agent's logo
@@ -198,6 +246,18 @@ that stands out.
   counts as viewed and aria-disabled for a file unchanged since the last look (its tip says so); a list row's head is
   a button with no chevron (choosing it selects the file; the diff is read in the detail, never unfolded in the row);
   the verdict buttons read "Reject…" and "Approve…" as they open their dialog.
+- **The Jira mode's** head puts the search first (`JiraHead.tsx`): `.jira-search` shares `.issue-search`'s rule (a
+  field of the design system's own with its icon, its clear button keeping its room while the search is empty), then
+  the Filter button (`.jira-filter-btn`: `.on` and `aria-expanded` while its disclosure is open, the scope in words —
+  "My open issues" or "Custom JQL" — and `.jira-filter-dot` for a custom JQL, never colour alone) and Refresh. The
+  JQL field (`.jira-filter`, a `.jira-jql` textarea) sits under the head while open, with Reset only for a custom
+  JQL; a failed read is one error `Notice` whose actions (`.jira-notice-actions`) are Retry, and Edit filter and
+  Reset filter for a custom JQL — never an empty state under it. A row is two lines: `.jira-row-main` (the key chip
+  and the summary) over `.jira-row-meta` (status, assignee or "unassigned", type), in every width; the first read is
+  `.issue-bone` skeleton rows. The issue panel's foot (`.jira-foot`) is sticky to its bottom, edge to edge, so the
+  launch actions stay in view over a long description: "Start in", then `.jira-start-why` as visible text when Start
+  agent cannot run (never a tooltip on a disabled button), then the one filled button Start agent (`.jira-start`)
+  and a quiet "Send to an agent…" `Menu` (`.jira-send`); Open in Jira is an icon button in the panel's head.
 - Rows share a radius, a hover and a focus ring. Cards are `.card`, counts `.badge` (`.quiet`, `--r-xs`) and state
   dots `.dot.dot-<status>` and `.dot.machine-state.is-<state>`. A dim-text badge, count or tag sits on the opaque
   `--bg-input` with an inset `--line`; an accent `.badge` on the accent mixed 18 % into `--bg-raised` — never a
@@ -206,13 +266,48 @@ that stands out.
   is `--fg-dim` while its icons fade.
 - **Activity rows are an inbox:** an unread row wears `.activity-row.unread` — a heavier title and a dot before it
   (`.activity-title::before`), never colour alone; the dot's room is kept while read so nothing moves, and the
-  row's read/unread button sits beside it, visible without hover.
+  row's read/unread button sits beside it, visible without hover. The panel stays a `Dialog` and keeps one height
+  (`.activity-dialog`), its filter row (`.activity-filter`) pinned while the list scrolls; "Mark all as read"
+  stands visibly in its head beside `⋯` (Clear read…), and by the `By agent` choice of the grouping `Select` the
+  rows stand under `.activity-group` heads (`AgentGroupHead`: the mark and the workspace name open the pane, the
+  unread count and "Mark read" beside it). An empty inbox and a filtered-out list say so through `Empty`.
+- **The usage summary** (`.popover.usage-summary`, `features/usage/UsageSummary.tsx`) hangs from the usage pill and
+  labels its four sections apart: Context (the pane's model, tokens and share, or why no fill is known), Plan
+  limits (each window with its reset and forecast, a spend limit, an account's failure, a stale reading), Budgets
+  for the folder (`budgetWords`, missing machines, Add a budget when not a viewer) and Cost ("≈ … API-equivalent",
+  said to be an estimate, not a bill); the foot's button opens the usage report.
+- **Creation dialogs summarize before they act:** the New worktree dialog's `.nw-confirm` sticks to the foot of the
+  modal at every width: `.start-summary` (`.start-summary-row` pairs and `.start-summary-effects`, one line each)
+  names Project, Branch with its action, Folder and Agent plus the effects the chosen options add, beside Create.
+  The dialog's own Options fold (`.start-options-fold`) holds the non-default fields — the worktree's Workspace name
+  and the New workspace dialog's Name, the model, extra arguments and prompt — and its collapsed
+  `.start-options-toggle` names what is set ("Options · name, model"). Each dialog keeps an error beside its field as
+  `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
-  a button where they help). A loading shape wears the one shimmer of `.git-loading-bar`, `.tree-skeleton` and
-  `.issue-bone`.
-- `Dialog` is the only modal: one scrim, a head with icon, title, controls and ×, Escape, focus in and back out,
-  `#root` inert while open. `FormDialog` and `ConfirmDialog` build on it. A note in place is a `Notice` (tones error,
-  success, warn, info, hint); a passing word is a toast.
+  a button where they help): the sidebar's machine with no workspaces and a server with no machine (small, with the
+  one action that opens the dialog), the pane area before the roster answers or while offline, the Review place
+  (`.queue.is-state`: loading bars, `Can't reach remuda.`, or nothing to review with Go to Agents and a warn notice
+  naming machines that aren't connected — never an automatic pick) and Automations (loading, Try again, or New
+  automation…, its `.schedules-overview` line naming the next and the latest run). A loading shape wears the one
+  shimmer of `.bone` (`.queue-bone` and `.schedule-bone` keep a row's height; `.git-loading-bar`, `.tree-skeleton`
+  and `.issue-bone` too), still under reduced motion.
+- `Dialog` is the only modal: one scrim, a head with an optional lead control (the Back button on a phone), icon,
+  title, controls and ×, Escape, focus in and back out, `#root` inert while open. `FormDialog` and `ConfirmDialog`
+  build on it, and the inspector's bottom sheet at 920 px and below (`.modal.inspector-sheet`). A note in place is
+  a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
+- **Settings** (`.settings-dialog`, `features/settings/SettingsDialog.tsx`) is two panes at a desk, up to 1000 px
+  wide: `.settings-side` holds `.settings-find`, the search field (a combobox over `.settings-results`, whose
+  `.settings-hit` rows name the setting and where it sits), and `.settings-nav`, the five groups — Interface (this
+  device) and Work, Integrations, Monitoring and System (all devices), each `.settings-nav-head` naming its scope
+  (`.settings-nav-scope`). The pane carries `.settings-scope` above the section's own heading; the row a search
+  opened is marked `.is-found` for a moment and takes the focus. On a phone (`COMPACT_QUERY`) the dialog fills the
+  screen and shows one view at a time (its `data-view` says which): the index (search and the groups as full rows
+  with `.settings-nav-go`) or a section whose head carries Back, Find and Close (`lead` and `controls` of `Dialog`).
+- **Settings › Look** shows the mode as `.look-mode-switch`, a System / Light / Dark radio group on the segmented
+  control's well, then `.theme-preview` — a still sample of a chat drawn only from the page's tokens, so it wears
+  every theme and accent — then the dark theme, the light theme and the accent as `.look-pick` rows with their
+  current choice (`.look-pick-value`) and a gallery (`#look-dark`, `#look-light`, `#look-accent`) opened on demand,
+  one at a time.
 - **The failed jobs dialog** of a GitLab merge request (`.modal.pr-pipeline`, `features/pr/Pipeline.tsx`) reuses the
   pull request panel's `.pr-group`, `.pr-check-row`, `.pr-check-name` and `.pr-log` rules: each pipeline a
   `.pr-group` with its `.pr-group-head` (its commit's short sha in `--mono`) and its `.pr-group-body`, each job a
@@ -251,8 +346,11 @@ that stands out.
   ink; a segment of a switch `--bg-active` with `--shadow-sm`, and the selected lens an accent bar along its foot
   (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.ws-item.on` or selected `.ws-agent-line.on` `--bg-input`
   with `--shadow-sm` (the selected line, or the card when it has no selected line, with the accent along its edge); a
+  Git graph row (`.git-row.on`) `--bg-active` with a 3 px `--accent-ink` edge, a shape cue that reads without colour; a
   `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on it; the palette's picked row,
-  `aria-selected="true"`, `--bg-quiet-hover`.
+  `aria-selected="true"`, `--bg-quiet-hover`. The palette's sections are `.palette-section` (`role="group"`), each
+  under its `.palette-group` heading, and a row's shortcut is a `.palette-kbd` key cap in the shared kbd look at the
+  row's right, hidden under a coarse pointer.
 ## Icons and marks
 
 - UI icons are `ui/icons.tsx`: 24×24 stroke paths at 1.75, round caps and joins, `currentColor`. Size 12 in badges and
@@ -265,7 +363,8 @@ that stands out.
   stays on its logo); an open question amber, a "Waiting" pill (`.needs-pill`) or a compact "?" square
   (`.agent-shape.is-asking-square`, `aria-label` "Waiting"); a watchdog note or a plan-limit stop a red "!" square
   (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. The
-  Needs-you rows repeat the compact "?" or "!" mark.
+  Needs-you rows repeat the compact "?" or "!" mark and lead their ask with their reason in words
+  (`.inbox-reason`: Permission, Question, Stuck, Reason unknown), in the ask's own ink.
 - An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
   (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
   beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that
@@ -281,7 +380,8 @@ that stands out.
   A tab row is one Tab stop, on its selected tab: ← → (round and round) and Home / End move the focus over the
   enabled tabs, each tab says which panel it controls, and a disabled tab is skipped. The `.lens-switch`
   opens a lens only on ↵ or Space (an opened lens attaches a terminal or reads the server); Settings' sections pick
-  as the focus moves. In the split both shown lenses read as selected.
+  as the focus moves at a desk, and on a phone the arrows move the selection in the index while ↵ or a press opens
+  the section. In the split both shown lenses read as selected.
 - A live region says only what changed, in words — never a clock or a ticking count. Elapsed time stays on screen,
   outside every live region; words only a reader needs wear `.sr-only`. The chat's one status region says the
   spinner's verb, that the agent is waiting and that it finished.

@@ -1,28 +1,28 @@
 // The activity panel behind the bell: what happened across the agents while nobody was looking — every alert the
-// pushes carry, by day, newest first — as an inbox shared across devices. A row opens its pane and marks that entry
-// read; its own button marks it read or unread. What a device sent through remuda is a quiet row among them: no
-// news, drawn in the quiet colour.
+// pushes carry — as an inbox shared across devices. It groups by day or by agent, newest first; a row opens its pane
+// and marks that entry read, its own button marks it read or unread, and the head offers "Mark all as read" beside
+// the ⋯ menu's "Clear read…". What a device sent through remuda is a quiet row among them: no news, drawn quiet.
 
 import { useMemo } from "react";
 import { useAllPanes } from "@/app/current";
 import { actions } from "@/app/store";
 import { useRoster } from "@/features/roster/useRoster";
-import { hiddenWords } from "@/features/roster/sharing";
 import { useSharing } from "@/features/roster/useSharing";
+import { paneWords } from "@/features/roster/tabs";
+import { folderOf } from "@/features/roster/workspaces";
 import { usePref } from "@/lib/prefs";
 import { useQuery } from "@/lib/query";
 import { errMsg } from "@/lib/text";
-import { whenShort } from "@/lib/time";
-import { Dialog, Icon, Logo, Notice, Tip, type IconName } from "@/ui";
+import { Dialog, Empty, Icon, Notice } from "@/ui";
 import { clearFeed, FEED_MAX, fetchFeed, markFeed, refsOf, type Entry } from "./api";
-import { groupByDay } from "./group";
+import AgentGroupHead from "./AgentGroupHead";
 import FilterBar from "./FilterBar";
 import { DEFAULT_FILTER, counts, filterEntries, isFiltering, unreadCount, type Filter } from "./filter";
-import { waitingBadges } from "./inbox";
+import { groupByAgent, groupByDay, type AgentGroup, type Grouping } from "./group";
+import { toMarkRead, waitingBadges } from "./inbox";
 import InboxMenu from "./InboxMenu";
+import Row, { type Place } from "./Row";
 import { t, tn } from "@/lib/i18n";
-
-const KIND_ICONS: Record<string, IconName> = { input: "alert-triangle", done: "circle-check", stuck: "alert-triangle", waiting: "alert-triangle", loop: "refresh-cw", schedule: "calendar", task: "list", test: "bell", budget: "chart", limits: "chart", review: "eye", handover: "arrow-right", recover: "play", machine: "monitor", sent: "send" };
 
 export default function Activity({ onClose }: { onClose: () => void }) {
   const { machines, feedRev, viewOnly } = useRoster();
@@ -30,7 +30,10 @@ export default function Activity({ onClose }: { onClose: () => void }) {
   const share = useSharing();
   const { data: entries, error, mutate, reload } = useQuery<Entry[]>(() => fetchFeed(FEED_MAX), [feedRev], { every: 10_000, keep: true });
   const [filter, setFilter] = usePref<Filter>("activity.filter", DEFAULT_FILTER);
-  const shown = entries ? filterEntries(entries, filter) : [];
+  const [storedGrouping, setStoredGrouping] = usePref<string>("activity.group", "time");
+  const grouping: Grouping = storedGrouping === "agent" ? "agent" : "time";
+  const shown = useMemo(() => (entries ? filterEntries(entries, filter) : []), [entries, filter]);
+  const agentGroups = useMemo(() => (grouping === "agent" ? groupByAgent(shown) : []), [shown, grouping]);
   const badges = useMemo(() => waitingBadges(entries ?? []), [entries]);
   const fail = (e: unknown) => {
     actions.notify(errMsg(e), { error: true });
@@ -58,13 +61,25 @@ export default function Activity({ onClose }: { onClose: () => void }) {
     actions.openPane(entry.machine, entry.pane);
     onClose();
   };
-  const where = (entry: Entry) => {
+  const where = (entry: Entry): Place => {
     const found = panes.find((candidate) => candidate.machine.id === entry.machine && candidate.pane.id === entry.pane);
     const machine = machines.find((candidate) => candidate.id === entry.machine);
     // a row of a hidden folder, or of a pane gone from a hidden machine, keeps its kind and neutral names, not its words
     const hidden = found ? share.sessionHidden(found.machine.id, found.session) : share.machineHidden(entry.machine) || (share.on && share.pref.all);
     const label = machine ? share.machineLabel(machine) : share.redact(entry.machine);
     return { agent: found?.pane.agent ?? "", gone: !!entry.pane && !found, machine: entry.machine !== "local" ? label : "", hidden };
+  };
+  const headOf = (group: AgentGroup) => {
+    const place = where(group.entries[0]!);
+    const found = group.pane ? panes.find((candidate) => candidate.machine.id === group.machine && candidate.pane.id === group.pane) : undefined;
+    const base = !group.pane
+      ? t("Not tied to an agent")
+      : found
+        ? `${place.hidden ? share.folderName(found.machine.id, folderOf(found.session), found.session.name) : found.session.name} · ${paneWords(found.session.tabs, found.tab, found.pane, place.hidden)}`
+        : t("Closed pane");
+    const machine = machines.find((candidate) => candidate.id === group.machine);
+    const machineWord = group.machine && group.machine !== "local" ? (machine ? share.machineLabel(machine) : share.redact(group.machine)) : "";
+    return { label: machineWord ? `${base} · ${machineWord}` : base, agent: place.agent, openable: !!found };
   };
   return (
     <Dialog
@@ -73,46 +88,84 @@ export default function Activity({ onClose }: { onClose: () => void }) {
       size="md"
       className="activity-dialog"
       onClose={onClose}
-      controls={!viewOnly && entries && entries.length > 0 ? <InboxMenu shown={shown} onMark={mark} onClear={clear} /> : undefined}
+      controls={
+        !viewOnly && entries && entries.length > 0 ? (
+          <>
+            <button type="button" className="btn sm" disabled={toMarkRead(shown).length === 0} onClick={() => mark(toMarkRead(shown), true)}>
+              <Icon name="check" size={12} /> {t("Mark all as read")}
+            </button>
+            <InboxMenu shown={shown} onClear={clear} />
+          </>
+        ) : undefined
+      }
     >
       {error && <Notice tone="error">{error}</Notice>}
-      {entries && entries.length === 0 && <Notice tone="hint">{t("Nothing yet: a finish, a question, a watchdog note or a task's move lands here as it happens.")}</Notice>}
-      {entries && entries.length > 0 && <FilterBar filter={filter} counts={counts(entries, filter)} machines={machines} unread={unreadCount(entries, filter.machine)} onChange={setFilter} />}
-      {entries && entries.length > 0 && shown.length === 0 && isFiltering(filter) && <Notice tone="hint">{t("Nothing here with these filters.")}</Notice>}
+      {entries && entries.length === 0 && <Empty icon="inbox" title={t("Nothing here yet")} hint={t("Nothing yet: a finish, a question, a watchdog note or a task's move lands here as it happens.")} />}
+      {entries && entries.length > 0 && (
+        <FilterBar
+          filter={filter}
+          counts={counts(entries, filter)}
+          machines={machines}
+          unread={unreadCount(entries, filter.machine)}
+          grouping={grouping}
+          onGrouping={setStoredGrouping}
+          onChange={setFilter}
+        />
+      )}
+      {entries && entries.length > 0 && shown.length === 0 && isFiltering(filter) && (
+        <Empty
+          small
+          icon="filter"
+          title={t("Nothing here with these filters.")}
+          action={
+            <button type="button" className="btn sm" onClick={() => setFilter(DEFAULT_FILTER)}>
+              {t("Show everything")}
+            </button>
+          }
+        />
+      )}
       {entries &&
+        entries.length > 0 &&
+        grouping === "time" &&
         groupByDay(shown).map((day) => (
           <section key={day.label} className="activity-day">
             <h3 className="activity-day-head">{day.label}</h3>
             <ul className="activity-list">
-              {day.entries.map((entry) => {
-                const at = where(entry);
-                return (
-                  <li key={entry.id} className="activity-item">
-                    <button type="button" className={`activity-row${at.gone ? " gone" : ""}${entry.quiet ? " quiet" : ""}${entry.unread ? " unread" : ""}`} disabled={!entry.pane} onClick={() => open(entry)} title={at.gone ? t("That pane is gone") : entry.pane ? t("Open the pane") : undefined}>
-                      <span className="activity-when">{whenShort(entry.at)}</span>
-                      {at.agent ? <Logo agent={at.agent} /> : <Icon name={KIND_ICONS[entry.kind] ?? "bell"} size={14} />}
-                      <span className="activity-text">
-                        <span className="activity-title">
-                          {share.redact(entry.title)}
-                          {at.machine && <span className="activity-machine"> · {at.machine}</span>}
-                          {badges.has(entry.id) && <span className="badge">{t("waiting for an answer")}</span>}
-                        </span>
-                        {entry.body && <span className="activity-body">{at.hidden ? hiddenWords() : share.redact(entry.body)}</span>}
-                      </span>
-                    </button>
-                    {!viewOnly && (
-                      <Tip text={entry.unread ? t("Mark as read") : t("Mark as unread")}>
-                        <button type="button" className="icon-btn sm activity-mark" aria-label={entry.unread ? t("Mark as read") : t("Mark as unread")} onClick={() => mark([entry], !!entry.unread)}>
-                          <Icon name={entry.unread ? "check" : "circle-dot"} size={14} />
-                        </button>
-                      </Tip>
-                    )}
-                  </li>
-                );
-              })}
+              {day.entries.map((entry) => (
+                <Row key={entry.id} entry={entry} place={where(entry)} waiting={badges.has(entry.id)} viewOnly={viewOnly} onOpen={open} onMark={mark} />
+              ))}
             </ul>
           </section>
         ))}
+      {entries &&
+        entries.length > 0 &&
+        grouping === "agent" &&
+        agentGroups.map((group) => {
+          const head = headOf(group);
+          const unread = group.entries.filter((entry) => entry.unread).length;
+          return (
+            <section key={group.key} className="activity-group">
+              <AgentGroupHead
+                label={head.label}
+                agent={head.agent}
+                openable={head.openable}
+                unread={unread}
+                viewOnly={viewOnly}
+                onOpen={() => {
+                  if (!group.pane) return;
+                  actions.openPane(group.machine, group.pane);
+                  onClose();
+                }}
+                onMarkRead={() => mark(toMarkRead(group.entries), true)}
+              />
+              <ul className="activity-list">
+                {group.entries.map((entry) => (
+                  <Row key={entry.id} entry={entry} place={where(entry)} waiting={badges.has(entry.id)} viewOnly={viewOnly} onOpen={open} onMark={mark} />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       {!viewOnly && (
         <div className="modal-actions activity-foot">
           <button type="button" className="btn" onClick={() => actions.openPanel("alerts")}>

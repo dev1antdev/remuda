@@ -114,25 +114,41 @@
   `PushHeldDialog`, the history read again after each; Read the history
   again), `GitStopped` (`GitStates.tsx`: "A merge
   stopped on conflicts in 3 files." with Open Changes to resolve and
-  Abort behind a confirm), `GraphTable.tsx` (the columns' heads, the rows,
-  Load 300 more; one set of handlers: a click picks a commit, the
-  uncommitted row opens Changes, a double-click on a branch's label
-  checks it out, a right-click — or a ⋯ at a touch screen's row end, or a
-  label tapped there — opens `MenuAt` (`ui/Menu.tsx`, a menu at a point,
-  its anchor portalled into the body) for what is under it; a viewer gets
-  none of those), `GraphRow.tsx` (memoised; rows 24 px; the lanes an SVG,
-  12 px apart, a fork or merge a cubic curve, the dot 8 px, HEAD and the
-  uncommitted row a ring; the column `min(lanes, 40%)`; labels after
-  `labels.ts` — the checked-out branch first, filled, ✓; a same-named
-  remote riding on its branch; a remote alone with its cloud; tags
-  amber; a detached HEAD filled accent; names cut at 22; merge commits
-  dim, HEAD's row tinted in its lane's colour; Date `now`/`12m`/`3h`/`6d`/
-  `Oct 3`, Author and Commit from 600 px of the lens, a container query),
-  `CommitDetails.tsx` (the log's hash, parents, author and date at once,
-  the body, committer and files with `+a −d` as they come, a loading
-  state shaped like rows; a file opens `CommitDiff.tsx`, the review's own
-  `hunks.ts` rows and its `Source` from `Hunk.tsx`, words marked and the
-  code coloured) and `OpDialog.tsx` (420 px, after git-graph's dialogs:
+  Abort behind a confirm), `GraphTable.tsx` (`role=grid`, `aria-readonly`;
+  the columns' heads, the rows, Load 300 more; one set of handlers: a
+  click picks a commit, the uncommitted row opens Changes, a double-click
+  on a branch's label checks it out, a right-click — or a ⋯ at a touch
+  screen's row end, or a label tapped there — opens `MenuAt` (`ui/Menu.tsx`,
+  a menu at a point, its anchor portalled into the body) for what is under
+  it; the keyboard: one Tab stop on the picked commit or else the first,
+  ↑ ↓ Home End move the selection through `stepRow` (never onto the
+  uncommitted row), ↵ and Space a click on the focused row, the focus
+  following the selection without scrolling by the focus itself — the
+  picked row is scrolled into the scroller's view whenever the selection
+  changes; a viewer gets no menus and no checkouts), `GraphRow.tsx`
+  (memoised; rows 24 px; the lanes an SVG, 12 px apart, a fork or merge a
+  cubic curve, the dot 8 px, HEAD and the uncommitted row a ring; the
+  column `min(lanes, 40%)`; `gridcell`s, the one Tab-stop row `tabIndex`
+  0; labels after `labels.ts` in `.git-refs` — the checked-out branch
+  first, filled, ✓; a same-named remote riding on its branch; a remote
+  alone with its cloud; tags amber; a detached HEAD filled accent; names
+  cut at 22; the description a grid of `fit-content(50%)` and the
+  subject, so the labels take at most half the width and a chip's
+  `.git-label-text` shrinks to an ellipsis past that; under 600 px of the
+  lens only the first label shows, with a `.badge.quiet.git-refs-more`
+  `+N` count of the rest; merge commits dim, HEAD's row tinted in its
+  lane's colour; the selected row `.on` `--bg-active` with a 3 px
+  `--accent-ink` edge, its focus ring 2 px inside; Date
+  `now`/`12m`/`3h`/`6d`/`Oct 3`, Author and Commit from 600 px of the
+  lens, a container query), `CommitDetails.tsx` (the log's hash, the refs
+  by their full names in `.git-meta-refs` — `.linkish` buttons for the
+  person, opening the same `menuFor` menu as the row's label, plain text
+  for a viewer and for HEAD, and left out with the remotes off — the
+  parents, author and date at once, the body, committer and files with
+  `+a −d` as they come, a loading state shaped like rows; a file opens
+  `CommitDiff.tsx`, the review's own `hunks.ts` rows and its `Source`
+  from `Hunk.tsx`, words marked and the code coloured) and `OpDialog.tsx`
+  (420 px, after git-graph's dialogs:
   inputs, a mode as radio cards, a box to tick, the button `btn danger`
   where it loses something, git's words kept in it when git refuses; a
   branch -d refused as unmerged asks again in red; a merge left on
@@ -140,7 +156,8 @@
   (`foldLanes`, after git-graph's `lanes.js`, carrying its state so the
   next page goes on where the last ended), `history.ts` (`historyOf`,
   `withPage` — null once the refs moved, the history read again —
-  `withUncommitted`, `rowCommit`), `labels.ts`, `menus.ts` (`menuFor`:
+  `withUncommitted`, `rowCommit`, `stepRow` — the row a key moves the
+  selection to, never the uncommitted row), `labels.ts`, `menus.ts` (`menuFor`:
   git-graph's rows minus push, pull, fetch, stash and a remote delete),
   `ops.ts` (`specFor`, `asksFirst` — only a local checkout of a clean tree
   runs at once — `requestOf`, `problemOf`, `dangerous`, `loseWords`,
@@ -157,4 +174,11 @@
   the linked worktree's branch, the work uncommitted) in every pass, a
   commit's details, a file's diff with its words marked, a branch's menu
   and its delete asked and cancelled, the branches checked to be as they
-  were.
+  were; then, with an orphan branch of 320 commits and on HEAD a remote,
+  a long branch and a tag made in the fixture and taken away after, the
+  labels of one commit at a phone's and a desk's width, every ref whole in
+  the details with the tag's menu opened from there and closed, the
+  history scrolled past one page and Load 300 more, the keys of the grid
+  at a desk — and the rows held to 24 px, their lanes to the row's top
+  and the graph column to one place, the labels to half the description,
+  and the picked row to the scroller's view, on every screen.

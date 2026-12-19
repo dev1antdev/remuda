@@ -27,7 +27,7 @@ export function ChatTools() {
 // useChatViewItems is the chat's part of the View menu; a shell pane has no conversation, so its rows are disabled
 export function useChatViewItems(place: ChatPlace): MenuItem[] {
   const [timeline, setTimeline] = useTimelineShown();
-  const [prompts, setPrompts] = usePromptsShown();
+  const [prompts, togglePrompts] = usePromptsShown();
   const { machineId, paneId, session, dir, agent, workspace, machine, model } = place;
   const chatLive = app.use((s) => s.chatLive);
   const { viewOnly } = useRoster();
@@ -36,7 +36,7 @@ export function useChatViewItems(place: ChatPlace): MenuItem[] {
   const save = () => void exportConversation(machineId, paneId, session, dir, { agent, workspace, machine }).catch((e) => actions.notify(errMsg(e), { error: true }));
   return [
     { label: t("Timeline"), icon: "clock", hint: t("every prompt and call in time; failures, retries and questions listed"), checked: timeline, onSelect: () => setTimeline(!timeline) },
-    { label: t("Prompts"), icon: "list", hint: t("prompt by prompt, newest first: what each took, wrote and changed"), checked: prompts, onSelect: () => setPrompts(!prompts) },
+    { label: t("Prompts"), icon: "list", hint: t("prompt by prompt, newest first: what each took, wrote and changed"), checked: prompts, onSelect: togglePrompts },
     { sep: true },
     { label: t("Recap this conversation…"), icon: "sun", hint: t("prompts, answers, tools, files, cost"), disabled: !agent, onSelect: () => actions.openDialog({ kind: "recap", machineId, paneId, session, dir, title }) },
     { label: t("Export as Markdown"), icon: "download", hint: t("the conversation shown, as a file"), disabled: !agent, onSelect: save },

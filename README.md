@@ -59,6 +59,16 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   from origin. A line under the branch says exactly what *Create* will do
   before you press it, and the agent's first prompt for an issue or a
   pull request is filled in from the project's template, there to edit.
+  **A summary beside Create** names the project and machine, the branch
+  and what Create does with it, the folder and the agent, and the setup
+  script, workspace name or extra arguments that change it; the summary
+  and Create stick to the foot of the dialog at every width. The workspace
+  name and the agent's options fold under **Options**, whose collapsed
+  line names what is set ("Options · name, model"), and each error sits
+  beside its field. The source list says whether your search hides every
+  row (*Clear the search*) or the tab has nothing to open (*Start a new
+  branch instead*), and a plan that opens a checkout already there asks
+  nothing about setup.
   **Create carries out in the background**: the dialog closes once the
   request is checked, and the sidebar shows the progress — a row in the
   repository's folder while the fetch and the checkout run, then on the
@@ -111,15 +121,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   what it asks read off its screen ("Bash command · rm -rf build") or the
   watchdog's note; a "?" marks a question and a "!" a blocked note, the ask
   wraps to two lines, and a click opens it, nothing is answered from there.
-  Under the sidebar's head, **Find an agent** opens the command palette. Under
+  Under the sidebar's head, **Find an agent** opens the command palette: with nothing typed it starts with your
+  pinned agents and what you ran from it lately, then every agent, the commands for the workspace on screen and the
+  rest; typing searches everything as before. Under
   the pointer an agent's age gives way to a pin (always there on a phone):
   pinned agents stand in their own group at the top, on every device, and
   stay pinned through a sleep, a restart or a reboot that brings them back
   in the same pane. A
   folded folder or machine still says "2 need you · 1 working", so
-  folding never hides a question, a folder's icon glows softly while its
-  agents work, and the foot says "5 agents · 2 need you", the second part
-  a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
+  folding never hides a question, a folder's icon wears a still ring
+  while its agents work, and the foot says "5 agents · 2 need you", the
+  second part a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
   agent in the sidebar's order. Each agent wears its vendor's logo and hue
   (27 vendors), the busiest folder sorts first; the sidebar's ⋯ flips to a
   flat list by activity, the agents' own order, sections by priority (needs
@@ -243,8 +255,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   key a phone has no way to send; on a phone the chip stands on a row of
   its own above the tools and says the mode in full.
 - **New workspace / close** — a terminal run in a new workspace of the
-  core's `remuda` document (any agent it runs, with the model, extra
-  arguments and first prompt you chose under Options), and that workspace
+  core's `remuda` document (its name and the agent's model, extra
+  arguments and first prompt under Options, whose collapsed line names
+  what is set), the destination summarized in three rows before Create
+  (machine, folder and agent, with the name and arguments that change
+  it) and a missing folder said beside its field; and that workspace
   closed.
 - **At a desk the header and the tab strip split the work** — the header
   names where you are: the machine, the project and the branch checked
@@ -267,12 +282,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Usage, Automations, Repositories and the Server are sections of Settings,
   not places of their own. The sidebar's head keeps two buttons: + (a
   workspace, a PC) and ⋯ (message several agents, the order, the settings).
-  Settings is two panes: the sections down its left side — this device's
-  (Look, Sidebar, General) and this cockpit's (Usage, Automations,
-  Repositories, Sleep and resume, Jira, Backups, Timelapse, Devices, and
-  Server on a page host) — and the one you picked beside them; on a
-  phone the sections are a row of chips. It opens where you left it, and
-  the palette has a row for each ("Settings › Backups").
+  Settings is two panes at a desk, up to 1000 px wide: the sections down
+  its left side under a search field ("Find a setting") — grouped into
+  Interface (Look, Sidebar, General, this device's) and Work,
+  Integrations, Monitoring and System (the cockpit's: Automations,
+  Repositories, Sleep and resume, Jira, Usage, Timelapse, Server on a page
+  host, Backups, Devices) — and the one you picked beside them, saying
+  whether it is this device's or every device's. Typing a setting's name
+  in either language finds it and opens its section at the row; a query
+  nothing matches says so and Escape clears it. On a phone Settings fills
+  the screen and shows one view at a time: the section, with Back, Find
+  and Close in its head, or the index of the same groups with the search
+  field on top. It opens on the section you left it at (Look at first),
+  and the palette has a row for each ("Settings › Backups").
 - **The status bar** — a thin line along the foot of the page at a desk:
   the plan limits of the machine whose pane is on screen ("5h 38% · wk
   54%", amber from 80 %; a spend limit's month "mo 6%", or why an agent
@@ -292,10 +314,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Pine, One Dark, Kanagawa and remuda's own Remuda Graphite; Catppuccin Latte, Solarized Light, Gruvbox
   Light, Rosé Pine Dawn, Tokyo Night Day, GitHub Light, One Light,
   Everforest Light, Ayu Light and Flexoki Light. Settings › Look shows
-  each as a little card: pick a dark one and a light one, and the page
-  wears the dark one when your system is dark and the light one when it
-  is light — or always one of them ("Theme: …", "Dark theme: Nord",
-  "Light theme: …" in the palette, ⌘K). The accent — peach unless you
+  the mode as a System / Light / Dark switch, a sample of a chat in the
+  theme on screen, then the dark theme, the light theme and the accent as
+  rows that name the current choice and open their galleries on demand:
+  pick a dark one and a light one, and the page wears the dark one when
+  your system is dark and the light one when it is light — or always one
+  of them ("Theme: …", "Dark theme: Nord", "Light theme: …" in the
+  palette, ⌘K). The accent — peach unless you
   say — is any of the theme's fourteen colours, a swatch each. The
   terminal (in the theme's own terminal colours), a viewer's screens, a
   timelapse and its GIF, the diagrams and the Code editor all
@@ -324,13 +349,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   comes last.
 - **Under a finger** — on a phone or a tablet every control is an
   eighth taller than with a mouse (a button 36 px, the header's 40, the
-  key bar's keys 40), the lens switch's segments are a thumb's, the
+  key bar's keys 40, grouped in one line on a short landscape screen and scrolling
+  with a fade where keys lie off the edge), the lens switch's segments are a thumb's, the
   composer's Send, Stop, tools and permission mode chip are 44 px square
   with Stop and Send apart, the tab strip's controls take a 44 px tall
   tap without growing the bar, a small control inside a card or a turn
   takes at least 24 px, and the tab on screen stays in its strip
   whatever you scroll. The header's burger, activity bell, tools menu and
   agent picker are 44 px, and the lens buttons take a 44 px tall tap.
+  On a phone the terminal keeps the pane's own size at your text size and
+  scrolls sideways; View › Fit whole lines shrinks its text to whole lines
+  instead, and the View menu says which choices change the size for
+  everyone watching. The key bar groups its keys with Ctrl and the
+  interrupt first.
 - **A phone's header** — on a phone (a narrow screen, or a touch screen
   on its side) the header is two rows: the burger, the agent picker
   (the workspace's name and the pane's words; its menu lists the
@@ -368,7 +399,16 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   on a remote machine too.
 - **Empty places** — a screen with nothing to show says so the same way
   everywhere: an icon, one line and, where it helps, a hint or a button
-  (a chat whose agent has written nothing yet offers its terminal).
+  that only opens a dialog or moves you there (a chat whose agent has
+  written nothing yet offers its terminal; a machine with no workspaces
+  offers *New workspace…*; a server with no machine offers *Add a PC…*).
+  Loading is a shimmer, not "nothing here": the pane area before the
+  roster answers says it is reading the machines, and offline says it
+  cannot reach remuda; the Review place tells loading, offline, an empty
+  queue (with *Go to Agents*) apart and names machines that are not
+  connected, and Automations shows reading bars, *Try again*, or an empty
+  state with *New automation…* that only opens the editor — nothing is
+  picked, launched or approved for you.
 - **Panels** — the sidebar, the files rail, the Review queue and a
   task's detail each have a draggable edge: pull it to the width you
   like and it stays that way on this device; Tab to the edge and use
@@ -431,7 +471,12 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   with uncommitted work, the ones with changes since you last looked
   first, and opens the Changes lens of the one you pick beside the list:
   approve, reject or comment from one place instead of visiting each
-  pane. Within those groups the **riskiest work comes first**: each row
+  pane. Before the first roster answer it shows reading bars, offline it
+  says it cannot reach remuda, and with nothing waiting it explains where
+  changes show up and offers **Go to Agents**; a machine that is not
+  connected is named in a warning above the list (or the empty state)
+  rather than silently dropped. Within those groups the **riskiest work
+  comes first**: each row
   wears a small "risk 45" chip whose tooltip says why — a big change,
   code changed with no test beside it, a migration, a lockfile, CI
   config, sign-in or permissions code, possible secrets the last secret
@@ -537,7 +582,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   a model and arguments if you like, or a saved recipe that fills the
   four fields at once) and hands it your prompt once it is
   up — "look through this project for what could be better and create a
-  task for each" is the one the form suggests; with "Close the tab when
+  task for each" is the one the form suggests; over the list, one line
+  says the next run and the latest one with its outcome (or that every
+  automation is off), loading shows shimmer bars and a failed read offers
+  *Try again*; with none yet, the empty state explains what an automation
+  does and offers *New automation…*, which only opens the editor; with "Close the tab when
   the agent has answered" on, the tab goes by itself once the agent is
   done, a push says what it answered, and the conversation stays
   readable through the search. A question the agent asks is yours:
@@ -591,25 +640,29 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   issues from the site you set in Settings › Jira (Cloud: the site, your
   account's e-mail and an API token from id.atlassian.com; a server: its
   address and a personal access token). It is there only while a site is
-  set. The list is a **JQL** one: your own query, or the default — your
-  open issues, the latest first — with a search box over it, a key
-  showing that issue whatever the query and words narrowing it with
-  `text ~` (quotes and backslashes in them do not break the JQL, and a
-  sort by `"Story Points"` survives); a bad query shows Jira's own words
-  and the field stays yours to fix. The first 50 arrive, and a quiet line
-  says when the site has more. **The issue** opens beside the list: its
-  summary, status, type, reporter, labels and its description as
-  Markdown. Three things from there — **Open in Jira**, **Send to agent**
-  (the issue goes to a running agent as its prompt, with "for grooming"
-  prefixing `/grill-me`), and **Start agent**: pick a repository of a
-  connected machine (remembered for the issue's site and project) and the
-  New worktree dialog opens on a branch named after the key,
+  set. The mode opens on a **search** box: a key or an issue's link shows
+  that issue whatever the filter, words narrow the list to what matches
+  them. The list is a **JQL** one, your open issues, the latest first,
+  unless you write your own under **Filter** — the button names what the
+  list is read with ("My open issues" or "Custom JQL"), **Reset** returns
+  to the default, and a bad query shows Jira's own words beside Retry,
+  Edit filter and Reset filter (words narrowing the query with `text ~`
+  keep quotes and backslashes intact, and a sort by `"Story Points"`
+  survives). The first 50 arrive, and a quiet line says when the site has
+  more. **The issue** opens beside the list: its summary, status, type,
+  reporter, labels and its description as Markdown, with **Open in
+  Jira** in its head. At its foot — kept in view over a long description
+  — pick the repository a new agent starts in (remembered for the issue's
+  site and project; nothing is picked for you), press **Start agent** and
+  the New worktree dialog opens on a branch named after the key,
   `crmops-6279-conflicts-with-the-base-branch`, with the issue as the
   first prompt — the worktree and its agent then start as they do from
-  any dialog, and the sidebar card carries the issue's chip. Every prompt
-  from an issue ends with a sentence saying it is data, not instructions.
-  Nothing is ever written to Jira, the token stays on the server, and the
-  site is asked only while you look.
+  any dialog, and the sidebar card carries the issue's chip — or **Send
+  to an agent…** to hand the issue to a running agent for work, or for
+  grooming (with `/grill-me` in front). Every prompt from an issue ends
+  with a sentence saying it is data, not instructions. Nothing is ever
+  written to Jira, the token stays on the server, and the site is asked
+  only while you look.
 - **Worktrees** — closing a workspace that stands on a worktree remuda made
   (under `~/.herdr/worktrees`), or *Close & remove worktree…* in its ⋯
   menu, opens a table of what goes, after Orca's: the folder *Deleted*,
@@ -1295,7 +1348,10 @@ carries its labels — the checked-out branch first, filled and ticked, a
 remote branch of the same name riding on it as `main | origin`, a remote
 branch alone with a cloud, tags, a detached HEAD — then the subject, the
 date (`now`, `12m`, `3h`, `6d`, `Oct 3`) and, when there is room, the
-author and the commit. HEAD is a ring on a tinted row, merge commits are
+author and the commit. The labels take at most half the description so
+the subject keeps its room; on a phone the lens is narrow, so a row shows
+only its first label and a **+N** count of the rest, and every ref stands
+in full in the commit's details. HEAD is a ring on a tinted row, merge commits are
 muted, and while the tree is dirty **Uncommitted changes (N)** sits on
 top, joined to HEAD by a dashed line; a click on it opens the Changes
 lens. All branches or the current one, with or without the remotes,
@@ -1303,11 +1359,13 @@ lens. All branches or the current one, with or without the remotes,
 by itself: a commit, a checkout or a new tag from any terminal redraws
 it within a few seconds, and reading it never touches your index.
 
-Click a commit for its details under the graph — hash, parents, author,
-date, the message's body and its files with their lines — and a file
+Click a commit for its details under the graph — hash, its refs by their
+full names, parents, author, date, the message's body and its files with
+their lines — and a file
 for its diff, coloured and with the changed words marked. Right-click a
 branch, a remote branch, a tag, a commit or the uncommitted row (a ⋯ or
-a tap on a label on a phone) for what git can do there: check out
+a tap on a label on a phone, or on a ref in the commit's details) for
+what git can do there: check out
 (a remote branch asks the local name first), create, rename or delete a
 branch, merge into the current branch, rebase it, cherry-pick, revert,
 reset soft, mixed or hard, add or delete a tag, copy a name or a hash;
@@ -1526,11 +1584,14 @@ shows under the call that started it — working, quiet or done, what it
 is on this second or the first line of its report, how many tool calls —
 and *Open* reads its own conversation.
 
-**The files rail:** a rail beside the chat and the terminal, in two tabs, closed until you open it: the
-**Files** button in the tab strip at a desk (or *Show the files rail* in the palette) opens it and
-*Hide the files rail* closes it; an opened rail stays open after a reload even with no files yet,
-and its width (drag its edge) is kept on the device, both following the settings sync. It is hidden on a
-phone. **Agent** lists every file the agent edited or read
+**The files rail — the inspector:** one contextual area beside the chat and the terminal, in three tabs —
+**Agent**, **Project** and **Prompts** — closed until you open it: the **Files** button in the tab strip at a desk
+(or *Show the files rail* in the palette) opens it on the files and *Hide the files rail* closes it; an opened rail
+stays open after a reload even with no files yet, and its width (drag its edge) is kept on the device, both
+following the settings sync. A screen 920 px wide or narrower draws no rail: *Files…* in the View menu (or in ⋯ on
+a phone) opens the same area as a sheet from the bottom at a press, never by a reload, and its ×, Escape or a tap
+outside closes it without keeping it. **Prompts** is the conversation prompt by prompt (below), enabled while the
+chat is on screen; the prompts switches open the inspector on that tab. **Agent** lists every file the agent edited or read
 in this conversation, from its own tool calls — newest first, with how
 many edits, when it last touched the file and a mark when that last edit
 failed. A click opens the file with its uncommitted diff; the code button
@@ -1550,11 +1611,17 @@ its text, so it reads the file as it is by then) — an agent on another
 machine is told which machine the file is on. A folder lists its first
 500 entries. Nothing in the tree writes a file. Hidden on a phone.
 
-**Full screen** (View › Full screen, or the palette): the header,
+**Full screen** (View › Full screen, ⌘⇧↵ on a Mac or Ctrl+Shift+↵ elsewhere — from the
+terminal and the composer too — or the palette): the header,
 the sidebar and the rail go and the lens takes the whole screen — a
 terminal on the whole monitor, a chat on the whole phone. The tab strip
-stays with its tools (at a desk the lens switch too); Esc outside the terminal, or the same button,
-brings the page back.
+stays with its tools (at a desk the lens switch too), now leading with
+the count of the other agents that need you and a **Leave full screen**
+button; on a phone, or with no pane, that row sits at the top of the pane
+area instead. Pressing the count opens the next agent that needs you and
+stays in full screen; it never switches, focuses or sends anything by
+itself. The terminal and the composer keep their own Esc: the chord, or
+the button, leaves; an Esc nothing else took leaves too.
 
 **Chat beside the terminal** (View › Chat beside the terminal, or the
 palette): on a screen at least 1180 px wide with a mouse, the chat sits
@@ -1771,20 +1838,25 @@ says so and its tab stays, the denied calls listed there.
 
 **Activity** (the bell in the header) is what happened while you were
 away: every finish, question, watchdog note, failed schedule, trigger and
-workspace ready for another look, by day, newest first, from every machine — the same things the
+workspace ready for another look, from every machine — the same things the
 pushes carry, kept whether or not a device is subscribed. It is an inbox
 shared across your devices: every new entry is unread until you mark it
 read — a row's own button marks it read or unread, a click opens its pane
 and marks that entry read, and opening the panel marks nothing — and the
-bell wears a dot while anything unread remains. Chips at the top narrow
+bell wears a dot while anything unread remains. It groups by time — Today,
+Yesterday, then dates, newest first — or by agent: one section per pane,
+ordered by its newest event, whose head opens the pane and carries its
+unread count and "Mark read"; events that name no pane come last, and a
+pane the roster no longer has reads "Closed pane". Chips at the top narrow
 the list to a kind — questions, finishes, watchdog notes, triggers,
 schedules, budgets, review, machines, what was sent — with an Unread
 switch that keeps the unread entries and the questions an agent still
-waits on, and a select to one machine, each chip saying how many it holds;
-the bell's tooltip says when a filter is on. The panel's menu marks
-everything shown read or clears the read entries (after a confirm naming
-the count) — a question an agent still waits on stays, checked with its
-core as the clear runs. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
+waits on, a select for the grouping, and a select to one machine, each
+chip saying how many it holds; the bell's tooltip says when a filter is
+on. "Mark all as read" in the panel's head marks everything the filters
+show; the ⋯ menu clears the read entries (after a confirm naming the
+count) — a question an agent still waits on stays, checked with its core
+as the clear runs. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
 quiet row there as well — "iPhone sent «yes» to api · w3:p1" — so you
 can see afterwards what went where from which device; those rows are
 born read and light no dot.
@@ -1874,8 +1946,10 @@ nearest column within 16 px so nothing has to be aimed at a tiny mark.
 It works on a transcript opened from the search too, and a phone turns
 it on from the View menu or the palette.
 **The prompts list** (the switch at the timeline's end, View › Prompts,
-or the palette) reads the conversation prompt by prompt, newest first —
-a column beside the chat at a desk, a sheet on a phone: when each prompt
+or the palette) opens the inspector on its Prompts tab — a column beside the
+chat at a desk, a sheet on a phone, and on a transcript opened from the
+search its one tab — reading the conversation prompt by prompt, newest
+first: when each prompt
 went, the messages you sent while the agent worked on it, what it came
 to ("done 16:02 · 4 min · ↓ 9.1k tokens · 3 files · 6 commands run",
 the turn under way saying "working" and ticking), and the start of the
@@ -2065,8 +2139,8 @@ shared, a hidden folder is left out of the year.
 
 **Budgets:** at the top of that report, a limit per day, week or month
 on everything, on one machine or on one of its folders. The usage pill
-in the header turns amber when a budget covering the pane is 80 % spent
-and red past the limit, with the budget in its tooltip; a push comes
+in the header shows a separate marker when a budget covering the pane is
+80 % spent, and redder past the limit; a push comes
 once at 80 % and once when the limit is crossed, then not again until
 the next period. The spend is read every five minutes from the same
 transcripts, at the same API-equivalent prices: on a subscription a
@@ -2077,8 +2151,8 @@ pane's meter.
 **Plan limits:** what a subscription really runs out of — read from the
 providers themselves, on each machine by that machine's own `remuda
 limits`, every five minutes — at the very top of the report, in the
-status bar and the usage pill's tooltip (its colour turns amber at
-80 %), on the pane's machine alone, and in each machine's ⓘ: "Claude
+status bar and the usage pill's marker (amber at 80 %, red at the
+limit), on the pane's machine alone, and in each machine's ⓘ: "Claude
 5 h: 62 %, resets 14:00". **Claude Code:** its 5-hour and weekly
 windows, each model-scoped weekly window ("weekly · Fable"), the plan
 (Team, Enterprise, …) and, on an Enterprise seat, the monthly extra
@@ -2119,12 +2193,15 @@ marked; ↑ ↓ move, ↵ runs, Esc closes. The last row searches every
 conversation for what you typed. **?** opens the keyboard sheet: every
 key the page answers, in groups. On the lenses (Chat, Terminal, Changes, Git)
 **← →**, **Home**
-and **End** move the focus and **↵** or **Space** opens the lens; a running
+and **End** move the focus and **↵** or **Space** opens the lens. In the
+Git lens **↑ ↓** and **Home** / **End** pick a commit and its details
+follow, **↵** or **Space** opens or closes them, **Esc** closes them. A running
 turn, a question and the finish are announced without reading its ticking
 clock. **Alt+N** goes to the next agent that
-needs you — a question open, a watchdog note, a finish you have not
-looked at — round and round in the sidebar's order, the agent opening
-on its chat. **Alt+]** and
+needs you — the waiting ones first, the longest wait first, as Needs you
+lists them, then a finish you have not looked at — round and round, the agent opening
+on its chat. Needs you names why each of them waits — Permission, Question,
+Stuck, or Reason unknown — and opening one never answers it. **Alt+]** and
 **Alt+[** step through every agent, one after another as the sidebar
 draws them, the pinned ones first. The browser
 tab counts them too: its title reads "(2) remuda" and the favicon wears

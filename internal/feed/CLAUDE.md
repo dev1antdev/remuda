@@ -27,12 +27,17 @@
   runes, keys by their names (a combination by its parts, "Ctrl+A",
   "Alt+Enter")) — that `feed.LastID` skips, so it lights no bell; the panel
   draws it in the quiet colour. `features/activity/Activity.tsx` is the
-  panel behind the bell (store panel `activity`): by day (`group.ts`,
-  tested), a row opens its pane and marks that entry read, its own button
-  toggles read/unread, `InboxMenu.tsx` in the header holds "Mark all as read"
-  and "Clear read…" (a confirm naming the count; `toClear` sends every shown
-  read row, pinned ones too, and the server decides), the alert settings at
-  its foot; the palette has it too. Opening the panel marks nothing.
+  panel behind the bell (store panel `activity`): a `Dialog` that keeps one
+  height with its filters pinned, by day or by agent (`group.ts`, tested:
+  `groupByDay`, and `groupByAgent` under the per-device pref `activity.group`,
+  default by time — one section per machine|pane by its newest entry,
+  "Not tied to an agent" last), a row (`Row.tsx`) opens its pane and marks
+  that entry read, its own button toggles read/unread, the head's visible
+  "Mark all as read" acts on what the filters show, `InboxMenu.tsx` holds
+  "Clear read…" (a confirm naming the count; `toClear` sends every shown
+  read row, pinned ones too, and the server decides), an empty inbox and a
+  filtered-out list say so through `Empty`, the alert settings at its foot;
+  the palette has it too. Opening the panel marks nothing.
   **Requests without an answer** (`IsRequest`: `input` or `waiting` with a
   pane): `PendingOf` gives the page a hint from the last snapshot alone —
   `Standing` (wired in `internal/app` from the fleet and the watcher's

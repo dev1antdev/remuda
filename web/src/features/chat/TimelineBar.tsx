@@ -60,7 +60,7 @@ export const TimelineBar = memo(function TimelineBar({ turns, machineId, paneId,
   live: boolean; // the agent is at work on the pane's live session
 }) {
   const [shown] = useTimelineShown();
-  const [prompts, setPrompts] = usePromptsShown();
+  const [prompts, togglePrompts] = usePromptsShown();
   const line = useMemo(() => (shown ? timeline(turns, { live }) : null), [shown, turns, live]);
   const { width, measure } = useTrackWidth();
   const count = width > 0 ? Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.floor(width / COLUMN_PX))) : DEFAULT_COLUMNS;
@@ -200,7 +200,7 @@ export const TimelineBar = memo(function TimelineBar({ turns, machineId, paneId,
           </svg>
         </div>
         <Tip text={prompts ? t("Close the prompts list") : t("Prompts: the conversation prompt by prompt, newest first")}>
-          <button type="button" className={`icon-btn sm timeline-prompts${prompts ? " on" : ""}`} aria-label={t("Prompts list")} aria-pressed={prompts} onClick={() => setPrompts(!prompts)}>
+          <button type="button" className={`icon-btn sm timeline-prompts${prompts ? " on" : ""}`} aria-label={t("Prompts list")} aria-pressed={prompts} onClick={togglePrompts}>
             <Icon name="list" size={14} />
           </button>
         </Tip>

@@ -60,8 +60,16 @@ export function optionsFor(kind: string, draft: Draft): StartOptions {
   return out;
 }
 
-// hasOptions says whether a draft asks for anything, so a dialog can show the fold as "set"
-export const hasOptions = (kind: string, draft: Draft): boolean => Object.keys(optionsFor(kind, draft)).length > 0;
+// optionNames are what the Options fold holds that says something, by name, for its folded line: the model, the
+// arguments, and the first prompt where the fold holds it; none for a shell
+export function optionNames(kind: string, draft: Draft, prompt: boolean): string[] {
+  if (kind === "" || kind === "shell") return [];
+  const out: string[] = [];
+  if (modelOf(kind, draft)) out.push(t("model"));
+  if (draft.args.trim()) out.push(t("arguments"));
+  if (prompt && draft.prompt.trim()) out.push(t("first prompt"));
+  return out;
+}
 
 // choiceFor is the draft's model part for a remembered model of a kind: a known name is the choice, anything else a typed id
 export function choiceFor(kind: string, model: string): Pick<Draft, "choice" | "custom"> {

@@ -76,6 +76,8 @@ await new Promise((resolve, reject) => {
 let nextId = 0;
 const waiting = new Map();
 let consoleErrors = [];
+// writeWatch counts intercepted writes to the API while armed, for the screen proving a roster change sends none
+const writeWatch = { armed: false, count: 0 };
 socket.onmessage = (message) => {
   const msg = JSON.parse(message.data);
   if (msg.id && waiting.has(msg.id)) {
@@ -84,6 +86,7 @@ socket.onmessage = (message) => {
   }
   if (msg.method === "Fetch.requestPaused") {
     const url = msg.params.request?.url ?? "";
+    if (writeWatch.armed && msg.params.request?.method !== "GET" && url.includes("/api/")) writeWatch.count++;
     if (url.includes("/api/opinion")) void fakeOpinion(msg.params);
     else if (url.includes("/api/pr/")) void fakePullRequests(msg.params, send);
     else if (/\/api\/(scenes\/|scene-runs\/)/.test(url)) void fakeScenes(msg.params);
@@ -98,6 +101,7 @@ socket.onmessage = (message) => {
     else if (url.includes("/api/question")) void fakeQuestion(msg.params);
     else if (url.includes("/api/worktrees/github")) void fakeLists(msg.params);
     else if (url.includes("/api/worktrees/source")) void dressSource(msg.params);
+    else if (/\/api\/schedules(?:$|\?)/.test(url)) void fakeSchedules(msg.params);
     else if (/\/api\/(resources|ports)/.test(url)) void fakeMachineSide(msg.params);
     else if (url.includes("/api/issues")) void fakeIssues(msg.params);
     else if (url.includes("/api/repos/settings")) void send("Fetch.continueRequest", { requestId: msg.params.requestId }); // a project's settings are the server's own
@@ -299,8 +303,8 @@ const CHECKS = `(() => {
   }
   if (squeezed.length) problems.push("text squeezed to nothing: " + squeezed.slice(0, 4).join(", ") + (squeezed.length > 4 ? " and " + (squeezed.length - 4) + " more" : ""));
   // the selected control never leaves its scroll container's visible area: the tab on screen in its strip, the chosen
-  // split pane, the selected lens (REM-44)
-  for (const el of document.querySelectorAll('.tabs .tab.on, .split-panes .split-pane.on, .lens-switch > [aria-selected="true"]')) {
+  // split pane, the selected lens (REM-44), the picked commit of the Git graph (REM-53)
+  for (const el of document.querySelectorAll('.tabs .tab.on, .split-panes .split-pane.on, .lens-switch > [aria-selected="true"], .git-rows .git-row.on')) {
     if (!shown(el)) continue;
     const r = el.getBoundingClientRect();
     let l = 0, t = 0, rr = W, bb = H;
@@ -321,7 +325,7 @@ const CHECKS = `(() => {
 
 // the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-cost, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a";
+  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
 
 // the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
 // background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
@@ -547,8 +551,20 @@ let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, even
 let DRESS = {};
 // dressFleet adds the away and the two-workspace Pi machines to the browser's roster while the blocked screen runs
 let dressFleet = false;
+// dressNoReview deletes every workspace's review while the Review place's empty state runs
+let dressNoReview = false;
+// dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
+let dressBareMachine = false;
+// listsEmpty answers the worktree dialog's GitHub lists with none, for its empty PR tab
+let listsEmpty = false;
+// dressSetupAsk dresses the repository read as a project whose setup is asked on every create
+let dressSetupAsk = false;
+// dressSchedules answers GET /api/schedules with two schedules while the Automations overview runs
+let dressSchedules = false;
 // dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
 let dressAsleep = false;
+// dressGone drops the workspace holding that pane from the browser's copy of the roster, for the screen about a pane going
+let dressGone = "";
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
 // the morning's first step lays its tab out as two panes, the agent on the left and a dev server on the right
 const SCENE_LAYOUT = { agent: 0, root: { type: "split", direction: "right", ratio: 0.6, first: { type: "pane" }, second: { type: "pane", dir: "src", command: ["npm", "run", "dev"] } } };
@@ -1109,6 +1125,7 @@ const LONG_TABS = {
   en: ["Draw every screen of the page at two widths", "Check the build before the release"],
   ru: ["Нарисовать каждый экран страницы в двух ширинах", "Проверить сборку перед выпуском"],
 };
+let dressBudget = false; // a budget covering every folder, for the usage summary's budget row
 let dressLongTabs = false;
 let fakeMode = "acceptEdits";
 let dressDenied = true;
@@ -1301,6 +1318,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   }
   for (const machine of roster.machines ?? []) {
     if (machine.id !== "local") continue;
+    if (dressGone) machine.sessions = (machine.sessions ?? []).filter((s) => !(s.tabs ?? []).some((tab) => (tab.panes ?? []).some((pane) => pane.id === dressGone)));
     // Claude Code's sign-in there ends in a day and a half at the latest, so it may end at any time: a red concern with a shell to sign in again from;
     // its settings keep fast mode on Opus 4.8 as the default, so every dialog that starts Claude Code on its default model says it goes on 30 Nov
     const health = machine.health ?? { at: iso(now), disk_free_gb: 120, disk_used_pct: 30, load1: 0.4 };
@@ -1342,8 +1360,12 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   }
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
   if (dressCreating) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.creating = CREATING; // worktrees being made in the background, one failed
+  if (dressNoReview) for (const machine of roster.machines ?? []) for (const session of machine.sessions ?? []) delete session.review;
+  if (dressBareMachine) roster.machines = [...(roster.machines ?? []), { id: "e2e-bare", label: "Bare box", host: "bare", source: "", state: "connected", sessions: [] }];
   if (dressFleet) roster.machines = [...(roster.machines ?? []), ...FLEET];
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
+  roster.feed_rev = FEED.rev; // moves with FEED.entries so an open activity panel reads them again
+  if (dressBudget) roster.budgets = [{ id: "e2e-budget-1", limit: 20, period: "week", spent: 17, start: iso(now - 2 * 86400e3), collected: iso(now) }]; // a budget covering every folder, 85 % spent
   roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
   roster.offers = [PLAN_OFFER.id]; // a schedule Claude's plan limit holds, offered on Codex (fakeOffers answers it)
   roster.server = SERVER_HOST; // the Server place a remuda -server draws: its host's vitals, the readings a Raspberry Pi gives
@@ -1491,7 +1513,8 @@ async function sleepScreens() {
     open: async () => {
       await palette("settings:sleep");
       if (!(await until(() => present(".settings-dialog .sleep-settings input[type=checkbox]:not(:disabled)"), 6))) return failed("Settings shows no switches for sleep and resume");
-      check(await present('.settings-nav [data-section="sleep"][aria-selected="true"]'), "the palette's row for a section does not open Settings on it");
+      check(await evaluate(`!!document.querySelector('.settings-nav [data-section="sleep"][aria-selected="true"]')`), "the palette's row for a section does not open Settings on it");
+      if (pass.phone) check(await present('.settings-body[data-view="section"]'), "a phone's palette row for a section does not open it on screen");
       check((await count(".settings-dialog .sleep-settings input[type=checkbox]:checked")) === 0, "the sleep and resume switches do not start off");
     },
     expect: [".settings-dialog .sleep-settings"],
@@ -1591,15 +1614,13 @@ async function dressChat({ requestId, request, responseStatusCode, responseHeade
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify(chat)).toString("base64") });
 }
 
-// FEED is the activity the browser is shown: an id far past the server's own, and the alert a screen puts in it
-const FEED = { id: 900000, entries: [] };
+// FEED is the activity the browser is shown: an id far past the server's own, its revision (so an open panel reads
+// its entries again when a screen moves it) and the entries a screen puts in it
+const FEED = { id: 900000, rev: 1, entries: [] };
 
-// dressFeed answers the page's read of the activity with FEED's entries, so an alert can be made to arrive
+// dressFeed answers the page's read of the activity with FEED's entries — none when a screen sets none — so an
+// empty inbox and an alert can both be made to show
 async function dressFeed({ requestId, responseHeaders = [] }) {
-  if (FEED.entries.length === 0) {
-    await send("Fetch.continueRequest", { requestId });
-    return;
-  }
   const headers = responseHeaders.filter((h) => !/^(etag|content-length|content-encoding)$/i.test(h.name));
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify({ entries: FEED.entries })).toString("base64") });
 }
@@ -1666,6 +1687,242 @@ async function alertScreens() {
   });
 }
 
+// muteApp and unmuteApp change the roster on the server — a mute on the app folder shows in it — so the page reads
+// the roster (with whatever the fixture puts in it) again, not a 304 from an unchanged body
+async function muteApp() {
+  await api("PUT", "/api/mutes", { machine: "local", dir: appDir, until: iso(Date.now() + 3600e3) });
+}
+async function unmuteApp() {
+  await api("DELETE", "/api/mutes", { machine: "local", dir: appDir }).catch(() => {});
+}
+
+// usageSummaryScreens: the usage pill's number and bar wear the context's own tone, a separate marker carries the
+// 86 % weekly window (not the context's 62 %), and a press opens the labelled summary — a budget covering the folder
+// within it, "≈ $4.20" called an estimate, the report a press further — on a desk and under a finger (REM-55)
+async function usageSummaryScreens() {
+  const ru = pass.lang === "ru";
+  const markWords = ru ? "нед 86%" : "wk 86%";
+  const pop = ".popover.usage-summary";
+  const summaryText = () => evaluate(`document.querySelector(${JSON.stringify(pop)})?.textContent ?? ""`);
+  const pill = () =>
+    evaluate(`(() => {
+      const el = document.querySelector(".topbar .usage-pill");
+      if (!el) return null;
+      const ctx = el.querySelector(".usage-pill-ctx");
+      const mark = el.querySelector(".usage-pill-mark");
+      return { label: el.getAttribute("aria-label") ?? "", title: el.getAttribute("title"), ctxClass: ctx?.className ?? "", ctxText: ctx?.textContent ?? "", markClass: mark?.className ?? "", markText: mark?.querySelector(".usage-pill-mark-text")?.textContent ?? "" };
+    })()`);
+
+  await screen("usage-summary", {
+    open: async () => {
+      const before = await pill();
+      if (!before) throw new Error("the header draws no usage pill on an agent pane");
+      check(before.title === null, "the usage pill still wears a title tooltip");
+      check(!/is-amber|is-red/.test(before.ctxClass), `the pill's context wears a limit's tone: ${before.ctxClass}`);
+      check(before.ctxText === "62%", `the pill's context reads ${JSON.stringify(before.ctxText)}, not 62%`);
+      check(/\bis-amber\b/.test(before.markClass), `the 86 % weekly window is not marked amber: ${before.markClass}`);
+      check(before.markText === markWords, `the marker reads ${JSON.stringify(before.markText)}, not ${JSON.stringify(markWords)}`);
+      check(
+        before.label.includes(ru ? "контекст 62 %" : "context 62 %") && before.label.includes("86 %") && before.label.includes("≈ $4.20") && before.label.includes(ru ? "оценка" : "an estimate"),
+        `the pill's accessible name misses a part: ${before.label}`,
+      );
+      check(await evaluate(`document.querySelector(".topbar .usage-pill-cost")?.textContent?.includes("≈ $4.20") === true`), "the pill's cost does not read ≈ $4.20");
+      if (pass.phone) {
+        // the marker keeps the icon's room with nothing marked: the pill does not change width
+        const widths = await evaluate(`(() => {
+          const el = document.querySelector(".topbar .usage-pill");
+          const mark = el.querySelector(".usage-pill-mark");
+          const was = mark.className;
+          const beforeW = el.getBoundingClientRect().width;
+          mark.className = "usage-pill-mark is-empty";
+          const afterW = el.getBoundingClientRect().width;
+          mark.className = was;
+          return [beforeW, afterW];
+        })()`);
+        check(Math.abs(widths[0] - widths[1]) <= 0.5, `the pill shifts ${JSON.stringify(widths)} when its marker goes on a phone`);
+      }
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill opened no summary");
+      const heads = await evaluate(`[...document.querySelectorAll(${JSON.stringify(pop + " h4")})].map((h) => h.textContent.trim())`);
+      check(heads.length === 4, `the usage summary has ${heads.length} section headings, not its four`);
+      const want = ru ? ["Контекст — этот агент", "Лимиты плана —", "Бюджеты — эта папка", "Стоимость — оценка"] : ["Context — this agent", "Plan limits —", "Budgets — this folder", "Cost — an estimate"];
+      for (const words of want) check(heads.some((h) => h.includes(words)), `the usage summary has no heading ${JSON.stringify(words)}: ${JSON.stringify(heads)}`);
+      const text = await summaryText();
+      check(text.includes(ru ? "124k из 200k" : "124k of 200k") && text.includes("62 %"), "the context section does not say the tokens used of the window");
+      check(text.includes("Claude") && text.includes("86 %") && text.includes("Codex") && text.includes("31 %"), "the plan limits miss a window of the machine's agents");
+      check(/≈ \$4\.20/.test(text) && text.includes(ru ? "не счёт" : "not a bill"), "the summary does not state the estimate and that it is not a bill");
+      check(text.includes(ru ? "Эту папку не покрывает ни один бюджет." : "No budget covers this folder."), "a folder with no budget does not say so");
+      // a budget covering the folder: its spend, limit and percent stand in the summary, and the weekly window's 86 %
+      // still holds the marker against its 85 %
+      dressBudget = true;
+      await muteApp();
+      if (!(await until(async () => (await summaryText()).includes("85 %"), 10))) failed("a budget covering the folder did not reach the usage summary");
+      const withBudget = await summaryText();
+      check(withBudget.includes(ru ? "всё" : "everything") && withBudget.includes("$17.0") && withBudget.includes("$20.0"), `the budget row does not say its scope, spend and limit: ${withBudget.slice(0, 300)}`);
+      check((await pill())?.markText === markWords, "a smaller budget displaced the weekly limit's marker");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(pop)), 3))) failed("Escape does not close the usage summary");
+      if (!(await until(() => evaluate(`document.activeElement?.classList.contains("usage-pill") === true`), 3))) failed("Escape does not return the focus to the usage pill");
+      // a press outside closes it as well (the layer takes outside presses once it has settled)
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill did not reopen its summary");
+      await sleep(150);
+      const outside = pass.phone ? [pass.width - 4, Math.round(pass.height / 2)] : await centre(".pane-area");
+      if (outside) await press(outside);
+      if (!(await until(async () => !(await present(pop)), 3))) failed("a press outside does not close the usage summary");
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill did not open its summary again");
+    },
+    expect: [pop, ".usage-summary-foot .btn"],
+    close: async () => {
+      dressBudget = false;
+      if (await present(pop)) await key("Escape", "Escape");
+      await unmuteApp();
+      await closeAll();
+    },
+  });
+  // the summary's foot opens Settings on the Usage section
+  await screen("usage-summary-report", {
+    open: async () => {
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill opened no summary");
+      await tap(".usage-summary-foot .btn");
+      if (!(await until(() => present(".modal .usage-settings"), 6))) failed("Open the usage report did not open Settings on the Usage section");
+    },
+    expect: [".modal .usage-settings"],
+  });
+  // a pane whose agent has answered nothing yet: the pill is still there, reading —, while the machine's limits keep
+  // their own marker, and the summary says in words that the context and cost are not known yet
+  await screen("usage-summary-fresh", {
+    open: async () => {
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA2)}&lens=terminal` });
+      if (!(await until(() => present(".topbar .usage-pill"), 15))) throw new Error("the page came back without a usage pill on an agent pane");
+      const fresh = await evaluate(`(() => {
+        const el = document.querySelector(".topbar .usage-pill");
+        return { ctx: el.querySelector(".usage-pill-ctx")?.textContent ?? "", cost: !!el.querySelector(".usage-pill-cost"), mark: el.querySelector(".usage-pill-mark")?.className ?? "", markText: el.querySelector(".usage-pill-mark-text")?.textContent ?? "" };
+      })()`);
+      check(fresh.ctx === "—", `a pane with no usage yet reads ${JSON.stringify(fresh.ctx)}, not —`);
+      check(!fresh.cost, "a pane with no usage yet shows a cost");
+      check(/\bis-amber\b/.test(fresh.mark) && fresh.markText === markWords, `the machine's weekly limit lost its marker on a pane without usage: ${fresh.mark} ${fresh.markText}`);
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill without a context opened no summary");
+      const text = await summaryText();
+      check(text.includes(ru ? "Ещё не сообщено" : "Not reported yet") && text.includes(ru ? "Стоимости пока нет." : "No cost yet."), "the summary does not say in words that the context and cost are not known yet");
+      check(text.includes("Claude") && text.includes("86 %"), "the summary of a pane without usage lost the machine's plan limits");
+    },
+    expect: [pop, ".usage-summary-foot .btn"],
+    close: async () => {
+      if (await present(pop)) await key("Escape", "Escape");
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the fresh pane");
+    },
+  });
+}
+
+// activityScreens: the activity inbox groups by time or by agent (the per-device pref `activity.group`, By time at
+// first), the head marks everything shown read, a group marks itself, a family with no entries empties to Empty with
+// Show everything, the dialog keeps one height with its filters pinned — and a new alert while it stands open is one
+// toast and one row (REM-55)
+async function activityScreens() {
+  const ru = pass.lang === "ru";
+  const modal = ".activity-dialog";
+  const asking = Object.keys(DRESS).find((id) => DRESS[id].status === "input");
+  const at = (min) => iso(Date.now() - min * 60e3);
+  const entries = [
+    { id: FEED.id - 20, at: at(2), kind: "done", machine: "local", pane: paneA1, title: "app finished", body: "claude is done after 2m", unread: true },
+    { id: FEED.id - 19, at: at(5), kind: "input", machine: "local", pane: asking, title: "app needs you", body: "codex is waiting for an answer", unread: true, pending: "asking" },
+    { id: FEED.id - 18, at: at(8), kind: "done", machine: "local", pane: paneA1, title: "app finished again", unread: false },
+    { id: FEED.id - 17, at: at(9), kind: "budget", machine: "local", title: "Budget reached", body: "$21.00 of $20.00 this week", unread: true },
+    { id: FEED.id - 16, at: at(11), kind: "done", machine: "local", pane: "ghost-pane-1", title: "A closed pane finished", unread: true },
+    { id: FEED.id - 15, at: at(12), kind: "input", machine: "local", pane: asking, title: "app needs you", body: "codex asks another", unread: false, pending: "asking" },
+  ];
+
+  await screen("activity-empty", {
+    open: async () => {
+      FEED.entries = [];
+      await palette("activity");
+      if (!(await until(() => present(`${modal} .empty-state`), 6))) throw new Error("the empty activity inbox draws no Empty");
+      const title = await evaluate(`document.querySelector(${JSON.stringify(`${modal} .empty-state .empty-title`)})?.textContent ?? ""`);
+      check(title === (ru ? "Здесь пока пусто" : "Nothing here yet"), `the empty inbox's title reads ${JSON.stringify(title)}`);
+      check((await count(`${modal} .activity-row`)) === 0, "an empty inbox draws rows");
+    },
+    expect: [`${modal} .empty-state`],
+  });
+  await screen("activity-inbox", {
+    open: async () => {
+      FEED.entries = entries;
+      await palette("activity");
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === entries.length, 8))) throw new Error(`the activity inbox does not list its ${entries.length} entries`);
+      // by time at first: the days stand, the filters, the head's visible Mark all as read and the ⋯ menu
+      check((await count(`${modal} .activity-day`)) >= 1, "the activity inbox draws no day group");
+      check((await count(`${modal} .activity-chip`)) > 0, "the activity inbox draws no filter chips");
+      check((await count(`${modal} .activity-mark`)) === entries.length, "a row has no visible read/unread button");
+      const markAll = await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${modal} .modal-head-controls .btn`)})].some((b) => b.textContent.includes(${JSON.stringify(ru ? "Отметить всё прочитанным" : "Mark all as read")}) && !b.disabled)`);
+      check(markAll, "the head has no enabled Mark all as read button");
+      const dialogHeight = () => evaluate(`Math.round(document.querySelector(${JSON.stringify(modal)})?.getBoundingClientRect().height ?? 0)`);
+      const fixed = await dialogHeight();
+      check(Math.abs(fixed - Math.round(pass.height * 0.84)) <= 2, `the activity dialog's height is ${fixed} px, not the 84dvh it keeps`);
+      check(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(`${modal} .activity-filter`)})).position === "sticky"`), "the activity filters do not stay pinned while the list scrolls");
+      const inboxMenu = `${modal} .modal-head-controls .icon-btn[aria-label=${JSON.stringify(ru ? "Действия с входящими" : "Inbox actions")}]`;
+      await tap(inboxMenu);
+      if (!(await until(() => present("[role=menu]"), 4))) throw new Error("the inbox actions menu did not open");
+      const items = await evaluate(`[...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((i) => i.textContent.trim())`);
+      check(items.length === 1 && items[0].includes(ru ? "Очистить прочитанные…" : "Clear read…"), `the inbox actions menu lists ${JSON.stringify(items)}, not Clear read… alone`);
+      await key("Escape", "Escape");
+      await sleep(200);
+      // a family with no entries empties the list, kept at one height, and Show everything brings every row back
+      await tap(`${modal} .activity-chip[data-family="machines"]`);
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === 0 && (await present(`${modal} .empty-state.small`)), 5))) failed("a chip with no entries does not show the small Empty");
+      check((await dialogHeight()) === fixed, "filtering the activity inbox changed the dialog's height");
+      await tap(`${modal} .empty-state.small .btn`);
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === entries.length, 5))) failed("Show everything from the empty filter did not bring the rows back");
+      // by agent: one section per pane, what names no pane last, the closed pane not openable; the pref is kept
+      const grouping = `${modal} .activity-filter-tools .sel[aria-label^=${JSON.stringify(ru ? "Группировать события" : "Group the events")}]`;
+      await tap(grouping);
+      if (!(await until(() => present(".sel-pop .sel-opt"), 4))) throw new Error("the grouping Select did not open");
+      await evaluate(`[...document.querySelectorAll(".sel-pop .sel-opt")].find((o) => o.textContent.includes(${JSON.stringify(ru ? "По агенту" : "By agent")}))?.click()`);
+      if (!(await until(async () => (await count(`${modal} .activity-group`)) === 4, 5))) failed(`By agent draws ${await count(`${modal} .activity-group`)} groups, not its four`);
+      check((await count(`${modal} .activity-row`)) === entries.length, "By agent loses or doubles rows");
+      check((await evaluate(`localStorage.getItem("remuda.activity.group")`)) === '"agent"', "the grouping choice is not kept per device");
+      const heads = await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${modal} .activity-group-open`)})].map((b) => ({ text: b.textContent.trim(), disabled: b.disabled }))`);
+      check(heads.length === 4 && heads[heads.length - 1].text.includes(ru ? "Не привязано к агенту" : "Not tied to an agent"), `the last agent group is not the one naming no pane: ${JSON.stringify(heads)}`);
+      check(heads.some((h) => h.text.includes(ru ? "Закрытая панель" : "Closed pane") && h.disabled), `a group of a gone pane is not named and disabled as a closed pane: ${JSON.stringify(heads)}`);
+      check(heads.filter((h) => !h.disabled).length === 2, `the two live panes do not both open: ${JSON.stringify(heads)}`);
+      // Mark read on a group marks its entries and drops its unread count
+      const badgesBefore = await count(`${modal} .activity-group-head .badge`);
+      const marksBefore = await count(`${modal} .activity-group-mark`);
+      await tap(`${modal} .activity-group-mark`);
+      if (!(await until(async () => (await count(`${modal} .activity-group-mark`)) === marksBefore - 1, 4))) failed("a group's Mark read did not clear its unread entries");
+      check((await count(`${modal} .activity-group-head .badge`)) === badgesBefore - 1, "a group's unread badge stayed after Mark read");
+      // a new alert while the inbox stands open: one toast and one row, nothing delivered twice
+      FEED.id += 1;
+      FEED.rev += 1;
+      FEED.entries = [...entries, { id: FEED.id, at: iso(Date.now()), kind: "input", machine: "local", pane: asking, title: "app needs you", body: "codex is waiting for an answer", unread: true, pending: "asking" }];
+      await muteApp();
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === entries.length + 1, 10))) failed("one new alert while the inbox is open did not add exactly one row");
+      const toastWith = `[...document.querySelectorAll('.toast')].find((t) => t.textContent.includes("app needs you"))`;
+      if (!(await until(() => evaluate(`!!${toastWith}`), 10))) failed("a new alert while the inbox is open showed no toast");
+      check((await evaluate(`[...document.querySelectorAll('.toast')].filter((t) => t.textContent.includes("app needs you")).length`)) === 1, "a new alert put more than one toast on the page");
+      check((await count(`${modal} .activity-row`)) === entries.length + 1, "the new alert is listed more than once");
+      await evaluate(`${toastWith}?.querySelector('.icon-btn')?.click()`);
+      // the grouping survives a reload: the panel opens again on By agent with its sections
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the page did not come back for the grouping reload");
+      await palette("activity");
+      if (!(await until(async () => (await count(`${modal} .activity-group`)) >= 1, 6))) failed("after a reload the activity panel did not open on By agent, the grouping it kept");
+      check((await evaluate(`localStorage.getItem("remuda.activity.group")`)) === '"agent"', "the grouping pref did not survive the reload");
+    },
+    expect: [`${modal} .activity-group-head`],
+    close: async () => {
+      FEED.entries = [];
+      await setPref("activity.group", "time");
+      await unmuteApp();
+      await closeAll();
+    },
+  });
+}
+
 const sidebarOpen = async () => {
   if (pass.phone && !(await present(".sidebar.open"))) {
     await tap(".burger");
@@ -1682,15 +1939,56 @@ const tapUntil = async (selector, opened) => {
   await tap(selector);
   await until(() => present(opened), 3);
 };
-// settingsSection picks a section of the open Settings in its list: a column at a desk, a row of chips on a phone
+// settingsSection picks a section of the open Settings: a column at a desk; on a phone back to the index first, then
+// the section takes the screen
 const settingsSection = async (id) => {
   const tab = `.settings-nav [data-section="${id}"]`;
+  if (await present(".settings-back")) {
+    await tap(".settings-back");
+    if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) failed("Back does not show the settings index");
+  }
   await tap(tab);
-  if (!(await until(() => present(`${tab}[aria-selected="true"]`), 3))) failed(`Settings does not open its ${id} section`);
+  if (!(await until(() => evaluate(`!!document.querySelector(${JSON.stringify(`${tab}[aria-selected="true"]`)})`), 3))) failed(`Settings does not open its ${id} section`);
+  if (pass.phone && !(await until(() => present('.settings-body[data-view="section"]'), 3))) failed(`Settings does not show the ${id} section on a phone`);
 };
 // setPref writes a pref the way another tab of the page would, so every hook of it reads it again at once
 const setPref = (key, value) =>
   evaluate(`(() => { localStorage.setItem(${JSON.stringify(`remuda.${key}`)}, ${JSON.stringify(JSON.stringify(value))}); dispatchEvent(new StorageEvent("storage", { key: ${JSON.stringify(`remuda.${key}`)} })); })()`);
+// installInputRecorder watches for anything that would type into an agent or a terminal while a screen navigates the
+// queue: a non-GET request to a route that types or answers, or a terminal input frame; restoreInputRecorder puts
+// fetch and WebSocket.send back and hands back what it saw
+const installInputRecorder = () =>
+  evaluate(`(() => {
+    window.__input = [];
+    window.__origFetch = window.fetch;
+    window.__origSend = WebSocket.prototype.send;
+    const watched = ["/api/submit", "/api/keys", "/api/question/answer", "/api/queue/", "/api/term/input"];
+    window.fetch = function (...args) {
+      const url = String(args[0]?.url ?? args[0] ?? "");
+      const method = String(args[1]?.method ?? "GET").toUpperCase();
+      if (method !== "GET" && watched.some((p) => url.includes(p))) window.__input.push(method + " " + url);
+      return window.__origFetch.apply(this, args);
+    };
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === "string") {
+        try {
+          if (JSON.parse(data)?.type === "input") window.__input.push("ws input");
+        } catch {}
+      }
+      return window.__origSend.apply(this, arguments);
+    };
+    return true;
+  })()`);
+const restoreInputRecorder = () =>
+  evaluate(`(() => {
+    const sent = window.__input ?? [];
+    if (window.__origFetch) window.fetch = window.__origFetch;
+    if (window.__origSend) WebSocket.prototype.send = window.__origSend;
+    delete window.__origFetch;
+    delete window.__origSend;
+    delete window.__input;
+    return sent;
+  })()`);
 const folderHead = (name) => `[...document.querySelectorAll('.ws-folder-head')].find((h) => h.querySelector('.ws-folder-name')?.textContent === ${JSON.stringify(name)})`;
 const firstCardOf = (folder) => `${folderHead(folder)}?.parentElement.querySelector('.ws-item')`;
 const mark = async (expression, attr) => {
@@ -2756,7 +3054,7 @@ async function filesScreens() {
         await palette("lens:chat");
         if (!(await present(".footprint"))) await tap(".files-toggle");
         if (!(await until(() => present(`${RAIL} .footprint-tabs`), 5))) throw new Error("the files rail did not open for its tree");
-        await tap(`${RAIL} .footprint-tabs button:last-child`);
+        await tap(`${RAIL} .footprint-tabs [data-tab="project"]`);
         if (!(await until(() => evaluate(`!!(${treeRow("src")})`), 10))) throw new Error("the Project tab lists no src folder");
         check(await evaluate(`!!${treeRow("src")}?.querySelector('.tree-dot.on')`), "src, holding changes, wears no dot");
         check(await evaluate(`!!${treeRow("old.txt")}?.classList.contains('is-gone')`), "the deleted old.txt is not listed as gone");
@@ -2823,7 +3121,7 @@ async function filesScreens() {
       await key("Escape", "Escape");
       if (!(await until(async () => !(await present(".fv")), 3))) failed("Esc did not close the file viewer");
       if (!pass.phone) {
-        await tap(`${RAIL} .footprint-tabs button:first-child`);
+        await tap(`${RAIL} .footprint-tabs [data-tab="agent"]`);
         if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
         if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after its screens");
       }
@@ -2947,10 +3245,56 @@ async function previewFlow() {
 // fakeLists answers the New worktree dialog's open issues and pull requests, which gh would read on the machine: two
 // issues, one a pull request works on, and that pull request
 async function fakeLists({ requestId }) {
-  const body = {
-    issues: [{ number: 198, title: "Saved carts for signed-in shoppers" }, { number: 203, title: "Checkout redesign" }],
-    prs: [{ number: 212, title: "Add saved carts", head: "cart-saver", closes: [198] }],
-  };
+  const body = listsEmpty
+    ? { issues: [], prs: [] }
+    : {
+        issues: [{ number: 198, title: "Saved carts for signed-in shoppers" }, { number: 203, title: "Checkout redesign" }],
+        prs: [{ number: 212, title: "Add saved carts", head: "cart-saver", closes: [198] }],
+      };
+  await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+}
+
+// fakeSchedules answers GET /api/schedules with two fixtures while dressSchedules is on; every other schedules call
+// and any request with the flag off goes on to the server
+async function fakeSchedules({ requestId, request }) {
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {}
+  if (!dressSchedules || request.method !== "GET" || path !== "/api/schedules") {
+    await send("Fetch.continueRequest", { requestId });
+    return;
+  }
+  const body = [
+    {
+      id: "e2e-sched-1",
+      kind: "prompt",
+      machine: "local",
+      dir: appDir,
+      label: "Morning check",
+      cron: "0 9 * * *",
+      prompt: "look around",
+      enabled: true,
+      next: iso(now + 2 * 3600e3),
+      last_run: iso(now - 3 * 3600e3),
+      last_ok: true,
+      last_result: "sent to app",
+    },
+    {
+      id: "e2e-sched-2",
+      kind: "agent",
+      machine: "local",
+      dir: appDir,
+      label: "Nightly tidy",
+      cron: "0 3 * * *",
+      prompt: "tidy",
+      agent: "claude",
+      enabled: false,
+      last_run: iso(now - 3600e3),
+      last_ok: false,
+      last_result: "exit 1",
+    },
+  ];
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
@@ -2963,6 +3307,10 @@ async function dressSource({ requestId, responseStatusCode }) {
   }
   const answer = JSON.parse(reply.result.base64Encoded ? Buffer.from(reply.result.body, "base64").toString("utf8") : reply.result.body);
   answer.source.github = "example/app";
+  if (dressSetupAsk) {
+    answer.setup = true;
+    answer.settings = { ...(answer.settings ?? {}), setup: "echo e2e-setup", setup_when: "ask" };
+  }
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
 }
 
@@ -2974,14 +3322,20 @@ async function worktreeScreens() {
     await palette("worktree");
     if (!(await until(() => present(".new-worktree .nw-details"), 6))) throw new Error("the New worktree dialog did not open");
   };
+  const createInView = () => evaluate(`(() => { const r = document.querySelector(".new-worktree .nw-create")?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; })()`);
   await screen("worktree-new", {
     open: async () => {
       await openDialog();
       await tab("new");
       if (!(await until(() => evaluate(`(() => { const note = document.querySelector('.new-worktree .nw-note'); return !!note && !note.classList.contains('is-error') && /\\/app\\/worktree-/.test(note.textContent); })()`), 8))) failed("the New tab's note does not say where the new branch's worktree goes");
       check(await present(".new-worktree .nw-base:not(.is-vacant) .sel"), "a new branch offers no base to start from");
+      check(await present(".new-worktree .nw-confirm .start-summary"), "the confirmation bar has no summary");
+      await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 0 })`);
+      if (!(await until(createInView, 2))) failed("Create is out of view at the top of the dialog");
+      await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 1e6 })`);
+      if (!(await until(createInView, 2))) failed("Create is out of view at the bottom of the dialog");
     },
-    expect: [".new-worktree .nw-details .nw-note"],
+    expect: [".new-worktree .nw-details .nw-note", ".new-worktree .nw-confirm .start-summary"],
   });
   await screen("worktree-branch", {
     open: async () => {
@@ -2991,8 +3345,10 @@ async function worktreeScreens() {
       await tap('.new-worktree .nw-row[data-tag="Open"]');
       if (!(await until(() => evaluate(`/feature-x/.test(document.querySelector('.new-worktree .nw-note')?.textContent ?? "")`), 4))) failed("the note does not say the branch is checked out at feature-x already");
       check(await evaluate(`!!document.querySelector(".new-worktree .nw-base.is-vacant")`), "the base shows for a branch that is opened, not made"); // kept in its room unseen, so present() would not see it
+      if (!(await until(() => evaluate(`/feature-x/.test(document.querySelector('.new-worktree .start-summary-row[data-key="folder"] dd')?.textContent ?? "")`), 4))) failed("the summary's Folder row does not name feature-x");
+      check(await evaluate(`!document.querySelector(".new-worktree .nw-setup") && !document.querySelector(".new-worktree .start-summary-effects li")`), "an open checkout's summary shows a setup row or effect");
     },
-    expect: [".new-worktree .nw-row"],
+    expect: [".new-worktree .nw-row", ".new-worktree .start-summary-row[data-key=\"folder\"]"],
   });
   await screen("worktree-issue", {
     open: async () => {
@@ -3011,6 +3367,86 @@ async function worktreeScreens() {
       if (!(await until(() => present('.new-worktree .nw-row[data-tag="PR"]'), 8))) throw new Error("the PR tab lists no pull request");
     },
     expect: [".new-worktree .nw-row"],
+  });
+  await screen("worktree-options", {
+    open: async () => {
+      await openDialog();
+      await tab("new");
+      const toggle = ".new-worktree .start-options-toggle";
+      if (!(await until(() => present(toggle), 4))) throw new Error("the Options toggle is not in the dialog");
+      if (!(await present(".new-worktree .start-options-fold input"))) {
+        await tap(toggle);
+        if (!(await until(() => present(".new-worktree .start-options-fold input"), 4))) failed("the Options fold did not open");
+      }
+      await evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.focus()`);
+      await send("Input.insertText", { text: "e2e-name" });
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.value === "e2e-name"`), 4))) failed("the workspace name field did not take e2e-name");
+      await tap(toggle);
+      if (!(await until(() => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(toggle)}); return !!el && el.getAttribute("aria-expanded") === "false" && el.textContent.includes("·"); })()`), 4))) failed("the folded Options line does not name what is set");
+      await tap(toggle);
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.value === "e2e-name"`), 4))) failed("the workspace name was lost across folding");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".new-worktree .start-summary-effects li")].some((li) => li.textContent.includes("e2e-name"))`), 4))) failed("the summary's effects do not mention e2e-name");
+    },
+    expect: [".new-worktree .start-summary", ".new-worktree .start-options-fold"],
+  });
+  await screen("worktree-invalid", {
+    open: async () => {
+      await openDialog();
+      await tab("new");
+      await evaluate(`(() => { const i = document.querySelector(".new-worktree .nw-details input.mono"); if (!i) return false; i.focus(); i.select(); return true; })()`);
+      await send("Input.insertText", { text: "bad..name" });
+      if (!(await until(() => present(".new-worktree .nw-note.is-error"), 4))) failed("an invalid branch shows no error under the branch");
+      check(await evaluate(`document.querySelector(".new-worktree .nw-create")?.disabled === true`), "Create is enabled with an invalid branch");
+      check(await evaluate(`!document.querySelector(".new-worktree .start-summary")`), "the summary shows with an invalid branch");
+    },
+    expect: [".new-worktree .nw-note.is-error", ".new-worktree .nw-create"],
+  });
+  await screen("worktree-filtered", {
+    open: async () => {
+      await openDialog();
+      await tab("branch");
+      if (!(await until(() => present(".new-worktree .nw-row"), 8))) failed("the Branch tab lists no rows");
+      await evaluate(`document.querySelector(".new-worktree .nw-search input")?.focus()`);
+      await send("Input.insertText", { text: "zzz-no-such" });
+      if (!(await until(() => present(".new-worktree .nw-empty .linkish"), 4))) failed("a search that hides every row offers no Clear the search");
+    },
+    expect: [".new-worktree .nw-empty .linkish"],
+    close: async () => {
+      await tap(".new-worktree .nw-empty .linkish");
+      if (!(await until(() => present(".new-worktree .nw-row"), 4))) failed("Clear the search did not bring the rows back");
+      await closeAll();
+    },
+  });
+  await screen("worktree-empty-prs", {
+    open: async () => {
+      listsEmpty = true;
+      await openDialog();
+      await tab("pr");
+      if (!(await until(() => present(".new-worktree .nw-empty .linkish"), 8))) failed("an empty PR tab offers no Start a new branch instead");
+    },
+    expect: [".new-worktree .nw-empty .linkish"],
+    close: async () => {
+      await tap(".new-worktree .nw-empty .linkish");
+      if (!(await until(() => evaluate(`document.querySelector('.new-worktree .nw-tabs [data-mode="new"]')?.getAttribute("aria-selected") === "true"`), 4))) failed("Start a new branch instead did not switch to New");
+      await closeAll();
+      listsEmpty = false;
+    },
+  });
+  await screen("worktree-setup-ask", {
+    open: async () => {
+      dressSetupAsk = true;
+      await openDialog();
+      await tab("new");
+      if (!(await until(() => present(".new-worktree .nw-setup"), 8))) failed("the setup row did not show for a project that asks");
+      await tap(".new-worktree .nw-create");
+      if (!(await until(() => present(".new-worktree .nw-setup .nw-note.is-error"), 4))) failed("Create with no setup choice shows no error under the setup row");
+      check(await present(".new-worktree"), "the dialog closed after a refused setup choice");
+    },
+    expect: [".new-worktree .nw-setup .nw-note.is-error"],
+    close: async () => {
+      dressSetupAsk = false;
+      await closeAll();
+    },
   });
   await screen("worktree-project-settings", {
     open: async () => {
@@ -3056,6 +3492,22 @@ async function creatingScreens() {
     expect: [".ws-item.is-creating", ".ws-item.is-failed .linkish"],
     close: async () => {
       dressCreating = false;
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
+    },
+  });
+  await screen("sidebar-bare-machine", {
+    open: async () => {
+      dressBareMachine = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
+      await sidebarOpen();
+      if (!(await until(() => present(".machine .empty-state.small .btn"), 8))) failed("a connected machine with no workspaces offers no New workspace… button");
+    },
+    expect: [".machine .empty-state.small .btn"],
+    close: async () => {
+      dressBareMachine = false;
       await closeAll();
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
@@ -3184,6 +3636,12 @@ async function worktreeFlow() {
 // ---- the Git lens on the repository's real history ----
 
 const GIT = ".lens-pane:not([hidden]) .git-lens";
+// the fixture's long branch and tag, put on HEAD for the label and long-history screens and taken away after
+const LONG_BRANCH = "e2e/phone-labels-with-a-rather-long-name";
+const LONG_TAG = "v0.2.0-release-candidate-1";
+
+// gitRowOf is an expression for the graph's row drawing the commit whose subject is subject
+const gitRowOf = (subject) => `[...document.querySelectorAll('${GIT} .git-row[data-index]')].find((r) => r.querySelector(".git-subject")?.textContent === ${JSON.stringify(subject)})`;
 
 // menuOn opens the Git lens's menu for what is under a selector: a right-click at a desk, a tap on a label on a phone
 async function menuOn(selector) {
@@ -3198,21 +3656,125 @@ async function menuOn(selector) {
   if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error(`no menu opened on ${selector}`);
 }
 
+// closeGitDetails closes the picked commit's details with its × whenever one is picked, so the next screen starts with no row selected
+async function closeGitDetails() {
+  if (!(await evaluate(`!!document.querySelector('${GIT} .git-row.on')`))) return;
+  await tap(`${GIT} .git-details-head .icon-btn`);
+  if (!(await until(async () => !(await present(`${GIT} .git-details`)), 3))) throw new Error("the commit's × did not close its details");
+}
+
+// laneCheck holds every row on screen to the graph's geometry: 24 px high, its lanes SVG at its top and as tall, every
+// row's graph column in the same place and of the same width
+async function laneCheck() {
+  const problem = await evaluate(`(() => {
+    const box = document.querySelector('${GIT} .git-rows');
+    if (!box) return "no .git-rows";
+    const b = box.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('${GIT} .git-row[data-index]')].filter((r) => { const x = r.getBoundingClientRect(); return x.height > 0 && x.bottom > b.top && x.top < b.bottom; });
+    if (!rows.length) return "no rows in view";
+    let left = null;
+    let width = 0;
+    for (const r of rows) {
+      const x = r.getBoundingClientRect();
+      const at = r.dataset.index;
+      if (Math.round(x.height) !== 24) return "row " + at + " is " + x.height.toFixed(1) + " px high";
+      const svg = r.querySelector(".git-lanes")?.getBoundingClientRect();
+      if (!svg) return "row " + at + " draws no lanes";
+      if (Math.abs(svg.top - x.top) > 0.5 || Math.round(svg.height) !== 24) return "row " + at + "'s lanes stand at " + (svg.top - x.top).toFixed(1) + " px, " + svg.height.toFixed(1) + " px high";
+      const g = r.querySelector(".git-graph")?.getBoundingClientRect();
+      if (!g) return "row " + at + " has no graph cell";
+      if (left === null) { left = g.left; width = g.width; }
+      else if (Math.abs(g.left - left) > 0.5 || Math.abs(g.width - width) > 0.5) return "row " + at + "'s graph column is " + g.width.toFixed(1) + " px at " + g.left.toFixed(1) + ", not " + width.toFixed(1) + " at " + left.toFixed(1);
+    }
+    return "";
+  })()`);
+  if (problem) failed(problem);
+}
+
+// subjectRoom holds every row's labels to at most half the description, so the subject keeps the rest of it
+async function subjectRoom() {
+  const problem = await evaluate(`(() => {
+    const box = document.querySelector('${GIT} .git-rows');
+    if (!box) return "no .git-rows";
+    const b = box.getBoundingClientRect();
+    for (const r of document.querySelectorAll('${GIT} .git-row[data-index]')) {
+      const x = r.getBoundingClientRect();
+      if (!(x.height > 0 && x.bottom > b.top && x.top < b.bottom)) continue;
+      const refs = r.querySelector(".git-refs");
+      const desc = r.querySelector(".git-desc");
+      const subject = r.querySelector(".git-subject");
+      if (!refs || !desc || !subject) continue;
+      const at = r.dataset.index;
+      const refsW = refs.getBoundingClientRect().width;
+      if (refsW > desc.clientWidth / 2 + 1) return "row " + at + "'s labels take " + refsW.toFixed(1) + " px of " + desc.clientWidth + " px";
+      const room = Math.min(subject.scrollWidth, desc.clientWidth / 2 - 8);
+      if (subject.clientWidth < room) return "row " + at + "'s subject has " + subject.clientWidth + " px, not " + room.toFixed(1);
+    }
+    return "";
+  })()`);
+  if (problem) failed(problem);
+}
+
+// gitRefsFixture puts on the fixture repository an orphan branch of 320 commits older than its own, and on HEAD a
+// remote, a long branch and a tag: one commit with local, remote and tag labels and a history past one page; all of
+// it goes with gitRefsCleanup, so the rest of the suite sees the fixture as it was
+function gitRefsFixture() {
+  gitRefsCleanup(); // an earlier pass that failed
+  let stream = "";
+  for (let i = 1; i <= 320; i++) {
+    const message = `history step ${i}`;
+    stream += `commit refs/heads/e2e-history\nmark :${i}\ncommitter e2e <e2e@remuda.invalid> ${1577836800 + i * 3600} +0000\ndata ${message.length}\n${message}\n${i > 1 ? `from :${i - 1}\n` : ""}\n`;
+  }
+  execFileSync("git", ["fast-import", "--quiet"], { cwd: appDir, input: stream, env: gitEnv });
+  git(appDir, "update-ref", "refs/remotes/origin/feature-x", "HEAD"); // rides on feature-x
+  git(appDir, "update-ref", `refs/heads/${LONG_BRANCH}`, "HEAD");
+  git(appDir, "tag", LONG_TAG, "HEAD");
+}
+
+function gitRefsCleanup() {
+  git(appDir, "update-ref", "-d", "refs/heads/e2e-history");
+  git(appDir, "update-ref", "-d", "refs/remotes/origin/feature-x");
+  git(appDir, "update-ref", "-d", `refs/heads/${LONG_BRANCH}`);
+  try {
+    git(appDir, "tag", "-d", LONG_TAG);
+  } catch {
+    // no tag was there
+  }
+}
+
 // gitScreens draws the Git lens on every pass: the graph with its uncommitted row, labels and HEAD, a commit's details,
-// a file's diff with its words marked, a branch's menu and its delete asked and cancelled — nothing is written
+// a file's diff with its words marked, a branch's menu and its delete asked and cancelled, then a commit carrying
+// local, remote and tag labels and a history past one page — nothing is written through the page
 async function gitScreens() {
   await onAgents();
   const branchesBefore = git(appDir, "branch", "--format=%(refname:short)").toString();
+  const HEAD_ROW = gitRowOf("docs: name the app");
+  const INIT_ROW = gitRowOf("init");
+  // the labels of a row and its "+N" count: on a phone one label shows; a wide lens shows every label
+  const labelsOfRow = async (row) =>
+    evaluate(`(() => { const r = ${row}; if (!r) return null; const labels = [...r.querySelectorAll(".git-label")]; const shown = labels.filter((l) => l.getBoundingClientRect().width > 0 && getComputedStyle(l).display !== "none"); const more = r.querySelector(".git-refs-more"); return { total: labels.length, shown: shown.map((l) => l.className), more: more && more.getBoundingClientRect().width > 0 && getComputedStyle(more).display !== "none" ? more.textContent : "" }; })()`);
   await screen("git-lens", {
     open: async () => {
       await palette("lens:git");
       if (!(await until(async () => (await count(`${GIT} .git-row[data-index]`)) === 3, 10))) failed(`the graph draws ${await count(`${GIT} .git-row[data-index]`)} rows, not the uncommitted one and two commits`);
       check(await present(`${GIT} .git-row.is-uncommitted`), "no Uncommitted changes row over HEAD");
       check(await present(`${GIT} .git-row.is-head .git-label.is-current`), "HEAD's row does not carry the checked-out branch, filled");
-      check(await present(`${GIT} .git-label.is-tag`), "the tag v0.1.0 has no label");
       check(await present(`${GIT} .git-head .git-sync`), "the head offers no fetch, pull or push");
       check(/main/.test(await evaluate(`document.querySelector('${GIT} .git-where')?.textContent ?? ""`)), "the head's chip does not say main");
       check(await evaluate(`[...document.querySelectorAll('${GIT} .git-row[data-index]')].every((r) => Math.round(r.getBoundingClientRect().height) === 24)`), "a row of the graph is not 24 px high");
+      laneCheck();
+      subjectRoom();
+      if (pass.phone) {
+        // init carries origin/main and the tag v0.1.0: a phone shows the first label and counts the tag beside it
+        const init = await labelsOfRow(INIT_ROW);
+        check(!!init, "no init row on the graph");
+        check(init?.shown.length === 1, `init's row shows ${init?.shown.length} labels, not one on a phone`);
+        check(init?.more === "+1", `init's "+N" count reads ${JSON.stringify(init?.more)}, not "+1"`);
+        check((await count(`${GIT} .git-label.is-tag`)) === 1, "the tag v0.1.0 is not on the graph at all");
+      } else {
+        check(await present(`${GIT} .git-label.is-tag`), "the tag v0.1.0 has no visible label");
+        check(!(await present(`${GIT} .badge.git-refs-more`)), 'a wide lens shows a "+N" count of labels');
+      }
       // a phone widens its page to what overflows it, so the page's own width says whether the four lenses fit
       check(await evaluate(`innerWidth === ${pass.width} && document.querySelector('.lens-switch').getBoundingClientRect().right <= innerWidth + 1`), "the four lenses run past the screen");
     },
@@ -3221,7 +3783,7 @@ async function gitScreens() {
   });
   await screen("git-details", {
     open: async () => {
-      await tap(await mark(`[...document.querySelectorAll('${GIT} .git-row[data-index]')].find((r) => r.textContent.includes("docs: name the app"))?.querySelector('.git-subject')`, "git-commit"));
+      await tap(await mark(`${HEAD_ROW}?.querySelector('.git-subject')`, "git-commit"));
       if (!(await until(() => present(`${GIT} .git-details .git-file`), 6))) throw new Error("the commit's files did not come");
       check(/README\.md/.test(await evaluate(`document.querySelector('${GIT} .git-files')?.textContent ?? ""`)), "the commit's files do not name README.md");
     },
@@ -3243,7 +3805,15 @@ async function gitScreens() {
   });
   await screen("git-branch-menu", {
     open: async () => {
-      await menuOn(`${GIT} .git-label-part[data-ref-name="feature-x"]`);
+      if (pass.phone) {
+        // the row hides feature-x on a phone: its menu opens from the refs of the commit's details
+        if (!(await evaluate(`!!document.querySelector('${GIT} .git-row.is-head.on')`))) {
+          await tap(await mark(`${HEAD_ROW}?.querySelector('.git-subject')`, "git-commit"));
+          if (!(await until(() => present(`${GIT} .git-meta-refs`), 4))) throw new Error("the commit's refs did not come");
+        }
+        await tap(await mark(`document.querySelector('${GIT} .git-meta-ref[data-ref-name="feature-x"]')`, "git-ref"));
+        if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("no menu opened on the branch from the details");
+      } else await menuOn(`${GIT} .git-label-part[data-ref-name="feature-x"]`);
       const rows = await evaluate(`[...document.querySelectorAll('.menu .menu-item')].map((i) => i.textContent)`);
       check(rows.length >= 5, `the branch's menu has ${rows.length} rows`);
       check(!rows.some((r) => /push|pull|fetch/i.test(r)), "the branch's menu offers what reaches a remote");
@@ -3265,6 +3835,128 @@ async function gitScreens() {
       check(git(appDir, "branch", "--format=%(refname:short)").toString() === branchesBefore, "a cancelled delete changed the branches");
     },
   });
+  // HEAD now carries a local branch, a remote on it and a tag, and the history runs past one 300-commit page
+  gitRefsFixture();
+  await screen("git-labels", {
+    open: async () => {
+      await closeGitDetails();
+      const settled = await until(async () => (await count(`${GIT} .git-row[data-index]`)) > 300 && (await evaluate(`(${HEAD_ROW})?.querySelectorAll(".git-label").length === 4`)), 15);
+      if (!settled) throw new Error(`the graph holds ${await count(`${GIT} .git-row[data-index]`)} rows and ${await evaluate(`(${HEAD_ROW})?.querySelectorAll(".git-label").length ?? 0`)} labels on HEAD, not past one page with four`);
+      laneCheck();
+      subjectRoom();
+      const head = await labelsOfRow(HEAD_ROW);
+      check(head?.total === 4, `HEAD's row holds ${head?.total} labels, not four`);
+      if (pass.phone) {
+        check(head?.shown.length === 1 && /is-current/.test(head?.shown[0] ?? ""), `HEAD's row shows ${JSON.stringify(head?.shown)} on a phone, not the checked-out branch alone`);
+        check(head?.more === "+3", `HEAD's "+N" count reads ${JSON.stringify(head?.more)}, not "+3"`);
+      } else {
+        check(head?.shown.length === 4, `HEAD's row shows ${head?.shown.length} of its labels on a wide lens`);
+        check(head?.more === "", 'a wide lens shows a "+N" count of labels');
+      }
+    },
+    expect: [`${GIT} .git-head`, `${GIT} .git-lanes`],
+    close: async () => {},
+  });
+  await screen("git-refs-details", {
+    open: async () => {
+      if (!(await evaluate(`!!document.querySelector('${GIT} .git-row.is-head.on')`))) await tap(await mark(`${HEAD_ROW}?.querySelector('.git-subject')`, "git-commit"));
+      if (!(await until(() => present(`${GIT} .git-meta-refs`), 4))) throw new Error("the commit's refs did not come");
+      const detail = await evaluate(`(() => {
+        const row = document.querySelector('${GIT} .git-row.is-head');
+        const hash = document.querySelector('${GIT} .git-meta-hash');
+        return {
+          names: [...document.querySelectorAll('${GIT} .git-meta-refs .git-meta-ref')].map((r) => r.textContent.trim()),
+          selected: row?.classList.contains("on") && row?.getAttribute("aria-selected") === "true",
+          edge: getComputedStyle(row).boxShadow,
+          hash: hash?.textContent ?? "",
+          hashFits: !!hash && hash.scrollWidth <= hash.clientWidth + 1,
+        };
+      })()`);
+      for (const name of ["main", "feature-x", "origin/feature-x", LONG_BRANCH, LONG_TAG]) check(detail.names.includes(name), `the commit's refs do not name ${name} whole: ${JSON.stringify(detail.names)}`);
+      check(detail.selected, "the row of the commit whose details are open is not marked selected");
+      check(/3px/.test(detail.edge), `the selected row's edge is ${detail.edge}, not 3 px of the accent's ink`);
+      check(detail.hash.length === 40 && detail.hashFits, `the commit's hash (${detail.hash.length} characters) does not fit its cell`);
+      await tap(await mark(`document.querySelector('${GIT} .git-meta-ref[data-ref-name="${LONG_TAG}"]')`, "git-ref"));
+      if (!(await until(() => present(".menu .menu-item.danger"), 4))) throw new Error("no menu opened on the tag from the details");
+    },
+    expect: [".menu .menu-item.danger", `${GIT} .git-meta-refs`],
+    close: async () => {
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 3))) throw new Error("Esc did not close the tag's menu");
+      await closeGitDetails();
+      check(!(await present(`${GIT} .git-row.on`)), "closing the commit's details left a row selected");
+    },
+  });
+  await screen("git-long-history", {
+    open: async () => {
+      await closeGitDetails();
+      const scrolled = await evaluate(`(() => { const box = document.querySelector('${GIT} .git-rows'); if (!box) return null; box.scrollTop = box.scrollHeight; const out = { total: box.scrollHeight, shown: box.clientHeight, top: box.scrollTop }; if (!out.top) return null; return out; })()`);
+      check(!!scrolled && scrolled.total > scrolled.shown + 24, `the history does not scroll inside its box: ${JSON.stringify(scrolled)}`);
+      if (!(await until(() => present(`${GIT} .git-more button`), 4))) throw new Error("Load more is not at the end of the history");
+      laneCheck();
+      await tap(`${GIT} .git-more button`);
+      if (!(await until(async () => (await count(`${GIT} .git-row[data-index]`)) > 301, 6))) throw new Error(`Load 300 more left ${await count(`${GIT} .git-row[data-index]`)} rows, not past 301`);
+      laneCheck();
+      // the history has 322 commits: the second page was the last, so no button stands at its end any more
+      check(!(await present(`${GIT} .git-more`)), "Load 300 more left its button on a history now fully read");
+    },
+    expect: [`${GIT} .git-rows`, `${GIT} .git-lanes`],
+    close: async () => {},
+  });
+  if (!pass.phone)
+    await screen("git-keys", {
+      open: async () => {
+        await closeGitDetails();
+        await evaluate(`(() => { const box = document.querySelector('${GIT} .git-rows'); if (box) box.scrollTop = 0; })()`);
+        const stops = await evaluate(`[...document.querySelectorAll('${GIT} .git-row[tabindex="0"]')].map((r) => r.dataset.index)`);
+        check(stops.length === 1 && stops[0] === "1", `the grid's Tab stop is on rows ${JSON.stringify(stops)}, not the first commit (1)`);
+        const onRow = `document.querySelector('${GIT} .git-row.on')?.dataset.index ?? ""`;
+        const focusedRow = `document.activeElement?.dataset?.index ?? ""`;
+        await evaluate(`document.querySelector('${GIT} .git-row[tabindex="0"]')?.focus()`);
+        await key("ArrowDown", "ArrowDown");
+        if (!(await until(async () => (await evaluate(focusedRow)) === "2", 3))) return failed(`↓ from the first commit focuses ${JSON.stringify(await evaluate(`document.activeElement?.className ?? ""`))}, not row 2`);
+        if (!(await until(() => present(`${GIT} .git-meta-hash`), 3))) return failed("↓ did not open the commit's details");
+        const down = await evaluate(`(() => {
+          const r = document.querySelector('${GIT} .git-row.on');
+          const el = document.activeElement;
+          if (!r) return null;
+          return {
+            index: r.dataset.index,
+            selected: r.getAttribute("aria-selected"),
+            focus: r === el,
+            ring: !!el && el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none",
+            hash: r.querySelector(".git-hash")?.textContent ?? "",
+            meta: document.querySelector('${GIT} .git-meta-hash')?.textContent ?? "",
+          };
+        })()`);
+        check(down?.index === "2", `↓ selected row ${down?.index}, not 2`);
+        check(down?.selected === "true", "the selected row does not say aria-selected=true");
+        check(down?.focus === true, "the focus did not follow ↓ to the selected row");
+        check(down?.ring === true, "the row in focus draws no focus ring");
+        check(down?.hash !== "" && down?.meta.startsWith(down?.hash), `the details show ${down?.meta}, not the commit ${down?.hash} picked by ↓`);
+        await key("Home", "Home");
+        if (!(await until(async () => (await evaluate(onRow)) === "1", 3))) return failed(`Home selected row ${await evaluate(onRow)}, not the first commit (1)`);
+        await key("ArrowUp", "ArrowUp");
+        await sleep(150);
+        check((await evaluate(onRow)) === "1", `↑ at the first commit selected row ${await evaluate(onRow)}: the uncommitted row was picked`);
+        const last = String((await count(`${GIT} .git-row[data-index]`)) - 1);
+        await key("End", "End");
+        const atEnd = await until(async () => (await evaluate(onRow)) === last && (await evaluate(`(() => { const r = document.querySelector('${GIT} .git-row.on'); const box = document.querySelector('${GIT} .git-rows'); if (!r || !box) return false; const x = r.getBoundingClientRect(); const b = box.getBoundingClientRect(); return x.top >= b.top - 1 && x.bottom <= b.bottom + 1; })()`)), 3);
+        if (!atEnd) return failed(`End left the selection on row ${await evaluate(onRow)} of ${last}, or outside the scroller's view`);
+        check((await evaluate(focusedRow)) === last, "the focus did not follow End to the last commit");
+        await key("Enter", "Enter");
+        if (!(await until(async () => !(await present(`${GIT} .git-details`)), 3))) return failed("↵ on the picked commit did not close its details");
+        await key("Enter", "Enter");
+        if (!(await until(() => present(`${GIT} .git-details`), 4))) return failed("↵ again did not open the commit's details");
+        await key("Escape", "Escape");
+        if (!(await until(async () => !(await present(`${GIT} .git-details`)), 3))) return failed("Esc on the focused row did not close the commit's details");
+      },
+      expect: [`${GIT} .git-row[tabindex="0"]`, `${GIT} .git-lanes`],
+      close: async () => {},
+    });
+  gitRefsCleanup();
+  check(git(appDir, "branch", "--format=%(refname:short)").toString() === branchesBefore, "the fixture's refs were not taken away: the branches changed");
+  check(git(appDir, "tag").toString() === "v0.1.0\n", `the fixture's tag was not taken away: ${JSON.stringify(git(appDir, "tag").toString())}`);
   await palette("lens:terminal");
 }
 
@@ -3536,6 +4228,280 @@ async function phoneWidthScreens() {
   await sleep(400);
   if (!(await until(() => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent !== ${JSON.stringify(label)}`), 30))) failed("the long tab names stay after the phone widths");
   await palette("lens:terminal");
+  await terminalReading();
+}
+
+// ---- REM-52: terminal readability — keep at the person's text size on a wide grid, the whole-lines fit, the View rows'
+// shared / this-view split and the grouped key bar reaching every key in narrow portrait and landscape
+
+// terminalReading drives one workspace of its own: a desk's viewer sizes its pane's grid and types the mark whose
+// line runs past the screen; the phone then reads it in keep mode without resizing the shared pane, steps the text
+// size and toggles Fit whole lines, finds the mark, asks for fit (which resizes) and returns to keep (which does
+// not), and reaches every key of the key bar at each phone size and orientation. The workspace and the prefs it
+// touched are put back afterwards.
+async function terminalReading() {
+  const gridDir = `${tmp}/display/grid`;
+  mkdirSync(gridDir, { recursive: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  const ws = await api("POST", "/api/sessions", { machine: "local", dir: gridDir, name: "grid", agent: "shell" });
+  const pane = ws.pane;
+  if (!pane) throw new Error(`the grid workspace has no pane: ${JSON.stringify(ws)}`);
+  const grid = async () => {
+    const session = (await sessions()).find((s) => s.id === ws.id);
+    const found = session?.tabs?.flatMap((tab) => tab.panes ?? []).find((p) => p.id === pane);
+    return found ? { cols: found.cols, rows: found.rows } : null;
+  };
+  const sameGrid = (g, cols, rows) => !!g && g.cols === cols && g.rows === rows;
+  const waitGrid = (cols, rows) =>
+    until(async () => {
+      const g = await grid();
+      return sameGrid(g, cols, rows);
+    }, 10);
+  const screenText = async () => (await api("GET", `/api/screen?machine=local&pane=${encodeURIComponent(pane)}`).catch(() => ({ text: "" }))).text ?? "";
+  // the desk's own viewer stays attached all the way through: a sizing viewer is what keeps the pane's grid at the
+  // desk's size (a terminal left with no sizing viewer goes back to its own), and the phone's keep mode must never
+  // change it. Typing goes through it as a raw body, since api() JSON-encodes a body.
+  const opened = await api("POST", `/api/term/open?machine=local&id=${encodeURIComponent(pane)}&cols=200&rows=50`);
+  const desk = opened?.sid;
+  if (!desk) throw new Error(`a desk viewer did not open on the grid: ${JSON.stringify(opened)}`);
+  const closeDesk = () => api("DELETE", `/api/term/close?sid=${encodeURIComponent(desk)}`).catch(() => {});
+  const sizeAsDesk = async (cols, rows) => {
+    await api("POST", `/api/term/resize?sid=${encodeURIComponent(desk)}&cols=${cols}&rows=${rows}`);
+    if (!(await waitGrid(cols, rows))) throw new Error(`the pane's grid did not become ${cols}×${rows}: ${JSON.stringify(await grid())}`);
+    await sleep(350);
+  };
+  // typeMark types a line wider than any phone through the desk's viewer, once the shell has a prompt
+  const typeMark = async () => {
+    await api("POST", `/api/term/resize?sid=${encodeURIComponent(desk)}&cols=200&rows=50`);
+    if (!(await until(async () => (await screenText()).trim() !== "", 10))) throw new Error("the fixture's shell showed no screen");
+    await sleep(400);
+    const typed = "\x15" + `printf 'READABLE-MARK 漢字 ✍️ %s\\n' "$(printf 'x%.0s' $(seq 1 180))"\r`;
+    const answer = await fetch(`${base}/api/term/input?sid=${encodeURIComponent(desk)}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: typed });
+    if (!answer.ok) throw new Error(`typing into the fixture failed: ${answer.status} ${(await answer.text()).trim()}`);
+    if (!(await until(async () => (await screenText()).includes("READABLE-MARK"), 15))) throw new Error("the fixture's mark never reached its screen");
+    if (!(await waitGrid(200, 50))) throw new Error(`the fixture's grid is not 200×50 after typing: ${JSON.stringify(await grid())}`);
+  };
+  const mountState = () =>
+    evaluate(`(() => {
+      const mount = document.querySelector(".lens-pane:not([hidden]) .term-mount");
+      if (!mount) return null;
+      return { keep: mount.classList.contains("keep"), scrollWidth: mount.scrollWidth, clientWidth: mount.clientWidth };
+    })()`);
+  const rowOf = (id) => `.menu .menu-item[data-item="${id}"]`;
+  const tools = async () => {
+    if (await present(".menu .menu-item")) return;
+    await tap(".tools-btn");
+    if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the tools menu did not open");
+    await sleep(150);
+  };
+  const closeMenu = async () => {
+    if (!(await present(".menu .menu-item"))) return;
+    await key("Escape", "Escape");
+    await until(async () => !(await present(".menu .menu-item")), 3);
+  };
+  const menuState = () =>
+    evaluate(`(() => {
+      const items = {};
+      for (const el of document.querySelectorAll(".menu .menu-item[data-item]")) items[el.dataset.item] = { hint: el.querySelector("small")?.textContent ?? "", checked: el.getAttribute("aria-checked") };
+      const order = [...document.querySelectorAll(".menu .menu-heading, .menu .menu-item[data-item]")].map((el) => (el.classList.contains("menu-heading") ? "H:" + el.textContent : "I:" + el.dataset.item));
+      return { items, headings: [...document.querySelectorAll(".menu .menu-heading")].map((h) => h.textContent), order };
+    })()`);
+  const readMenu = async () => {
+    await tools();
+    const rows = await menuState();
+    await closeMenu();
+    return rows;
+  };
+  const choose = async (id) => {
+    await tools();
+    const item = rowOf(id);
+    if (!(await until(() => present(item), 3))) throw new Error(`the tools menu has no ${id}: ${JSON.stringify(await evaluate('[...document.querySelectorAll(".menu .menu-item")].map((i) => i.dataset.item)'))}`);
+    await tap(item);
+    if (!(await until(async () => !(await present(".menu .menu-item")), 4))) throw new Error(`the ${id} row did not close the menu`);
+    await sleep(500);
+  };
+  // stepText picks a text-size row, which keeps the menu open for the next step; the menu is read in place and closed
+  const stepText = async (id) => {
+    await tools();
+    const item = rowOf(id);
+    if (!(await until(() => present(item), 3))) throw new Error(`the tools menu has no ${id}: ${JSON.stringify(await evaluate('[...document.querySelectorAll(".menu .menu-item")].map((i) => i.dataset.item)'))}`);
+    await tap(item);
+    await sleep(450);
+    const rows = await menuState();
+    await closeMenu();
+    return rows;
+  };
+  const viewport = async (w, h) => {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await sleep(450);
+    await fitCheck(w);
+  };
+
+  try {
+    await typeMark();
+    await screen("terminal-keep-readable", {
+      open: async () => {
+        await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(pane)}&lens=terminal` });
+        if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15))) throw new Error("the fixture's terminal did not come up");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .term-mount.keep"), 8))) throw new Error("keep mode did not mark the mount");
+        await sleep(900);
+        const mount = await mountState();
+        check(!!mount?.keep && mount.scrollWidth > mount.clientWidth + 1, `keep mode at the person's size does not scroll a 200-column grid sideways: ${JSON.stringify(mount)}`);
+        const menu = await readMenu();
+        check(menu.items["term-size-keep"]?.checked === "true", `keep is not the checked size row: ${JSON.stringify(menu.items["term-size-keep"])}`);
+        check(menu.items["term-larger"]?.hint === "12 px", `at 12 px on a 200-column grid the Larger text row hints ${JSON.stringify(menu.items["term-larger"]?.hint)}, not "12 px"`);
+        const shared = pass.lang === "ru" ? "Для всех, кто смотрит" : "For everyone watching";
+        const own = pass.lang === "ru" ? "Только этот экран" : "This view only";
+        const at = (label) => menu.order.indexOf(label);
+        check(at("H:" + shared) >= 0 && at("H:" + own) >= 0, `the View rows do not split shared from this-view choices in ${pass.lang}: ${JSON.stringify(menu.headings)}`);
+        check(
+          at("H:" + shared) < at("I:term-size-fit") && at("I:term-size-fit") < at("I:term-size-keep") && at("I:term-size-keep") < at("H:" + own) && at("H:" + own) < at("I:term-fit-lines") && at("I:term-fit-lines") < at("I:term-smaller") && at("I:term-smaller") < at("I:term-larger"),
+          `the View rows are out of order: ${JSON.stringify(menu.order)}`,
+        );
+        check(menu.items["term-size-fit"] && menu.items["term-size-keep"] && menu.items["term-fit-lines"] && menu.items["term-smaller"] && menu.items["term-larger"], "the terminal's View rows are missing");
+        check(sameGrid(await grid(), 200, 50), `opening the terminal in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        const bigger = await stepText("term-larger");
+        check(bigger.items["term-larger"]?.hint === "13 px", `Larger from 12 px hints ${JSON.stringify(bigger.items["term-larger"]?.hint)}, not "13 px"`);
+        check(bigger.items["term-fit-lines"]?.checked === "false", "Larger text turned Fit whole lines on");
+        check(sameGrid(await grid(), 200, 50), `Larger text in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        await choose("term-fit-lines");
+        const fitted = await readMenu();
+        check(fitted.items["term-fit-lines"]?.checked === "true", `Fit whole lines is not checked after picking it: ${JSON.stringify(fitted.items["term-fit-lines"])}`);
+        check(fitted.items["term-larger"]?.hint === "8 px", `with Fit whole lines on a 200-column grid the hint reads ${JSON.stringify(fitted.items["term-larger"]?.hint)}, not "8 px"`);
+        check(sameGrid(await grid(), 200, 50), `Fit whole lines in keep changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        const stepped = await stepText("term-larger");
+        check(stepped.items["term-fit-lines"]?.checked === "false", "Larger text did not turn Fit whole lines off in keep");
+        check(stepped.items["term-larger"]?.hint === "9 px", `Larger from 8 px with Fit whole lines on hints ${JSON.stringify(stepped.items["term-larger"]?.hint)}, not "9 px"`);
+        check(sameGrid(await grid(), 200, 50), `stepping text from Fit whole lines changed the pane's grid: ${JSON.stringify(await grid())}`);
+
+        // a narrow fixture the desk resized: keep at the person's size leaves no sideways scroll
+        await sizeAsDesk(40, 20);
+        await sleep(900);
+        const narrow = await mountState();
+        check(!!narrow?.keep && narrow.scrollWidth <= narrow.clientWidth + 1, `a 40-column grid at keep does not fit the phone's width: ${JSON.stringify(narrow)}`);
+        const font = await evaluate(`JSON.parse(localStorage.getItem("remuda.termFont") ?? "null") ?? 12`);
+        const narrowMenu = await readMenu();
+        check(narrowMenu.items["term-larger"]?.hint === `${font} px`, `on the narrow fixture the hint reads ${JSON.stringify(narrowMenu.items["term-larger"]?.hint)}, not "${font} px"`);
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
+      close: async () => {
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-keep-find", {
+      open: async () => {
+        await tools();
+        const findRow = pass.lang === "ru" ? "в истории терминала" : "in the scrollback";
+        if (!(await pressMenuItem(findRow))) throw new Error("the tools menu offers no find in the scrollback");
+        if (!(await until(() => present(".find-row"), 4))) throw new Error("Find opened no row under the header");
+        await send("Input.insertText", { text: "READABLE" });
+        if (!(await until(() => evaluate(`/[1-9]/.test(document.querySelector(".find-count")?.textContent ?? "")`), 8)))
+          throw new Error(`the find counted no match in keep mode: ${JSON.stringify(await evaluate('document.querySelector(".find-count")?.textContent ?? ""'))}`);
+      },
+      expect: [".find-row .find-count"],
+      close: async () => {
+        await key("Escape", "Escape");
+        await until(async () => !(await present(".find-row")), 3);
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-fit-requested", {
+      open: async () => {
+        await sizeAsDesk(200, 50);
+        await choose("term-size-fit");
+        if (!(await until(async () => { const g = await grid(); return !!g && g.cols > 0 && g.cols < 200; }, 12)))
+          throw new Error(`picking fit did not resize the pane to the phone's grid: ${JSON.stringify(await grid())}`);
+        await sleep(400);
+        const menu = await readMenu();
+        check(menu.items["term-size-fit"]?.checked === "true" && menu.items["term-fit-lines"]?.checked === "false", "the View rows do not show fit chosen");
+        await choose("term-size-keep");
+        // the phone's fit viewer leaves and the desk's stays: the shared pane goes back to the desk's 200×50, and the
+        // phone's keep attach leaves it there
+        if (!(await waitGrid(200, 50))) throw new Error(`returning to keep did not leave the pane at the desk's grid: ${JSON.stringify(await grid())}`);
+        await sleep(2000);
+        check(sameGrid(await grid(), 200, 50), `after returning to keep the phone kept changing the pane's grid: ${JSON.stringify(await grid())}`);
+        check(await present(".lens-pane:not([hidden]) .xterm-screen"), "the terminal did not come back after returning to keep");
+        check(await present(".lens-pane:not([hidden]) .term-mount.keep"), "returning to keep did not put the mount back in keep");
+        check((await mountState())?.keep === true, "returning to keep left the mount unmarked");
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
+      close: async () => {
+        await closeMenu();
+      },
+    });
+
+    await screen("terminal-keybar", {
+      open: async () => {
+        for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932], [568, 320], [844, 390], [932, 430]]) {
+          await viewport(w, h);
+          const seen = await evaluate(`(() => {
+            const rows = [...document.querySelectorAll(".keybar .keybar-row")];
+            const keys = [...document.querySelectorAll(".keybar .key")];
+            const before = rows.map((row) => ({ scrolls: row.scrollWidth > row.clientWidth + 1, more: row.dataset.more ?? "" }));
+            const misses = [];
+            for (const key of keys) {
+              key.scrollIntoView({ block: "nearest", inline: "nearest" });
+              const r = key.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (!hit || !(hit === key || key.contains(hit))) misses.push(key.textContent.trim() || key.getAttribute("aria-label") || "?");
+            }
+            const bar = document.querySelector(".keybar")?.getBoundingClientRect();
+            return {
+              keys: keys.length,
+              groups: document.querySelectorAll('.keybar .keybar-group[role="group"][aria-label]').length,
+              before,
+              misses,
+              tops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
+              tall: bar ? Math.round(bar.height) : 0,
+              ctrlFirst: (rows[0]?.textContent ?? "").includes("^C"),
+            };
+          })()`);
+          check(seen.keys === 26, `at ${w}×${h} the key bar holds ${seen.keys} keys, not 26`);
+          check(seen.groups === 9, `at ${w}×${h} the key bar has ${seen.groups} named groups, not 9`);
+          check(seen.ctrlFirst, `at ${w}×${h} ^C is not in the first row`);
+          check(seen.misses.length === 0, `at ${w}×${h} keys are out of reach: ${JSON.stringify(seen.misses)}`);
+          check(seen.before.every((row) => !row.scrolls || row.more !== ""), `at ${w}×${h} a scrolling key row carries no edge cue: ${JSON.stringify(seen.before)}`);
+          check(seen.before.every((row) => row.scrolls || row.more === ""), `at ${w}×${h} a key row that fits carries an edge cue: ${JSON.stringify(seen.before)}`);
+          if (h <= 500) {
+            check(Math.abs(seen.tops[0] - seen.tops[1]) <= 2, `at ${w}×${h} the key bar's rows are not on one line: ${JSON.stringify(seen.tops)}`);
+            check(seen.tall <= 64, `at ${w}×${h} the key bar is ${seen.tall} px tall, not at most 64`);
+          }
+        }
+      },
+      expect: [".keybar"],
+      close: async () => {},
+    });
+
+    await screen("terminal-rotate", {
+      open: async () => {
+        const before = await grid();
+        for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
+          await viewport(w, h);
+          check(await present(".lens-pane:not([hidden]) .term-mount.keep"), `at ${w}×${h} the terminal left keep mode`);
+          const seen = await grid();
+          check(!!seen && !!before && seen.cols === before.cols && seen.rows === before.rows, `at ${w}×${h} rotating changed the pane's grid: ${JSON.stringify(before)} → ${JSON.stringify(seen)}`);
+        }
+      },
+      expect: [".lens-pane:not([hidden]) .term-mount.keep"],
+      close: async () => {},
+    });
+  } finally {
+    await closeMenu().catch(() => {});
+    await closeDesk();
+    await api("DELETE", `/api/sessions/${encodeURIComponent(ws.id)}?machine=local`).catch(() => {});
+    await evaluate(`(() => { for (const key of ["termFont", "fitLines", "sizeMode", "keybar", "minCols"]) { if (localStorage.getItem("remuda." + key) !== null) { localStorage.removeItem("remuda." + key); dispatchEvent(new StorageEvent("storage", { key: "remuda." + key })); } } })()`).catch(() => {});
+    await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true }).catch(() => {});
+    await sleep(250);
+    await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` }).catch(() => {});
+    await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15);
+    await sleep(400);
+  }
 }
 
 // ---- REM-46: separate the workspace navigation from the agent actions and reclaim the empty files rail ----
@@ -3552,6 +4518,27 @@ const stampPane = (name) =>
   evaluate(`(() => { document.querySelectorAll("[data-nav-pane]").forEach((el) => el.removeAttribute("data-nav-pane")); const el = document.querySelector(".lens-pane:not([hidden])"); if (!el) return false; el.setAttribute("data-nav-pane", ${JSON.stringify(name)}); return true; })()`);
 const paneShown = (name) => present(`.lens-pane[data-nav-pane=${JSON.stringify(name)}]`);
 
+// the full-screen chord: ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, as the page tells them apart (lib/prefs.ts isMac)
+const fullChord = () => key("Enter", "Enter", CMD | 8);
+const inFull = () => evaluate(`document.querySelector(".app")?.classList.contains("is-full") === true`);
+// onLens switches to a lens only when it is not the one selected (the palette offers no row for the lens on screen)
+const onLens = async (id) => {
+  const selected = await evaluate(`document.querySelector('.lens-switch [role=tab][aria-selected="true"]')?.id ?? ""`);
+  if (selected !== `lens-tab-${id}`) await palette(`lens:${id}`);
+  if (!(await until(() => present(".lens-pane:not([hidden])"), 10))) throw new Error(`the ${id} lens did not come up`);
+};
+// rosterMute mutes the app's folder on the server so the roster's ETag changes and the page reads it again, dressed;
+// rosterUnmute puts the server back and makes the page read its roster once more
+const rosterMute = () => api("PUT", "/api/mutes", { machine: "local", dir: appDir, until: iso(Date.now() + 3600e3) });
+const rosterUnmute = () => api("DELETE", "/api/mutes", { machine: "local", dir: appDir });
+// pickMenu presses the open menu's row whose words contain the text
+const pickMenu = async (text) => {
+  if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("no menu is open");
+  const clicked = await evaluate(`(() => { const item = [...document.querySelectorAll(".menu .menu-item")].find((el) => el.textContent.includes(${JSON.stringify(text)})); if (!item) return false; item.click(); return true; })()`);
+  if (!clicked) throw new Error(`the open menu has no row saying “${text}”`);
+  await sleep(200);
+};
+
 // deskNav checks the desk header and tab strip: one lens switch in the tabs row, the Files button beside it, project and
 // branch in the header, the selected lens marked with an accent bar
 async function deskNav() {
@@ -3565,6 +4552,282 @@ async function deskNav() {
 const branchMatches = () =>
   evaluate(`(() => { const a = document.querySelector(".topbar .title-branch-name")?.textContent ?? ""; const b = document.querySelector(".status-bar .status-branch-name")?.textContent ?? ""; return a !== "" && a === b; })()`);
 
+// REM-61: the inspector beside the lenses — Files (Agent, Project) and the prompts list in one contextual area, one
+// tab at a time, never a second column. Run on the last desk pass.
+async function inspectorDeskScreens() {
+  await screen("inspector-prompts", {
+    open: async () => {
+      promptsChat = true;
+      await evaluate(`(() => { for (const k of ["footprint", "footprint.tab", "panel.rail"]) localStorage.removeItem("remuda." + k); })()`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back for the inspector");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log"), 8))) throw new Error("the chat lens did not come up for the inspector");
+      const wide = () => evaluate(`document.querySelector(".pane-body > .footprint")?.getBoundingClientRect().width ?? 0`);
+      const promptsRow = pass.lang === "ru" ? "Промпты" : "Prompts";
+      const openPrompts = async () => {
+        await tap(".view-btn");
+        if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the View menu did not open");
+        if (!(await pressMenuItem(promptsRow))) throw new Error("the View menu offers no Prompts row");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the View menu did not close");
+        if (!(await until(() => present('.pane-body > .footprint [data-tab="prompts"][aria-pressed="true"]'), 6))) throw new Error("the Prompts tab did not open in the inspector");
+      };
+      // Files opens the inspector on the files, Agent first
+      await tap(".files-toggle");
+      if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("Files opened no inspector");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "Files did not open the inspector on Agent");
+      const before = await wide();
+      // View › Prompts: the same area on its Prompts tab, the same width, never a column of the chat
+      await openPrompts();
+      if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the Prompts tab lists no prompt");
+      check((await count(".pane-body > .footprint")) === 1, `the desk draws ${await count(".pane-body > .footprint")} inspectors beside the lenses, not one`);
+      check((await count(".chat-main > .prompts")) === 0, "the prompts list is still a column beside the log");
+      const onPrompts = await wide();
+      check(Math.abs(onPrompts - before) <= 0.5, `switching the inspector to Prompts changed its width from ${before} to ${onPrompts}`);
+      // the terminal lens: Prompts cannot open, Agent shows, the width stays and the terminal's screen keeps its width across the cycle
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come up");
+      if (!(await until(() => evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.disabled === true`), 4))) failed("the Prompts tab is not disabled on the terminal lens");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "the terminal lens does not fall back to the Agent tab");
+      check(Math.abs((await wide()) - before) <= 0.5, `switching to the terminal changed the inspector's width from ${before} to ${await wide()}`);
+      check((await evaluate(`localStorage.getItem("remuda.footprint.tab")`)) === '"prompts"', "the saved tab is not prompts while the terminal shows Agent");
+      const terminalWide = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-screen")?.getBoundingClientRect().width ?? 0`);
+      const xterm = await terminalWide();
+      await palette("lens:chat");
+      if (!(await until(() => present('.pane-body > .footprint [data-tab="prompts"][aria-pressed="true"]'), 8))) failed("back on the chat the inspector does not show the Prompts tab again");
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come back");
+      if (!(await until(async () => Math.abs((await terminalWide()) - xterm) <= 1, 4))) failed(`the terminal's screen width changed across the lens switch: ${xterm} → ${await terminalWide()}`);
+      // Files closes the inspector on any tab; opening it again lands on the files, the saved Prompts written back as Agent
+      await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) throw new Error("the Files button did not close the inspector");
+      await tap(".files-toggle");
+      if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("the Files button opened no inspector again");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "Files reopened the inspector on Prompts, not Agent");
+      check((await evaluate(`localStorage.getItem("remuda.footprint.tab")`)) === '"agent"', "Files did not write the saved tab back as agent");
+      // the cross at a desk closes the inspector and hands the focus to the Files button
+      await palette("lens:chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log"), 8))) throw new Error("the chat lens did not come up");
+      await openPrompts();
+      // the View button's tooltip (opened by the focus the menu returned to it) can still lie over the ×: let it go
+      await evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+      if (!(await until(async () => !(await present(".tip")), 3))) failed("the tooltip over the inspector's × did not go");
+      await tap(".footprint-close");
+      if (!(await until(async () => !(await present(".footprint")), 4))) throw new Error("the inspector's × did not close it");
+      check(await evaluate(`document.activeElement?.classList?.contains("files-toggle") === true`), `the inspector's × left the focus on ${await evaluate("document.activeElement?.className || document.activeElement?.tagName")}, not the Files button`);
+      // another agent's pane: its own files and prompts, never the first pane's cards
+      await openPrompts();
+      if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the Prompts tab lists no card before the pane switch");
+      await tap(await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-asking")`, "agent-asking"));
+      if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA2)}`), 6))) throw new Error("picking the other agent's line did not open its pane");
+      if (!(await until(() => evaluate(`!!document.querySelector('.pane-body > .footprint [data-tab="prompts"][aria-pressed="true"]')`), 6))) throw new Error("the other agent's inspector does not show its Prompts tab");
+      await until(async () => !(await evaluate(`[...document.querySelectorAll(".pane-body > .footprint .prompts .prompt")].some((c) => c.textContent.includes("Draw the prompts list"))`)), 10);
+      check(await evaluate(`(() => { const box = document.querySelector(".pane-body > .footprint .prompts"); return !!box && ![...box.querySelectorAll(".prompt")].some((c) => c.textContent.includes("Draw the prompts list")); })()`), "the other agent's inspector still lists the first pane's prompts");
+      // back on the first pane, a poll arriving while the inspector is open neither closes it nor moves the focus
+      await tap(await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working")`, "agent-working"));
+      if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA1)}`), 6))) throw new Error("picking the first agent's line did not open its pane");
+      if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the first pane's prompts did not come back");
+      await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.focus()`);
+      await evaluate(`window.__inspectorFocus = document.activeElement; window.__inspectorTab = document.querySelector('.pane-body > .footprint [data-tab="prompts"]');`);
+      await sleep(3000);
+      check(await evaluate(`document.activeElement === window.__inspectorFocus`), "an arriving poll moved the focus out of the inspector");
+      check(await evaluate(`window.__inspectorTab?.isConnected === true && document.querySelector(".pane-body > .footprint")?.contains(window.__inspectorTab) === true`), "an arriving poll remounted the inspector");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.getAttribute("aria-pressed") === "true"`), "an arriving poll changed the inspector's tab");
+      await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the inspector at the end");
+    },
+    expect: [".tabstrip .lens-switch", ".files-toggle"],
+    close: async () => {
+      promptsChat = false;
+      await evaluate(`(() => { localStorage.removeItem("remuda.footprint"); localStorage.removeItem("remuda.footprint.tab"); localStorage.removeItem("remuda.panel.rail"); })()`);
+    },
+  });
+  // the terminal lens keeps the inspector on its files with the Prompts tab disabled (and in the evidence's screenshot)
+  await screen("inspector-terminal", {
+    open: async () => {
+      if (!(await present(".pane-body > .footprint"))) await tap(".files-toggle");
+      if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("Files opened no inspector");
+      await palette("lens:terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 8))) throw new Error("the terminal lens did not come up");
+      if (!(await until(() => evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.disabled === true`), 4))) failed("the Prompts tab is not disabled on the terminal lens");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "the terminal lens does not show the Agent tab with Prompts disabled");
+      // the Files button's tip goes before the screen is shot, so the disabled Prompts tab shows
+      await evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pass.width / 2), y: Math.round(pass.height / 2) });
+      await until(async () => !(await present(".tip")), 3);
+    },
+    expect: [".pane-body > .footprint .footprint-tabs", ".lens-pane:not([hidden]) .xterm-screen"],
+    close: async () => {
+      if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
+      if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the inspector after the terminal's screen");
+    },
+  });
+  // 900 px: the narrow layout — the inspector is a sheet opened from the View menu, never the desk rail
+  await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 720, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  await inspectorNarrowScreens();
+  await screen("inspector-narrow-resize", {
+    open: async () => {
+      await evaluate(`localStorage.setItem("remuda.footprint", "true")`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back at 900 px");
+      await sleep(300);
+      check((await count(".pane-body > .footprint")) === 0, "at 900 px a saved footprint pref still mounts the desk inspector");
+      await tap(".view-btn");
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the View menu did not open at 900 px");
+      if (!(await pressMenuItem(pass.lang === "ru" ? "Файлы…" : "Files…"))) throw new Error("the View menu offers no Files… row at 900 px");
+      if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet at 900 px");
+      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("widening past 920 px left the sheet open");
+      check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "true", "widening past 920 px changed the saved footprint");
+      if (!(await until(() => present(".pane-body > .footprint"), 4))) failed("at 1280 px the saved footprint shows no desk inspector");
+      check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the desk inspector did not follow the saved Project tab");
+      await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 720, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      check((await count(".modal.inspector-sheet")) === 0, "narrowing back to 900 px reopened the sheet");
+      check((await count(".pane-body > .footprint")) === 0, "at 900 px the desk inspector is still mounted");
+    },
+    expect: [".pane-area .pane-body"],
+    close: async () => {
+      await evaluate(`(() => { localStorage.removeItem("remuda.footprint"); localStorage.removeItem("remuda.footprint.tab"); })()`);
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(350);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the narrow inspector");
+    },
+  });
+}
+
+// REM-61 under 920 px: no desk inspector is mounted; Files… in the ⋯ menu (compact) or the View menu (769–920 px)
+// opens the inspector's sheet at a press, on an agent pane; Esc and the × give the focus back; nothing is saved and a
+// reload, a resize or the sharing veil never reopen it
+async function inspectorNarrowScreens() {
+  // a phone's plan-offer toast spans the width over the short sheet's head: dismissed here and armed again afterwards
+  // for the plan-offer-toast screen that follows
+  const offer = '[data-toast^="plan-offer-"]';
+  const rearmOffer = pass.phone && (await present(offer));
+  if (rearmOffer) {
+    await evaluate(`document.querySelector('${offer} .icon-btn')?.click()`);
+    if (!(await until(async () => !(await present(offer)), 4))) failed("the plan-offer toast did not dismiss");
+  }
+  // a tooltip (opened by the focus a menu hands back, or the pointer left where a row was) takes Esc first, and a
+  // sheet still rising moves under a tap: both let go before the sheet's keys and tabs
+  const settle = async () => {
+    await evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pass.width / 2), y: Math.round(pass.height / 2) });
+    await until(async () => !(await present(".tip")), 3);
+  };
+  await screen("inspector-narrow", {
+    open: async () => {
+      const menu = pass.phone ? ".tools-btn" : ".view-btn";
+      const filesWords = pass.lang === "ru" ? "Файлы…" : "Files…";
+      const hasFilesRow = () => evaluate(`[...document.querySelectorAll(".menu .menu-item")].some((row) => row.textContent.includes(${JSON.stringify(filesWords)}))`);
+      const openMenu = async () => {
+        await tap(menu);
+        if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the page's menu did not open");
+      };
+      const viaFiles = async () => {
+        await openMenu();
+        if (!(await pressMenuItem(filesWords))) throw new Error("the menu offers no Files… row");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the page's menu did not close after Files…");
+        if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet");
+        await sleep(300); // the sheet's rise done before a tap measures it
+      };
+      // a saved desk rail opens nothing here
+      await evaluate(`(() => { localStorage.setItem("remuda.footprint", "true"); localStorage.removeItem("remuda.footprint.tab"); })()`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the page did not come back at the narrow width");
+      await sleep(350);
+      check((await count(".pane-body > .footprint")) === 0, "under 920 px a footprint pref still mounts the desk inspector");
+      check((await count(".modal.inspector-sheet")) === 0, "under 920 px a saved footprint pref opens the sheet by itself");
+      check((await count(".footprint")) === 0, "under 920 px the page draws a files rail");
+      // the agent pane's menu offers Files…; it opens the sheet on the saved tab, the focus inside it
+      await openMenu();
+      check(await hasFilesRow(), "the narrow page's menu offers no Files… row on an agent pane");
+      if (!(await pressMenuItem(filesWords))) throw new Error("the menu's Files… row could not be pressed");
+      if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the page's menu did not close after Files…");
+      if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet");
+      check(await evaluate(`!!document.querySelector(".modal.inspector-sheet .footprint")?.contains(document.activeElement)`), "the sheet did not take the focus");
+      check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="agent"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Agent tab");
+      check((await count(".pane-body > .footprint")) === 0, "the sheet mounted the desk inspector too");
+      // Esc closes the sheet and gives the focus back to the menu button it opened from
+      await settle();
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("Esc did not close the sheet");
+      check(await evaluate(`document.activeElement?.matches?.(${JSON.stringify(menu)}) === true`), `closing the sheet left the focus on ${await evaluate("document.activeElement?.className || document.activeElement?.tagName")}, not the menu button`);
+      // the saved tab: Project stays, and opening again lands on it
+      await viaFiles();
+      await settle();
+      await tap('.modal.inspector-sheet [data-tab="project"]');
+      if (!(await until(() => evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), 4))) failed("the sheet's Project tab did not open");
+      check((await evaluate(`localStorage.getItem("remuda.footprint.tab")`)) === '"project"', "picking Project in the sheet did not keep footprint.tab=project");
+      await settle();
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("Esc did not close the sheet after Project");
+      await viaFiles();
+      if (!(await until(() => evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), 4))) failed("the sheet did not reopen on the saved Project tab");
+      // a reload never reopens the sheet, and nothing about it is saved
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the page did not come back after the sheet's reload");
+      await sleep(350);
+      check((await count(".modal.inspector-sheet")) === 0, "a reload reopened the sheet");
+      check((await count(".footprint")) === 0, "a reload with the sheet open left a files rail");
+      check(!(await evaluate(`Object.keys(localStorage).some((k) => k.toLowerCase().includes("sheet"))`)), "a pref for the sheet was written to storage");
+      // a shell pane has no inspector: its menu offers no Files… row
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the shell pane did not come up");
+      await sleep(350);
+      await openMenu();
+      check(!(await hasFilesRow()), "a shell pane's menu offers a Files… row although it has no inspector");
+      await key("Escape", "Escape");
+      await until(async () => !(await present(".menu .menu-item")), 3);
+      // while the sharing veil is over the pane the sheet closes and does not come back with the veil gone
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the agent pane did not come back");
+      await sleep(350);
+      await viaFiles();
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      if (!(await until(() => present(".sharing-veil"), 6))) failed("sharing drew no veil over the narrow pane");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sharing veil did not close the sheet");
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      if (!(await until(async () => !(await present(".sharing-veil")), 6))) failed("turning sharing off left the veil");
+      await sleep(350);
+      check((await count(".modal.inspector-sheet")) === 0, "the sheet came back once the sharing veil went");
+      check((await count(".footprint")) === 0, "the narrow page drew a files rail after sharing went");
+    },
+    expect: [".pane-area .pane-body"],
+    close: async () => {
+      // the saved tab (Project, picked in the sheet) stays for the 900 px checks that follow on the desk pass
+      await evaluate(`localStorage.removeItem("remuda.footprint")`);
+    },
+  });
+  // the sheet on the files (its screenshot is the narrow pass's evidence), opened by the page's own menu
+  await screen("inspector-files-sheet", {
+    open: async () => {
+      const menu = pass.phone ? ".tools-btn" : ".view-btn";
+      const filesWords = pass.lang === "ru" ? "Файлы…" : "Files…";
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the agent pane did not come back for the sheet's screen");
+      await sleep(350);
+      await tap(menu);
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the page's menu did not open");
+      if (!(await pressMenuItem(filesWords))) throw new Error("the menu offers no Files… row");
+      if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("the page's menu did not close after Files…");
+      if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) throw new Error("Files… opened no sheet");
+      await sleep(300);
+      check((await count(".pane-body > .footprint")) === 0, "under 920 px the sheet also mounted the desk inspector");
+      check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Project tab");
+    },
+    expect: [".modal.inspector-sheet .footprint-tabs"],
+    close: async () => {
+      await settle();
+      await tap(".footprint-close");
+      if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sheet's × did not close it");
+    },
+  });
+  if (rearmOffer) await setPref("limits.offers.seen", []); // the plan-offer-toast screen that follows sees it again
+}
+
 async function workspaceNavScreens() {
   if (pass.phone) {
     // under 920 px the header keeps the lens switch beside the usage pill and the tab strip offers no Files button
@@ -3577,6 +4840,63 @@ async function workspaceNavScreens() {
       expect: [".topbar .lens-switch", ".topbar .title-agent"],
       close: async () => {},
     });
+    // full screen on a phone: the tools menu enters it, the row at the top of the pane area holds the count and the
+    // Leave button (44 px), the header goes, and the button leaves with the pane, lens and draft kept
+    const enterPhoneFull = async () => {
+      await tap(".tools-btn");
+      await pickMenu(pass.lang === "ru" ? "На весь экран" : "Full screen");
+      if (!(await until(inFull, 4))) throw new Error("the tools menu's Full screen did not enter full screen");
+      await sleep(350);
+    };
+    await screen("phone-full", {
+      open: async () => {
+        await palette("lens:chat");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .composer textarea"), 10))) throw new Error("the chat composer did not come up");
+        await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.focus()`);
+        await send("Input.insertText", { text: "draft-59" });
+        if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value === "draft-59"`), 3))) throw new Error("the draft did not reach the composer");
+        await enterPhoneFull();
+        check(await evaluate(`!document.querySelector(".topbar") || getComputedStyle(document.querySelector(".topbar")).display === "none"`), "full screen on a phone still draws the header");
+        check(await present(".full-row .full-leave"), "full screen on a phone has no Leave button in its row");
+        check(await present(".full-row .full-needs"), "full screen on a phone has no count of the other agents in its row");
+        check(await evaluate(`(() => { const el = document.querySelector(".full-row .full-leave"); if (!el) return false; const r = el.getBoundingClientRect(); return r.height >= 44; })()`), `full screen's Leave button is ${await evaluate(`Math.round(document.querySelector(".full-row .full-leave")?.getBoundingClientRect().height ?? 0)`)} px tall under a finger, not 44`);
+        check(await evaluate(`(() => { const row = document.querySelector(".full-row")?.getBoundingClientRect(); const body = document.querySelector(".pane-body")?.getBoundingClientRect(); return !!row && !!body && row.bottom <= body.top + 1; })()`), "full screen's row lies over the pane body on a phone");
+      },
+      expect: [".app.is-full", ".full-row .full-leave"],
+      close: async () => {
+        const before = await evaluate(`location.search`);
+        await tap(".full-row .full-leave");
+        if (!(await until(async () => !(await inFull()), 4))) failed("the Leave button did not leave full screen on a phone");
+        await sleep(250);
+        check((await evaluate(`location.search`)) === before, "leaving full screen on a phone moved the address");
+        check(await evaluate(`document.querySelector(".lens-switch [data-lens=chat]")?.getAttribute("aria-selected") === "true"`), "leaving full screen on a phone moved the lens from Chat");
+        check((await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value`)) === "draft-59", "leaving full screen on a phone lost the composer's draft");
+        await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.select()`);
+        await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+        if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value === ""`), 3))) failed("the composer's draft was not cleared on a phone");
+        await sleep(200);
+      },
+    });
+    await screen("phone-full-terminal", {
+      open: async () => {
+        await onAgents();
+        await palette("lens:terminal");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) throw new Error("the terminal lens did not come up on a phone");
+        await enterPhoneFull();
+        check(await present(".full-row .full-leave"), "full screen on a phone over the terminal has no Leave button in its row");
+        check(await present(".lens-pane:not([hidden]) .xterm-screen"), "full screen on a phone left the terminal");
+        check(await evaluate(`!document.querySelector(".topbar") || getComputedStyle(document.querySelector(".topbar")).display === "none"`), "full screen on a phone over the terminal still draws the header");
+      },
+      expect: [".app.is-full", ".full-row .full-leave", ".lens-pane:not([hidden]) .xterm-screen"],
+      close: async () => {
+        await tap(".full-row .full-leave");
+        if (!(await until(async () => !(await inFull()), 4))) failed("the Leave button did not leave full screen over the terminal on a phone");
+        await sleep(250);
+        check(await evaluate(`document.querySelector(".lens-switch [data-lens=terminal]")?.getAttribute("aria-selected") === "true"`), "leaving full screen over the terminal on a phone moved the lens");
+      },
+    });
+    await inspectorNarrowScreens();
     return;
   }
 
@@ -3656,6 +4976,8 @@ async function workspaceNavScreens() {
       if (!(await until(() => present(".pane-area .tab"), 15))) failed("the Agents page did not come back");
     },
   });
+  // the last desk pass checks the one contextual inspector and its sheet at 900 px (REM-61)
+  if (pass === PASSES.filter((p) => !p.phone).at(-1)) await inspectorDeskScreens();
 
   // switching lenses, opening the find bar and coming back moves nothing and mounts no lens twice
   await screen("nav-lenses", {
@@ -3726,26 +5048,309 @@ async function workspaceNavScreens() {
     },
   });
 
-  // full screen: the tab strip keeps the lens switch, the Files button keeps its hidden room, the opened rail stays hidden
+  // full screen: the quiet count and the Leave button lead the tab strip's tools without moving the right group's edge;
+  // the opened rail and the header go; leaving by the button keeps the widths, the lens, the address and the chat's scroll
+  let fullLeaveState = null;
   await screen("nav-full", {
     open: async () => {
       await onAgents();
+      timelineChat = true;
+      await onLens("chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log .turn"), 10))) throw new Error("the chat lens did not come up with its turns");
       if (!(await present(".footprint"))) await tap(".files-toggle");
       if (!(await until(() => present(".footprint"), 5))) throw new Error("the rail did not open before full screen");
+      const before = await navBoxes();
+      const state = await evaluate(`(() => {
+        const log = document.querySelector(".lens-pane:not([hidden]) .chat-log");
+        if (!log) return null;
+        log.scrollTop = Math.max(0, (log.scrollHeight - log.clientHeight) / 2);
+        return { scroll: log.scrollTop, side: document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0, rail: document.querySelector(".footprint")?.getBoundingClientRect().width ?? 0, query: location.search, lens: document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") };
+      })()`);
+      if (!state) throw new Error("no chat log to record before full screen");
+      fullLeaveState = { before, state };
       await palette("full");
-      if (!(await until(() => evaluate(`document.querySelector(".app")?.classList.contains("is-full") === true`), 4))) throw new Error("full screen did not open");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
       await sleep(350);
+      check(await present(".tabstrip .full-tools .full-leave"), "in full screen the tab strip has no Leave button");
+      check(await evaluate(`document.querySelector(".tabstrip .tabs-tools")?.firstElementChild?.classList.contains("full-tools") === true`), "in full screen the strip's tools do not lead with full screen's controls");
+      check(await present(".tabstrip .full-tools .full-needs"), "in full screen the strip's tools have no count of the other agents");
       check(await present(".tabstrip .lens-switch"), "in full screen at a desk the lens switch is gone");
       check(await evaluate(`(() => { const el = document.querySelector(".files-toggle"); if (!el) return false; const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility === "hidden" && r.width > 0; })()`), "in full screen the Files button gives up its room or shows");
       check(await evaluate(`(() => { const el = document.querySelector(".footprint"); return !el || getComputedStyle(el).display === "none"; })()`), "the opened rail is not hidden in full screen");
+      const after = await navBoxes();
+      check(after.files && before.files && after.view && before.view && Math.abs(after.files[2] - before.files[2]) <= 1 && Math.abs(after.view[2] - before.view[2]) <= 1, `full screen moved the right group's edge: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      check(await evaluate(`document.querySelector(".tabstrip .full-tools").getBoundingClientRect().right <= document.querySelector(".tabstrip .lens-switch").getBoundingClientRect().left + 1`), "full screen's controls overlap or follow the lens switch");
+      const nowState = await evaluate(`({ query: location.search, lens: document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") })`);
+      check(nowState.query === state.query && nowState.lens === state.lens, `entering full screen moved the address or the lens: ${JSON.stringify(state)} → ${JSON.stringify(nowState)}`);
     },
-    expect: [".tabstrip .lens-switch", ".app.is-full"],
+    expect: [".tabstrip .lens-switch", ".app.is-full", ".tabstrip .full-tools .full-leave"],
     close: async () => {
-      await key("Escape", "Escape");
-      if (!(await until(() => evaluate(`!document.querySelector(".app")?.classList.contains("is-full")`), 4))) failed("Esc did not leave full screen");
+      await tap(".tabstrip .full-tools .full-leave");
+      if (!(await until(async () => !(await inFull()), 4))) failed("the Leave button did not leave full screen");
       await sleep(300);
+      if (fullLeaveState) {
+        const { state } = fullLeaveState;
+        const back = await evaluate(`(() => {
+          const log = document.querySelector(".lens-pane:not([hidden]) .chat-log");
+          return { scroll: log?.scrollTop ?? -1, side: document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0, rail: document.querySelector(".footprint")?.getBoundingClientRect().width ?? 0, query: location.search, lens: document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") };
+        })()`);
+        check(back.side === state.side && back.rail === state.rail, `leaving full screen moved the sidebar or the rail: ${JSON.stringify(state)} → ${JSON.stringify(back)}`);
+        check(back.query === state.query && back.lens === state.lens, `leaving full screen moved the address or the lens: ${JSON.stringify(state)} → ${JSON.stringify(back)}`);
+        check(Math.abs(back.scroll - state.scroll) <= 2, `leaving full screen moved the chat's scroll from ${state.scroll} to ${back.scroll}`);
+      }
+      fullLeaveState = null;
+      timelineChat = false;
+      await sleep(250);
       if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
       if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after full screen");
+      await onLens("terminal");
+    },
+  });
+
+  // the chord from the terminal: it enters and leaves full screen without one byte reaching the terminal, the focus stays
+  let keyTerminalBefore = "";
+  await screen("nav-full-key-terminal", {
+    open: async () => {
+      await onAgents();
+      await onLens("terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) throw new Error("the terminal lens did not come up");
+      await tap(".lens-pane:not([hidden]) .xterm .xterm-screen");
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-helper-textarea")?.focus()`);
+      if (!(await until(() => evaluate(`document.activeElement?.closest?.(".xterm") !== null`), 3))) throw new Error("the terminal did not take the focus");
+      const text = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-rows")?.textContent ?? ""`);
+      // the shell's own prompt may still be arriving: read once it has held still for two looks
+      let before = await text();
+      for (let steady = 0, i = 0; steady < 2 && i < 20; i++) {
+        await sleep(250);
+        const next = await text();
+        steady = next === before && next.trim() !== "" ? steady + 1 : 0;
+        before = next;
+      }
+      keyTerminalBefore = before;
+      await fullChord();
+      if (!(await until(inFull, 4))) throw new Error("the chord did not enter full screen from the terminal");
+      check(await evaluate(`document.activeElement?.closest?.(".xterm") !== null`), "entering full screen from the terminal moved the focus out of it");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen from the terminal");
+      // full screen taller than the pane showed other scrollback rows of its own: read the terminal once it is back the
+      // size it was, where a bare Enter from the chord would leave a new prompt line in the scrollback
+      const text = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-rows")?.textContent ?? ""`);
+      let now = await text();
+      for (let steady = 0, i = 0; steady < 2 && i < 12; i++) {
+        await sleep(250);
+        const next = await text();
+        steady = next === now ? steady + 1 : 0;
+        now = next;
+      }
+      check(now === keyTerminalBefore, "the full-screen chord typed into the terminal");
+      keyTerminalBefore = "";
+    },
+  });
+
+  // the chord from the composer: enters and leaves with the draft untouched and nothing sent
+  await screen("nav-full-key-composer", {
+    open: async () => {
+      await onAgents();
+      await onLens("chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .composer textarea"), 10))) throw new Error("the chat composer did not come up");
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.focus()`);
+      await send("Input.insertText", { text: "draft-59" });
+      const draft = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value ?? null`);
+      if (!(await until(async () => (await draft()) === "draft-59", 3))) throw new Error("the draft did not reach the composer");
+      await fullChord();
+      if (!(await until(inFull, 4))) throw new Error("the chord did not enter full screen from the composer");
+      check((await draft()) === "draft-59", `entering full screen from the composer changed the draft to ${JSON.stringify(await draft())}`);
+    },
+    expect: [".app.is-full", ".lens-pane:not([hidden]) .composer textarea"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen from the composer");
+      await sleep(200);
+      const draft = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value ?? null`);
+      check((await draft()) === "draft-59", `leaving full screen from the composer changed the draft to ${JSON.stringify(await draft())}`);
+      check(await present(".lens-pane:not([hidden]) .composer"), "leaving full screen from the composer lost the composer");
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.select()`);
+      await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+      if (!(await until(async () => (await draft()) === "", 3))) failed(`the composer's draft was not cleared: ${JSON.stringify(await draft())}`);
+    },
+  });
+
+  // Esc with a nested menu or the keyboard sheet open: the overlay closes, full screen stays; a second Esc leaves
+  await screen("nav-full-esc-nested", {
+    open: async () => {
+      await onAgents();
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      await tap(".tabstrip .view-btn");
+      if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the View menu did not open in full screen");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("Esc did not close the View menu");
+      check(await inFull(), "Esc that closed the View menu also left full screen");
+      await evaluate(`document.activeElement?.blur?.()`);
+      await key("?", "Slash", 8);
+      if (!(await until(() => present(".keys-dialog .keys-row"), 4))) throw new Error("? did not open the keyboard sheet in full screen");
+      check(
+        await evaluate(`[...document.querySelectorAll(".keys-dialog .keys-row")].some((row) => {
+          const caps = row.querySelector(".keys-caps")?.textContent?.replace(/\\s+/g, "") ?? "";
+          return caps === (${JSON.stringify(mac)} ? "⌘⇧↵" : "Ctrl⇧↵") && row.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "на весь экран" : "full screen: the lens alone")});
+        })`),
+        "the keyboard sheet does not list the full-screen chord",
+      );
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal")), 3))) throw new Error("Esc did not close the keyboard sheet");
+      check(await inFull(), "Esc that closed the keyboard sheet also left full screen");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await evaluate(`document.activeElement?.blur?.()`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await inFull()), 4))) failed("a second Esc did not leave full screen");
+      await sleep(200);
+    },
+  });
+
+  // a third agent starts asking while in full screen: the count and its live region move, the pane, lens and focus stay,
+  // and nothing is written to the server; pressing the count opens the next agent that needs the person
+  await screen("nav-full-attention", {
+    open: async () => {
+      await onAgents();
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      if (!(await until(() => evaluate(`document.querySelector(".tabstrip .full-needs-count")?.textContent === "2"`), 4))) throw new Error(`the indicator does not count the two other agents that need the person: ${await evaluate(`document.querySelector(".tabstrip .full-needs-count")?.textContent`)}`);
+      await mark(`document.querySelector(".tabstrip .tab.on .tab-main")`, "attention-focus");
+      await evaluate(`document.querySelector('[data-e2e="attention-focus"]')?.focus()`);
+      if (!(await until(() => evaluate(`document.activeElement?.getAttribute("data-e2e") === "attention-focus"`), 3))) throw new Error("the tab did not take the focus");
+      const state = await evaluate(`({ query: location.search, lens: [...document.querySelectorAll(".lens-switch [role=tab][aria-selected=true]")].map((el) => el.id).join(" ") })`);
+      writeWatch.armed = true;
+      writeWatch.count = 0;
+      const saved = DRESS[paneN];
+      DRESS[paneN] = { agent: "claude", status: "input", title: "Review the migration", radar: { state: "blocked", since: Date.now() - 30e3, last_active: Date.now() - 30e3 } };
+      try {
+        await rosterMute();
+        if (!(await until(() => evaluate(`document.querySelector(".tabstrip .full-needs-count")?.textContent === "3"`), 10))) throw new Error("the indicator did not count the newly asking agent");
+        writeWatch.armed = false;
+        check((await evaluate(`document.querySelector(".tabstrip .full-needs")?.classList.contains("is-vacant")`)) === false, "with three other agents needing the person the indicator reads vacant");
+        check((await evaluate(`document.querySelector(".tabstrip .full-tools .sr-only[role=status]")?.textContent ?? ""`)) === (pass.lang === "ru" ? "Ещё 3 агента ждут вас" : "3 other agents need you"), `the live region says ${JSON.stringify(await evaluate(`document.querySelector(".tabstrip .full-tools .sr-only[role=status]")?.textContent ?? ""`))}`);
+        const now = await evaluate(`({ query: location.search, lens: [...document.querySelectorAll(".lens-switch [role=tab][aria-selected=true]")].map((el) => el.id).join(" "), focus: document.activeElement?.getAttribute("data-e2e") ?? null })`);
+        check(now.query === state.query && now.lens === state.lens, `a second agent asking changed the pane or the lens: ${JSON.stringify(state)} → ${JSON.stringify(now)}`);
+        check(now.focus === "attention-focus", `a second agent asking moved the focus to ${JSON.stringify(now.focus)}`);
+        check(writeWatch.count === 0, `a second agent asking sent ${writeWatch.count} write(s) to the server`);
+      } finally {
+        writeWatch.armed = false;
+        DRESS[paneN] = saved;
+      }
+    },
+    expect: [".app.is-full", ".tabstrip .full-needs:not(.is-vacant) .full-needs-count"],
+    close: async () => {
+      await tap(".tabstrip .full-tools .full-needs");
+      if (!(await until(() => evaluate(`location.search.includes(${JSON.stringify(`pane=${encodeURIComponent(paneA2)}`)})`), 5))) failed(`pressing the indicator did not open the next agent that needs the person: ${await evaluate("location.search")}`);
+      check(await inFull(), "pressing the indicator left full screen");
+      await rosterUnmute();
+      await sleep(500);
+      await until(() => evaluate(`document.title.startsWith("(2) ")`), 20);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the attention screen");
+      await sleep(300);
+    },
+  });
+
+  // the pane on screen goes while in full screen: the fallback pane keeps full screen and its Leave button, and Esc leaves
+  await screen("nav-full-gone", {
+    open: async () => {
+      await onAgents();
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      if (!(await until(() => present(".tabstrip .full-tools .full-leave"), 4))) throw new Error("no Leave button in the tab strip");
+      dressGone = paneA1;
+      await rosterMute();
+      if (!(await until(() => evaluate(`!location.search.includes(${JSON.stringify(`pane=${encodeURIComponent(paneA1)}`)}) && location.search.includes("pane=")`), 10))) throw new Error(`the pane on screen going picked no fallback pane: ${await evaluate("location.search")}`);
+      await sleep(350);
+      check(await inFull(), "the pane on screen going left full screen");
+      check(await present(".pane-area .pane-body"), "the pane on screen going blanked the pane area");
+      check(await evaluate(`!!document.querySelector(".tabstrip .full-tools .full-leave") || !!document.querySelector(".full-row .full-leave")`), "the fallback pane has no Leave button");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await evaluate(`document.activeElement?.blur?.()`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await inFull()), 4))) failed("Esc did not leave full screen after the pane went");
+      dressGone = "";
+      await rosterUnmute();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the gone-pane screen");
+      await sleep(300);
+    },
+  });
+
+  // nobody else needs the person in full screen: the indicator keeps its room unseen and inert, and the live region is quiet
+  let quietSaved = null;
+  await screen("nav-full-quiet", {
+    open: async () => {
+      quietSaved = { A2: DRESS[paneA2], B: DRESS[paneB] };
+      DRESS[paneA2] = { ...DRESS[paneA2], status: "run", radar: { state: "working", since: now - 2 * 60e3, last_active: now - 30e3 } };
+      DRESS[paneB] = { ...DRESS[paneB], status: "run", radar: { state: "working", since: now - 2 * 60e3, last_active: now - 30e3 } };
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come up for the quiet screen");
+      if (!(await until(() => evaluate(`document.title === "remuda"`), 10))) throw new Error(`putting every need to rest did not reach the roster: ${await evaluate("document.title")}`);
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      if (!(await until(() => evaluate(`!!document.querySelector(".tabstrip .full-tools .full-needs")`), 4))) throw new Error("no indicator in full screen");
+      check(await evaluate(`(() => { const el = document.querySelector(".tabstrip .full-tools .full-needs"); if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return el.classList.contains("is-vacant") && r.width > 0 && s.visibility === "hidden" && el.getAttribute("tabindex") === "-1" && el.hasAttribute("inert") && el.getAttribute("aria-hidden") === "true"; })()`), "with nobody else needing the person the indicator does not keep its room unseen, inert and unfocusable");
+      check((await evaluate(`document.querySelector(".tabstrip .full-tools .sr-only[role=status]")?.textContent ?? ""`)) === "", "with nobody else needing the person the live region still says something");
+    },
+    expect: [".app.is-full", ".tabstrip .full-tools .full-leave"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen from the quiet screen");
+      if (quietSaved) {
+        DRESS[paneA2] = quietSaved.A2;
+        DRESS[paneB] = quietSaved.B;
+        quietSaved = null;
+      }
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the quiet screen");
+      await until(() => evaluate(`document.title.startsWith("(2) ")`), 10);
+      await sleep(300);
+    },
+  });
+
+  // crossing 768 px and 920 px in full screen: full screen stays, a Leave button stays reachable at every width, no lens remounts
+  await screen("nav-full-resize", {
+    open: async () => {
+      await onAgents();
+      if (!(await until(() => present(".lens-pane:not([hidden])"), 8))) throw new Error("no lens came up before full screen");
+      if (!(await stampPane("full-resize"))) throw new Error("no lens on screen to stamp");
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      check(await present(".tabstrip .full-tools .full-leave"), "no Leave button in the tab strip at 1440 px in full screen");
+      const at = async (width, height, mobile = false) => {
+        await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
+        await sleep(400);
+      };
+      await at(390, 844, true);
+      check(await present(".full-row .full-leave"), "in full screen at 390 px the row has no Leave button");
+      check((await count(".tabstrip")) === 0, "in full screen at 390 px the tab strip is still drawn");
+      check(await inFull(), "crossing to 390 px left full screen");
+      check(await paneShown("full-resize"), "crossing to 390 px in full screen remounted the lens on screen");
+      await at(900, 720);
+      check(await present(".tabstrip .full-tools .full-leave"), "in full screen at 900 px the tab strip has no Leave button");
+      check((await count(".full-row")) === 0, "in full screen at 900 px the compact row is drawn");
+      check(await inFull(), "crossing to 900 px left full screen");
+      check(await paneShown("full-resize"), "crossing to 900 px in full screen remounted the lens on screen");
+      await at(1440, 900);
+      check(await present(".tabstrip .full-tools .full-leave"), "back at 1440 px the tab strip has no Leave button");
+      check(await paneShown("full-resize"), "back at 1440 px the lens on screen was remounted");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen after the resize");
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
     },
   });
 
@@ -3776,7 +5381,7 @@ async function workspaceNavScreens() {
       await tap(".files-toggle");
       if (!(await until(() => present(".footprint"), 5))) throw new Error("the Files button opened no rail");
       if (!(await stampPane("git"))) throw new Error("no lens on screen to stamp");
-      await tap(".footprint .footprint-tabs button:last-child");
+      await tap(".footprint .footprint-tabs [data-tab=\"project\"]");
       if (!(await until(() => evaluate(`!!(${treeRow("README.md")})`), 10))) throw new Error("the Project tab lists no README.md");
       await tap(await mark(`${treeRow("README.md")}?.querySelector('.tree-open')`, "tree-readme"));
       if (!(await until(() => present(".fv"), 6))) throw new Error("the file viewer did not open from the rail");
@@ -3812,6 +5417,24 @@ async function workspaceNavScreens() {
       check((await count(".lens-switch")) === 0, "a transcript on its own draws a lens switch");
       check((await count(".files-toggle")) === 0, "a transcript on its own draws a Files button");
       check(await evaluate(`document.querySelector(".topbar .title-agent")?.textContent?.includes("transcript") === true || document.querySelector(".topbar .title-agent")?.textContent?.includes("расшифровк") === true`), "the header does not name a transcript");
+      // REM-61: the transcript has the inspector with its one Prompts tab, inside the viewer's pane body
+      await palette("prompts-viewer");
+      if (!(await until(() => present(pass.phone ? ".modal.inspector-sheet .footprint" : ".viewer-bar + .pane-body > .footprint"), 6))) throw new Error("the transcript's Prompts opened no inspector");
+      check(await evaluate(`!!document.querySelector('.footprint [data-tab="prompts"]') && !document.querySelector('.footprint [data-tab="agent"]')`), "the transcript's inspector offers more than its one Prompts tab");
+      // the sharing veil covers the transcript's pane body: the inspector is not rendered and no sheet shows
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      if (!(await until(() => present(".sharing-veil"), 6))) failed("sharing drew no veil over the transcript");
+      check((await count(".footprint")) === 0, "the transcript's inspector shows while the sharing veil covers it");
+      check((await count(".modal.inspector-sheet")) === 0, "the transcript's sheet shows while the sharing veil covers it");
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      if (!(await until(async () => !(await present(".sharing-veil")), 6))) failed("turning sharing off left the transcript's veil");
+      await sleep(300);
+      if (!pass.phone) {
+        if (!(await until(() => present(".viewer-bar + .pane-body > .footprint"), 4))) failed("the transcript's inspector did not come back with sharing off");
+        await tap(".footprint-close");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("the transcript inspector's × did not close it");
+        check(await evaluate(`document.activeElement?.matches?.(".viewer-bar .view-btn") === true`), `the transcript inspector's × left the focus on ${await evaluate("document.activeElement?.className || document.activeElement?.tagName")}, not the viewer bar's View button`);
+      } else check((await count(".modal.inspector-sheet")) === 0, "the transcript's sheet came back once sharing went");
     },
     expect: [".viewer-bar"],
     close: async () => {
@@ -3846,9 +5469,40 @@ async function workspaceNavScreens() {
         check(await paneShown("viewer"), "a viewer link's Files button remounted the lens");
         await tap(".files-toggle");
         if (!(await until(async () => !(await present(".footprint")), 4))) failed("a viewer link's Files button did not close the rail");
+        // a viewer's Settings lists this device's sections alone, and the search finds none of the cockpit's
+        await palette("usage");
+        if (!(await until(() => present(".settings-dialog .settings-nav"), 6))) failed("a viewer's palette row for Usage opens no Settings");
+        check((await count(".settings-nav-group")) === 1, "a viewer's Settings does not list its one group");
+        check((await count('.settings-nav [role="tab"]')) === 3, "a viewer's Settings does not list the three device sections");
+        check(await evaluate(`[...document.querySelectorAll('.settings-nav [role="tab"]')].every((tab) => ["look", "sidebar", "general"].includes(tab.dataset.section))`), "a viewer's Settings lists a section beyond this device's");
+        await tap(".settings-find");
+        await send("Input.insertText", { text: "backups" });
+        if (!(await until(() => present(".settings-results-empty"), 3))) failed("a viewer's Settings does not say that no setting matches");
+        check((await count(".settings-hit")) === 0, "a viewer's search lists a cockpit setting");
+        await closeAll();
+        // REM-60: a viewer sees the queue's reasons and opens a waiting row with nothing typed
+        await sidebarOpen();
+        if (!(await until(() => present(".needs-you .inbox-row .inbox-reason"), 6))) failed("a viewer link's Needs you row names no reason");
+        const viewerReason = pass.lang === "ru" ? "Разрешение" : "Permission";
+        check(await evaluate(`[...document.querySelectorAll(".needs-you .inbox-row .inbox-reason")].some((el) => el.textContent === ${JSON.stringify(viewerReason)})`), "a viewer link's Needs you row does not say its reason");
+        await installInputRecorder();
+        const viewerBefore = await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`);
+        await tap(".needs-you .inbox-row");
+        if (!(await until(async () => (await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`)) !== viewerBefore, 5))) failed("a viewer link's Needs you row did not open its pane");
+        const viewedSent = await restoreInputRecorder();
+        check(viewedSent.length === 0, `a viewer link's queue sent input: ${viewedSent.join("; ")}`);
+        // a viewer's activity inbox has no way to mark anything read
+        FEED.entries = [{ id: FEED.id - 5, at: iso(Date.now() - 60e3), kind: "done", machine: "local", pane: paneA1, title: "app finished", unread: true }];
+        await palette("activity");
+        if (!(await until(() => present(".activity-row"), 6))) throw new Error("the viewer's activity inbox lists no entry");
+        check((await count(".activity-dialog .activity-mark")) === 0, "a viewer link's activity rows offer Mark as read");
+        check((await count(".activity-dialog .modal-head-controls .btn")) === 0, "a viewer link's activity head draws Mark all as read");
+        await closeAll();
+        FEED.entries = [];
       },
       expect: [".topbar .viewonly-badge", ".tabstrip .lens-switch", ".files-toggle"],
       close: async () => {
+        await restoreInputRecorder();
         if (viewerKey) await api("DELETE", `/api/viewer-keys/${encodeURIComponent(viewerKey)}`).catch(() => {});
         await evaluate(`localStorage.removeItem("remuda.footprint")`).catch(() => {});
         await send("Network.clearBrowserCookies").catch(() => {});
@@ -3896,6 +5550,74 @@ async function layoutTransitions() {
   await sleep(300);
 }
 
+// REDUCED_MOTION_QUERY is the OS setting that stills motion (web/src/lib/media.ts)
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+// workingMarks reads the braille mark of every working agent shape in the sidebar
+const workingMarks = () => evaluate(`[...document.querySelectorAll(".agent-shape.is-working")].map((el) => el.textContent.trim())`);
+// runningAnimations names every Web Animation the page still runs for real: a loop or one with a duration above the
+// reduced-motion rule's 0.01 ms (a 0.01 ms transition the browser's touch release has only just queued is not motion)
+const runningAnimations = () =>
+  evaluate(`document.getAnimations().filter((a) => a.playState === "running").flatMap((a) => {
+    const timing = a.effect?.getComputedTiming?.();
+    const duration = typeof timing?.duration === "number" ? timing.duration : 0;
+    if (duration <= 0.02 && timing?.iterations !== Infinity) return [];
+    const kind = a.animationName ? "animation " + a.animationName : a.transitionProperty ? "transition " + a.transitionProperty : a.constructor.name;
+    const target = a.effect?.target;
+    const cls = typeof target?.className === "string" ? target.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+    return [kind + " (" + (timing?.iterations === Infinity ? "infinite" : duration + " ms") + ") on " + (target ? target.tagName.toLowerCase() + (cls ? "." + cls : "") : "?")];
+  })`);
+// motionScreens holds the page under reduced motion: the working marks still, no animation running in the drawer, a
+// menu or a dialog, and the marks turning again once motion is allowed
+async function motionScreens() {
+  const reduced = () => evaluate(`matchMedia(${JSON.stringify(REDUCED_MOTION_QUERY)}).matches`);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await until(reduced, 2);
+  try {
+    await screen("reduced-motion-still", {
+      open: async () => {
+        if (pass.phone) await sidebarOpen();
+        const found = await workingMarks();
+        if (!found.length) throw new Error("no working agent is marked in the sidebar");
+        const stilled = await until(async () => {
+          const marks = await workingMarks();
+          return marks.length > 0 && marks.every((mark) => mark === "⣷");
+        }, 2);
+        if (!stilled) failed(`a working agent shows ${(await workingMarks()).join(" ")} under reduced motion, not ⣷`);
+        const before = await workingMarks();
+        await sleep(600);
+        const after = await workingMarks();
+        if (after.join("") !== before.join("")) failed(`the working mark changes under reduced motion: ${before.join(" ")} → ${after.join(" ")}`);
+        for (const one of await runningAnimations()) failed(`an animation still runs under reduced motion: ${one}`);
+      },
+    });
+    await screen("reduced-motion-menu", {
+      open: async () => {
+        await tap(pass.phone ? ".tools-btn" : ".view-btn");
+        if (!(await until(() => present(".menu"), 4))) throw new Error("the View menu did not open under reduced motion");
+        await sleep(150);
+        for (const one of await runningAnimations()) failed(`an animation still runs under reduced motion: ${one}`);
+      },
+      expect: [".menu"],
+    });
+    await screen("reduced-motion-dialog", {
+      open: async () => {
+        await palette("note");
+        if (!(await until(() => present(".modal"), 4))) throw new Error("the note dialog did not open under reduced motion");
+        await sleep(150);
+        for (const one of await runningAnimations()) failed(`an animation still runs under reduced motion: ${one}`);
+      },
+      expect: [".modal"],
+    });
+  } finally {
+    await send("Emulation.setEmulatedMedia", { features: [] });
+  }
+  await until(async () => !(await reduced()), 2);
+  where = `${pass.name} › motion-back`;
+  const before = await workingMarks();
+  if (!before.length) failed("no working agent is marked once reduced motion is off");
+  else if (!(await until(async () => (await workingMarks()).join("") !== before.join(""), 0.6))) failed(`the working mark stays still once reduced motion is off: ${before.join(" ")}`);
+}
+
 async function runPass() {
   await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: pass.phone });
   await send("Emulation.setTouchEmulationEnabled", { enabled: pass.phone, maxTouchPoints: pass.phone ? 5 : 0 });
@@ -3937,6 +5659,7 @@ async function runPass() {
   if ((await evaluate(`matchMedia("(pointer: coarse)").matches`)) !== pass.phone) failed(`the browser does not take itself for a ${pass.phone ? "phone" : "desk"}: (pointer: coarse) says otherwise`);
   where = pass.name;
   await workspaceNavScreens();
+  await motionScreens();
 
   // the card Claude's plan limit holds is offered on Codex in the corner, once: dismissed, it stays gone on this device
   await screen("plan-offer-toast", {
@@ -3950,6 +5673,8 @@ async function runPass() {
       if (!(await until(async () => !(await present('[data-toast^="plan-offer-"]')), 3))) failed("the offer's toast stays once dismissed");
     },
   });
+  await usageSummaryScreens();
+  await activityScreens();
   await screen("sidebar", {
     open: async () => {
       await sidebarOpen();
@@ -3966,6 +5691,11 @@ async function runPass() {
     open: async () => {
       await sidebarOpen();
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
+      const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
+      check(
+        await evaluate(`(() => { const row = [...document.querySelectorAll(".needs-you .inbox-row")].find((el) => el.querySelector(".inbox-ask")?.textContent.includes("go build ./...")); const label = row?.getAttribute("aria-label") ?? ""; return row?.querySelector(".inbox-reason")?.textContent === ${JSON.stringify(permission)} && label.includes(${JSON.stringify(permission)}) && label.includes("Codex"); })()`),
+        "the asking row does not name its reason in words, its agent in its name, or both",
+      );
       check(await present(".sidebar-find"), "the sidebar has no Find an agent entry");
       const lines = await evaluate(`${firstCardOf("app")}?.querySelectorAll(".ws-agent-line").length ?? 0`);
       check(lines === 2, `the repository's card has ${lines} agent lines, not its two agents'`);
@@ -4040,7 +5770,14 @@ async function runPass() {
       if (!(await until(() => present(".palette"), 4))) failed("the sidebar's Find an agent did not open the palette");
     },
     expect: [".palette"],
-    close: closeAll,
+    close: async () => {
+      if (!pass.phone) {
+        await key("Escape", "Escape");
+        await until(() => evaluate(`document.activeElement?.matches?.(".sidebar-find") === true`), 2);
+        check(await evaluate(`document.activeElement?.matches?.(".sidebar-find") === true`), "the palette did not give the focus back to Find an agent");
+      }
+      await closeAll();
+    },
   });
   let savedPaneB = DRESS[paneB];
   await screen("sidebar-blocked", {
@@ -4055,6 +5792,8 @@ async function runPass() {
         await evaluate(`(() => { const note = document.querySelector(".inbox-row.is-note .agent-shape.is-note"); const ask = document.querySelector(".inbox-row:not(.is-note) .agent-shape.is-asking-square"); return note?.textContent.trim() === "!" && ask?.textContent.trim() === "?"; })()`),
         "the Needs you rows do not pair a blocked ! with a waiting ?",
       );
+      const stuck = pass.lang === "ru" ? "Застрял" : "Stuck";
+      check(await evaluate(`document.querySelector(".inbox-row.is-note .inbox-reason")?.textContent === ${JSON.stringify(stuck)}`), "the stuck row does not name its reason in words");
       check(await evaluate(`!!document.querySelector(".ws-agent-line.shape-note")`), "a watchdog note does not mark its agent line blocked");
       check(await evaluate(`document.querySelector(".machine-offline")?.textContent === ${JSON.stringify(pass.lang === "ru" ? "недоступна" : "unreachable")}`), "the unreachable machine does not say it in words");
       check(await evaluate(`[...document.querySelectorAll(".ws-agent-line .ws-agent-words")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title workspace is not drawn");
@@ -4064,6 +5803,119 @@ async function runPass() {
     close: async () => {
       DRESS[paneB] = savedPaneB;
       dressFleet = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
+    },
+  });
+  // REM-60: the queue's rows open their panes, Enter and Alt+N move between the waiting agents, and nothing typed into
+  // any pane; a browser request or WebSocket frame that would type is recorded and must stay empty
+  let savedPaneBInput = DRESS[paneB];
+  await screen("sidebar-queue-input", {
+    open: async () => {
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 30 * 60e3, last_active: now - 25 * 60e3, alert: "quiet for 25 min — working, but nothing written" } };
+      await setPref("open.lens", "chat");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed queue");
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`document.querySelectorAll(".needs-you .inbox-row").length >= 2`), 10))) return failed("the dressed queue does not show both waiting agents");
+      await installInputRecorder();
+      const shownPane = () => evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`);
+      let before = await shownPane();
+      await tap(".needs-you .inbox-row");
+      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the first waiting row did not open its pane");
+      await sidebarOpen();
+      before = await shownPane();
+      await tap(".needs-you .inbox-row + .inbox-row");
+      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the second waiting row did not open its pane");
+      if (!pass.phone) {
+        await sidebarOpen();
+        await evaluate(`document.querySelector(".needs-you .inbox-row")?.focus()`);
+        before = await shownPane();
+        await activate();
+        if (!(await until(async () => (await shownPane()) !== before, 5))) failed("Enter on a waiting row did not open its pane");
+        await evaluate("document.activeElement?.blur?.()");
+        before = await shownPane();
+        await key("n", "KeyN", 1);
+        if (!(await until(async () => (await shownPane()) !== before, 5))) failed("Alt+N did not move to the next waiting agent");
+        before = await shownPane();
+        await key("n", "KeyN", 1);
+        if (!(await until(async () => (await shownPane()) !== before, 5))) failed("a second Alt+N did not move on");
+      }
+      const sent = await restoreInputRecorder();
+      check(sent.length === 0, `navigating the queue sent input: ${sent.join("; ")}`);
+      await sidebarOpen();
+      if (!(await until(() => present(".needs-you .inbox-row"), 3))) failed("the queue is not on screen after navigating it");
+    },
+    expect: [".needs-you .inbox-row", ".inbox-reason"],
+    close: async () => {
+      await restoreInputRecorder();
+      DRESS[paneB] = savedPaneBInput;
+      await setPref("open.lens", "terminal");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
+    },
+  });
+  // REM-60: while sharing the screen, the queue's rows mask the ask and the names, and a hidden row's reason is unknown
+  let savedPaneBShare = DRESS[paneB];
+  await screen("sidebar-queue-sharing", {
+    open: async () => {
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 30 * 60e3, last_active: now - 25 * 60e3, alert: "quiet for 25 min — working, but nothing written" } };
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed queue");
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`document.querySelectorAll(".needs-you .inbox-row").length >= 2`), 10))) return failed("the shared queue does not show both waiting agents");
+      const unknown = pass.lang === "ru" ? "Причина неизвестна" : "Reason unknown";
+      const waiting = pass.lang === "ru" ? "ждёт вашего ответа" : "waiting for your answer";
+      check(
+        await evaluate(`(() => {
+          const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+          return rows.length >= 2 && rows.every((row) => {
+            const reason = row.querySelector(".inbox-reason")?.textContent ?? "";
+            const ask = row.querySelector(".inbox-ask")?.textContent ?? "";
+            const ws = row.querySelector(".inbox-workspace")?.textContent ?? "";
+            const title = row.getAttribute("title") ?? "";
+            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
+          });
+        })()`),
+        "the shared queue leaks its ask or a real folder name, or does not say the reason is unknown",
+      );
+    },
+    expect: [".sharing-chip", ".inbox-row.is-note", ".inbox-reason"],
+    close: async () => {
+      DRESS[paneB] = savedPaneBShare;
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+      await closeAll();
+    },
+  });
+  // REM-60: with nobody waiting the Needs-you group is gone and the foot says so; Alt+N says so too
+  let savedPaneA2Empty = DRESS[paneA2];
+  let savedPaneBEmpty = DRESS[paneB];
+  await screen("sidebar-queue-empty", {
+    open: async () => {
+      DRESS[paneA2] = { ...DRESS[paneA2], agent: "codex", status: "run", radar: { state: "working", since: now - 60e3, last_active: now } };
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 5 * 60e3, last_active: now } };
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with no one waiting");
+      await sidebarOpen();
+      const nobody = pass.lang === "ru" ? "никто вас не ждёт" : "nobody needs you";
+      if (!(await until(() => evaluate(`!document.querySelector(".needs-you") && (document.querySelector(".sidebar-foot")?.textContent ?? "").includes(${JSON.stringify(nobody)})`), 6)))
+        failed("an empty queue is not clear in the foot, or its group is still drawn");
+      if (!pass.phone) {
+        await evaluate("document.activeElement?.blur?.()");
+        await key("n", "KeyN", 1);
+        const said = pass.lang === "ru" ? "Сейчас никто вас не ждёт" : "Nobody needs you right now";
+        if (!(await until(() => evaluate(`[...document.querySelectorAll(".toast")].some((toast) => (toast.textContent ?? "").includes(${JSON.stringify(said)}))`), 2))) failed("Alt+N did not say that nobody needs you");
+      }
+    },
+    expect: [".sidebar-foot"],
+    close: async () => {
+      DRESS[paneA2] = savedPaneA2Empty;
+      DRESS[paneB] = savedPaneBEmpty;
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       await until(() => present(".topbar"), 15);
       await closeAll();
@@ -4138,6 +5990,7 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=chat` });
       if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15))) failed("a ?lens=chat link to a shell pane did not land on its terminal");
       check(!(await present(".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .review")), "a shell pane shows a chat or the changes");
+      check((await count(".topbar .usage-pill")) === 0, "a shell pane draws a usage pill");
       check(await evaluate(`(() => { const nav = document.querySelector(".lens-switch"); return !!nav && nav.classList.contains("is-vacant") && getComputedStyle(nav).visibility === "hidden" && nav.getBoundingClientRect().width > 0; })()`), "a shell pane's lens switch is drawn, or gave up its room");
       if (pass.phone) check((await count(".files-toggle")) === 0, "a phone draws a Files button");
       else {
@@ -4374,19 +6227,40 @@ async function runPass() {
     expect: [".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed", ".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io", ".lens-pane:not([hidden]) .tool-card .tool-spin"],
     close: async () => {},
   });
+  // REM-61: the prompts list is the inspector's Prompts tab — the same area beside the log at a desk, the bottom
+  // sheet on a phone — never a column of its own
   await screen("chat-prompts", {
     open: async () => {
       promptsChat = true;
       if (!(await present(".lens-pane:not([hidden]) .chat-log"))) await palette("lens:chat"); // the screen before left it on
       if (!(await until(() => present(".lens-pane:not([hidden]) .tool-card"), 20))) throw new Error("the answer's calls are not one card");
+      // a hand in the composer as a person pressing ⌘K has: the palette's opener, and so the sheet's way back
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.focus()`);
       await palette("prompts");
       if (!(await until(() => present(".prompts .prompt"), 10))) throw new Error("the prompts list did not open");
+      check((await count(".chat-main > .prompts")) === 0, "the prompts list is still a column beside the log");
+      check((await count(".prompts-scrim")) === 0, "the prompts list draws a scrim of its own");
+      if (pass.phone) {
+        if (!(await until(() => present(".modal.inspector-sheet .footprint.is-sheet"), 5))) failed("the prompts opened no bottom sheet on the phone");
+        check(await evaluate(`!!document.querySelector(".modal.inspector-sheet .footprint")?.contains(document.activeElement)`), "the sheet did not take the focus");
+      } else {
+        check((await count(".pane-body > .footprint")) === 1, `the desk draws ${await count(".pane-body > .footprint")} inspectors beside the lenses, not one`);
+        check(await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.getAttribute("aria-pressed") === "true"`), "the inspector's Prompts tab is not the one shown");
+      }
       await tap(".prompts .prompt:nth-child(2) .prompt-head");
       if (!(await until(() => present(".prompts .prompt.is-open .prompt-reply"), 5))) failed("a card of the prompts list did not open in place");
     },
     expect: [".lens-pane:not([hidden]) .tool-fold", ".prompts .prompt.is-live .prompt-working", ".prompts .prompt.is-open .prompt-reply"],
     close: async () => {
-      if (await present(".prompts")) await palette("prompts");
+      if (pass.phone) {
+        if (await present(".footprint-close")) await tap(".footprint-close");
+        if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sheet's × did not close the prompts list");
+        check(await evaluate(`document.activeElement !== document.body`), "closing the sheet left the focus on the page's body");
+      } else {
+        if (await present(".prompts")) await palette("prompts");
+        if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Prompts switch did not close the inspector");
+        check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "false", "hiding the prompts through its switch did not keep footprint=false");
+      }
       promptsChat = false;
       await palette("lens:terminal");
     },
@@ -4576,14 +6450,160 @@ async function runPass() {
       close: async () => (i === 3 ? closeAll() : undefined),
     });
 
-  await screen("jira-list", { open: async () => palette("mode:jira"), expect: [".tasks-list .jira-row", ".jira-row .jira-key"] });
-  await screen("jira-detail", { open: async () => tap(".jira-row"), expect: [".jira-detail", ".jira-detail .md"], settle: 400 });
+  // ---- the Jira mode: the search first, the JQL behind Filter, the list's states, a long issue and the launch foot ----
+  const sessionsNow = async () => (await api("GET", "/api/roster")).machines.reduce((n, m) => n + (m.sessions?.length ?? 0), 0);
+  const sessionsBefore = await sessionsNow();
+  await setPref("jira.jql", "");
+  await setPref("jira.start", {});
+  // jiraField sets a controlled field the way typing does: its own value setter, then the input event React hears
+  const jiraField = (selector, text) =>
+    evaluate(`(() => { const field = document.querySelector(${JSON.stringify(selector)}); if (!field) return false; const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value").set.call(field, ${JSON.stringify(text)}); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const jiraRows = () => count(".tasks-list .jira-row:not(.is-skeleton)");
+  const jiraKeys = () => evaluate(`[...document.querySelectorAll(".tasks-list .jira-row .jira-key")].map((k) => k.textContent).join(",")`);
+  const jiraWords = () => evaluate(`(document.querySelector(".jira-filter-btn")?.textContent ?? "").trim()`);
+  const jiraEnter = async (jql) => {
+    await jiraField("#jira-filter textarea", jql);
+    await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+    await sleep(60);
+    await key("Enter", "Enter");
+  };
+  const jiraNotice = () => evaluate(`document.querySelector(".tasks-notice")?.textContent ?? ""`);
+  let jiraDefaultWords = "";
+
+  await screen("jira-list", {
+    open: async () => {
+      await tap('.rail-btn[aria-label="Jira"]');
+      if (!(await until(() => present(".jira-search input"), 8))) throw new Error("the Jira mode shows no search field");
+      if (!pass.phone) check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "the search field did not take the focus at a desk");
+      if (!(await until(async () => (await jiraRows()) === 3, 10))) throw new Error(`the Jira list shows ${await jiraRows()} rows, not 3`);
+      jiraDefaultWords = await jiraWords();
+      check((await evaluate(`document.querySelector(".jira-filter-btn")?.getAttribute("aria-expanded")`)) === "false", "the filter is open on entry");
+      check(!(await present(".jira-filter-dot")), "a custom filter shows though none is set");
+    },
+    expect: [".tasks-list .jira-row", ".jira-row .jira-row-meta", ".jira-filter-btn"],
+    close: async () => {},
+  });
+  await screen("jira-search-key", {
+    open: async () => {
+      await jiraField(".jira-search input", "rem-2");
+      if (!(await until(async () => (await jiraRows()) === 1 && (await jiraKeys()) === "REM-2", 8))) throw new Error(`searching rem-2 lists ${await jiraKeys()}`);
+      await tap(".jira-search .icon-btn");
+      if (!(await until(async () => (await jiraRows()) === 3, 8))) throw new Error(`clearing the search lists ${await jiraRows()} rows, not 3`);
+      check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "clearing the search left the focus away from it");
+    },
+    expect: [".tasks-list .jira-row"],
+    close: async () => {},
+  });
+  await screen("jira-search-text", {
+    open: async () => {
+      await jiraField(".jira-search input", "markdown parser");
+      if (!(await until(async () => (await jiraRows()) === 1 && (await jiraKeys()) === "REM-2", 8))) throw new Error(`searching the words lists ${await jiraKeys()}`);
+      await jiraField(".jira-search input", "zzzz-nothing");
+      if (!(await until(() => present(".tasks-list .empty-state"), 8))) throw new Error("a search with no match shows no empty state");
+      check(!(await present(".notice.error")), "a nothing-matches state shows under an error");
+      check((await jiraRows()) === 0, "rows stand beside the empty state");
+    },
+    expect: [".tasks-list .empty-state"],
+    settle: 400,
+    close: async () => {
+      await jiraField(".jira-search input", "");
+      await until(async () => (await jiraRows()) === 3, 8);
+    },
+  });
+  await screen("jira-filter", {
+    open: async () => {
+      await tap(".jira-filter-btn");
+      if (!(await until(() => present("#jira-filter textarea"), 4))) throw new Error("the Filter button opens no JQL field");
+      check(await evaluate(`document.activeElement === document.querySelector("#jira-filter textarea")`), "the JQL field did not take the focus");
+      check((await evaluate(`document.querySelector(".jira-filter-btn")?.getAttribute("aria-expanded")`)) === "true", "the Filter button does not say the filter is open");
+      await jiraEnter("project = REM ORDER BY key ASC");
+      if (!(await until(async () => (await present(".jira-filter-dot")) && (await jiraRows()) === 3, 8))) throw new Error("applying the JQL marks no custom filter");
+      check((await jiraWords()) !== jiraDefaultWords, `the Filter button still reads ${JSON.stringify(await jiraWords())} for a custom JQL`);
+      check((await count("#jira-filter .btn")) >= 1, "a custom JQL offers no Reset");
+    },
+    expect: ["#jira-filter textarea", ".jira-filter-dot"],
+    close: async () => {},
+  });
+  await screen("jira-invalid", {
+    open: async () => {
+      await jiraEnter("project = NOPE");
+      if (!(await until(() => present(".tasks-notice"), 8))) throw new Error("an invalid JQL shows no error");
+      check((await jiraNotice()).includes("NOPE"), `the error does not carry Jira's words: ${JSON.stringify(await jiraNotice())}`);
+      check((await count(".tasks-notice .jira-notice-actions .btn")) === 3, "the error notice does not offer Retry, Edit filter and Reset filter");
+      check((await jiraRows()) === 0, "rows stand under the error");
+      check(!(await present(".tasks-list .empty-state")), "a nothing-matches state shows under the error");
+    },
+    expect: [".tasks-notice.error"],
+    close: async () => {},
+  });
+  await screen("jira-down", {
+    open: async () => {
+      await jiraEnter("project = DOWN");
+      if (!(await until(async () => /503/.test(await jiraNotice()), 10))) throw new Error(`a down site shows no error naming 503: ${JSON.stringify(await jiraNotice())}`);
+      check(!(await present(".tasks-list .empty-state")), "a nothing-matches state shows under the error");
+    },
+    expect: [".tasks-notice.error"],
+    close: async () => {},
+  });
+  await screen("jira-reset", {
+    open: async () => {
+      // the notice's last button is Reset filter
+      await tap(".tasks-notice .jira-notice-actions .btn:last-child");
+      if (!(await until(async () => (await jiraRows()) === 3 && !(await present(".jira-filter-dot")), 8))) throw new Error("Reset filter did not return to the default list");
+      check((await jiraWords()) === jiraDefaultWords, `the Filter button still reads ${JSON.stringify(await jiraWords())} after Reset`);
+      check((await evaluate(`document.querySelector("#jira-filter textarea")?.value ?? ""`)) === "", "the JQL field still holds the old JQL after Reset");
+      // focus and leave the field: nothing old applies again
+      await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+      await evaluate(`document.querySelector("#jira-filter textarea")?.blur()`);
+      await sleep(400);
+      check((await jiraRows()) === 3 && !(await present(".jira-filter-dot")), "leaving the JQL field applied the old JQL again");
+      await tap(".jira-filter-btn");
+      if (!(await until(async () => !(await present("#jira-filter textarea")), 4))) throw new Error("the Filter button closes no disclosure");
+    },
+    expect: [".tasks-list .jira-row"],
+    close: async () => {},
+  });
+  await screen("jira-long", {
+    open: async () => {
+      await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].find((r) => r.querySelector(".jira-key")?.textContent === "REM-3")?.click()`);
+      if (!(await until(() => present(".jira-detail .md"), 8))) throw new Error("the long issue does not open");
+      await sleep(300);
+      check(await evaluate(`(() => { const d = document.querySelector(".jira-detail"); return !!d && d.scrollHeight > d.clientHeight + 1; })()`), "the long description does not overflow the panel");
+      const foot = await evaluate(`(() => { const b = document.querySelector(".jira-foot .btn.primary"); if (!b) return null; const r = b.getBoundingClientRect(); const d = document.querySelector(".jira-detail").getBoundingClientRect(); return { bottom: r.bottom, left: r.left, right: r.right, h: innerHeight, w: innerWidth, top: d.top, floor: d.bottom }; })()`);
+      check(foot && foot.bottom <= foot.h + 0.5 && foot.left >= 0 && foot.right <= foot.w + 0.5, `the launch button is not in the viewport: ${JSON.stringify(foot)}`);
+      if (pass.phone) check(foot && foot.top <= 0.5 && foot.floor >= foot.h - 0.5, `the phone's issue panel does not cover the screen: ${JSON.stringify(foot)}`);
+      check(await present(".jira-start-why"), "a missing repository pick shows no reason");
+      check(await evaluate(`document.querySelector(".jira-foot .btn.primary")?.disabled === true`), "Start agent is enabled with no repository chosen");
+      check(await evaluate(`document.querySelector(".jira-detail .tasks-detail-head .icon-btn:not(.tasks-close)")?.disabled === false`), "Open in Jira is disabled on a loaded issue");
+    },
+    expect: [".jira-detail .md", ".jira-foot"],
+    settle: 400,
+    close: async () => {},
+  });
+  await screen("jira-send-menu", {
+    open: async () => {
+      await tap(".jira-send");
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("Send to an agent opens no menu");
+      check((await count(".menu .menu-item")) === 2, `the Send menu offers ${await count(".menu .menu-item")} rows, not two`);
+      check(!(await present(".modal")), "the Send menu opened a dialog by itself");
+    },
+    expect: [".menu .menu-item"],
+    settle: 300,
+    close: async () => {
+      await key("Escape", "Escape");
+      await sleep(200);
+    },
+  });
   await screen("jira-start", {
     open: async () => {
+      // back to REM-1: the long issue above is open
+      await evaluate(`[...document.querySelectorAll(".tasks-list .jira-row")].find((r) => r.querySelector(".jira-key")?.textContent === "REM-1")?.click()`);
+      if (!(await until(() => evaluate(`document.querySelector(".jira-detail .jira-title")?.textContent?.startsWith("Replace remuda's own task list") === true`), 6))) throw new Error("REM-1 does not open");
       // where the agent starts is the person's pick: nothing is preselected until one was saved for the issue's project
       await tap(".jira-place .sel");
       if (!(await until(() => present(".sel-pop .sel-opt"), 4))) failed("the Jira detail offers no repository to start in");
       await tap(".sel-pop .sel-opt");
+      if (!(await until(async () => !(await present(".jira-start-why")) && (await evaluate(`document.querySelector(".jira-foot .btn.primary")?.disabled === false`)), 4))) throw new Error("picking a repository leaves the reason up or Start agent disabled");
       // the checkout's fetch may leave an error toast over the actions (the seeded remote wants a login): it is put
       // away first, as a person would, so the press reaches the button under it
       await dismissNotice();
@@ -4600,12 +6620,67 @@ async function runPass() {
     },
     expect: [".modal"],
     settle: 600,
-    close: async () => {},
+    close: async () => {
+      // the dialog is closed without pressing Create
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal")), 4))) failed("Escape does not close the worktree dialog");
+    },
   });
+  check((await sessionsNow()) === sessionsBefore, `a Jira flow started a workspace: ${sessionsBefore} → ${await sessionsNow()}`);
   await screen("review", { open: async () => palette("mode:review"), expect: [".queue-head", ".queue-item .risk-chip.is-high", ".queue-item .collide-mark"] });
+  await screen("review-empty", {
+    open: async () => {
+      dressNoReview = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await palette("mode:review");
+      if (!(await until(() => present(".queue.is-state .empty-state .btn"), 8))) failed("the empty Review place offers no Go to Agents");
+    },
+    expect: [".queue.is-state .empty-state .btn"],
+    close: async () => {
+      await tap(".queue.is-state .empty-state .btn");
+      if (!(await until(() => present(".pane-area"), 4))) failed("Go to Agents did not open the Agents mode");
+      dressNoReview = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await closeAll();
+    },
+  });
+  await screen("review-unreachable", {
+    open: async () => {
+      dressFleet = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await palette("mode:review");
+      if (!(await until(() => present(".queue-list .notice"), 8))) failed("the Review queue does not warn about a machine it cannot list");
+      check(await evaluate(`document.querySelector(".queue-list .notice")?.textContent.includes("Away box")`), "the Review queue's warning does not name Away box");
+    },
+    expect: [".queue-list .notice", ".queue-item"],
+    close: async () => {
+      dressFleet = false;
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+    },
+  });
   await screen("code", { open: async () => palette("mode:code"), expect: [".code-mode"] });
 
-  for (const panel of ["usage", "schedules", "activity", "alerts", "arenas"]) await screen(`panel-${panel}`, { open: async () => palette(panel), expect: [".modal"], settle: 600 });
+  for (const panel of ["usage", "schedules", "activity", "alerts", "arenas"])
+    await screen(`panel-${panel}`, { open: async () => palette(panel), expect: panel === "schedules" ? [".modal", ".schedules-settings .empty-state .btn"] : [".modal"], settle: 600 });
+  await screen("schedules-overview", {
+    open: async () => {
+      dressSchedules = true;
+      await palette("schedules");
+      if (!(await until(() => present(".schedules-overview"), 8))) failed("the Automations section draws no next/latest overview");
+      if (!(await until(() => present(".schedules-overview .bad"), 4))) failed("the overview does not tone the latest failed run");
+      check(await evaluate(`document.querySelector(".schedules-overview")?.textContent.includes("Morning check")`), "the overview does not name the next automation");
+    },
+    expect: [".schedules-overview", ".schedules-overview .bad"],
+    close: async () => {
+      await closeAll();
+      dressSchedules = false;
+    },
+  });
   // the plan limits seen coming: the 5 hours' run-out in amber, the week lasting, the held card's offer — and its run
   await screen("usage-plan-limits", {
     open: async () => {
@@ -4702,23 +6777,67 @@ async function runPass() {
       if (!(await until(() => present(".settings-pane .settings-section"), 6))) return failed("Settings shows no section");
       check((await count(".settings-nav [role=tab]")) === 12, "Settings does not list its twelve sections");
       check((await count('.settings-nav [role=tab][aria-selected="true"]')) === 1 && (await count(".settings-dialog .settings-section")) === 1, "Settings does not show one section, the one picked in its list");
+      check((await count(".settings-nav-group")) === 5, "Settings does not group its sections in five groups");
+      check(await evaluate(`[...document.querySelectorAll(".settings-nav-scope")].length === 5 && [...document.querySelectorAll(".settings-nav-scope")].every((el) => el.textContent.trim().length > 0)`), "Settings does not say each group's scope");
+      check(await evaluate(`document.querySelector(".settings-pane .settings-scope")?.textContent.trim().length > 0`), "Settings does not say the section's scope in its pane");
+      if (pass.phone) {
+        check(await evaluate(`(() => { const d = document.querySelector(".settings-dialog").getBoundingClientRect(); return d.width >= innerWidth - 1 && d.height >= innerHeight - 1; })()`), "Settings does not fill a phone's screen");
+        check(await present('.settings-body[data-view="section"]'), "a phone does not open Settings on a section");
+        check((await evaluate("document.activeElement?.id")) === "settings-pane", "a phone does not put the focus in the section it opened");
+      } else {
+        check(await evaluate(`document.activeElement?.getAttribute("role") === "tab" && document.activeElement?.getAttribute("aria-selected") === "true"`), "a desk does not put the focus on the section on screen");
+      }
     },
-    expect: [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
+    expect: pass.phone ? [".settings-pane .settings-section"] : [".settings-dialog .settings-nav", ".settings-pane .settings-section"],
+    close: async () => {},
+  });
+  await screen("settings-preview", {
+    open: async () => {
+      await settingsSection("look");
+      if (!(await until(() => present(".theme-preview"), 3))) return failed("Settings › Look draws no sample of the theme");
+      const same = await evaluate(`(() => {
+        const el = document.querySelector(".theme-preview");
+        const want = getComputedStyle(document.documentElement).getPropertyValue("--ctp-mantle").trim();
+        const probe = document.createElement("span");
+        probe.style.background = want;
+        document.body.append(probe);
+        const wantRgb = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(el).backgroundColor === wantRgb;
+      })()`);
+      check(same, "the sample chat's ground is not the theme's mantle");
+    },
+    expect: [".theme-preview"],
     close: async () => {},
   });
   await screen("settings-themes", {
     open: async () => {
       await settingsSection("look");
-      await evaluate(`document.querySelector('.settings-dialog .settings-themes')?.scrollIntoView({ block: "start" })`);
-      check((await count(".settings-dialog .theme-cards[role=radiogroup] .theme-card")) === 21, "Settings › Look does not offer eleven dark and ten light themes");
-      const outside = await evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
-      check(outside.length === 0, `theme cards that do not fit the dialog: ${outside.join(", ")}`);
+      check((await count(".settings-dialog .theme-card")) === 0, "Settings › Look draws a theme gallery before its row is pressed");
+      check((await evaluate(`document.querySelector(".look-mode-switch [aria-checked='true']")?.dataset.mode`)) === pass.look.theme, `the look's mode switch does not show ${pass.look.theme}`);
+      const fit = () =>
+        evaluate(`(() => { const box = document.querySelector(".settings-dialog").getBoundingClientRect(); return [...document.querySelectorAll(".theme-card")].filter((card) => { const r = card.getBoundingClientRect(); return r.width < 60 || r.left < box.left - 1 || r.right > box.right + 1; }).map((card) => card.dataset.flavor); })()`);
+      await tap('.look-pick[aria-controls="look-dark"]');
+      if (!(await until(async () => (await count(".settings-dialog #look-dark .theme-card")) === 11, 3))) return failed("the dark theme row does not open its eleven cards");
+      check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "true"`), "the dark theme row does not say it is open");
+      const darkOutside = await fit();
+      check(darkOutside.length === 0, `dark theme cards that do not fit the dialog: ${darkOutside.join(", ")}`);
+      await tap('.look-pick[aria-controls="look-light"]');
+      if (!(await until(async () => (await count(".settings-dialog #look-light .theme-card")) === 10, 3))) return failed("the light theme row does not open its ten cards");
+      check((await count(".settings-dialog #look-dark .theme-card")) === 0, "opening the light theme's gallery leaves the dark one open");
+      check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "false"`), "the dark theme row still says it is open");
+      const lightOutside = await fit();
+      check(lightOutside.length === 0, `light theme cards that do not fit the dialog: ${lightOutside.join(", ")}`);
+      if (pass.look.theme === "dark") await tap('.look-pick[aria-controls="look-dark"]');
       const picked = pass.look["theme.dark"] ?? pass.look["theme.light"];
       check(await present(`.theme-card.on[data-flavor="${picked}"][aria-checked="true"]`), `the ${picked} card is not the one picked`);
       const other = pass.look.theme === "dark" ? "dracula" : "github-light";
+      const before = await evaluate(`getComputedStyle(document.querySelector(".theme-preview")).backgroundColor`);
       await evaluate(`document.querySelector('.theme-card[data-flavor="${other}"]')?.scrollIntoView({ block: "center" })`);
       await tap(`.theme-card[data-flavor="${other}"]`);
       if (!(await until(async () => (await evaluate("document.documentElement.dataset.flavor")) === other, 3))) failed(`a tap on the ${other} card did not dress the page in it`);
+      const after = await evaluate(`getComputedStyle(document.querySelector(".theme-preview")).backgroundColor`);
+      check(after !== before, "the sample chat does not change with the theme");
       await evaluate(`document.querySelector('.theme-card[data-flavor="${picked}"]')?.scrollIntoView({ block: "center" })`);
       await tap(`.theme-card[data-flavor="${picked}"]`);
       if (!(await until(async () => (await evaluate("document.documentElement.dataset.flavor")) === picked, 3))) failed(`a tap on the ${picked} card did not dress the page back`);
@@ -4726,6 +6845,86 @@ async function runPass() {
     expect: [".settings-dialog .theme-card.on"],
     close: async () => {},
   });
+  await screen("settings-search", {
+    open: async () => {
+      if (pass.phone) {
+        check(await present('.settings-body[data-view="section"]'), "a phone does not open Settings on a section before the search");
+        await tap(".settings-find-btn");
+        if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) return failed("Find does not show the settings index");
+        check(await evaluate(`document.activeElement?.classList.contains("settings-find")`), "Find does not put the focus in the search field");
+      } else {
+        await tap(".settings-find");
+        if (!(await until(() => evaluate(`document.activeElement?.classList.contains("settings-find")`), 2))) return failed("the search field does not take the focus");
+      }
+      const word = pass.lang === "ru" ? "размер текста" : "text size";
+      const want = pass.lang === "ru" ? "Размер текста" : "Text size";
+      await send("Input.insertText", { text: word });
+      if (!(await until(async () => (await count('.settings-hit[data-section="look"]')) >= 1, 3))) return failed(`searching "${word}" finds no look setting`);
+      check(await evaluate(`document.querySelector(".settings-hit")?.dataset.section === "look" && document.querySelector(".settings-hit-name")?.textContent === ${JSON.stringify(want)}`), `the first result is not the ${want} setting`);
+      if (pass.phone) await tap(".settings-hit");
+      else await key("Enter", "Enter");
+      if (!(await until(() => evaluate(`!!document.querySelector(".settings-pane .is-found")`), 4))) return failed(`choosing the ${want} result does not mark its row`);
+      if (pass.phone && !(await until(() => present('.settings-body[data-view="section"]'), 3))) failed("choosing a result on a phone does not open its section");
+      check(await evaluate(`document.querySelector(".settings-pane .look-settings") !== null`), "choosing the text size result does not show the Look section");
+      const found = await evaluate(`(() => {
+        const el = document.querySelector(".settings-pane .is-found");
+        if (!el) return null;
+        const r = el.getBoundingClientRect(), p = document.querySelector(".settings-pane").getBoundingClientRect();
+        return { text: el.textContent ?? "", inside: r.top >= p.top - 1 && r.bottom <= p.bottom + 1, focused: document.activeElement === el || el.contains(document.activeElement) };
+      })()`);
+      check(!!found && found.text.includes(want), `the row the search marks does not read ${want}`);
+      check(!!found && found.inside, "the row the search marks is not inside the pane's visible part");
+      check(!!found && found.focused, "the row the search marks does not take the focus");
+      if (pass.lang === "ru") {
+        if (pass.phone) await tap(".settings-find-btn");
+        else await tap(".settings-find");
+        if (!(await until(() => evaluate(`document.activeElement?.classList.contains("settings-find")`), 3))) return failed("the search field does not take the focus again");
+        await send("Input.insertText", { text: "density" });
+        if (!(await until(async () => (await count('.settings-hit[data-section="look"]')) >= 1, 3))) failed('searching "density" in a Russian page finds no look setting');
+      }
+    },
+    expect: [".settings-dialog"],
+    close: async () => {},
+  });
+  await screen("settings-search-empty", {
+    open: async () => {
+      if (pass.phone && (await present('.settings-body[data-view="section"]'))) await tap(".settings-find-btn");
+      if (!(await until(() => present(".settings-find"), 3))) return failed("Settings shows no search field");
+      const value = () => evaluate(`document.querySelector(".settings-find")?.value ?? ""`);
+      if ((await value()) !== "") {
+        await evaluate(`document.querySelector(".settings-find").focus()`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => (await value()) === "", 2))) failed("Escape does not clear the search field");
+      }
+      check(await present(".settings-dialog"), "Escape on a search with words closed Settings");
+      await tap(".settings-find");
+      await send("Input.insertText", { text: "zzzzq" });
+      if (!(await until(() => present(".settings-results-empty"), 3))) return failed("a query nothing matches shows no word of it");
+      check((await count('.settings-results [role="option"], .settings-hit')) === 0, "a query nothing matches still lists results");
+      check(await evaluate(`document.querySelector(".settings-nav")?.hidden === true && !document.querySelector(".settings-nav")?.getBoundingClientRect().width`), "the groups stay drawn under a query nothing matches");
+      await key("Escape", "Escape");
+      if (!(await until(async () => (await value()) === "", 3))) failed("Escape does not clear a query that matches nothing");
+      check(await present(".settings-dialog"), "Escape on the empty result closed Settings");
+      check(await present(".settings-nav .settings-nav-group"), "clearing the query brings the groups back");
+    },
+    expect: [".settings-dialog"],
+    close: async () => {},
+  });
+  if (pass.phone)
+    await screen("settings-index", {
+      open: async () => {
+        await settingsSection("look");
+        await tap(".settings-back");
+        if (!(await until(() => present('.settings-body[data-view="index"]'), 3))) return failed("Back does not show the settings index");
+        const shown = await evaluate(`document.querySelector(".settings-nav [role=tab][aria-selected='true']")?.id`);
+        check(!!shown && (await evaluate("document.activeElement?.id")) === shown, "Back does not put the focus on the current section's row");
+        check(await evaluate(`(() => { const side = document.querySelector(".settings-side"); return side.scrollWidth <= side.clientWidth + 1; })()`), "the settings index scrolls sideways");
+        const cut = await evaluate(`[...document.querySelectorAll(".settings-nav-label")].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`);
+        check(Array.isArray(cut) && cut.length === 0, `the settings index cuts the labels: ${(cut ?? []).join(", ")}`);
+      },
+      expect: [".settings-find", ".settings-nav-group", ".settings-nav-go"],
+      close: async () => {},
+    });
   const sections = (await evaluate(`[...document.querySelectorAll('.settings-nav [role=tab]')].map((tab) => tab.dataset.section)`)) ?? [];
   for (const id of sections)
     await screen(`settings-section-${id}`, {
@@ -4756,6 +6955,63 @@ async function runPass() {
   await screen("keys-sheet", { open: async () => palette("keys"), expect: [".modal"] });
 
   await onAgents();
+  let paletteSaved = null;
+  await screen("palette-sections", {
+    open: async () => {
+      paletteSaved = await evaluate(`JSON.stringify({ pins: localStorage.getItem("remuda.sidebar.pins"), recent: localStorage.getItem("remuda.palette.recent") })`);
+      await setPref("sidebar.pins", [`local|${paneA1}`]);
+      await setPref("palette.recent", ["keys", "close-workspace", "search"]);
+      await evaluate(`(() => { const el = document.activeElement; if (el instanceof HTMLIFrameElement || el?.closest?.(".xterm")) el.blur(); })()`);
+      await key("k", "KeyK", CMD);
+      if (!(await until(() => present(".palette-row"), 4))) throw new Error("the palette did not open");
+      const order = await evaluate(`[...document.querySelectorAll(".palette-list > [data-section]")].map((e) => e.dataset.section)`);
+      check(JSON.stringify(order) === JSON.stringify(["pinned", "recent", "agents", "here", "commands", "always"]), `the palette's empty-query sections are ${JSON.stringify(order)}`);
+      check(await evaluate(`!!document.querySelector('[data-section="pinned"] [data-entry=${JSON.stringify(`pane:local|${paneA1}`)}]')`), "the pinned agent is not in the palette's Pinned section");
+      check(await evaluate(`!!document.querySelector('[data-section="recent"] [data-entry="keys"]')`), "Keyboard shortcuts is not in the palette's Recent section");
+      check(await evaluate(`[...document.querySelectorAll('[data-section="recent"] [data-entry]')].every((e) => e.dataset.entry !== "close-workspace" && e.dataset.entry !== "search")`), "the palette's Recent section lists a danger command or the search row");
+      check(await evaluate(`!!document.querySelector('[data-section="here"] [data-entry="rename-workspace"]')`), "Rename workspace is not in the palette's This workspace section");
+      const dupes = await evaluate(`(() => { const ids = [...document.querySelectorAll(".palette-list [data-entry]")].map((e) => e.dataset.entry); return ids.filter((id, i) => ids.indexOf(id) !== i); })()`);
+      check(dupes.length === 0, `the palette lists ${JSON.stringify(dupes)} more than once`);
+      const groups = await evaluate(`[...document.querySelectorAll(".palette-list > [data-section]")].map((section) => { const head = section.querySelector(".palette-group"); const label = section.getAttribute("aria-labelledby"); return { role: section.getAttribute("role"), headed: !!head, label, text: label ? (document.getElementById(label)?.textContent?.trim() ?? "") : "" }; })`);
+      for (const group of groups) {
+        check(group.role === "group", "a palette section is not a role=group");
+        if (group.headed) check(!!group.label && group.text.length > 0, "a palette section heading is not a heading its group is labelled by");
+        else check(!group.label, "an unheaded palette section names a heading");
+      }
+      const cap = await evaluate(`(() => { const kbd = document.querySelector('[data-entry="keys"] .palette-kbd'); return kbd ? { text: kbd.textContent, width: kbd.getBoundingClientRect().width } : null; })()`);
+      check(!!cap && cap.text === "?", "the palette's Keyboard shortcuts row has no ? key cap");
+      if (cap) check(pass.phone ? cap.width === 0 : cap.width > 0, `the key cap is ${pass.phone ? "shown on a phone" : "hidden at a desk"}`);
+      await key("ArrowDown", "ArrowDown");
+      await sleep(120);
+      const moved = await evaluate(`(() => { const rows = [...document.querySelectorAll(".palette-list [data-entry]")]; return { picked: document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry, first: rows[0]?.dataset.entry, second: rows[1]?.dataset.entry }; })()`);
+      check(moved.picked === moved.second && moved.picked !== moved.first, `ArrowDown highlighted ${JSON.stringify(moved.picked)} instead of the second row ${JSON.stringify(moved.second)}`);
+      await send("Input.insertText", { text: "keyboard" });
+      if (!(await until(() => evaluate(`!!document.querySelector('[data-entry="keys"]')`), 3))) throw new Error("typing keyboard found no Keyboard shortcuts row");
+      await sleep(150);
+      const typed = await evaluate(`({ sections: [...document.querySelectorAll(".palette-list > [data-section]")].map((e) => e.dataset.section), pinned: !!document.querySelector('[data-section="pinned"]'), recent: !!document.querySelector('[data-section="recent"]'), here: !!document.querySelector('[data-section="here"]') })`);
+      check(!typed.pinned && !typed.recent && !typed.here, `a typed query kept the empty-query sections ${JSON.stringify(typed.sections)}`);
+      check(JSON.stringify(typed.sections) === JSON.stringify(["commands", "always"]), `typing keyboard laid the palette out as ${JSON.stringify(typed.sections)}`);
+      const rows = await evaluate(`document.querySelectorAll(".palette-list [data-entry]").length`);
+      for (let i = 0; i < rows + 1; i++) {
+        if (await evaluate(`document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry === "keys"`)) break;
+        await key("ArrowDown", "ArrowDown");
+        await sleep(80);
+      }
+      check(await evaluate(`document.querySelector('.palette-list [aria-selected="true"]')?.dataset.entry === "keys"`), "the Keyboard shortcuts row never took the highlight");
+      await key("Enter", "Enter");
+      if (!(await until(() => present(".keys-dialog"), 4))) throw new Error("Enter on the Keyboard shortcuts row opened no dialog");
+      const kept = await evaluate(`(() => { try { return JSON.parse(localStorage.getItem("remuda.palette.recent") ?? "[]")[0]; } catch { return null; } })()`);
+      check(kept === "keys", `the recent list did not put keys first: ${JSON.stringify(kept)}`);
+    },
+    expect: [".keys-dialog"],
+    close: async () => {
+      await closeAll();
+      if (paletteSaved) {
+        const saved = JSON.parse(paletteSaved);
+        await evaluate(`(() => { const put = (key, value) => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); dispatchEvent(new StorageEvent("storage", { key })); }; put("remuda.sidebar.pins", ${JSON.stringify(saved.pins)}); put("remuda.palette.recent", ${JSON.stringify(saved.recent)}); })()`);
+      }
+    },
+  });
   for (const [name, id, notice] of [
     ["new-workspace", "workspace:local", ".modal .retired-notice"],
     ["arena", "arena-new", ".arena-new .retired-notice"],
@@ -4933,6 +7189,7 @@ try {
       { urlPattern: "*/api/usage/days*", requestStage: "Request" },
       { urlPattern: "*/api/panes/wake*", requestStage: "Request" },
       { urlPattern: "*/api/jobs/e2e-wake-1*", requestStage: "Request" },
+      { urlPattern: "*/api/schedules", requestStage: "Request" },
     ],
   });
   await send("Page.navigate", { url: `${base}/?token=${encodeURIComponent(token)}&machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });

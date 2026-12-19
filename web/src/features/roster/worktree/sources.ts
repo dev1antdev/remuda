@@ -105,17 +105,24 @@ function lookupItem(want: "issue" | "pr", number: number): Item {
   return { key: `lookup:${want}:${number}`, kind: "lookup", want, number, label: `#${number}`, sub: t("Not in the open list · look it up on GitHub"), tag: "GitHub" };
 }
 
-// emptyWords is what the list says when it has no row
-export function emptyWords(mode: Mode, src: Source | null, reading: boolean, error: string, lists: Lists | null): string {
-  if (error) return error;
-  if (reading || !src) return t("Reading branches…");
+export type EmptyList = { words: string; action?: "clear" | "new" };
+
+// emptyOf is what the list says when it has no row, and the one step it offers: clear a search that hides every row,
+// or start a new branch when the tab has nothing at all
+export function emptyOf(mode: Mode, query: string, total: number, src: Source | null, reading: boolean, error: string, lists: Lists | null): EmptyList {
+  if (error) return { words: error };
+  if (reading || !src) return { words: t("Reading branches…") };
   if (mode === "issue" || mode === "pr") {
-    if (!src.github) return t("This repository's origin isn't on GitHub.");
-    if (!lists) return t("Loading from GitHub…");
+    if (!src.github) return { words: t("This repository's origin isn't on GitHub."), action: "new" };
+    if (!lists) return { words: t("Loading from GitHub…") };
     const trouble = lists.trouble || (mode === "issue" ? lists.issues_trouble : lists.prs_trouble);
-    if (trouble) return trouble;
+    if (trouble) return { words: trouble, action: "new" };
   }
-  return t("Nothing matches.");
+  if (total > 0) return { words: t("Nothing matches “{query}”.", { query: query.trim() }), action: "clear" };
+  if (mode === "branch") return { words: t("No other branch to open here."), action: "new" };
+  if (mode === "issue") return { words: t("No open issues in {repo}.", { repo: src.github }), action: "new" };
+  if (mode === "pr") return { words: t("No open pull requests in {repo}.", { repo: src.github }), action: "new" };
+  return { words: t("Nothing matches.") };
 }
 
 // Repository is one the machine has a workspace in: its main folder, its name and the workspace a worktree branches off
