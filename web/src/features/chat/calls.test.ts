@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "@/lib/i18n";
 import type { Part, Turn } from "./api";
-import { callKey, callStats, callWords, recoveredCalls, recoveredWords } from "./calls";
+import { callKey, callStats, callWords, recoveredCalls, recoveredWords, retriesOf } from "./calls";
 
 afterEach(() => setLang("en"));
 
@@ -14,6 +14,29 @@ describe("callKey", () => {
     expect(callKey(bash("ls"))).not.toBe(callKey(bash("ls -l")));
     expect(callKey(bash("ls"))).not.toBe(callKey(read("ls")));
     expect(callKey({ type: "tool", tool_name: "Read", input: '{"file_path":"/a"}' })).toBe(callKey({ type: "tool", tool_name: "Read", input: { file_path: "/a" } }));
+  });
+});
+
+describe("retriesOf", () => {
+  it("pairs a failed call with the first later identical call that ended done", () => {
+    const parts = [bash("go test", { is_error: true }), read("/a"), bash("go test"), bash("go test")];
+    expect([...retriesOf(parts)]).toEqual([[0, 2]]);
+  });
+
+  it("does not pair a call with a different tool or input", () => {
+    expect([...retriesOf([bash("go test", { is_error: true }), bash("go test -run X")])]).toEqual([]);
+    expect([...retriesOf([bash("go test", { is_error: true }), read("go test")])]).toEqual([]);
+    expect([...retriesOf([bash("go test", { is_error: true })])]).toEqual([]);
+  });
+
+  it("pairs two failures before one fix with that fix", () => {
+    const parts = [bash("go test", { is_error: true }), bash("go test", { is_error: true }), bash("go test")];
+    expect([...retriesOf(parts)]).toEqual([[0, 2], [1, 2]]);
+  });
+
+  it("agrees with recoveredCalls on the same turn", () => {
+    const parts = [bash("go test", { is_error: true }), read("/a"), bash("go test")];
+    expect([...retriesOf(parts).keys()]).toEqual([...recoveredCalls(parts)]);
   });
 });
 

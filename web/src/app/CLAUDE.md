@@ -113,8 +113,7 @@
   a desk only, the lens switch (`LensSwitch`), the Files button (`FilesToggle` in `FilesRail.tsx`: `.btn.sm`, `.on`
   and `aria-pressed` while the rail is open, the word "Files"), then
   **the View menu** (`app/ViewMenu.tsx`): the lens's own rows
-  (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, the
-  activity ribbon, Recap…,
+  (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, Recap…,
   Export as Markdown, Timelapse…; `useTerminalViewItems` in
   `terminal/TerminalLens.tsx`: under "For everyone watching" the size mode (fit / keep) and the
   minimum width, then under "This view only" Fit whole lines, smaller / larger text that keep

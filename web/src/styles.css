@@ -8371,204 +8371,123 @@ button.usage-row:hover {
   }
 }
 
-/* the session's timeline over the chat: prompts and answers in time, the moments worth a look marked */
+/* the session's timeline over the chat: one recorded event per prompt, call, failure, retry, question, compaction and
+   completion along one squeezed track, the marks coloured by kind, the words of the stretch under it */
 .timeline {
+  --tl-prompt: var(--fg-faint);
+  --tl-read: var(--ctp-sky);
+  --tl-edit: var(--ctp-yellow);
+  --tl-command: var(--ctp-mauve);
+  --tl-tool: var(--ctp-pink);
+  --tl-failure: var(--red);
+  --tl-retry: var(--green);
+  --tl-question: var(--blue);
+  --tl-compaction: var(--violet);
+  --tl-completion: var(--fg-faint);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px var(--chat-inset, 20px) 0;
+  gap: var(--sp-4);
+  padding: var(--sp-8) var(--chat-inset, 20px) 0;
 }
 
-.timeline-bar {
-  position: relative;
-  height: 14px;
-  border-radius: var(--r-xs);
-  background: var(--bg-raised);
-}
-
-.timeline-seg,
-.timeline-mark {
-  position: absolute;
-  display: block;
-  padding: 0;
-}
-
-.timeline-seg {
-  top: 4px;
-  height: 6px;
-  min-width: 2px;
-  background: var(--bg-active);
-  box-shadow: inset 2px 0 0 var(--fg-faint);
-  border-radius: var(--r-xs);
-}
-
-.timeline-seg:hover {
-  background: var(--accent-soft);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.timeline-mark {
-  top: 2px;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-radius: 99px;
-  background: var(--fg-dim);
-  z-index: 1;
-}
-
-.timeline-mark:hover {
-  background: var(--fg);
-}
-
-.timeline-mark.is-error {
-  z-index: 2;
-  background: var(--red);
-  box-shadow: 0 0 0 2px var(--red-soft);
-}
-
-.timeline-mark.is-loop {
-  background: var(--amber);
-  box-shadow: 0 0 0 2px var(--amber-soft);
-}
-
-.timeline-mark.is-question {
-  background: var(--blue);
-}
-
-.timeline-mark.is-compaction {
-  background: var(--violet);
-}
-
-.timeline-chips {
+.timeline-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  margin-left: -6px;
+  align-items: center;
+  gap: var(--sp-8);
 }
 
-.timeline-chip.is-error {
-  color: var(--red-ink);
-}
-
-.timeline-chip.is-loop {
-  color: var(--amber-ink);
-}
-
-/* the activity ribbon: the agent's last half hour, a stretch per call in the colour of its kind over the gaps it thought
-   in, idle the surface, now at the right; the line under it names what is pointed at, its icon in the same colour */
-.ribbon {
-  --rb-think: var(--ctp-blue);
-  --rb-read: var(--ctp-sky);
-  --rb-write: var(--ctp-yellow);
-  --rb-shell: var(--ctp-mauve);
-  --rb-wait: var(--ctp-overlay1);
-  --rb-tool: var(--ctp-pink);
-  --rb-quiet: var(--ctp-maroon);
-  --rb-unread: var(--ctp-surface2);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.timeline-track {
+  flex: 1;
   min-width: 0;
-  flex-shrink: 0;
-}
-
-.chat-ribbon {
-  padding: 8px var(--chat-inset, 20px) 0;
-}
-
-.ribbon-track {
+  height: var(--ctl-sm);
+  display: flex;
+  align-items: center;
   border-radius: var(--r-xs);
-  outline: none;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.ribbon-track:focus-visible {
+.timeline-track:focus-visible {
   box-shadow: 0 0 0 2px var(--accent-ink);
 }
 
-.ribbon-track svg {
+.timeline-track svg {
   display: block;
   width: 100%;
-  height: 8px;
-  border-radius: var(--r-xs);
+  height: 12px;
   background: var(--line);
-  cursor: pointer;
+  border-radius: var(--r-xs);
   overflow: hidden;
 }
 
-.chat-ribbon .ribbon-track svg {
-  height: 10px;
+.timeline-segs {
+  fill: var(--bg-active);
 }
 
-.ribbon-s {
+.timeline-mark {
   stroke-width: 2px;
 }
 
-.ribbon-s.is-think {
-  fill: color-mix(in srgb, var(--rb-think) 55%, var(--line));
-  stroke: color-mix(in srgb, var(--rb-think) 55%, var(--line));
+.timeline-mark.is-prompt {
+  stroke: var(--tl-prompt);
 }
 
-.ribbon-s.is-read {
-  fill: var(--rb-read);
-  stroke: var(--rb-read);
+.timeline-mark.is-read {
+  stroke: var(--tl-read);
 }
 
-.ribbon-s.is-write {
-  fill: var(--rb-write);
-  stroke: var(--rb-write);
+.timeline-mark.is-edit {
+  stroke: var(--tl-edit);
 }
 
-.ribbon-s.is-shell {
-  fill: var(--rb-shell);
-  stroke: var(--rb-shell);
+.timeline-mark.is-command {
+  stroke: var(--tl-command);
 }
 
-.ribbon-s.is-wait {
-  fill: var(--rb-wait);
-  stroke: var(--rb-wait);
+.timeline-mark.is-tool {
+  stroke: var(--tl-tool);
 }
 
-.ribbon-s.is-tool {
-  fill: var(--rb-tool);
-  stroke: var(--rb-tool);
+.timeline-mark.is-failure {
+  stroke: var(--tl-failure);
 }
 
-.ribbon-s.is-quiet {
-  fill: var(--rb-quiet);
-  stroke: var(--rb-quiet);
+.timeline-mark.is-retry {
+  stroke: var(--tl-retry);
 }
 
-.ribbon-s.is-unread {
-  fill: var(--rb-unread);
-  opacity: 0.5;
+.timeline-mark.is-question {
+  stroke: var(--tl-question);
 }
 
-.ribbon-track:has(.is-shown) .ribbon-s:not(.is-shown) {
+.timeline-mark.is-compaction {
+  stroke: var(--tl-compaction);
+}
+
+.timeline-mark.is-completion {
+  stroke: var(--tl-completion);
+}
+
+.timeline-mark.is-failure,
+.timeline-mark.is-retry,
+.timeline-mark.is-question,
+.timeline-mark.is-compaction {
+  stroke-width: 3px;
+}
+
+.timeline-mark.is-hover,
+.timeline-mark.is-picked {
+  stroke: var(--fg);
+}
+
+.timeline-track:has(.is-picked) .timeline-mark:not(.is-picked) {
   opacity: 0.45;
 }
 
-rect.ribbon-s.is-shown {
-  stroke: var(--fg);
-  stroke-width: 1.5px;
-  vector-effect: non-scaling-stroke;
-}
-
-.ribbon-grid {
-  stroke: var(--bg);
-  stroke-width: 1px;
-  opacity: 0.7;
-}
-
-.ribbon-fail {
-  stroke: var(--red);
-  stroke-width: 2px;
-}
-
-.ribbon-line {
+.timeline-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   min-height: calc(var(--fs-11) * 1.5);
   font-size: var(--fs-11);
   line-height: 1.5;
@@ -8577,73 +8496,150 @@ rect.ribbon-s.is-shown {
   overflow: hidden;
 }
 
-.ribbon-turn,
-.ribbon-named {
+.timeline-words {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ribbon-named {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.ribbon-named > svg {
+.timeline-span {
   flex-shrink: 0;
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
 }
 
-.ribbon-named.is-think > svg {
-  color: var(--rb-think);
+/* the timeline's event lists, in a popover: a row per recorded event, its icon and kind word beside what it was */
+.timeline-popover {
+  width: min(420px, calc(100vw - 16px));
 }
 
-.ribbon-named.is-read > svg {
-  color: var(--rb-read);
-}
-
-.ribbon-named.is-write > svg {
-  color: var(--rb-write);
-}
-
-.ribbon-named.is-shell > svg {
-  color: var(--rb-shell);
-}
-
-.ribbon-named.is-wait > svg {
-  color: var(--rb-wait);
-}
-
-.ribbon-named.is-tool > svg {
-  color: var(--rb-tool);
-}
-
-.ribbon-named.is-quiet > svg {
-  color: var(--rb-quiet);
-}
-
-.ribbon-tone {
-  flex-shrink: 0;
+.timeline-pop-head {
+  padding: var(--sp-8);
+  font-size: var(--fs-meta);
   color: var(--fg-dim);
 }
 
-.ribbon-what {
+.timeline-events {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+
+.timeline-event {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  grid-template-areas:
+    "icon kind what when"
+    "out out out out";
+  align-items: center;
+  gap: var(--sp-4);
+  width: 100%;
+  min-height: var(--ctl-sm);
+  padding: var(--sp-4) var(--sp-8);
+  border-radius: var(--r-md);
+  text-align: start;
+}
+
+.timeline-event:hover,
+.timeline-event:focus-visible {
+  background: var(--bg-quiet-hover);
+}
+
+.timeline-event > svg {
+  grid-area: icon;
+}
+
+.timeline-event-kind {
+  grid-area: kind;
+  color: var(--fg-dim);
+}
+
+.timeline-event-what {
+  grid-area: what;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--fg-dim);
+  white-space: nowrap;
 }
 
-.ribbon-named.is-call .ribbon-what {
+.timeline-event-what.is-code {
   font-family: var(--mono);
-  color: var(--fg);
 }
 
-.ribbon-scale,
-.ribbon-jump {
-  flex-shrink: 0;
+.timeline-event-when {
+  grid-area: when;
   font-size: var(--fs-10);
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-event-out {
+  grid-area: out;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: var(--fs-11);
+  color: var(--red-ink);
+}
+
+.timeline-event.is-prompt > svg {
+  color: var(--tl-prompt);
+}
+
+.timeline-event.is-read > svg {
+  color: var(--tl-read);
+}
+
+.timeline-event.is-edit > svg {
+  color: var(--tl-edit);
+}
+
+.timeline-event.is-command > svg {
+  color: var(--tl-command);
+}
+
+.timeline-event.is-tool > svg {
+  color: var(--tl-tool);
+}
+
+.timeline-event.is-question > svg {
+  color: var(--tl-question);
+}
+
+.timeline-event.is-compaction > svg {
+  color: var(--tl-compaction);
+}
+
+.timeline-event.is-completion > svg {
+  color: var(--tl-completion);
+}
+
+.timeline-event.is-failure > svg {
+  color: var(--red-ink);
+}
+
+.timeline-event.is-retry > svg,
+.timeline-event.is-fixed > svg {
+  color: var(--green-ink);
+}
+
+.timeline-event.is-failure .timeline-event-kind {
+  color: var(--red-ink);
+}
+
+.timeline-event.is-fixed .timeline-event-kind,
+.timeline-event.is-retry .timeline-event-kind {
+  color: var(--green-ink);
+}
+
+.timeline-pop-more,
+.timeline-pop-empty {
+  padding: var(--sp-8);
+  font-size: var(--fs-meta);
+  color: var(--fg-faint);
 }
 
 /* the find bar's matches, painted over the text without touching a node */
@@ -17705,18 +17701,6 @@ button.pr-line:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* the switch of the prompts list at the timeline bar's end */
-.timeline-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.timeline-row > .timeline-bar {
-  flex: 1;
-  min-width: 0;
 }
 
 /* the prompts list fills the inspector's Prompts tab: a desk column or the bottom sheet; the chat draws it there */

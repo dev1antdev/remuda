@@ -11,7 +11,7 @@
   what travels: `lib/syncKeys.ts` (tested) is the allow-list — `theme`,
   `theme.dark`, `theme.light`, `theme.accent`, `density`, `font.mono`, `lang` (not `text.size`:
   a size suits a screen, like `termFont`), `radar`, `review.split`,
-  `chat.timeline`, `ribbon`, `footprint`, `usage.heat`, `code.follow`, `sidebar.pins` (the agents pinned atop the sidebar), every `panel.*` and every `pins:*` (a folder's pinned
+  `chat.timeline`, `footprint`, `usage.heat`, `code.follow`, `sidebar.pins` (the agents pinned atop the sidebar), every `panel.*` and every `pins:*` (a folder's pinned
   turns) — with `merge` / `plan` (apply the
   remote copies that are newer, push the local ones that are, a key one
   side lacks goes to the other, a stampless local one stamped on its way

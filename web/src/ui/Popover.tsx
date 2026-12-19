@@ -13,11 +13,14 @@ function focusPanel(e: Event) {
   if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
 }
 
-export default function Popover({ trigger, tip, open, onOpenChange, label, className, children, align = "start", side = "bottom" }: {
+export default function Popover({ trigger, tip, open, onOpenChange, onOpenAutoFocus, onCloseAutoFocus, onInteractOutside, label, className, children, align = "start", side = "bottom" }: {
   trigger: ReactNode;
   tip?: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenAutoFocus?: (e: Event) => void;
+  onCloseAutoFocus?: (e: Event) => void;
+  onInteractOutside?: (e: Event) => void;
   label: string;
   className?: string;
   children: ReactNode;
@@ -29,7 +32,7 @@ export default function Popover({ trigger, tip, open, onOpenChange, label, class
     <Pop.Root open={open} onOpenChange={onOpenChange}>
       {tip ? <Tip text={tip}>{opener}</Tip> : opener}
       <Pop.Portal>
-        <Pop.Content className={`popover${className ? ` ${className}` : ""}`} align={align} side={side} sideOffset={6} collisionPadding={8} hideWhenDetached aria-label={label} onClick={(e) => e.stopPropagation()} onOpenAutoFocus={focusPanel}>
+        <Pop.Content className={`popover${className ? ` ${className}` : ""}`} align={align} side={side} sideOffset={6} collisionPadding={8} hideWhenDetached aria-label={label} onClick={(e) => e.stopPropagation()} onOpenAutoFocus={onOpenAutoFocus ?? focusPanel} onCloseAutoFocus={onCloseAutoFocus} onInteractOutside={onInteractOutside}>
           {children}
         </Pop.Content>
       </Pop.Portal>

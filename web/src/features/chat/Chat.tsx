@@ -30,7 +30,6 @@ import { PromptsList } from "./PromptsList";
 import { QuestionCard } from "./QuestionCard";
 import { quoteText } from "./quote";
 import { revealTurn } from "./reveal";
-import { Ribbon } from "./ActivityRibbon";
 import { TimelineBar } from "./TimelineBar";
 import { turnLink } from "./turnLink";
 import { TurnView } from "./TurnView";
@@ -258,10 +257,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
           )}
         </div>
       )}
-      <TimelineBar turns={turns} machineId={machineId} paneId={paneId} session={chat?.session_id} />
-      {!readOnly && !older && chat?.session_id && (
-        <Ribbon turns={turns} status={status} dir={dir} unread={t("Before the compaction: this file goes on from a summary of the one before")} onJump={(turn) => actions.jumpTo(machineId, paneId, chat.session_id ?? "", turn)} className="chat-ribbon" />
-      )}
+      <TimelineBar turns={turns} machineId={machineId} paneId={paneId} session={chat?.session_id} dir={dir} live={!readOnly && !older && busy} />
       <PlanBar plan={chat?.plan} />
       <div className="chat-main">
         <div className="chat-log" ref={logRef} onScroll={follow.onScroll}>

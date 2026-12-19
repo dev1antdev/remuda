@@ -432,6 +432,7 @@ const READABLE = `(() => {
   return problems;
 })()`;
 
+let timelineOn = false;
 let shots = 0;
 // screen opens one screen, waits for its landmarks, checks it, shoots it and closes it again; a failure is noted, never thrown
 async function screen(name, { open, expect = [], close = closeAll, settle = 350 }) {
@@ -1129,11 +1130,11 @@ let dressLongTabs = false;
 let fakeMode = "acceptEdits";
 let dressDenied = true;
 
-// ribbonTurns is the dressed Claude Code pane's last half hour for the activity ribbon, made at the moment it is asked
+// activityTurns is the dressed Claude Code pane's conversation for the event timeline, made at the moment it is asked
 // for, since a pass runs long: a read, edits, a failed test run, a subagent, five quiet minutes, a command still running
-let ribbonChat = false;
+let timelineChat = false;
 let viewerChat = false;
-function ribbonTurns() {
+function activityTurns() {
   const at = (minutes) => iso(Date.now() - minutes * 60e3);
   const call = (name, minutes, seconds, input, extra = {}) => ({ type: "tool", tool_name: name, tool_id: `toolu_rb_${name}_${minutes}`, at: at(minutes), input, ...(seconds === null ? {} : { output: "ok", took: seconds }), ...extra });
   return [
@@ -1588,12 +1589,12 @@ async function dressChat({ requestId, request, responseStatusCode, responseHeade
   const url = new URL(request.url);
   if (viewerChat && url.searchParams.get("pane") === paneA1) {
     // one subagent's Open reads it as a transcript on its own (REM-46)
-    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000003", sessions: [], turns: ribbonTurns(), subagents: [{ id: "agent-e2e01", tool_id: "toolu_rb_Agent_18.5", description: "Find where the widths are set", kind: "Explore", status: "done", tools: 2, took: 120 }] };
+    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000003", sessions: [], turns: activityTurns(), subagents: [{ id: "agent-e2e01", tool_id: "toolu_rb_Agent_18.5", description: "Find where the widths are set", kind: "Explore", status: "done", tools: 2, took: 120 }] };
     await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
     return;
   }
-  if (ribbonChat && url.searchParams.get("pane") === paneA1) {
-    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000002", sessions: [], turns: ribbonTurns(), ...(url.searchParams.has("last") || !dressDenied ? {} : { denied: DENIED }) };
+  if (timelineChat && url.searchParams.get("pane") === paneA1) {
+    const chat = { session_id: "0e2e0000-bbbb-4ccc-8ddd-000000000002", sessions: [], turns: activityTurns(), ...(url.searchParams.has("last") || !dressDenied ? {} : { denied: DENIED }) };
     await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(chat)).toString("base64") });
     return;
   }
@@ -5053,7 +5054,7 @@ async function workspaceNavScreens() {
   await screen("nav-full", {
     open: async () => {
       await onAgents();
-      ribbonChat = true;
+      timelineChat = true;
       await onLens("chat");
       if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log .turn"), 10))) throw new Error("the chat lens did not come up with its turns");
       if (!(await present(".footprint"))) await tap(".files-toggle");
@@ -5098,7 +5099,7 @@ async function workspaceNavScreens() {
         check(Math.abs(back.scroll - state.scroll) <= 2, `leaving full screen moved the chat's scroll from ${state.scroll} to ${back.scroll}`);
       }
       fullLeaveState = null;
-      ribbonChat = false;
+      timelineChat = false;
       await sleep(250);
       if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
       if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after full screen");
@@ -6083,18 +6084,71 @@ async function runPass() {
     expect: [".lens-pane:not([hidden]) .chat-denied-reason", ".lens-pane:not([hidden]) .chat-denied .chat-denied-call", ".lens-pane:not([hidden]) .chat-denied-more .linkish"],
     close: async () => palette("lens:terminal"),
   });
-  // the activity ribbon under the timeline: a press names the stretch, with the way to its turn
-  await screen("chat-ribbon", {
+  // the event timeline over the chat: the recorded events, the worth-a-look list and the jump to its turn
+  await screen("chat-timeline", {
     open: async () => {
-      ribbonChat = true;
+      timelineChat = true;
+      timelineOn = false;
       await palette("lens:chat");
-      if (!(await until(() => present('.lens-pane:not([hidden]) .chat-ribbon .ribbon-s[data-tone="shell"]'), 20))) throw new Error("the chat lens draws no ribbon of the agent's last half hour");
-      await tap(".lens-pane:not([hidden]) .chat-ribbon .ribbon-s.is-quiet");
-      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-ribbon .ribbon-named.is-quiet"), 4))) return failed("a press on the lens's ribbon names no stretch");
+      if (pass.phone && !(await evaluate(`!!document.querySelector(".lens-pane:not([hidden]) .timeline-track")`))) {
+        timelineOn = true;
+        await palette("timeline");
+      }
+      if (!(await until(() => evaluate(`document.querySelectorAll(".lens-pane:not([hidden]) .timeline-track .timeline-mark.is-failure, .lens-pane:not([hidden]) .timeline-track .timeline-mark.is-retry").length > 0`), 20))) throw new Error("the chat lens draws no timeline of recorded events");
+      const words = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .timeline-words")?.textContent ?? ""`);
+      check(words.trim() !== "", "the timeline's line under the track says nothing");
+      await tap(".lens-pane:not([hidden]) .timeline-events-btn");
+      if (!(await until(() => present(".timeline-popover .timeline-event.is-retry") && present(".timeline-popover .timeline-event.is-fixed"), 6))) throw new Error("Events does not list the retry and the failure it fixed");
+      const kinds = await evaluate(`[...document.querySelectorAll(".timeline-popover .timeline-event")].every((row) => (row.querySelector(".timeline-event-kind")?.textContent ?? "").trim() !== "")`);
+      check(kinds, "a listed event says no kind word");
+      const out = await evaluate(`document.querySelector(".timeline-popover .timeline-event.is-fixed .timeline-event-out")?.textContent ?? ""`);
+      check(out.includes("--- FAIL: TestScreens"), `the failed row's output says ${JSON.stringify(out)}`);
     },
-    expect: [".lens-pane:not([hidden]) .chat-ribbon .ribbon-jump"],
+    expect: [".timeline-popover .timeline-event.is-retry", ".timeline-popover .timeline-event.is-fixed"],
     close: async () => {
-      ribbonChat = false;
+      await tap(".timeline-popover .timeline-event.is-retry");
+      if (!(await until(() => present('.chat-log .turn.turn-hit[data-ids~="e2e-rb-answer"]'), 6))) failed("a press on the retry row does not hit its turn");
+      const inside = await evaluate(`(() => {
+        const turn = document.querySelector('.chat-log .turn.turn-hit[data-ids~="e2e-rb-answer"]');
+        const log = document.querySelector(".chat-log");
+        if (!turn || !log) return false;
+        const t = turn.getBoundingClientRect();
+        const l = log.getBoundingClientRect();
+        return t.top < l.bottom && t.bottom > l.top;
+      })()`);
+      check(inside, "the retry's turn is not in the log's view");
+      await sleep(300); // the closed list's focus restore settles a tick after the tap
+      // the track is one tab stop: End picks the last stretch and speaks it, Enter lists it, Escape closes and gives the focus back
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .timeline-track")?.focus()`);
+      await key("End", "End");
+      if (!(await until(async () => ((await evaluate(`document.querySelector(".lens-pane:not([hidden]) .timeline .sr-only[aria-live]")?.textContent ?? ""`)) ?? "").trim() !== "", 4))) failed("End on the track says no stretch");
+      await activate();
+      if (!(await until(() => evaluate(`document.querySelector(".timeline-popover")?.contains(document.activeElement) === true`), 4))) failed("Enter on the track opens no list");
+      await key("Escape", "Escape");
+      if (!(await until(() => evaluate(`document.activeElement === document.querySelector(".lens-pane:not([hidden]) .timeline-track")`), 2))) failed("Escape does not return the focus to the track");
+      // a press on the track while a list is open picks that stretch and keeps the list open on it
+      await activate();
+      if (!(await until(() => evaluate(`document.querySelector(".timeline-popover")?.contains(document.activeElement) === true`), 4))) failed("Enter on the track opens no list");
+      const spot = await evaluate(`(() => { const r = document.querySelector(".lens-pane:not([hidden]) .timeline-track").getBoundingClientRect(); return [r.left + 4, r.top + r.height / 2]; })()`);
+      await press(spot);
+      if (!(await until(() => present(".timeline-popover .timeline-event.is-prompt"), 4))) failed("a press on the track while a list is open does not pick that stretch");
+      await key("Escape", "Escape");
+      await sleep(300);
+      // under reduced motion the timeline runs no animation of its own and a listed failure still jumps to its turn
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      await tap(".lens-pane:not([hidden]) .timeline-events-btn");
+      if (!(await until(() => present(".timeline-popover .timeline-event.is-failure"), 5))) failed("Events does not open under reduced motion");
+      await sleep(250); // the popover takes a frame to sit where it belongs
+      await key("ArrowDown", "ArrowDown");
+      check(await evaluate(`document.activeElement?.classList.contains("timeline-event") === true && document.activeElement.className.includes("is-failure")`), "ArrowDown does not walk to the next row of the list");
+      await tap(".timeline-popover .timeline-event.is-failure");
+      if (!(await until(() => present('.chat-log .turn.turn-hit[data-ids~="e2e-rb-answer"]'), 6))) failed("a press on the failure row under reduced motion does not hit its turn");
+      await sleep(350);
+      const still = await evaluate(`document.querySelector(".timeline")?.getAnimations({ subtree: true }).length ?? 0`);
+      check(still === 0, `the timeline runs ${still} animations under reduced motion`);
+      await send("Emulation.setEmulatedMedia", { features: [] });
+      if (timelineOn) await palette("timeline");
+      timelineChat = false;
       await palette("lens:terminal");
     },
   });

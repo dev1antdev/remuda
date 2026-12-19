@@ -17,7 +17,7 @@ export function viewerPlaces<T extends { mode?: string; panel?: string | null }>
 // VIEWER_COMMANDS are the palette's commands a viewer keeps: moving about, what a lens shows, the usage, the keys; the
 // look's rows and the screen-sharing mode go by their prefixes. Every other one types, starts, closes, renames or saves
 // something on the server.
-const VIEWER_COMMANDS = new Set(["next-needs", "mode:herdr", "lens:chat", "lens:terminal", "lens:git", "find", "timeline", "prompts", "export", "recap", "pins", "timelapse", "find-viewer", "timeline-viewer", "prompts-viewer", "ribbon", "export-viewer", "recap-viewer", "full", "rail", "panels", "split", "activity", "usage", "budgets", "keys", "server"]);
+const VIEWER_COMMANDS = new Set(["next-needs", "mode:herdr", "lens:chat", "lens:terminal", "lens:git", "find", "timeline", "prompts", "export", "recap", "pins", "timelapse", "find-viewer", "timeline-viewer", "prompts-viewer", "export-viewer", "recap-viewer", "full", "rail", "panels", "split", "activity", "usage", "budgets", "keys", "server"]);
 const VIEWER_COMMAND_PREFIXES = ["theme-", "text-", "lang-", "open-lens-", "sharing"];
 
 // viewerCommand says whether a viewer's palette lists the command with this id

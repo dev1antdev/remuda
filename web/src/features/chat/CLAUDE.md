@@ -6,8 +6,36 @@
   read that drops it; "Working…" when the screen names none), "The agent is
   waiting for an answer." and "The agent finished." — never the time or
   tokens. `ProgressLine` and `ShellsLine` show their clocks outside every live
-  region (the shells count alone is one), and the activity ribbon's `aria-live`
+  region (the shells count alone is one), and the timeline's `aria-live`
   says only the stretch a press picked.
+
+- `web/src/features/chat/TimelineBar.tsx` + `TimelineEvents.tsx` (+ `timeline.ts`,
+  `timelineWords.ts`, both tested) — **the session's recorded events on one
+  track**, over the chat lens and the transcript viewer: the whole loaded
+  conversation, gaps over 10 min drawn as 10 (`squeezer`), no clock — the model
+  is rebuilt only when the turns or `live` change (`usePref` `chat.timeline`,
+  on with a mouse and off on touch; the `TimelineBar` is `memo`; no `useNow`).
+  Kinds come from what the transcript recorded and never from elapsed time:
+  `prompt` (also a `queued` message sent while the agent worked), `read` /
+  `edit` / `command` / `tool` (`kindOf`), `failure`, `retry` and a fixed
+  failure (`retriesOf` in `calls.ts`, the same rule as `recoveredCalls`),
+  `question` (`isQuestion`), `compaction` (`COMPACTION_PREFIX`) and
+  `completion` (a settled answer turn with `took > 0`, worded "Finished", never
+  a success). A call or completion jumps to the answer turn that holds it, a
+  prompt and a compaction to their own user turn, always through
+  `actions.jumpTo` — the chat's jump effects (`revealAll`, `jumpMiss`, follow)
+  stay as they are. `columns(line, count)` groups events into at most 160
+  columns (`COLUMN_PX` 8 per column) with the strongest kind's `mark`;
+  `columnAt` gives the nearest column within `HIT_PX` 16, `stepColumn` walks
+  them with ← → Home End, `columnOf` keeps the pick through a rebuilt model.
+  The row is the Events `.icon-btn` (a `Popover` of the worth-a-look list:
+  `notable` — failures, retries, questions, compactions, newest first), the
+  track (one tab stop: Enter opens the picked stretch's events or the
+  worth-a-look list, Esc clears the pick) and the prompts switch; the line
+  under it names the hovered or picked stretch or the session's summary. Lists
+  are at most `LIST_MAX` 200 rows, each an icon, a kind word, its own words
+  and a failure's first output line — colour is never the only cue. All words
+  come from `timelineWords.ts` (`t`/`tc`/`tn`; `ru/timeline.ts`).
 
 - `web/src/features/chat/ToolCard.tsx` (+ `toolRuns.ts`, `calls.ts`, tested) — **a run of a turn's tool calls** as one
   `.tool-card`: a 30 px line a call, or — once `foldRun` counts two or more settled calls in the run — one summary

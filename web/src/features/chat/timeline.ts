@@ -1,133 +1,240 @@
-// The shape of a conversation in time: one segment per prompt and its answer, the moments worth a look — the first
-// failed call, the longest call, a loop of identical calls, the questions asked, a compaction — and how long the
-// person was away. Pure, over the turns the chat already holds; TimelineBar draws it.
+// The conversation as recorded events along one squeezed track: each prompt, tool call, failure, retry, question,
+// compaction and completion, with a column per stretch of time and every event's words. Pure; TimelineBar draws it.
 
-import { spent } from "@/lib/time";
 import type { Part, Turn } from "./api";
-import { isQuestion, toolLabel } from "./footprint";
-import { t, tn } from "@/lib/i18n";
+import { retriesOf } from "./calls";
+import { EDIT_TOOLS, isQuestion, toolLabel, toolPath } from "./footprint";
+import { promptOf } from "./prompts";
+import { callState } from "./toolRuns";
 
 export const SQUEEZE_MS = 10 * 60 * 1000; // a gap longer than this is drawn this long: one lunch break must not flatten the day
 export const LONG_WAIT_MS = 30 * 60 * 1000; // a gap from an answer to the next prompt that counts as the person away
-export const LOOP_FROM = 3; // identical consecutive calls that make a loop
-export const LONGEST_FROM = 5; // seconds a call must take for the longest one to be a moment: "Longest call 0 s" says nothing
 export const COMPACTION_PREFIX = "This session is being continued from a previous conversation";
 
-export type Segment = {
-  id: string; // the prompt turn's first record: where a click lands
-  start: number; // ms, the prompt
-  end: number; // ms, the end of the answer's last record
-  prompt: string; // the prompt's first line
-  took: number; // seconds, the answer's
-  x: number; // 0..1 along the squeezed bar
-  w: number; // 0..1
-};
+export type EventKind = "prompt" | "read" | "edit" | "command" | "tool" | "failure" | "retry" | "question" | "compaction" | "completion";
 
-export type HighlightKind = "error" | "longest" | "loop" | "question" | "compaction";
-
-export type Highlight = {
-  kind: HighlightKind;
-  id: string; // the turn's first record: where a click lands
+export type TimelineEvent = {
+  key: string; // stable across polls
+  kind: EventKind;
   at: number; // ms
-  x: number; // 0..1 along the squeezed bar
-  label: string;
-  detail: string;
-  count: number; // the loop's calls, the failed calls behind the first error, 1 otherwise
+  x: number; // 0..1 along the squeezed track
+  turn: string; // the first record id of the turn that holds it; "" when there is none to jump to
+  name: string; // a call's tool name; "" for prompt, compaction and completion
+  what: string; // a call's file (full path) or hint; a prompt's first line; "" otherwise
+  file: boolean; // `what` is a path
+  took?: number; // seconds: a call's part.took, a completion's turn.took
+  state?: "running" | "unanswered" | "fixed"; // a call still running, never answered, or a failure a retry fixed
+  output?: string; // a failure's first non-empty output line
+  sent?: boolean; // a prompt sent while the agent worked
 };
+
+export type Segment = { start: number; end: number; x: number; w: number }; // a prompt and its answer, ms and 0..1
 
 export type Timeline = {
   segments: Segment[];
-  highlights: Highlight[]; // in time order
+  events: TimelineEvent[]; // time order
+  start: number;
+  end: number;
+  prompts: number;
+  calls: number;
+  failed: number; // unresolved failures
+  fixed: number; // failures a later identical call fixed
+  questions: number;
   waits: number; // gaps over LONG_WAIT_MS between an answer and the next prompt
-  total: number; // seconds from the first prompt to the end of the last answer
+  total: number; // seconds from start to end
 };
 
-export type Chip = { kind: HighlightKind; id: string; text: string; title: string };
+export type Column = { index: number; x: number; events: TimelineEvent[]; mark: EventKind };
 
-type Mark = Omit<Highlight, "x">;
-type Run = { key: string; count: number; id: string; at: number; label: string };
+export const COLUMN_PX = 8; // the narrowest a column is drawn
+export const MIN_COLUMNS = 12;
+export const MAX_COLUMNS = 160;
+export const DEFAULT_COLUMNS = 60;
+export const HIT_PX = 16; // how near a press must land to a column to pick it
+export const LIST_MAX = 200;
+export const NOTABLE: ReadonlySet<EventKind> = new Set(["failure", "retry", "question", "compaction"]);
+
+const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "NotebookRead", "read_file", "read_many_files", "list_directory", "glob", "search_file_content", "grep", "web_fetch", "google_web_search", "web_search", "view_image"]);
+const WRITE_TOOLS = new Set([...EDIT_TOOLS, "apply_patch", "write_file", "replace", "edit"]);
+const SHELL_TOOLS = new Set(["Bash", "BashOutput", "KillShell", "KillBash", "exec_command", "shell", "local_shell", "write_stdin", "run_shell_command"]);
 
 const when = (ts?: string): number => (ts ? Date.parse(ts) || 0 : 0);
 
-const firstText = (turn: Turn): string => turn.parts.find((p) => p.type === "text")?.text ?? "";
+// kindOf is the recorded kind of a tool call: reading, editing, a shell command, else another tool
+export function kindOf(name: string): "read" | "edit" | "command" | "tool" {
+  if (READ_TOOLS.has(name)) return "read";
+  if (WRITE_TOOLS.has(name)) return "edit";
+  if (SHELL_TOOLS.has(name)) return "command";
+  return "tool";
+}
 
-const firstLine = (text: string): string => {
+// firstLine is the first non-empty line of a text, cut to at most `max` characters with an ellipsis
+function firstLine(text: string, max: number): string {
   const line = text.split("\n").find((l) => l.trim()) ?? "";
-  return line.length > 80 ? line.slice(0, 79).trimEnd() + "…" : line.trim();
-};
+  const trimmed = line.trimEnd();
+  return trimmed.length > max ? trimmed.slice(0, max - 1).trimEnd() + "…" : trimmed;
+}
 
-const callWords = (part: Part): string => {
-  const { name, hint } = toolLabel(part);
-  return hint ? `${name} ${hint}` : name;
-};
+// cutOutput is a failure's first non-empty output line, cut to 120 characters
+function cutOutput(output: string): string {
+  const line = (output.split("\n").find((l) => l.trim()) ?? "").trim();
+  return line.length > 120 ? line.slice(0, 119).trimEnd() + "…" : line;
+}
 
-const callKey = (part: Part): string => `${part.tool_name ?? ""}\n${typeof part.input === "string" ? part.input : JSON.stringify(part.input ?? null)}`;
+// marked is the kind a stretch's event is drawn (and ranked) as: a fixed failure is drawn as a retry
+const marked = (e: TimelineEvent): EventKind => (e.kind === "failure" && e.state === "fixed" ? "retry" : e.kind);
 
-// timeline lays the turns out in time and finds the moments worth a look
-export function timeline(turns: Turn[]): Timeline {
+const MARK_RANK: Record<EventKind, number> = { failure: 0, question: 1, retry: 2, compaction: 3, prompt: 4, command: 5, edit: 6, read: 7, tool: 8, completion: 9 };
+
+// timeline lays the turns out as recorded events in time and squeezes gaps over SQUEEZE_MS to SQUEEZE_MS
+export function timeline(turns: Turn[], { live }: { live: boolean }): Timeline {
+  const events: TimelineEvent[] = [];
   const segments: Omit<Segment, "x" | "w">[] = [];
-  const marks: Mark[] = [];
-  let failed = 0;
-  let firstError: Mark | null = null;
-  let longest: (Mark & { took: number }) | null = null;
-  let run: Run | null = null;
-  const closeRun = () => {
-    if (run && run.count >= LOOP_FROM) marks.push({ kind: "loop", id: run.id, at: run.at, label: t("Loop ×{n}", { n: run.count }), detail: t("{call}: {n} identical calls in a row", { call: run.label, n: run.count }), count: run.count });
-    run = null;
+  const add = (event: Omit<TimelineEvent, "x" | "turn">, turn: string) => {
+    if (event.at > 0) events.push({ ...event, x: 0, turn });
+  };
+  const queued = (part: Part, at: number, key: string, turn: string) => {
+    if (part.type !== "queued") return;
+    add({ key, kind: "prompt", at, name: "", what: firstLine(part.text ?? "", 80), file: false, sent: true }, turn);
   };
   for (let i = 0; i < turns.length; i++) {
     const turn = turns[i]!;
     const id = turn.ids?.[0] ?? "";
     const ts = when(turn.ts);
     if (turn.role === "user") {
-      closeRun();
-      const text = firstText(turn);
-      if (text.startsWith(COMPACTION_PREFIX)) marks.push({ kind: "compaction", id, at: ts, label: t("Compacted"), detail: t("the conversation went on in a new file, from a summary of the one before"), count: 1 });
+      const compacted = turn.parts.some((p) => p.type === "text" && (p.text ?? "").startsWith(COMPACTION_PREFIX));
+      const prompt = compacted ? "" : promptOf(turn);
+      if (compacted) add({ key: `compaction:${id}`, kind: "compaction", at: ts, name: "", what: "", file: false }, id);
+      else if (prompt !== "") add({ key: `prompt:${id}`, kind: "prompt", at: ts, name: "", what: firstLine(prompt, 80), file: false }, id);
+      turn.parts.forEach((part, index) => queued(part, when(part.at) || ts, `sent:${id}:${index}`, id));
       const answer = turns[i + 1];
-      if (answer?.role === "assistant" && ts) {
+      if (answer?.role === "assistant" && ts > 0) {
         const end = answer.took ? ts + answer.took * 1000 : when(answer.ts) || ts;
-        segments.push({ id, start: ts, end: Math.max(end, ts), prompt: firstLine(text), took: answer.took ?? 0 });
+        segments.push({ start: ts, end: Math.max(end, ts) });
       }
       continue;
     }
-    for (const part of turn.parts) {
-      if (part.type !== "tool") continue;
+    const liveTurn = live && i === turns.length - 1;
+    const pairs = retriesOf(turn.parts, (part) => callState(part, liveTurn));
+    const fixing = new Set(pairs.values());
+    turn.parts.forEach((part, index) => {
+      queued(part, when(part.at) || ts, `sent:${id}:${index}`, id);
+      if (part.type !== "tool") return;
       const at = when(part.at) || ts;
-      if (part.is_error) {
-        failed++;
-        if (!firstError) firstError = { kind: "error", id, at, label: t("First error"), detail: callWords(part), count: 1 };
-      }
-      if (part.took && (!longest || part.took > longest.took)) longest = { kind: "longest", id, at, label: t("Longest call {time}", { time: spent(part.took) }), detail: callWords(part), count: 1, took: part.took };
-      if (isQuestion(part.tool_name)) marks.push({ kind: "question", id, at, label: t("Question"), detail: callWords(part), count: 1 });
-      const key = callKey(part);
-      if (run && run.key === key) run.count++;
-      else {
-        closeRun();
-        run = { key, count: 1, id, at, label: callWords(part) };
-      }
+      const state = callState(part, liveTurn);
+      const name = part.tool_name ?? "";
+      const label = toolLabel(part);
+      const file = toolPath(part);
+      const kind: EventKind = isQuestion(name) ? "question" : state === "failed" ? "failure" : fixing.has(index) ? "retry" : kindOf(name);
+      const callStateField = state === "failed" ? (pairs.has(index) ? "fixed" : undefined) : state === "running" || state === "unanswered" ? state : undefined;
+      add(
+        {
+          key: `call:${part.tool_id || `${id}:${index}`}`,
+          kind,
+          at,
+          name: label.name,
+          what: file ?? label.hint,
+          file: !!file,
+          ...(typeof part.took === "number" ? { took: part.took } : {}),
+          ...(callStateField ? { state: callStateField } : {}),
+          ...(kind === "failure" && typeof part.output === "string" ? { output: cutOutput(part.output) } : {}),
+        },
+        id,
+      );
+    });
+    const asked = turns[i - 1];
+    if (!liveTurn && (turn.took ?? 0) > 0 && asked?.role === "user" && when(asked.ts) > 0) {
+      add({ key: `done:${id}`, kind: "completion", at: when(asked.ts) + turn.took! * 1000, name: "", what: "", file: false, took: turn.took! }, id);
     }
   }
-  closeRun();
-  if (firstError) {
-    firstError.count = failed;
-    if (failed > 1) firstError.detail = t("{detail} · {n} failed calls in all", { detail: firstError.detail, n: failed });
-    marks.push(firstError);
-  }
-  if (longest && longest.took >= LONGEST_FROM) marks.push({ kind: "longest", id: longest.id, at: longest.at, label: longest.label, detail: longest.detail, count: 1 });
-  marks.sort((a, b) => a.at - b.at);
-
+  events.sort((a, b) => a.at - b.at);
+  const place = squeezer([...segments.flatMap((s) => [s.start, s.end]), ...events.map((e) => e.at)]);
+  const placed = events.map((e) => ({ ...e, x: place(e.at) }));
+  const bounds = [...segments.flatMap((s) => [s.start, s.end]), ...placed.map((e) => e.at)];
+  const start = bounds.length ? Math.min(...bounds) : 0;
+  const end = bounds.length ? Math.max(...bounds) : 0;
   let waits = 0;
   for (let i = 1; i < segments.length; i++) if (segments[i]!.start - segments[i - 1]!.end > LONG_WAIT_MS) waits++;
-
-  const place = squeezer(segments.flatMap((s) => [s.start, s.end]));
-  const first = segments[0]?.start ?? 0;
-  const last = segments.reduce((m, s) => Math.max(m, s.end), first);
+  const failures = placed.filter((e) => e.kind === "failure");
   return {
     segments: segments.map((s) => ({ ...s, x: place(s.start), w: place(s.end) - place(s.start) })),
-    highlights: marks.map((m) => ({ ...m, x: place(m.at) })),
+    events: placed,
+    start,
+    end,
+    prompts: placed.filter((e) => e.kind === "prompt" && !e.sent).length,
+    calls: placed.filter((e) => e.kind !== "prompt" && e.kind !== "compaction" && e.kind !== "completion").length,
+    failed: failures.filter((e) => e.state !== "fixed").length,
+    fixed: failures.filter((e) => e.state === "fixed").length,
+    questions: placed.filter((e) => e.kind === "question").length,
     waits,
-    total: (last - first) / 1000,
+    total: (end - start) / 1000,
   };
+}
+
+// notable is the events worth a look, newest first: failures, retries, questions and compactions
+export function notable(line: Timeline): TimelineEvent[] {
+  return line.events.filter((e) => NOTABLE.has(e.kind)).reverse();
+}
+
+// columns groups the events into at most `count` columns along the track, each drawn at its centre with its strongest kind
+export function columns(line: Timeline, count: number): Column[] {
+  const n = Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.floor(count)));
+  const out: Column[] = [];
+  for (const e of line.events) {
+    const index = Math.min(n - 1, Math.floor(e.x * n));
+    const last = out[out.length - 1];
+    if (last && last.index === index) {
+      last.events.push(e);
+      if (MARK_RANK[marked(e)] < MARK_RANK[last.mark]) last.mark = marked(e);
+    } else out.push({ index, x: (index + 0.5) / n, events: [e], mark: marked(e) });
+  }
+  return out;
+}
+
+// columnAt is the non-empty column whose centre lies nearest a point a share `at` along a track `widthPx` wide, within HIT_PX
+export function columnAt(cols: Column[], at: number, widthPx: number): Column | null {
+  if (widthPx <= 0 || cols.length === 0) return null;
+  let best: Column | null = null;
+  let bestOff = Infinity;
+  for (const c of cols) {
+    const off = Math.abs(c.x - at);
+    if (off < bestOff) {
+      best = c;
+      bestOff = off;
+    }
+  }
+  return best && bestOff <= HIT_PX / widthPx ? best : null;
+}
+
+// stepColumn is the column before or after the picked one (by its index), the first or last when none is or the key names an edge
+export function stepColumn(cols: Column[], current: number | null, key: "ArrowLeft" | "ArrowRight" | "Home" | "End"): Column | null {
+  if (cols.length === 0) return null;
+  if (key === "Home") return cols[0]!;
+  if (key === "End") return cols[cols.length - 1]!;
+  const i = current === null ? -1 : cols.findIndex((c) => c.index === current);
+  if (key === "ArrowRight") return i < 0 ? cols[0]! : cols[Math.min(cols.length - 1, i + 1)]!;
+  return i < 0 ? cols[cols.length - 1]! : cols[Math.max(0, i - 1)]!;
+}
+
+// stepRow is the row an arrow, Home or End moves the list to from row index `at` (-1 when no row holds the focus): the
+// next or previous row that can jump, never wrapping, -1 when there is nowhere to go
+export function stepRow(events: TimelineEvent[], at: number, key: "ArrowDown" | "ArrowUp" | "Home" | "End"): number {
+  if (events.length === 0) return -1;
+  const can = (i: number) => !!events[i]?.turn;
+  if (key === "Home" || key === "End") {
+    const dir = key === "Home" ? 1 : -1;
+    for (let i = key === "Home" ? 0 : events.length - 1; i >= 0 && i < events.length; i += dir) if (can(i)) return i;
+    return -1;
+  }
+  const dir = key === "ArrowDown" ? 1 : -1;
+  for (let i = at < 0 ? (dir > 0 ? 0 : events.length - 1) : at + dir; i >= 0 && i < events.length; i += dir) if (can(i)) return i;
+  return -1;
+}
+
+// columnOf is the column holding the event with that key, so a pick survives a rebuilt model
+export function columnOf(cols: Column[], eventKey: string | null): Column | null {
+  if (!eventKey) return null;
+  return cols.find((c) => c.events.some((e) => e.key === eventKey)) ?? null;
 }
 
 // squeezer maps a moment to 0..1 along a bar where every gap between the given points over SQUEEZE_MS is drawn as
@@ -141,33 +248,15 @@ export function squeezer(points: number[]): (t: number) => number {
   return (t: number) => {
     if (t <= sorted[0]!) return 0;
     if (t >= sorted[sorted.length - 1]!) return pos[pos.length - 1]! / span;
-    let i = 1;
-    while (sorted[i]! < t) i++;
-    const a = sorted[i - 1]!;
-    const b = sorted[i]!;
-    return (pos[i - 1]! + ((t - a) / (b - a)) * (pos[i]! - pos[i - 1]!)) / span;
+    let lo = 1;
+    let hi = sorted.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sorted[mid]! < t) lo = mid + 1;
+      else hi = mid;
+    }
+    const a = sorted[lo - 1]!;
+    const b = sorted[lo]!;
+    return (pos[lo - 1]! + ((t - a) / (b - a)) * (pos[lo]! - pos[lo - 1]!)) / span;
   };
-}
-
-// chips is the row under the bar: one word per kind of moment, the first error, the longest call, each loop (three at most),
-// the questions as one, the compactions as one — each a jump to its turn
-export function chips(line: Timeline): Chip[] {
-  const out: Chip[] = [];
-  const error = line.highlights.find((h) => h.kind === "error");
-  if (error) out.push({ kind: "error", id: error.id, text: error.count > 1 ? t("First of {n} errors", { n: error.count }) : t("First error"), title: error.detail });
-  const longest = line.highlights.find((h) => h.kind === "longest");
-  if (longest) out.push({ kind: "longest", id: longest.id, text: longest.label, title: longest.detail });
-  for (const loop of line.highlights.filter((h) => h.kind === "loop").slice(0, 3)) out.push({ kind: "loop", id: loop.id, text: loop.label, title: loop.detail });
-  const questions = line.highlights.filter((h) => h.kind === "question");
-  if (questions.length === 1) out.push({ kind: "question", id: questions[0]!.id, text: t("1 question"), title: t("the agent asked once; the mark is where") });
-  if (questions.length > 1) out.push({ kind: "question", id: questions[0]!.id, text: t("{n} questions", { n: questions.length }), title: t("the agent asked {n} times; this goes to the first", { n: questions.length }) });
-  const compactions = line.highlights.filter((h) => h.kind === "compaction");
-  if (compactions.length) out.push({ kind: "compaction", id: compactions[0]!.id, text: compactions.length === 1 ? t("Compacted") : t("Compacted ×{n}", { n: compactions.length }), title: compactions[0]!.detail });
-  return out;
-}
-
-// summary is the bar's own title: the session's length and the breaks in it
-export function summary(line: Timeline): string {
-  const breaks = line.waits ? `, ${tn(line.waits, "{n} break over 30 min", "{n} breaks over 30 min")}` : "";
-  return t("{time} from the first prompt to the end of the last answer{breaks}; a gap over 10 min is drawn as 10", { time: spent(line.total), breaks });
 }
