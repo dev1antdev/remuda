@@ -24,8 +24,8 @@ func (s *Server) updateRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/updates/everywhere/{id}", s.handleEverywhere)
 }
 
-// handleEverywherePlan is GET /api/updates/everywhere: every connected machine's pending updates as steps, the commands
-// shown before Run, the page's own host last.
+// handleEverywherePlan is GET /api/updates/everywhere: every update each connected machine can take as steps, each
+// marked pending when something newer is known, the commands shown before Run, the page's own host last.
 func (s *Server) handleEverywherePlan(w http.ResponseWriter, r *http.Request) {
 	steps := s.Updates.EverywherePlan()
 	if steps == nil {

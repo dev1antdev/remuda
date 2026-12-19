@@ -56,9 +56,10 @@ export RC_SESSION=e2e RC_SOCKET=$tmp/rc.sock XDG_RUNTIME_DIR=$tmp/run XDG_STATE_
 
 # The agents' CLIs are stand-ins, first on every PATH the run's scripts build ($HOME/.local/bin leads remuda's own PATH
 # line): the vitals probe runs `claude --version` and `claude auth status`, and the person's real Claude Code would
-# reach their account through the macOS keychain, which no throwaway HOME hides — nor may a real codex, gemini or kimi run.
+# reach their account through the macOS keychain, which no throwaway HOME hides — nor may a real codex, gemini, kimi or
+# opencode run.
 mkdir -p "$home/.local/bin"
-for agent in claude codex gemini kimi; do
+for agent in claude codex gemini kimi opencode; do
   printf '#!/bin/sh\n# the e2e stand-in for %s: a version, nothing else\n[ "$1" = --version ] && echo "0.0.0 (e2e stand-in)"\nexit 0\n' "$agent" >"$home/.local/bin/$agent"
   chmod +x "$home/.local/bin/$agent"
 done

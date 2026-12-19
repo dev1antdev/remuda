@@ -207,6 +207,8 @@ export type Health = {
   gemini_via?: "brew" | "npm" | "native" | "";
   kimi?: string;
   kimi_via?: "brew" | "npm" | "native" | "";
+  opencode?: string;
+  opencode_via?: "brew" | "npm" | "native" | "";
   arch?: string;
   remuda?: string;
   disk_free_gb: number;
@@ -239,7 +241,7 @@ export type Health = {
 export type Battery = { percent: number; discharging?: boolean; charging?: boolean };
 
 // the newest versions out there; remuda is its own newest release on GitHub
-export type Latest = { at: string; claude?: string; codex?: string; gemini?: string; kimi?: string; remuda?: string; code?: string }; // code: the code-server this remuda installs
+export type Latest = { at: string; claude?: string; codex?: string; gemini?: string; kimi?: string; opencode?: string; remuda?: string; code?: string }; // code: the code-server this remuda installs
 
 export type Tailscale = { state: "starting" | "needs_login" | "running" | "error"; login_url?: string; url?: string; hostname?: string; error?: string };
 

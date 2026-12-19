@@ -21,7 +21,7 @@
   Device, left out; `Report.Battery{percent, discharging, charging}`, none
   on a desktop, a Pi or a Mac mini); no
   sudo anywhere; **`Agents` is the one catalogue of the coding agents the
-  vitals read** (claude, codex, gemini, kimi, in the order every list
+  vitals read** (claude, codex, gemini, kimi, opencode, in the order every list
   keeps), and `Report.Agent(kind)` / `Latest.Agent(kind)` the one reader
   of a version and how it was installed — the drift rows, the updates
   and the restarts go through them; the page's `features/roster/body.ts` (tested) words
@@ -65,7 +65,8 @@
   and two per core, `DISK_THRESHOLDS` 10 % / 5 % free, `spanWords`,
   `sparkTitle`), pure SVG, the thresholds as dashed amber and red lines,
   hidden with fewer than two samples; the newest
-  Claude Code, Codex, Gemini CLI and Kimi Code (npm registry) and **remuda
+  Claude Code, Codex, Gemini CLI, Kimi Code and OpenCode (npm registry —
+  OpenCode's own `@opencode/cli`, v2, not the v1 `opencode-ai`) and **remuda
   itself** (GitHub releases) every 6 hours unless `-no-version-check` —
   the only outbound requests remuda makes by itself (a read on demand
   asks again when the last look is over 5 minutes old, `RefreshLatest`);
@@ -93,27 +94,35 @@
   does the rest. `updates.Service` (`Available`, `Start`, `Recent`, `Job`)
   is what the four update routes call: `Start` refuses a command that is
   not the one shown with a `StaleError` (409), deploys this very binary
-  for `what = remuda`, and wraps an agent update in the restart hooks.
+  for `what = remuda`, and **an update never restarts chats** — the
+  `restart-<kind>` rows and a single pane's restart are the person's alone.
   **Update everywhere** (`everywhere.go`, tested; the Updates dialog's
-  button, the Server place, the palette, dialog kind `update-everywhere`
+  button, the machine's "Update…", the Server place, the palette, dialog
+  kind `update-everywhere` with an optional `machineId`
   → `features/updates/EverywhereDialog.tsx`, `everywhere.ts` tested):
-  `GET /api/updates/everywhere` is `EverywherePlan`, every connected
-  machine's pending updates as `Step{machine, label, what, title,
-  command}` — the agents of `health.Agents`, code-server, remuda-core (where none is or an
-  older one), a newer remuda release, only where something newer is known
-  (`pendingUpdate`), in that
+  `GET /api/updates/everywhere` is `EverywherePlan`, every update each
+  connected machine can take as `Step{machine, label, what, title,
+  command, pending}` — the agents of `health.Agents` (OpenCode included),
+  code-server, remuda-core (where none is or an
+  older one), a newer remuda release, in that
   order on each machine, the remotes first and the page's own host last,
-  since its remuda restarts once its job ends; each command shown before
-  Run; `POST /api/updates/everywhere {steps}` checks every step against
-  the plan as it stands (a moved one is a `StaleError`, nothing starts;
-  a second run while one goes is `ErrBatchRunning`, both 409), puts them
-  in the plan's order whatever the request's (`inPlanOrder`, tested:
-  the page's own host last) and `runBatch` runs them one after another
-  through `Start`, each waiting for its job (`StepTimeout` 30 min), a
-  failed or skipped step leaving the rest to run; a step an earlier one
-  already saw to, or whose command moved meanwhile, is skipped with the
-  reason, not failed
-  (`stillPending`); `GET …/everywhere/{id}` is the run's `Batch` with
+  since its remuda restarts once its job ends; `pending` marks something
+  newer known (`pendingUpdate`); the page shows only the pending steps
+  across the fleet, or every step of `machineId`, ticked per step and per
+  machine (`shownSteps`, `pendingKeys`, `pickedSteps`, `machineTick`,
+  `toggledMachine`, tested) and sends the ticked ones back; each command
+  shown before Run; `POST /api/updates/everywhere {steps}` checks every
+  step against the plan as it stands (a moved one is a `StaleError`,
+  nothing starts; a second run while one goes is `ErrBatchRunning`, both
+  409), puts them in the plan's order whatever the request's (`inPlanOrder`,
+  tested: the page's own host last) and `runBatch` runs them one after
+  another through `Start`, each waiting for its job (`StepTimeout` 30 min), a
+  failed or skipped step leaving the rest to run; before each step the
+  machine is read again and a step whose command moved, or that was
+  `pending` when shown and has nothing newer left by its turn, is skipped
+  with the reason, not failed (`stillPending` / `skipReason`, tested; a
+  step ticked by hand without anything newer known still runs);
+  `GET …/everywhere/{id}` is the run's `Batch` with
   each step's state, the last five kept in memory — a run gone with the
   page's own remuda, its release step started, reads on the page as
   that restart, not as an error (`hostRestarting`, tested). `make release` writes the six binaries (two of them `remuda-windows-<arch>.exe`) and `bin/checksums.txt`; `make

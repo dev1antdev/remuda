@@ -34,6 +34,16 @@ func TestPreludesAndStat(t *testing.T) {
 	}
 }
 
+// The agents' own bin dirs come before Homebrew's, so an ssh shell with none of the profile's PATH still finds them.
+func TestPathLeadsWithTheAgentsOwnBinDirs(t *testing.T) {
+	own := strings.Index(PATH, "$HOME/.kimi-code/bin")
+	opencode := strings.Index(PATH, "$HOME/.opencode/bin")
+	brew := strings.Index(PATH, "/opt/homebrew/bin")
+	if own < 0 || opencode < 0 || brew < 0 || !(own < opencode && opencode < brew) {
+		t.Fatalf("PATH: %s", PATH)
+	}
+}
+
 func TestSectionsLinesFields(t *testing.T) {
 	out := "head\n" + RS + "\n" + "a" + US + "1\n\nb" + US + "2\n" + RS + "\n"
 	sections := Sections(out)

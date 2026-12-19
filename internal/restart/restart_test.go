@@ -10,8 +10,11 @@ import (
 )
 
 func TestKindsCountNames(t *testing.T) {
-	if k := Kinds("agents"); len(k) != 4 {
+	if k := Kinds("agents"); len(k) != len(health.Agents) || slices.Contains(k, "opencode") != slices.Contains(health.Agents, "opencode") {
 		t.Fatalf("agents: %v", k)
+	}
+	if k := Kinds("opencode"); k != nil {
+		t.Fatalf("opencode is an update, not a restart: %v", k)
 	}
 	if k := Kinds("herdr"); k != nil {
 		t.Fatalf("herdr: %v", k)
@@ -145,17 +148,22 @@ func TestOutcomeReadsTheScreenPastTheNewestEcho(t *testing.T) {
 	}
 }
 
-// Every agent the vitals read is one a restart knows, and every one a restart knows is read.
+// Every agent a restart knows is one the vitals read; OpenCode is read and updated, but its chats are not restarted.
 func TestTheAgentsAreTheVitalsAgents(t *testing.T) {
-	for _, kind := range health.Agents {
-		entry, ok := agents[kind]
-		if !ok || entry.Kind != kind {
-			t.Errorf("the vitals read %q, and no restart knows it", kind)
-		}
-	}
 	for kind := range agents {
 		if !slices.Contains(health.Agents, kind) {
 			t.Errorf("a restart knows %q, and the vitals do not read it", kind)
+		}
+	}
+	if _, ok := agents["opencode"]; ok {
+		t.Error("a restart knows opencode, whose chats are not restarted")
+	}
+	if !slices.Contains(health.Agents, "opencode") {
+		t.Error("the vitals do not read opencode")
+	}
+	for _, kind := range health.Agents {
+		if entry, ok := agents[kind]; ok && entry.Kind != kind {
+			t.Errorf("restart %q knows kind %q", kind, entry.Kind)
 		}
 	}
 }

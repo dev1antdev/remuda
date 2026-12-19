@@ -4,13 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/dev1antdev/remuda/internal/health"
-	"github.com/dev1antdev/remuda/internal/machines"
 	"github.com/dev1antdev/remuda/internal/setup"
 )
 
@@ -33,6 +31,17 @@ func TestPlan(t *testing.T) {
 	}
 	if u, _ := Plan("kimi", &health.Report{Kimi: "2.1.1", KimiVia: "npm"}); !strings.Contains(u.Command, "npm install -g @moonshot-ai/kimi-code@latest") {
 		t.Fatalf("kimi npm: %s", u.Command)
+	}
+	if _, err := Plan("opencode", r); err == nil {
+		t.Fatal("opencode is not installed")
+	}
+	if u, err := Plan("opencode", &health.Report{Opencode: "2.6.3", OpencodeVia: "brew"}); err != nil || u.Title != "Update OpenCode" || !strings.Contains(u.Command, "brew update && brew upgrade opencode") || !strings.HasSuffix(u.Command, "opencode --version") {
+		t.Fatalf("opencode brew: %+v %v", u, err)
+	}
+	for _, via := range []string{"npm", "native", ""} {
+		if u, err := Plan("opencode", &health.Report{Opencode: "2.6.3", OpencodeVia: via}); err != nil || !strings.HasSuffix(u.Command, "opencode upgrade && opencode --version") || strings.Contains(u.Command, "brew upgrade") {
+			t.Errorf("opencode via %q: %+v %v", via, u, err)
+		}
 	}
 	if u, err := Plan("agents", r); err != nil || !strings.Contains(u.Command, "Update Claude Code") || strings.Contains(u.Command, "Gemini") {
 		t.Fatalf("agents: %+v %v", u, err)
@@ -240,27 +249,30 @@ func TestCoreIsOfferedWhereItIsMissingOrOlder(t *testing.T) {
 	}
 }
 
-// An agent updated on a machine connected without its remuda-core has no chat this remuda sees to move: the update
-// went through, and the job says so rather than failing on the chats.
-func TestAnAgentUpdateWithoutTheCoreMovesNoChatAndStandsDone(t *testing.T) {
-	var said []string
-	say := func(line string) { said = append(said, line) }
-	noCore := &machines.NoCoreError{Reason: errors.New("remuda-core is not installed on box")}
-	if err := chatsMoved(fmt.Errorf("restart: %w", noCore), say); err != nil {
-		t.Fatalf("the update failed on the missing core: %v", err)
+// No agent update promises a chat restart any more: the manual restarts are the only ones.
+func TestNoUpdatePromisesAChatRestart(t *testing.T) {
+	r := &health.Report{Claude: "1.0.0", ClaudeVia: "native", Codex: "1.0.0", CodexVia: "native",
+		Gemini: "1.0.0", GeminiVia: "native", Kimi: "1.0.0", KimiVia: "native", Opencode: "1.0.0", OpencodeVia: "native"}
+	for _, u := range append(Offered(r, health.Latest{}), mustPlan(t, "agents", r), mustPlan(t, "opencode", r)) {
+		if strings.Contains(u.Note, "restarted with their sessions resumed") || strings.Contains(u.Note, "Afterwards") {
+			t.Errorf("%s still promises a chat restart: %s", u.What, u.Note)
+		}
 	}
-	if len(said) != 1 || !strings.Contains(said[0], "remuda-core is not installed on box") {
-		t.Fatalf("the log says %q", said)
+}
+
+func mustPlan(t *testing.T, what string, r *health.Report) Update {
+	t.Helper()
+	u, err := Plan(what, r)
+	if err != nil {
+		t.Fatalf("Plan(%q): %v", what, err)
 	}
-	if err := chatsMoved(errors.New("herdr refused"), say); err == nil {
-		t.Fatal("another failure of the chats passed as done")
-	}
+	return u
 }
 
 // Every agent the vitals read has an update of its own, known by the same catalogue.
 func TestEveryAgentHasAPlan(t *testing.T) {
 	r := &health.Report{Claude: "1.0.0", ClaudeVia: "native", Codex: "1.0.0", CodexVia: "native",
-		Gemini: "1.0.0", GeminiVia: "native", Kimi: "1.0.0", KimiVia: "native"}
+		Gemini: "1.0.0", GeminiVia: "native", Kimi: "1.0.0", KimiVia: "native", Opencode: "1.0.0", OpencodeVia: "native"}
 	for _, kind := range health.Agents {
 		u, err := Plan(kind, r)
 		if err != nil || u.What != kind || u.Command == "" {

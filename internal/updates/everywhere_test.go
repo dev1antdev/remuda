@@ -75,15 +75,74 @@ func TestARunGoesOnPastAStepThatFailsAndEndsDone(t *testing.T) {
 	}
 }
 
+// Every update a machine offers is a step, in the order, each marked pending when something newer is known; an
+// update the machine is not offered is none.
+func TestStepsCarryEveryOfferedUpdateMarkedPendingWhenNewerIsKnown(t *testing.T) {
+	fleet := corefake.Manager(t.TempDir())
+	host, err := fleet.Get(machines.LocalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := &health.Report{Claude: "2.1.300", Codex: "0.80.0", Opencode: "2.6.3"}
+	latest := health.Latest{Claude: "2.1.300", Codex: "0.81.0", Opencode: "2.6.4"}
+	offered := map[string]Update{
+		"claude":   {What: "claude", Title: "Update Claude Code", Command: "claude update"},
+		"codex":    {What: "codex", Title: "Update Codex", Command: "npm install -g @openai/codex@latest"},
+		"opencode": {What: "opencode", Title: "Update OpenCode", Command: "opencode upgrade"},
+		"mcp":      {What: "mcp", Title: "Connect the agents (MCP)", Command: "remuda mcp install"},
+	}
+	steps := stepsOf(host, everywhereOrder, offered, report, latest)
+	if len(steps) != 3 || steps[0].What != "claude" || steps[1].What != "codex" || steps[2].What != "opencode" {
+		t.Fatalf("steps %+v: the order, and mcp is no step", steps)
+	}
+	if steps[0].Pending || !steps[1].Pending || !steps[2].Pending {
+		t.Fatalf("pending marks: %+v", steps)
+	}
+	if steps[1].Machine != host.ID() || steps[1].Label != host.Label() || steps[1].Title != "Update Codex" {
+		t.Fatalf("step fields: %+v", steps[1])
+	}
+}
+
+// A step runs unless its command moved, or it was pending when shown and nothing newer is left now; one picked by
+// hand while nothing newer was known always runs.
+func TestAStepIsSkippedOnlyWhenItsCommandMovedOrItsNewerVersionWent(t *testing.T) {
+	pending := Step{Machine: "gog", What: "claude", Command: "npm install -g @anthropic-ai/claude-code@latest", Pending: true}
+	hand := Step{Machine: "gog", What: "claude", Command: "npm install -g @anthropic-ai/claude-code@latest"}
+	upToDate := hand
+	moved := pending
+	moved.Command = "brew upgrade claude-code"
+	for _, c := range []struct {
+		name       string
+		shown, now Step
+		found      bool
+		want       string
+	}{
+		{"gone from the plan", pending, Step{}, false, "nothing left to do: up to date now"},
+		{"moved command", pending, moved, true, "its command changed since it was shown; look again"},
+		{"moved command of a hand-picked step", hand, moved, true, "its command changed since it was shown; look again"},
+		{"pending when shown, newest now", pending, pending, true, ""},
+		{"pending when shown, up to date by its turn", pending, upToDate, true, "nothing left to do: up to date now"},
+		{"hand-picked without anything newer", hand, upToDate, true, ""},
+		{"hand-picked, moved from an older command", hand, pending, true, ""},
+	} {
+		if got := skipReason(c.shown, c.now, c.found); got != c.want {
+			t.Errorf("%s: skipReason = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestARunGoesInThePlansOrderTheHostLast(t *testing.T) {
 	plan := []Step{
-		{Machine: "gog", What: "claude", Command: "npm install -g @anthropic-ai/claude-code@latest"},
+		{Machine: "gog", What: "claude", Command: "npm install -g @anthropic-ai/claude-code@latest", Pending: true},
 		{Machine: "gog", What: "remuda-release", Command: "curl gog"},
 		{Machine: "local", What: "remuda-release", Command: "curl here"},
 	}
-	steps, err := inPlanOrder(plan, []Step{plan[2], plan[0], plan[1]})
+	steps, err := inPlanOrder(plan, []Step{{Machine: "local", What: "remuda-release", Command: "curl here"}, {Machine: "gog", What: "claude", Command: "npm install -g @anthropic-ai/claude-code@latest"}, plan[1]})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !steps[0].Pending {
+		t.Fatalf("pending comes from the plan, not the request: %+v", steps)
 	}
 	var order []string
 	for _, step := range steps {
