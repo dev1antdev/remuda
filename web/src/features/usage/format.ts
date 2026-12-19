@@ -1,4 +1,13 @@
-// The usage numbers as words: dollars, tokens, how full a context window is.
+// The usage numbers as words: dollars, tokens, how full a context window is, and the periods the reports offer.
+
+import { t } from "@/lib/i18n";
+
+export const PERIODS = [
+  { value: "1", label: t("Today") },
+  { value: "7", label: t("Last 7 days") },
+  { value: "30", label: t("Last 30 days") },
+  { value: "90", label: t("Last 90 days") },
+];
 
 export const usd = (n: number) => (n >= 100 ? `$${Math.round(n)}` : n >= 10 ? `$${n.toFixed(1)}` : `$${n.toFixed(2)}`);
 export const tok = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));

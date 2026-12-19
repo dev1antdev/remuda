@@ -30,7 +30,6 @@ export const fleet: Dictionary = {
   "Global instructions": "Общие инструкции",
   "{agent}: installed with": "{agent}: установлен через",
   "Tasks for {agent} (MCP)": "Задачи для {agent} (MCP)",
-  "Plan limits in the status line": "Лимиты плана в строке статуса",
   "Default model": "Модель по умолчанию",
   "Fast mode": "Быстрый режим",
   "Behind its upstream": "Отстаёт от upstream",
@@ -42,8 +41,6 @@ export const fleet: Dictionary = {
   "The code-server the Code mode opens on each machine.": "code-server, который режим «Код» открывает на каждой машине.",
   "Whether remuda's MCP server — what the agents are doing, for the agents — is registered in {agent}'s own config there.":
     "Зарегистрирован ли MCP-сервер remuda — ваш список задач для агентов — в собственной конфигурации {agent} там.",
-  "Whether Claude Code's status line goes through remuda there, which keeps its plan limits for the meter.":
-    "Идёт ли строка статуса Claude Code там через remuda, которая сохраняет лимиты плана для счётчика.",
   "The default model Claude Code's user settings keep there, in ~/.claude/settings.json.": "Модель по умолчанию в пользовательских настройках Claude Code там, в ~/.claude/settings.json.",
   "Whether fast mode is saved on in Claude Code's user settings there.": "Сохранён ли быстрый режим включённым в пользовательских настройках Claude Code там.",
   "{file}: what {agent} reads in every session there, compared by a hash of its content.": "{file}: то, что {agent} читает там в каждой сессии; сравнивается по хешу содержимого.",
@@ -89,8 +86,6 @@ export const fleet: Dictionary = {
   "Run remuda code install on {machines}.": "Запустите remuda code install на {machines}.",
   "Run remuda core install on {machines}.": "Запустите remuda core install на {machines}.",
   "Run remuda mcp install on {machines}.": "Запустите remuda mcp install на {machines}.",
-  "Run remuda statusline install on {machines}, or remuda statusline uninstall where it is not wanted.":
-    "Запустите remuda statusline install на {machines} или remuda statusline uninstall там, где она не нужна.",
   "Set Claude Code's default model on {machines} by hand: /model in Claude Code there saves the pick, or edit ~/.claude/settings.json. remuda never writes the agents' settings.":
     "Задайте модель по умолчанию Claude Code на {machines} вручную: /model в Claude Code там сохранит выбор, или поправьте ~/.claude/settings.json. remuda никогда не пишет в настройки агентов.",
   "Fast mode is set otherwise on {machines}: switch it in Claude Code there, or in ~/.claude/settings.json. remuda never writes the agents' settings.":
@@ -101,35 +96,4 @@ export const fleet: Dictionary = {
   "Pull on {machines}: the checkout there is behind its upstream as of its last fetch.": "Сделайте pull на {machines}: копия там отстаёт от upstream на момент последнего fetch.",
   "{file} differs on {machines}{tail}: commit it where it changed and pull it on the others.": "{file} отличается на {machines}{tail}: закоммитьте его там, где он менялся, и сделайте pull на остальных.",
   "Differs on {machines}.": "Отличается на {machines}.",
-
-  "Old skillshare folder still there (Windows)": "Старая папка skillshare всё ещё там (Windows)",
-  "Source commit": "Коммит источника",
-  "Source behind its upstream": "Источник отстаёт от upstream",
-  "Project folders skillshare writes into": "Папки проектов, в которые пишет skillshare",
-  "MCP: {name}": "MCP: {name}",
-  "The skillshare on each machine: it syncs one source of skills, agents, MCP servers and hooks into every coding agent there.":
-    "skillshare на каждой машине: он раскладывает один источник skills, агентов, MCP-серверов и hooks во всех кодовых агентов там.",
-  "A Windows machine where an old ~/.config/skillshare folder is still there; remuda does not run skillshare there until it is gone.":
-    "Машина на Windows, где старая папка ~/.config/skillshare всё ещё на месте; remuda не запускает там skillshare, пока она не исчезнет.",
-  "The commit the skillshare source stands at there, when the source is a git repository of its own.":
-    "Коммит, на котором стоит источник skillshare там, если источник — собственный git-репозиторий.",
-  "Commits on the source's upstream it does not have yet, as of the last fetch there.":
-    "Коммиты upstream источника, которых там ещё нет, на момент последнего fetch.",
-  "How many project folders that machine's skillshare config writes into.": "Сколько папок проектов конфиг skillshare на этой машине пишет в.",
-  "Whether skillshare manages the MCP server {name} for the agents there.": "Управляет ли skillshare MCP-сервером {name} для агентов там.",
-
-  "Install skillshare on {machines} from Updates — or leave it, if it is not wanted there.":
-    "Установите skillshare на {machines} из раздела «Обновления» — или оставьте как есть, если он там не нужен.",
-  "skillshare on {machines} was installed another way: update it that way (brew upgrade skillshare, uv tool upgrade skillshare-cli, …).":
-    "skillshare на {machines} установлен другим способом: обновляйте его так же (brew upgrade skillshare, uv tool upgrade skillshare-cli, …).",
-  "Run skillshare once in a terminal on {machines}: it moves its old ~/.config/skillshare folder and rewrites its config, where you can see it. If skillshare already lives in its new folder there, remove the old one instead.":
-    "Запустите skillshare один раз в терминале на {machines}: он перенесёт старую папку ~/.config/skillshare и перепишет свой конфиг у вас на глазах. Если skillshare уже живёт в новой папке, удалите старую.",
-  "The skillshare source is at another commit on {machines}: run skillshare push where it is ahead and skillshare pull where it is behind, in a terminal there.":
-    "Источник skillshare на {machines} стоит на другом коммите: сделайте skillshare push там, где он впереди, и skillshare pull там, где он отстаёт, в терминале.",
-  "Run skillshare pull in a terminal on {machines}: it pulls the source and syncs it into the agents there.":
-    "Сделайте skillshare pull в терминале на {machines}: он подтянет источник и синхронизирует его в агентов.",
-  "skillshare writes into a different set of project folders on {machines}: check skillshare project list there.":
-    "skillshare пишет в другой набор папок проектов на {machines}: посмотрите skillshare project list там.",
-  "MCP server {name} differs on {machines}: keep it in the source repository's mcp.yaml (sources.mcp) and run skillshare pull there, or add or remove it with skillshare mcp.":
-    "MCP-сервер {name} отличается на {machines}: держите его в mcp.yaml репозитория источника (sources.mcp) и делайте skillshare pull там, или добавьте и удалите его через skillshare mcp.",
 };

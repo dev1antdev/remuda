@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/coreapi"
 	"github.com/dev1antdev/remuda/internal/events"
 	"github.com/dev1antdev/remuda/internal/machines"
+	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/state"
 	"github.com/dev1antdev/remuda/internal/transcript"
 )
@@ -48,6 +50,22 @@ type Chat struct {
 	// Ran is the folder the agent itself ran in when it was not its pane's: remuda-core gives a lost shell back in the
 	// folder of the program that last held the terminal.
 	Ran string `json:"ran,omitempty"`
+	// Launch is the model and safe arguments the agent ran with, for its resume; nil when not recorded.
+	Launch *sessions.Launch `json:"launch,omitempty"`
+}
+
+// sameChat is the value comparison of two remembered chats.
+func sameChat(a, b Chat) bool {
+	return a.Kind == b.Kind && a.Session == b.Session && a.Dir == b.Dir && a.Title == b.Title &&
+		a.Core == b.Core && a.Ran == b.Ran && sameLaunch(a.Launch, b.Launch)
+}
+
+func sameLaunch(a, b *sessions.Launch) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Model == b.Model && a.StartedOn == b.StartedOn && a.LeftOut == b.LeftOut &&
+		slices.Equal(a.Args, b.Args) && slices.Equal(a.Dropped, b.Dropped)
 }
 
 // in says whether a shell standing in dir is where the chat was: its pane's folder, or the agent's own.
@@ -76,12 +94,17 @@ type Stopped struct {
 	Dir     string `json:"dir"`
 	Command string `json:"command"`
 	From    string `json:"from,omitempty"`
+	// Warning is what the resume leaves out, for the person; Bare is the resume command without model or arguments.
+	Warning string `json:"warning,omitempty"`
+	Bare    string `json:"bare,omitempty"`
 	chat    Chat
 }
 
 // stoppedOf is the roster's entry for a chat a reboot stopped in a pane.
 func stoppedOf(paneID string, c Chat, title string) Stopped {
-	return Stopped{Pane: paneID, Agent: c.Kind, Title: title, Dir: c.Dir, Command: Resume(c.Kind, c.Session), chat: c}
+	return Stopped{Pane: paneID, Agent: c.Kind, Title: title, Dir: c.Dir,
+		Command: ResumeLine(c.Kind, c.Session, c.Launch), Bare: Resume(c.Kind, c.Session),
+		Warning: NotCarried(c.Kind, c.Launch), chat: c}
 }
 
 // Memory remembers the chats and the ones a reboot stopped.
@@ -100,6 +123,8 @@ type Memory struct {
 	// listed from herdr with the rest once the fleet is on the core; Woken takes one off there once it is dealt with.
 	Sleepers func(machineID string) map[string]Chat
 	Woken    func(machineID, paneID string)
+	// Answered is the model of the last response the meter read of the pane's conversation; nil reads as none.
+	Answered func(machineID, paneID, session string) string
 
 	mu      sync.Mutex
 	chats   map[string]Chat      // machine|pane
@@ -107,13 +132,14 @@ type Memory struct {
 	stopped map[string][]Stopped // per machine, in pane order
 	faces   map[string]paneFace  // machine|pane → its names when last seen, for the closed list
 	closed  map[string][]Closed  // per machine, newest first: the agents whose panes went away
+	trying  map[string]bool      // machine|pane: an entry being started; snapshots leave it as it is
 
 	reopening map[string]bool // machine|closed id: a reopen under way
 }
 
 // OpenMemory reads the chats remembered in dir and the agents closed there; "" keeps them in memory alone.
 func OpenMemory(dir string) *Memory {
-	m := &Memory{dir: dir, chats: map[string]Chat{}, shells: map[string]time.Time{}, stopped: map[string][]Stopped{}, faces: map[string]paneFace{}, closed: map[string][]Closed{}}
+	m := &Memory{dir: dir, chats: map[string]Chat{}, shells: map[string]time.Time{}, stopped: map[string][]Stopped{}, faces: map[string]paneFace{}, closed: map[string][]Closed{}, trying: map[string]bool{}}
 	if dir != "" {
 		if err := state.LoadJSON(dir, chatsFile, &m.chats); err != nil {
 			log.Printf("%s: %v — starting with no chat remembered", chatsFile, err)
@@ -159,6 +185,9 @@ func (m *Memory) observe(e events.Snapshot) bool {
 		p := &e.Snap.Panes[i]
 		key := prefix + p.PaneID
 		seen[key] = true
+		if m.trying[key] {
+			continue
+		}
 		if m.Asleep != nil && m.Asleep(e.Machine, p.WorkspaceID, p.PaneID) {
 			if _, ok := m.chats[key]; ok {
 				delete(m.chats, key)
@@ -174,8 +203,13 @@ func (m *Memory) observe(e events.Snapshot) bool {
 				running[sid] = true
 				m.faces[key] = faceOf(e.Snap, p)
 				dir := paneDir(e.Snap, p)
-				c := Chat{Kind: p.Agent, Session: sid, Dir: dir, Ran: ranIn(p, dir), Title: firstNonEmpty(e.Snap.WorkspaceLabel(p.WorkspaceID), p.DisplayTitle()), Core: onCore}
-				if old, ok := m.chats[key]; !ok || old != c {
+				c := Chat{Kind: p.Agent, Session: sid, Dir: dir, Ran: ranIn(p, dir), Title: firstNonEmpty(e.Snap.WorkspaceLabel(p.WorkspaceID), p.DisplayTitle()), Core: onCore,
+					Launch: LaunchOf(p, m.answered(e.Machine, p.PaneID, sid))}
+				old, ok := m.chats[key]
+				if c.Launch == nil && ok && old.Launch != nil && old.Kind == c.Kind && old.Session == c.Session {
+					c.Launch = old.Launch
+				}
+				if !ok || !sameChat(old, c) {
 					m.chats[key] = c
 					changed = true
 				}
@@ -210,7 +244,7 @@ func (m *Memory) observe(e events.Snapshot) bool {
 	}
 	closed := false
 	for key, c := range m.chats {
-		if !strings.HasPrefix(key, prefix) || seen[key] {
+		if !strings.HasPrefix(key, prefix) || seen[key] || m.trying[key] {
 			continue
 		}
 		paneID := strings.TrimPrefix(key, prefix)
@@ -235,12 +269,20 @@ func (m *Memory) observe(e events.Snapshot) bool {
 			listed[s.Pane] = true
 		}
 		for paneID, c := range m.Sleepers(e.Machine) {
+			if m.trying[e.Machine+"|"+paneID] {
+				continue // a sleeper being carried on keeps its record until the start is confirmed
+			}
 			switch {
 			case running[c.Session]: // carried on already, by hand
 				m.wokenLocked(e.Machine, paneID)
 			case !listed[paneID]:
 				stopped = append(stopped, herdrStopped(paneID, c))
 			}
+		}
+	}
+	for _, s := range m.stopped[e.Machine] {
+		if m.trying[e.Machine+"|"+s.Pane] {
+			stopped = append(stopped, s)
 		}
 	}
 	for key := range m.faces {
@@ -354,6 +396,39 @@ func (m *Memory) dropShellsLocked(machineID string) {
 			delete(m.shells, key)
 		}
 	}
+}
+
+// hold marks a pane's entry as being started: snapshots leave it as it is until release.
+func (m *Memory) hold(machineID, paneID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.trying == nil {
+		m.trying = map[string]bool{}
+	}
+	m.trying[machineID+"|"+paneID] = true
+}
+
+// release takes the hold off; back false keeps the chat and its stopped entry as they are, with the shell grace run
+// out so a shell standing there is listed again at once.
+func (m *Memory) release(machineID, paneID string, back bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := machineID + "|" + paneID
+	delete(m.trying, key)
+	if back {
+		return
+	}
+	if _, ok := m.chats[key]; ok {
+		m.shells[key] = time.Time{}
+	}
+}
+
+// answered is the meter's model of the pane's conversation, "" without a meter.
+func (m *Memory) answered(machineID, paneID, session string) string {
+	if m.Answered == nil {
+		return ""
+	}
+	return m.Answered(machineID, paneID, session)
 }
 
 // settle takes a pane off the stopped list once a recovery dealt with it; one that will not come back is forgotten, and
@@ -472,6 +547,13 @@ func (r *Restarter) recover(mc *machines.Machine, panes []string, auto bool, say
 	for _, o := range out {
 		lines = append(lines, strings.TrimSpace(o.line))
 	}
+	warned := 0
+	for _, o := range out {
+		if o.warn != "" {
+			warned++
+			lines = append(lines, "  ! "+o.title+": "+o.warn)
+		}
+	}
 	if r.Memory != nil && r.Memory.Note != nil {
 		title := fmt.Sprintf("%s back after the reboot on %s", chatsWord(len(out.back())), mc.Label())
 		switch {
@@ -479,6 +561,9 @@ func (r *Restarter) recover(mc *machines.Machine, panes []string, auto bool, say
 			title = fmt.Sprintf("%s resumed by itself after the reboot on %s", chatsWord(len(out.back())), mc.Label())
 		case len(fromHerdr) > 0:
 			title = fmt.Sprintf("%s back on %s after the move from herdr", chatsWord(len(out.back())), mc.Label())
+		}
+		if warned > 0 {
+			title += fmt.Sprintf(" · %d without all of their options", warned)
 		}
 		r.Memory.Note(mc.ID(), title, strings.Join(lines, "\n"))
 	}
@@ -608,6 +693,7 @@ type outcome struct {
 	back   bool
 	failed bool // the start failed: the pane is at its shell and still on the list
 	line   string
+	warn   string // what a started and confirmed resume left out, for the Activity row
 }
 
 type outcomes []outcome
@@ -650,6 +736,39 @@ func (r *Restarter) resume(client starter, machineID string, stopped []Stopped, 
 	return out
 }
 
+// hold marks a pane's entry as being started; release takes the hold off.
+func (r *Restarter) hold(machineID, paneID string) {
+	if r.Memory != nil {
+		r.Memory.hold(machineID, paneID)
+	}
+}
+
+func (r *Restarter) release(machineID, paneID string, back bool) {
+	if r.Memory != nil {
+		r.Memory.release(machineID, paneID, back)
+	}
+}
+
+// displaced keeps a conversation whose pane came up on another one (D9): into the machine's closed list when the
+// write takes, and off the stopped list; when the write fails the job says so and gives the manual command.
+func (r *Restarter) displaced(machineID string, s Stopped, other *OtherSession, held bool, say func(string)) outcome {
+	dir := cmp.Or(s.chat.Ran, s.chat.Dir)
+	var werr error
+	if r.Memory == nil {
+		werr = errors.New("no memory to keep it in")
+	} else {
+		werr = r.Memory.displace(machineID, s.Pane, s.chat, dir, time.Now())
+	}
+	if held {
+		r.release(machineID, s.Pane, false)
+	}
+	if werr == nil {
+		return r.done(machineID, s, false, fmt.Sprintf("  ✗ %s: %v — this conversation waits in Reopen a closed agent (Alt+Z)", s.Title, other), say)
+	}
+	return r.done(machineID, s, false, fmt.Sprintf("%s: %v — it could not be kept for Reopen (%v); bring it back by hand: %s in its folder",
+		s.Title, other, werr, Resume(s.chat.Kind, s.chat.Session)), say)
+}
+
 func (r *Restarter) resumeOne(client starter, machineID string, s Stopped, checks func(Stopped, string) error, say func(string)) outcome {
 	if r.Lock != nil {
 		l := r.Lock(machineID, s.Pane)
@@ -667,6 +786,10 @@ func (r *Restarter) resumeOne(client starter, machineID string, s Stopped, check
 	case !found:
 		return settle(false, fmt.Sprintf("· %s (%s): the pane is gone", s.Title, s.Pane))
 	case p.Agent == s.chat.Kind:
+		if sid := SessionOf(&p); sid != "" && sid != s.chat.Session {
+			other := &OtherSession{Kind: s.chat.Kind, Pane: s.Pane, Session: sid, Wanted: s.chat.Session}
+			return r.displaced(machineID, s, other, false, say)
+		}
 		return settle(true, fmt.Sprintf("· %s (%s): %s is back already", s.Title, s.Pane, a.Title))
 	case p.Agent != "":
 		return settle(false, fmt.Sprintf("· %s (%s): runs %q now — left as it is", s.Title, s.Pane, p.Agent))
@@ -678,12 +801,35 @@ func (r *Restarter) resumeOne(client starter, machineID string, s Stopped, check
 	} else if err != nil {
 		return settle(false, fmt.Sprintf("· %s (%s): %v", s.Title, s.Pane, err))
 	}
-	args := a.resume(s.chat.Session)
-	say(fmt.Sprintf("· %s (%s): %s %s", s.Title, s.Pane, a.Kind, strings.Join(args, " ")))
-	if err := startResumed(client, s.Pane, a.Kind, args); err != nil {
-		return notStarted(s, fmt.Sprintf("  ✗ %s: %v — the pane is at its shell; run `%s` there", s.Title, err, Resume(a.Kind, s.chat.Session)), say)
+	args, err := sessions.StartArgs(a.Kind, s.chat.Launch.Start(s.chat.Session))
+	if err != nil {
+		return notStarted(s, fmt.Sprintf("  ✗ %s: %v", s.Title, err), say)
 	}
-	return settle(true, fmt.Sprintf("  ✓ %s is back in %s, session %s resumed", a.Title, s.Title, short(s.chat.Session)))
+	line := ResumeLine(a.Kind, s.chat.Session, s.chat.Launch)
+	say(fmt.Sprintf("· %s (%s): %s", s.Title, s.Pane, line))
+	if sw := Switched(s.chat.Launch); sw != "" {
+		say("  " + sw)
+	}
+	if nc := NotCarried(a.Kind, s.chat.Launch); nc != "" {
+		say("  ! " + nc)
+	}
+	r.hold(machineID, s.Pane)
+	if err := startResumed(client, s.Pane, a.Kind, args); err != nil {
+		r.release(machineID, s.Pane, false)
+		return notStarted(s, fmt.Sprintf("  ✗ %s: %v — the pane is at its shell; run `%s` there", s.Title, err, line), say)
+	}
+	if err := Confirm(client, s.Pane, a.Kind, s.chat.Session); err != nil {
+		var other *OtherSession
+		if errors.As(err, &other) {
+			return r.displaced(machineID, s, other, true, say)
+		}
+		r.release(machineID, s.Pane, false)
+		return notStarted(s, fmt.Sprintf("  ✗ %s: %v — run `%s` there to see why", s.Title, err, line), say)
+	}
+	r.release(machineID, s.Pane, true)
+	out := r.done(machineID, s, true, fmt.Sprintf("  ✓ %s is back in %s, session %s resumed", a.Title, s.Title, short(s.chat.Session)), say)
+	out.warn = NotCarried(a.Kind, s.chat.Launch)
+	return out
 }
 
 // carryOn starts herdr's agents on remuda-core, each on its session in a tab of a workspace on its folder, else a new
@@ -709,16 +855,44 @@ func (r *Restarter) carryOneOn(client placer, machineID string, s Stopped, check
 	} else if err != nil {
 		return r.done(machineID, s, false, fmt.Sprintf("· %s (%s, from herdr): %v", s.Title, s.Pane, err), say)
 	}
-	say(fmt.Sprintf("· %s (%s, from herdr): %s in %s", s.Title, s.Pane, Resume(a.Kind, s.chat.Session), dir))
-	place, open, err := startOnSession(client, dir, s.Title, "", a.Kind, s.chat.Session)
-	switch {
-	case open != nil:
+	line := ResumeLine(a.Kind, s.chat.Session, s.chat.Launch)
+	say(fmt.Sprintf("· %s (%s, from herdr): %s in %s", s.Title, s.Pane, line, dir))
+	if sw := Switched(s.chat.Launch); sw != "" {
+		say("  " + sw)
+	}
+	if nc := NotCarried(a.Kind, s.chat.Launch); nc != "" {
+		say("  ! " + nc)
+	}
+	r.hold(machineID, s.Pane)
+	place, open, err := startOnSession(client, dir, s.Title, "", a.Kind, s.chat.Session, s.chat.Launch)
+	if open != nil {
+		r.release(machineID, s.Pane, true)
 		return r.done(machineID, s, true, fmt.Sprintf("  ✓ %s is on its session already, in %s", a.Title, open.PaneID), say)
-	case err != nil:
+	}
+	if err != nil {
+		var other *OtherSession
+		if errors.As(err, &other) {
+			var werr error
+			if r.Memory == nil {
+				werr = errors.New("no memory to keep it in")
+			} else {
+				werr = r.Memory.displace(machineID, s.Pane, s.chat, dir, time.Now())
+			}
+			r.release(machineID, s.Pane, false)
+			if werr != nil {
+				return notStarted(s, fmt.Sprintf("  ✗ %s: %v — it could not be kept for Reopen (%v); still listed", s.Title, other, werr), say)
+			}
+			out := r.done(machineID, s, false, fmt.Sprintf("  ✗ %s: %v — this conversation waits in Reopen a closed agent (Alt+Z)", s.Title, other), say)
+			return out
+		}
+		r.release(machineID, s.Pane, false)
 		return notStarted(s, fmt.Sprintf("  ✗ %s: %v", s.Title, err), say)
 	}
+	r.release(machineID, s.Pane, true)
 	started[s.chat.Session] = true
-	return r.done(machineID, s, true, fmt.Sprintf("  ✓ %s carries on in %s, session %s resumed", a.Title, place.Pane, short(s.chat.Session)), say)
+	out := r.done(machineID, s, true, fmt.Sprintf("  ✓ %s carries on in %s, session %s resumed", a.Title, place.Pane, short(s.chat.Session)), say)
+	out.warn = NotCarried(a.Kind, s.chat.Launch)
+	return out
 }
 
 // done is a stopped chat dealt with: off the list, and forgotten unless it is back.

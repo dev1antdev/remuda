@@ -56,9 +56,15 @@
   other's name under the review row's name, amber for the
   same lines, the story in its title; `usePeerName` the neutral names while screen sharing hides
   the other, and nothing on a hidden folder's own card),
-  `features/review/CollisionNotice.tsx` (a notice per collision at the top
-  of the Changes lens's body, scrolling with the files, warn for the same lines, dismissed until it says
-  something else). The e2e display suite
+  `features/review/CollisionNotice.tsx` (what the Changes lens reads: a
+  notice per collision under the risk strip's collisions disclosure, warn
+  for the same lines, opened on request beside the second opinion, and
+  `useCollisions` what the strip, the panel and the note read),
+  `features/review/risks.ts` (tested: the selected file's note above its
+  diff says which base lines of `main` touch, with which workspace and
+  which lands first — this file's own overlap's lines, never the
+  collision's other files' — or that only the file is shared on other
+  lines or the bases differ). The e2e display suite
   dresses the roster with a collision between the repository and its
   worktree, one with a clone on a machine not on the sidebar, and their
   risks, and expects every mark.

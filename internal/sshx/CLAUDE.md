@@ -40,8 +40,20 @@
   command past 9000 bytes ("String too long"; seen on a Mac whose sshd is
   Dropbear); a script with data for its stdin (`RunWithInput`, `Put`) goes
   first on that stdin, its length on the line (`RemoteWithInput`: `dd bs=1
-  count=N`, a byte at a time so the data stays the script's);
-  `run` and `Stream` go through them (`stdin_test.go` on an `ssh` stand-in
+  count=N`, a byte at a time so the data stays the script's)); every script's
+  line carries its deadline when the caller has one (`Remote` /
+  `RemoteWithInput` take it): a probe `timeout -k 5 1 true` first, and where it
+  answers as POSIX `timeout` does (its own process group, never the
+  connection's — Dropbear does not setsid a command — and its `-k`) the loader
+  program runs under `timeout -k 5 S`, `S` its time left rounded up plus a
+  second, the group TERMed at `S` and KILLed 5 s later; otherwise (no `timeout`,
+  Windows' `timeout.exe`, a BusyBox without `-k`) the program is `eval`ed as
+  before, with no machine-side deadline. The program travels as the line's `$1`,
+  a second single-quoted word (`sh -c '<guard>' sh '<program>'`), so fish, tcsh
+  and Dropbear's length limit still hold; `remuda setup -host` and
+  `wintest.SSH.ForwardingBack` pass 0;
+  `run` and `Stream` go through them (`stdin_test.go`, `deadline_test.go`,
+  `deadline_unix_test.go` on an `ssh` stand-in
   refusing as Dropbear does and on tcsh and fish as the login shell where
   there is one; `TestOnWindowsALongScriptTravelsOnStdin` on the runner,
   whose `wintest.SSH` goes through `Remote` too); an RPC exec keeps a line

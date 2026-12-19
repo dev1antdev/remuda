@@ -1,17 +1,18 @@
 // The agents under a workspace's card, after Orca's better-sidebar: a line per agent — its logo, its title (muted at
 // rest), the time in its state, and its shape — that opens it in one click, a pin that takes the age's place under the
-// pointer, and the subagents at work under it on thin tree lines, which a chevron folds, the count left in their colour.
+// pointer, and the subagents at work folded into a worded row, open on thin tree lines when asked.
 
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import { actions } from "@/app/store";
 import { Icon, Logo, Tip } from "@/ui";
-import { VENDOR_NAME, brandColor } from "@/ui/brand";
+import { VENDOR_NAME } from "@/ui/brand";
 import type { Machine, Pane } from "./api";
-import { agentKey, elbowOf, shapeOf, subagentCount, subagentsOf, subagentsWord } from "./sidebarAgents";
-import { AgentShape } from "./marks";
+import { agentKey, elbowOf, shapeOf, subagentCount, subagentsFolded, subagentsOf, subagentsWord } from "./sidebarAgents";
+import { AgentShape, CacheMark } from "./marks";
 import { displayOf, rowLabel, stateWords, type AgentRow, type RadarPrefs } from "./radar";
 import { hiddenWords } from "./sharing";
-import { agentWords, shortAge, since } from "./workspaces";
+import { agentWords, shortAge, since, stoppedOnLimit } from "./workspaces";
+import { asleepLineTip } from "@/features/sleep/sleep";
 import { t, tn } from "@/lib/i18n";
 
 // LineProps is what every agent line needs beside its row: the clocks, the selection, the pins and the folds
@@ -27,7 +28,7 @@ export type LineProps = {
   subFolded: Record<string, boolean>;
   onFoldSubs: (key: string) => void;
   hidden: boolean; // the screen-sharing mode hides the workspace's folder
-  compact?: boolean; // under a heading that already says "Needs you": the question is the "!" square
+  compact?: boolean; // under a heading that already says "Needs you": the question is the "?" square
   where?: string; // the pinned group names the workspace and machine after the title
 };
 
@@ -55,60 +56,57 @@ export function AgentLines({ rows, ...props }: LineProps & { rows: AgentRow[] })
 // AgentLine is one agent: a click opens it; its subagents follow unless folded
 export function AgentLine({ row: r, machine: m, prefs, step, now, selectedPane, onSelect, pins, onPin, subFolded, onFoldSubs, hidden, compact, where }: LineProps & { row: AgentRow }) {
   const p = r.pane;
+  const kind = p.agent || p.asleep?.agent || "";
+  const asleep = p.agent ? undefined : p.asleep; // an agent an idle sleep put to sleep: its line stays, marked
   const key = agentKey(m.id, p.id);
   const d = p.agent ? displayOf(p, prefs, now) : "idle";
   const shape = shapeOf(p, d);
   const pinned = pins.includes(key);
   const subs = p.agent ? subagentCount(p) : 0;
-  const folded = !!subFolded[key];
-  const label = hidden ? (p.agent ? (VENDOR_NAME[p.agent] ?? p.agent) : t("terminal")) : rowLabel(p, r.tab, r.session.name, prefs); // a hidden folder's agent goes by its kind
-  const state = p.agent ? stateWords(d, p.radar?.last_active, now, p.radar?.since) : t("shell");
+  const folded = subagentsFolded(subFolded, key);
+  const vendor = kind ? (VENDOR_NAME[kind] ?? kind) : "";
+  const label = hidden ? (kind ? vendor : t("terminal")) : asleep ? asleep.title || vendor : rowLabel(p, r.tab, r.session.name, prefs); // a hidden folder's agent goes by its kind
+  const state = asleep ? t("asleep") : p.agent ? stateWords(d, p.radar?.last_active, now, p.radar?.since) : t("shell");
   const words = hidden || !p.agent ? "" : agentWords(r, prefs);
-  const tip = [`${p.agent || t("shell")} · ${p.radar?.alert || state}`, label, words !== label ? words : "", where ?? ""].filter(Boolean).join("\n");
+  const why = p.radar?.alert || (p.agent && stoppedOnLimit(p) ? t("stopped on its plan limit") : "");
+  const tip = asleep ? asleepLineTip(asleep.agent, label, asleep.at, !!asleep.unseen) : [`${p.agent || t("shell")} · ${why || state}`, label, words !== label ? words : "", where ?? ""].filter(Boolean).join("\n");
   const open = () => onSelect(m.id, p.id);
-  const spin: CSSProperties | undefined = shape === "working" && p.agent ? { color: brandColor(p.agent) } : undefined;
   return (
     <>
       <div
-        className={`ws-agent-line is-${p.agent ? d : "shell"} shape-${shape}${selectedPane === p.id ? " on" : ""}${pinned ? " is-pinned" : ""}`}
+        className={`ws-agent-line ${asleep ? "is-asleep shape-asleep" : `is-${p.agent ? d : "shell"} shape-${shape}`}${selectedPane === p.id ? " on" : ""}${pinned ? " is-pinned" : ""}`}
         role="button"
         tabIndex={0}
         onClick={open}
         onKeyDown={(e) => rowKey(e, open)}
         title={tip}
       >
-        {p.agent ? <Logo agent={p.agent} /> : <span className="radar-mark">$</span>}
+        {kind ? <Logo agent={kind} /> : <span className="radar-mark">$</span>}
         <span className="ws-agent-words">{label}</span>
         {where && <span className="agent-line-where">{where}</span>}
-        {subs > 0 && <SubagentsFold paneKey={key} count={subs} folded={folded} onFold={onFoldSubs} />}
-        <span className="ws-age">{p.agent ? shortAge(since(r), now) : ""}</span>
-        {onPin && p.agent && <PinButton pinned={pinned} onPin={() => onPin(key)} />}
-        {p.agent && <AgentShape shape={shape} step={step} compact={compact} style={spin} />}
+        {prefs.cacheCountdown && p.agent && <CacheMark pane={p} now={now} />}
+        <span className="ws-age">{asleep ? shortAge(Date.parse(asleep.at), now) : p.agent ? shortAge(since(r), now) : ""}</span>
+        {onPin && kind && <PinButton pinned={pinned} onPin={() => onPin(key)} />}
+        {kind && <AgentShape shape={shape} step={step} compact={compact} unseen={asleep?.unseen} />}
       </div>
+      {subs > 0 && (
+        <div className="subagents-row">
+          <button
+            type="button"
+            className="linkish subagents-fold"
+            aria-expanded={!folded}
+            onClick={(e) => {
+              keep(e);
+              onFoldSubs(key);
+            }}
+          >
+            <Icon name={folded ? "chevron-right" : "chevron-down"} size={12} />
+            <span>{tn(subs, "{n} subagent", "{n} subagents")}</span>
+          </button>
+        </div>
+      )}
       {subs > 0 && !folded && <SubagentTree machine={m} pane={p} hidden={hidden} step={step} />}
     </>
-  );
-}
-
-// SubagentsFold folds an agent's subagents, and folded says how many work, in the colour of work
-function SubagentsFold({ paneKey, count, folded, onFold }: { paneKey: string; count: number; folded: boolean; onFold: (key: string) => void }) {
-  const what = folded ? tn(count, "Show its subagent", "Show its {n} subagents") : t("Fold its subagents");
-  return (
-    <Tip text={what}>
-      <button
-        type="button"
-        className={`icon-btn sm subagents-fold${folded ? " is-folded" : ""}`}
-        aria-label={what}
-        aria-expanded={!folded}
-        onClick={(e) => {
-          keep(e);
-          onFold(paneKey);
-        }}
-      >
-        <Icon name={folded ? "chevron-right" : "chevron-down"} size={12} />
-        {folded && <span className="subagents-count">{count}</span>}
-      </button>
-    </Tip>
   );
 }
 

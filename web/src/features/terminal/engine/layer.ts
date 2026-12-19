@@ -46,7 +46,8 @@ export function createLayer(term: Terminal): Layer {
     const buf = term.buffer.active;
     const lines: string[] = [];
     for (let y = 0; y < term.rows; y++) {
-      lines.push(buf.getLine(buf.viewportY + y)?.translateToString(true) ?? "");
+      // trailing blanks cut, so the browser's selection on the copy stops at the text
+      lines.push((buf.getLine(buf.viewportY + y)?.translateToString(true) ?? "").replace(/[ \t\u00a0]+$/, ""));
     }
     const text = lines.join("\n");
     if (el.textContent !== text) el.textContent = text;

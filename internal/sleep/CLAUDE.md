@@ -37,9 +37,14 @@
   said; a pane gone gets a new tab of the workspace on its folder
   (`TabCreate` under the tab's own name, else `sessions.StartIn` on the
   agent's folder), and a start that fails there is tried in that same
-  tab next time; every start is `sessions.StartAgentResumed` (the kind's
-  resume arguments only — the model and the person's own arguments are
-  not carried, the core's snapshot names none). What stays asleep is
+  tab next time; every start is `sessions.StartAgentWith` with
+  `Agent.launch` (`asleep.json`: the model and safe arguments `sleep.Plan`
+  took off the pane by `restart.LaunchOf`, nil when not recorded), then
+  `restart.Confirm` within 3 s — an agent that leaves at once, or comes up on
+  another session, stays asleep. A wake that leaves something out names it in
+  the job log (`  ! not carried: …`) and writes one `recover` Activity row
+  through `Service.Note` ("api woke · N agent(s) without all of their
+  options"). What stays asleep is
   `Store.keep`'s; a partial wake is the job's error, "api is still partly
   asleep · not restarted (busy or gone): Codex in w1:p2 (something runs
   in its shell)". One sleep or wake per workspace at a time (`claim`).
@@ -82,3 +87,26 @@
   `dressStopped`), and opens the sleeping card's menu, the sleep's
   confirm (cancelled), the toast, Resume after restart (left by Not now)
   and the switches.
+
+- **An idle Claude Code put to sleep by itself** (`idle.go`, `idle_store.go`, tested in `idle_test.go`,
+  `idle_store_test.go`, on a throwaway core in `internal/core/lifecycle_test.go`): Settings › Sleep and resume's
+  **Put an idle agent to sleep after** (`Settings.IdleMinutes`, Off/15/30/60/120, `Settings.Check`, no other number)
+  starts a sweep every `IdleEvery` (2 min, `Service.IdleLoop` → `SweepIdle`) over the connected machines. `Idle` is
+  what the sweep reads of the fleet and cockpit (wired in `internal/app/sleep.go`; nil means nothing runs): the
+  radar's state/time and look, viewers, plan limits, prompt schedules on the folder or following the pane, the
+  conversation's background work (`chat.Service.Background`) and the input box (`chat.ParseDraft`).
+  `sweepIdle` only takes a `claude` pane with a session at rest (`done`/`idle`), quiet `IdleMinutes` since its last
+  work and last look, no viewer, no limit or schedule, `Background(...)` `""`, `Draft(...)` false and
+  `restart.CanResume`. Under the pane's hold `leaveIdle` asks `Reread`/`Look`/the viewers/draft again, then writes
+  `putIdle` (agent `idle`, `unseen` when its finish was not looked at, `at`, `exit:"pending"`) and calls
+  `restart.LeaveOnce` → `core.Adapter.AgentExit` (one `terminal.send`, 10 s `ExitWithin`, no Esc, no Ctrl-C, no
+  retry). `leftIdle` takes an untyped refusal (`untypedRefusals`) off the record, clears `exit` for a bare shell, and
+  keeps `exit:"pending"` for anything typed whose outcome is unknown (it settles through `Store.Observe`'s
+  `settleIdleLocked`: a bare shell clears it, the agent working drops it; pane gone drops it). `Status` counts only
+  non-idle agents so a workspace awake stays awake; `Holds`/`HoldsPane` cover both. `WakePane(mc, pane)` →
+  `POST /api/panes/wake {machine, pane}` (the person's only; 400 not asleep, 409 claimed) claims, reads the record
+  again, runs `wakeOne` in a job and `settle`s it; `wakeOne` keeps a pending sleeper ("it is still leaving") and
+  never counts it back. `Wake` claims before reading the record and `wakeAll` settles per agent. Page:
+  `features/sleep/` `wakeAgent.ts` (per sleep key: waking/joined/failed/settled, `markShellOpened`), `WakePanel.tsx`
+  (the waking panel over a read-only terminal; failed: Wake again / Open its shell; `AsleepNotice` with Wake), the
+  roster's `pane.asleep` and sidebar line (`agent-asleep`/`wake-panel` screens in `e2e/display.mjs`).

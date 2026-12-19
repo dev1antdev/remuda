@@ -1,33 +1,41 @@
-// The header: [burger][title — takes the slack][usage pill][lens switch][search]. The places live on the rail.
-// Nothing in it moves when state changes: the lens group is anchored right and the pill grows into the title's slack.
+// The header at a desk: [title — project / branch, takes the slack][sharing][usage pill][activity][search], the lens
+// switch standing in the agent tabs row; under 920 px (NARROW_QUERY) [title · pane words][usage pill + lens switch]
+// [activity][search]; on the compact layout (COMPACT_QUERY) two rows — [burger][agent picker][sharing][activity]
+// [⋯ tools] and [usage pill][lens switch], the tab strip's controls in the picker and the tools menu there.
+// The usage pill is there for every agent pane: its number and bar wear the context's own tone, a separate marker
+// carries a limit or budget at 80 % or more, and a press opens the usage summary (features/usage/UsagePill).
+// Nothing in it moves when state changes: the usage group is anchored right and the pill grows into the title's slack.
 
-import { basename, plural } from "@/lib/text";
+import { COMPACT_QUERY, NARROW_QUERY, useMedia } from "@/lib/media";
+import { basename } from "@/lib/text";
 import { machineLabel } from "@/features/roster/options";
 import { useRoster } from "@/features/roster/useRoster";
-import { unread } from "@/features/activity/group";
-import { usePref } from "@/lib/prefs";
 import { folderOf } from "@/features/roster/workspaces";
+import { paneWords } from "@/features/roster/tabs";
 import { useSharing } from "@/features/roster/useSharing";
-import { budgetTone, budgetWords, budgetsFor, graver, ratio, tightest, toneClass, type BudgetTone } from "@/features/usage/budgets";
-import { fillClass, tokFine, usd } from "@/features/usage/format";
-import { accountWindows, gravest, limitLine, type AccountWindow } from "@/features/usage/limits";
-import { gitLensTip, isCheckout } from "@/features/git/checkout";
+import UsagePill from "@/features/usage/UsagePill";
 import { FolderIcon, Icon, Tip } from "@/ui";
+import AgentPicker from "./AgentPicker";
+import LensSwitch from "./LensSwitch";
+import ToolsMenu from "./ToolsMenu";
 import type { Located } from "./current";
 import { lensOn } from "./paneLens";
 import { SharingChip } from "./SharingChip";
-import { actions, app, type Lens } from "./store";
+import { actions, app } from "./store";
 import { t } from "@/lib/i18n";
 
 export default function Header({ current }: { current: Located | null }) {
-  const { machines, budgets, viewOnly, feed } = useRoster();
-  const [seen] = usePref<number>("feed.seen", 0);
-  const news = unread(feed, seen);
+  const { machines, budgets, viewOnly, unread } = useRoster();
+  const news = (unread ?? 0) > 0;
   const mode = app.use((s) => s.mode);
   const lens = lensOn(app.use((s) => s.lens), current?.pane.agent ?? "");
   const drawer = app.use((s) => s.drawer);
   const share = useSharing();
   const viewer = app.use((s) => s.viewer);
+  const compact = useMedia(COMPACT_QUERY);
+  const narrow = useMedia(NARROW_QUERY);
+  const inHeader = narrow || compact;
+  const branch = current && !share.sessionHidden(current.machine.id, current.session) ? current.session.branch : undefined;
   return (
     <header className="topbar">
       <Tip text={t("The machines and their agents")}>
@@ -39,24 +47,37 @@ export default function Header({ current }: { current: Located | null }) {
         {mode !== "herdr" ? null : viewer ? (
           <>
             {viewer.machine !== "local" && <span className="title-machine">{share.redact(machineLabel(machines, viewer.machine))} ›</span>}
-            {share.redact(basename(viewer.dir))}
+            <span className="title-name">{share.redact(basename(viewer.dir))}</span>
             <span className="title-agent"> {t("· transcript")}</span>
           </>
+        ) : compact && current ? (
+          <AgentPicker current={current} viewOnly={viewOnly} />
         ) : current ? (
           <>
             {current.machine.id !== "local" && <span className="title-machine">{share.machineLabel(current.machine)} ›</span>}
             {share.sessionHidden(current.machine.id, current.session) ? (
               <>
                 <FolderIcon name={share.folderName(current.machine.id, folderOf(current.session), current.session.name)} />
-                {share.folderName(current.machine.id, folderOf(current.session), current.session.name)}
+                <span className="title-name">{share.folderName(current.machine.id, folderOf(current.session), current.session.name)}</span>
               </>
             ) : (
               <>
                 <FolderIcon icon={current.session.icon} name={basename(folderOf(current.session)) || current.session.name} />
-                {current.session.name}
+                <span className="title-name">{current.session.name}</span>
               </>
             )}
-            <span className="title-agent"> · {current.pane.agent || t("shell")}</span>
+            {narrow ? (
+              <span className="title-agent"> · {paneWords(current.session.tabs, current.tab, current.pane, share.sessionHidden(current.machine.id, current.session))}</span>
+            ) : (
+              branch && (
+                <span className="title-branch">
+                  <span aria-hidden="true">/</span>
+                  <Icon name="git-branch" size={14} />
+                  <span className="sr-only">{t("branch")}</span>
+                  <span className="title-branch-name">{branch}</span>
+                </span>
+              )
+            )}
           </>
         ) : (
           "remuda"
@@ -66,8 +87,8 @@ export default function Header({ current }: { current: Located | null }) {
       <SharingChip />
       {mode === "herdr" && current && !viewer && (
         <div className="lenses">
-          {current.pane.usage && current.pane.usage.window > 0 && <UsagePill usage={current.pane.usage} budget={tightest(budgetsFor(budgets, current.machine.id, current.session.dir || current.pane.cwd))} limits={accountWindows(machines, Date.now())} />}
-          <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />
+          {current.pane.agent && <UsagePill current={current} budgets={budgets} viewOnly={viewOnly} />}
+          {inHeader && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
         </div>
       )}
       <Tip text={t("What happened across the agents while you were away")}>
@@ -75,64 +96,12 @@ export default function Header({ current }: { current: Located | null }) {
           <Icon name="bell" size={18} />
         </button>
       </Tip>
-      {!viewOnly && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
+      {!viewOnly && !compact && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
         <button type="button" className="icon-btn bell" aria-label={t("Search")} onClick={() => actions.openSearch()}>
           <Icon name="search" size={18} />
         </button>
       </Tip>}
+      {compact && <ToolsMenu current={current} />}
     </header>
-  );
-}
-
-// UsagePill: the context's fill and the session's cost; the budget furthest along and the fullest plan limit lend
-// their tone when that is graver, and their lines join the tooltip — the pill's width never changes with them.
-function UsagePill({ usage, budget, limits }: { usage: NonNullable<Located["pane"]["usage"]>; budget: ReturnType<typeof tightest>; limits: AccountWindow[] }) {
-  const fill = usage.context / usage.window;
-  const percent = Math.round(100 * fill);
-  const contextTone: BudgetTone = fill >= 0.9 ? "red" : fill >= 0.7 ? "amber" : "";
-  const tone = graver(budget ? graver(contextTone, budgetTone(ratio(budget))) : contextTone, gravest(limits));
-  const cls = budget || limits.length ? toneClass(tone) : fillClass(fill);
-  const planWords = limits.map((w) => limitLine(w, Date.now())).join("; ");
-  const told = t("{model}: context {used} of {window} ({pct}%) · {responses} · {cost} API-equivalent so far.", { model: usage.name, used: tokFine(usage.context), window: tokFine(usage.window), pct: percent, responses: plural(usage.turns, "response"), cost: usd(usage.cost) });
-  return (
-    <button
-      type="button"
-      className={`usage-pill${cls}`}
-      title={`${told}${budget ? ` ${t("Budget: {words}.", { words: budgetWords(budget) })}` : ""}${planWords ? ` ${t("Plan: {words}.", { words: planWords })}` : ""} ${t("Click for the usage report.")}`}
-      onClick={() => actions.openDialog({ kind: "settings", section: "usage" })}
-    >
-      <span className="usage-pill-bar">
-        <span style={{ width: `${Math.min(100, 100 * fill)}%` }} />
-      </span>
-      {percent}%<span className="usage-pill-cost"> · {usd(usage.cost)}</span>
-    </button>
-  );
-}
-
-// LensSwitch is the pane's four lenses; a shell has its terminal alone, so the switch keeps its room unseen and
-// going from an agent's tab to a shell's moves nothing in the header
-function LensSwitch({ lens, current, viewOnly }: { lens: Lens; current: Located; viewOnly: boolean }) {
-  const vacant = !current.pane.agent;
-  const tab = (id: Lens, label: string, extra?: { disabled?: boolean; title?: string; badge?: number }) => (
-    <button role="tab" aria-selected={lens === id} className={lens === id ? "on" : ""} disabled={extra?.disabled} title={extra?.title} onClick={() => actions.setLens(id)}>
-      {label}
-      {extra && "badge" in extra && (
-        <span className={`lens-badge${extra.badge ? "" : " empty"}`} aria-hidden={extra.badge ? undefined : true}>
-          {extra.badge || 0}
-        </span>
-      )}
-    </button>
-  );
-  return (
-    <nav className={`lens-switch${vacant ? " is-vacant" : ""}`} role="tablist" aria-label={t("View")} aria-hidden={vacant || undefined} inert={vacant || undefined}>
-      {tab("chat", t("Chat"))}
-      {tab("terminal", t("Terminal"))}
-      {tab("changes", t("Changes"), {
-        disabled: viewOnly || !(current.session.dir || current.pane.cwd),
-        title: viewOnly ? t("Viewing only") : t("What changed in this workspace's folder since you last looked"),
-        badge: current.session.review?.fresh,
-      })}
-      {tab("git", t("Git"), { disabled: !isCheckout(current.session), title: gitLensTip(isCheckout(current.session)) })}
-    </nav>
   );
 }

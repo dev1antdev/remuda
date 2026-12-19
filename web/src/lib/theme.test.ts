@@ -9,6 +9,9 @@ import {
   contrast,
   DARK_FLAVORS,
   darkFlavorOf,
+  DEFAULT_ACCENT,
+  DEFAULT_DARK,
+  DEFAULT_LIGHT,
   FLAVOR_NAMES,
   FLAVORS,
   isFlavor,
@@ -38,17 +41,22 @@ function paletteBlock(flavor: Flavor): Record<string, string> {
 const ALL = [...DARK_FLAVORS, ...LIGHT_FLAVORS];
 
 describe("the themes", () => {
-  it("are ten dark and ten light, Catppuccin's four among them, each on its own side", () => {
-    expect(DARK_FLAVORS).toEqual(["frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa"]);
+  it("are eleven dark and ten light, Catppuccin's four among them, each on its own side", () => {
+    expect(DARK_FLAVORS).toEqual(["frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa", "graphite"]);
     expect(LIGHT_FLAVORS).toEqual(["latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"]);
     for (const f of DARK_FLAVORS) expect(themeOf(f), f).toBe("dark");
     for (const f of LIGHT_FLAVORS) expect(themeOf(f), f).toBe("light");
     expect(FLAVOR_NAMES["rose-pine-dawn"]).toBe("Rosé Pine Dawn");
+    expect(FLAVOR_NAMES.graphite).toBe("Remuda Graphite");
+    expect(DEFAULT_DARK).toBe("frappe");
+    expect(DEFAULT_LIGHT).toBe("latte");
+    expect(DEFAULT_ACCENT).toBe("peach");
     expect(isFlavor("nord")).toBe(true);
+    expect(isFlavor("graphite")).toBe(true);
     expect(isFlavor("toString")).toBe(false);
   });
 
-  it("are every slot a six-digit hex, Catppuccin's dark flavours its own values", () => {
+  it("are every slot a six-digit hex, Catppuccin's dark flavours its own values, Remuda Graphite the concept's slots", () => {
     for (const f of ALL) for (const [slot, hex] of Object.entries(FLAVORS[f])) expect(hex, `${f} ${slot}`).toMatch(/^#[0-9a-f]{6}$/);
     expect(FLAVORS.frappe.base).toBe("#303446");
     expect(FLAVORS.macchiato.base).toBe("#24273a");
@@ -59,6 +67,12 @@ describe("the themes", () => {
     expect(FLAVORS.dracula.base).toBe("#282a36");
     expect(FLAVORS.nord.base).toBe("#2e3440");
     expect(FLAVORS["solarized-light"].base).toBe("#fdf6e3");
+    expect(FLAVORS.graphite).toEqual({
+      crust: "#101115", mantle: "#13151a", base: "#181a1f", surface0: "#20232a", surface1: "#2b303a", surface2: "#3a3f4b",
+      overlay0: "#5a6170", overlay1: "#737b8a", overlay2: "#8c94a3", subtext0: "#a6afbf", subtext1: "#c9cfda", text: "#eef0f5",
+      rosewater: "#f5d0c5", flamingo: "#f2b8b5", pink: "#f5a9d0", mauve: "#c3a6f5", red: "#ff9a94", maroon: "#f0a3a8", peach: "#ffac7c",
+      yellow: "#f6c486", green: "#80d2ab", teal: "#7fd1c7", sky: "#8fd3ea", sapphire: "#7cc3e8", blue: "#93bafa", lavender: "#b4b8f8",
+    });
   });
 });
 
@@ -76,6 +90,9 @@ describe("resolveTheme and resolveFlavor", () => {
     expect(resolveFlavor("system", "nord", "latte", false)).toBe("nord");
     expect(resolveFlavor("dark", "macchiato", "ayu-light", true)).toBe("macchiato");
     expect(resolveFlavor("light", "frappe", "flexoki-light", false)).toBe("flexoki-light");
+    expect(resolveFlavor("system", "graphite", "latte", false)).toBe("graphite");
+    expect(resolveFlavor("system", "graphite", "latte", true)).toBe("latte");
+    expect(resolveFlavor("dark", "graphite", "latte", true)).toBe("graphite");
   });
 });
 
@@ -90,12 +107,14 @@ describe("the pref readers", () => {
     expect(darkFlavorOf("macchiato")).toBe("macchiato");
     expect(darkFlavorOf("frappe")).toBe("frappe");
     expect(darkFlavorOf("tokyo-night")).toBe("tokyo-night");
+    expect(darkFlavorOf("graphite")).toBe("graphite");
     expect(darkFlavorOf("latte")).toBe("frappe");
     expect(darkFlavorOf("monokai")).toBe("frappe");
     expect(darkFlavorOf(undefined)).toBe("frappe");
     expect(lightFlavorOf("latte")).toBe("latte");
     expect(lightFlavorOf("rose-pine-dawn")).toBe("rose-pine-dawn");
     expect(lightFlavorOf("mocha")).toBe("latte");
+    expect(lightFlavorOf("graphite")).toBe("latte");
     expect(lightFlavorOf("hasOwnProperty")).toBe("latte");
     expect(lightFlavorOf(7)).toBe("latte");
     expect(accentOf("mauve")).toBe("mauve");
@@ -123,7 +142,8 @@ describe("the stylesheet's palettes", () => {
   });
 
   it("offer every accent with the ink that reads on it, peach without a pick, and key the light inks on the side", () => {
-    for (const accent of ACCENTS) expect(css).toContain(`:root[data-accent="${accent}"] { --ctp-accent: var(--ctp-${accent}); --ctp-on-accent: var(--ctp-on-${accent}); }`);
+    for (const accent of ACCENTS) expect(css).toContain(`:root[data-accent="${accent}"] { --ctp-accent: var(--ctp-${accent}); --ctp-on-accent: var(--ctp-on-${accent}); --ctp-accent-ink: var(--ctp-${accent}-ink); }`);
+    expect(css).toContain("--ctp-accent-ink: var(--ctp-peach-ink);");
     expect(css).toContain("--ctp-accent: var(--ctp-peach);");
     expect(css).toContain("--ctp-on-amber: var(--ctp-on-yellow);");
     expect(css).toMatch(/:root\[data-theme="light"\] \{[^}]*color-scheme: light;/);
@@ -177,6 +197,11 @@ describe("the terminal's palettes", () => {
     expect(terminalTheme("macchiato").foreground).toBe(FLAVORS.macchiato.text);
     expect(pageColor("frappe")).toBe("#303446");
     expect(pageColor("mocha")).toBe("#1e1e2e");
+    expect(ansiPalette("graphite").colors).toEqual(["#2b303a", "#ff9a94", "#80d2ab", "#f6c486", "#93bafa", "#f5a9d0", "#7fd1c7", "#c9cfda", "#737b8a", "#ff9a94", "#80d2ab", "#f6c486", "#93bafa", "#f5a9d0", "#7fd1c7", "#eef0f5"]);
+    expect(terminalTheme("graphite").cursor).toBe("#ffac7c");
+    expect(terminalTheme("graphite").brightBlack).toBe("#737b8a");
+    expect(contrast(terminalTheme("graphite").brightBlack, FLAVORS.graphite.base)).toBeGreaterThanOrEqual(3);
+    expect(pageColor("graphite")).toBe("#181a1f");
   });
 
   it("are each theme's own sixteen where its ports give them, worked out from the slots where they do not", () => {
@@ -200,7 +225,7 @@ describe("withAlpha", () => {
 describe("themeChoiceName", () => {
   afterEach(() => setLang("en"));
   it("names the mode's choices with the themes they hold to, in the page's language", () => {
-    expect([themeChoiceName("system", "mocha", "latte"), themeChoiceName("dark", "nord", "latte"), themeChoiceName("light", "nord", "ayu-light")]).toEqual(["Follow the system", "Dark: Nord", "Light: Ayu Light"]);
+    expect([themeChoiceName("system", "mocha", "latte"), themeChoiceName("dark", "nord", "latte"), themeChoiceName("light", "nord", "ayu-light"), themeChoiceName("dark", "graphite", "latte")]).toEqual(["Follow the system", "Dark: Nord", "Light: Ayu Light", "Dark: Remuda Graphite"]);
     setLang("ru");
     expect([themeChoiceName("system", "frappe", "latte"), themeChoiceName("dark", "frappe", "latte"), themeChoiceName("light", "frappe", "latte")]).toEqual(["Как в системе", "Тёмная: Catppuccin Frappé", "Светлая: Catppuccin Latte"]);
   });

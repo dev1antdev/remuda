@@ -7,12 +7,14 @@
   — and `ValidSize`: a viewer's grid is one to give a terminal when it is 20–500 columns and 5–300 rows, a collapsed
   or hidden mount measuring nonsense. remuda-core's adapter (`internal/core`) is their one implementation, handed out
   by `Machine.Ready()`. `model.go`: the model as a machine speaks it — `Snapshot`, `PaneInfo` (with `Dir`,
-  `AgentName`, `DisplayTitle`, `PaneSize`), workspaces, tabs, panes, the layout (`LayoutNode.Panes()`), `Screen`,
-  `AgentInfo`, the create/open results, and the `Status*`/`UI*` vocabularies with `UIStatus(status, hasAgent)`.
+  `AgentName`, `DisplayTitle`, `PaneSize`, and `CreatedMs` — its terminal's creation, the id being given out again),
+  workspaces, tabs, panes, the layout (`LayoutNode.Panes()`), `Screen`,
+  `AgentInfo` (`AgentNow`: a terminal's agent status and whether it left, read directly for a decision the snapshot
+  mirror cannot be trusted with), the create/open results, and the `Status*`/`UI*` vocabularies with `UIStatus(status, hasAgent)`.
   `events.go`: `Subscription`, `OutputMatch`, `Event` and its kinds (`pane.agent_status_changed`,
   `pane.output_matched`), `ErrEventsLost`. `error.go`: herdr's own `Error` and `IsCode` — the vocabulary of every
   refusal, in which the core answers too. `agents.go`: the one matcher of which programs are agents
-  (`AgentProgram`) and the commands that start them. `regex.go`, tested on what a throwaway herdr 0.9.5 refused and
+  (`AgentProgram`), `AgentArgs` (the words after the agent word; nil when argv names no agent) and the commands that start them. `PaneInfo.AgentArgs` is the arguments the agent's process runs with, remuda-core's alone and never served (`json:"-"`). `regex.go`, tested on what a throwaway herdr 0.9.5 refused and
   matched: **an output watch's regex is herdr's Rust dialect** — `CompileRegex` spells `\d`, `\w`, `\s` and their
   negations as Unicode classes (herdr matches `\bошибка\b`, `ошибка:\s+\w+` and `٣ failed`; Go's own are ASCII),
   leaves `\b` / `\B` out on a row outside ASCII (a row herdr matched is never missed, one it would not have may

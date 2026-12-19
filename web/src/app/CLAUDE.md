@@ -19,42 +19,117 @@
   Automations list, the
   Repositories panel and, on a `-server` host, the Server's vitals, each
   embedded in the settings pane (`Usage`, `Schedules`, `ReposPanel`,
-  `ServerPanel` take `embedded`); their palette rows and the header's usage
-  pill open Settings on that section, not a panel of their own. The activity
-  feed keeps its own panel, opened by the bell beside Search. The header is `[burger][title — takes the
-  slack][usage pill][lens switch][activity][search]`: the lens group is
-  anchored right, the pill grows leftwards into the title's slack, the
-  four lens buttons (Chat, Terminal, Changes, Git) keep the room of the
-  Changes count while there is none (`.lens-badge.empty`), so a count
-  widens nothing — equal at a desk, as wide as their words on a phone — and
+  `ServerPanel` take `embedded`); their palette rows and the usage summary's
+  "Open the usage report" open Settings on that section, not a panel of their
+  own. The activity feed keeps its own panel, opened by the bell beside Search.
+  **The usage pill** (`features/usage/UsagePill.tsx`, rendered by
+  `app/Header.tsx` for every agent pane — never for a shell, nor in a
+  transcript viewer) wears the context's own tone; a separate marker carries
+  a plan window, spend limit or covering budget at 80 % or more (REM-55). It
+  has no `title`: its `aria-label` speaks the context, the marker and the
+  estimate, and a press opens the usage-summary `Popover`
+  (`UsageSummary.tsx`) with its four labelled sections. The header
+  at a desk is `[title — takes the slack][sharing][usage pill][activity][search]`:
+  the usage group is anchored right, the pill grows leftwards into the
+  title's slack, and the title names where the person is — machine, project,
+  then `.title-branch` (`/`, `git-branch`, the branch) beside it, dim and
+  giving way before the project; no branch while screen sharing hides the
+  folder or the workspace is not a checkout (REM-46). Under 920 px
+  (`NARROW_QUERY` in `lib/media.ts`) it is
+  `[title — takes the slack][usage pill + lens switch][activity][search]` (the
+  compact layout below adds the burger and its own two-row header):
+  the title's `.title-agent` is the pane's words — `paneWords`
+  (`features/roster/tabs.ts`, tested): a one-pane tab's face from
+  `tabFaces` (a twin's number, the person's own name unless masked by
+  screen sharing), else the pane's vendor name or "terminal" — so the
+  header names what the selected tab names, and the title is a flex line
+  whose workspace name (`.title-name`, at least two letters' worth with an
+  ellipsis) gives way before them; on 384 px and below the lens switch's
+  buttons use `--fs-meta` and
+  tighter padding so the usage pill and the four lenses fit the second row
+  at the larger text size without the page widening (REM-44).
+  **The lens switch** (`app/LensSwitch.tsx`: Chat, Terminal, Changes, Git)
+  has one home at a time, chosen by `NARROW_QUERY` and `COMPACT_QUERY`:
+  under 920 px and on the compact layout it stands in the header's
+  `.lenses` beside the pill, at a desk it stands in the tab strip's tools
+  slot (`PaneArea`), its segments as wide as their words (`min-width: 0`,
+  the header's equal 92 px stands under 920 px only). At a desk the title
+  names no agent: the selected tab does. The four lens buttons keep the
+  room of the Changes count while there is none (`.lens-badge.empty`), so
+  a count widens nothing; the selected lens also wears an accent bar along
+  its foot (`.lens-switch button.on`, `inset 0 -2px 0 var(--accent-ink)`).
+  **The compact layout** (REM-50, `COMPACT_QUERY` from `lib/media.ts`, the same
+  query in `styles.css`) gives the header two rows —
+  `[burger][.agent-picker][sharing][bell][⋯ .tools-btn]` and `[usage
+  pill][lens switch]` — and does not render the tab strip or its split
+  panes: `AgentPicker.tsx` replaces the title over the workspace's tabs
+  and split panes through `pickerRows`/`othersNeedYou` (`tabs.ts`), with
+  `tabActions.ts` for new terminal, new agent, rename (the `rename`
+  dialog) and close (the confirm, the made worktree's remove dialog and
+  `offerReopen`), never acting for a viewer; a dot on the picker says
+  another pane waits (`input`). `ToolsMenu.tsx` holds what the tools slot
+  did, decided by `toolKeys` (`paneTools.ts`, tested): search, find (the
+  chat's or the scrollback's, shown as `.find-row` under the header while
+  `find` is on and `FindTool` takes `toggle={false}`), `useRunActions`
+  (`project/useRunActions.tsx`) for the run rows, `useLensMenuItems`
+  (`lensItems.ts`) for the lens's rows and `usePageRows` (`ViewMenu.tsx`)
+  for the page's; a viewer keeps the page rows alone, outside the Agents
+  mode or a transcript viewer only search and the sharing row.
+  `keyboardFit.ts` (`useKeyboardFit` in Shell, touch only) sets `--vv-h`
+  on the root while a field is typed in so `.app` takes the visual
+  viewport's height above the keyboard and resets the document's scroll;
+  on `(pointer: coarse) and (max-height: 500px)` the lens row yields while
+  the composer has the focus, as the rail does.
   the Changes button is disabled (not removed) when there is no folder, the
   Git button when the folder is not a checkout (`features/git/checkout.ts`:
   the roster's `session.branch` or the core's `worktree`; a workspace made a
   moment ago gets its button once the review's sweep has read its branch).
+  The switch is a tab list with one Tab stop, on the selected lens
+  (`#lens-tab-<lens>` and `aria-controls` its `#lens-panel-<lens>`; `app/paneLens.ts`:
+  `lensTabId`, `lensPanelId`, `stepLens`): ← → round and round, Home and End
+  walk the enabled lenses' focus alone, and ↵ or Space opens the one in focus
+  — an arrow never opens a lens, since an opened lens attaches a terminal
+  (which takes the focus) or reads the server; a disabled lens is skipped and
+  never holds the stop. In the split both shown lenses read as selected
+  (`aria-multiselectable`), the focused side keeping `.on` and the stop.
+  `PaneArea` gives each agent-pane `.lens-pane` `role="tabpanel"`, that id
+  and its tab's `aria-labelledby`; a shell's panel has none.
   **A shell has its terminal alone** (`app/paneLens.ts`, tested:
   `lensesOf(agent)`, `lensOn(asked, agent)`): a pane with no agent shows
   the terminal lens whatever the store asks — the store keeps the lens
   asked for, so an agent's tab comes back on it after a shell's, and a
   `?lens=chat` link to a shell lands on its terminal, the address saying
   so — its lens switch keeps its room unseen (`.lens-switch.is-vacant`,
-  inert) so the header moves nothing between the two, the palette offers
-  it no Show the chat, Show the changes, Show the Git history or split, the View menu no files
-  rail or split rows. An agent started at a shell's prompt (`claude`
+  inert) so the header or the tab strip moves nothing between the two, and
+  at a desk the Files button does the same (`.files-toggle.is-vacant`), the palette offers
+  it no Show the chat, Show the changes, Show the Git history or split (it keeps the files
+  rail swap as before), the View menu no split row. An agent started at a shell's prompt (`claude`
   typed there) keeps the terminal in view rather than turning to the lens
   kept for agents (`keepsTerminal`: only for a pane that came on screen
   as a shell, so an agent's pane a restart passes through a shell goes
   back to its lens); a search hit in a folder where only a shell is open
-  opens the transcript on its own. The tab strip's right slot (`TabStrip tools=`) holds the lens's one
-  control — Find for the chat, the key bar switch for the terminal — and
+  opens the transcript on its own. The tab strip's right slot (`TabStrip tools=`) holds the lens's own
+  controls — Find for the chat, the key bar switch for the terminal — then Run (when the workspace has one) and, at
+  a desk only, the lens switch (`LensSwitch`), the Files button (`FilesToggle` in `FilesRail.tsx`: `.btn.sm`, `.on`
+  and `aria-pressed` while the rail is open, the word "Files"), then
   **the View menu** (`app/ViewMenu.tsx`): the lens's own rows
   (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, the
   activity ribbon, Recap…,
   Export as Markdown, Timelapse…; `useTerminalViewItems` in
-  `terminal/TerminalLens.tsx`: the size mode, the minimum width,
-  selection mode, smaller / larger text that keep the menu open, the key
-  bar, then for an agent's pane Timelapse… — `timelapseRows` in
-  `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the files rail and full screen; the viewer
-  bar has the same pair for a transcript on its own. Never a row of icons
+  `terminal/TerminalLens.tsx`: under "For everyone watching" the size mode (fit / keep) and the
+  minimum width, then under "This view only" Fit whole lines, smaller / larger text that keep
+  the menu open (its hint the drawn size), selection mode and the key bar, then for an agent's
+  pane Timelapse… — `timelapseRows` in
+  `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the split, the status bar, full screen
+  and the screen-sharing mode (no files rail row at a desk: its button stands beside the menu; under 920 px a Files…
+  row, first, opens the inspector's sheet on an agent pane); the viewer
+  bar has its chat rows and the page's no split for a transcript on its own. At a desk the right group
+  `[lens switch][Files][View]` is anchored right and the lens's controls, the opened find bar and Run grow
+  leftwards into the tabs' slack, so a change of lens, count or shell/agent moves nothing after the tabs. The strip
+  is the container `tabs`: at a desk only (`min-width: 921px`), under 1090 px its tools compact (lens buttons at
+  `--fs-meta`, `--sp-8` padding; Run without its word, its `aria-label` naming it; find field 96 px), under 820 px
+  the tabs take a line of their own and the tools sit right-aligned beneath them, and under 620 px Files and View
+  stand as icons (their `aria-label` and `Tip` naming them). A phone (≤ 920 px) keeps its own layout. Never a row of icons
   in the header. Transient status — offline,
   a newer server, errors, "Copied N" — is a toast in the bottom corner
   (`Toasts` in `ui/Toasts.tsx`, fed by `app/toasts.tsx`), never a pill in a bar. Lenses stay mounted once the
@@ -80,10 +155,15 @@
   palette, search, alerts, activity, schedules, usage, the
   release install), the notice, the
   confirm, the file viewer, the search viewer, a jump, the find bar; `actions` are the
-  only writes. `current.ts` derives the shown pane from the requested
-  one, falling back to the first agent pane, never the floating
-  terminal's shell (`shownPane.ts`, tested) — nothing fixes selection up
-  in effects. `url.ts`: the address bar follows the store once the roster has answered (before that a link's pane stays in the address rather than being dropped for a moment)
+  only writes. `holdShown` (New worktree's Create, before the request) writes the pane on screen into `requested` when
+  none was asked for, so a background worktree never takes its place — an action at the press, not an effect.
+  `current.ts` derives the shown pane from the requested
+  one; while the requested pane is gone, the pane last on screen stays while the roster has it, else the nearest to
+  it — another pane of its split tab, else another tab of its workspace (to the right, else the left, as a click on
+  a tab opens it), else the workspace beside it in the same folder (the card below, else above, in the sidebar's
+  order as it was drawn), else the card beside it on the same machine — else the first agent pane, never the floating
+  terminal's shell (`shownPane.ts`, tested; `lastShown` in `current.ts` is that one memory, and `requested` is never
+  rewritten) — nothing fixes selection up in effects. `url.ts`: the address bar follows the store once the roster has answered (before that a link's pane stays in the address rather than being dropped for a moment)
   (`?machine=&pane=&mode=&lens=`, `history.replaceState`; `addressFor`, tested, reads the query as text, since Safari 16's URLSearchParams has no `size` and every address there once came out as `/`) and is read
   once at load, so a link or a reload lands on the same pane in the same
   lens; `?panel=` (one of `panelOf`'s, a push's tap) opens that panel
@@ -97,14 +177,29 @@
   a toast, a minute apart at most), `Shell.tsx` (URL sync, ⌘K → the palette, ⌘F → the find bar, the service worker's
   select-pane, mark-seen, the four modes, and **the tab's badge** through `useBadge.ts`: `document.title` reads
   "(2) remuda" while agents need the person — `needsMe` — and `<link rel="icon">` gets the icon redrawn
-  on a canvas with a dot in the most pressing one's colour, red for a question, amber for a watchdog note, green for a
-  finish not looked at, from the page's own tokens so it follows the theme; `badge.ts` is the pure part, tested:
-  `needsMe`, `needingMe`, `titleFor`, `toneOf`, `pressing`, `badgeOf`, `sameBadge`), `Rail.tsx` (the places),
+  on a canvas with a dot in the most pressing need's colour: amber for a question, red for a watchdog note, green for
+  a finish not looked at, from the page's own tokens so it follows the theme; `badge.ts` is the pure part, tested:
+  `needsMe`, `needingMe`, `titleFor`, `needOf`, `pressing`, `badgeOf`, `sameBadge`, `SHELL_TONE` — the Mac app's
+  bridge keeps its wire names, red a question, amber a note, green a finish), `Rail.tsx` (the places),
   `Header.tsx`, `PaneArea.tsx`
-  (the lenses, mounted once seen, and the files rail beside them in
-  `.pane-body` — store field `footprint` from the pref of that name,
-  default on with a mouse, a row of the View menu whatever the lens,
-  absent for a shell pane, hidden with the rail under 920 px and not polling there; **full screen** is the View menu's last row, `app/full.tsx` — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools, the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`app/escape.ts`, tested) — so does the browser's exit, and a mode change clears it; the palette has it); **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — a question open, a watchdog note, a finish not looked at (`needsMe`) — in the roster's order, round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
+  (the lenses, mounted once seen, and **the inspector** beside them in `.pane-body` — one contextual area, `FilesRail.tsx`
+  with the pure rules of `app/inspector.ts` (tested): the tabs Agent, Project and Prompts, the Prompts tab enabled while
+  the chat is on screen (`inspectorTabs`, `shownTab`; a tab asked for but not enabled falls back to Agent — Prompts asked
+  for on the terminal shows Agent and keeps `footprint.tab` as `"prompts"`). Store fields `footprint` (pref of that name,
+  default closed `readPref("footprint", false)`), `inspectorTab` (pref `footprint.tab` per device, `tabOf`) and the
+  transient `sheet` (never saved). At a desk the Files button opens the inspector on the files (`filesTab`: Project
+  stays, a saved Prompts becomes Agent) and closes it on any tab; every Prompts switch (View › Prompts, the timeline's
+  button, the palette `prompts` / `prompts-viewer`) opens it on Prompts and closes it when Prompts is shown; the
+  palette's `rail` closes it on the files or opens it on them. A screen 920 px and below mounts no desk inspector at
+  all: the same area is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press by
+  the Files… row of the View menu or the compact ⋯ (`usePageRows`), on an agent pane only, and `PaneArea`'s effect
+  closes it (`sheetHolds`) when a resize past 920 px, a shell or empty pane or the sharing veil means it can no longer
+  show — nothing reopens it. The prompts list itself is drawn by the `Chat` that owns the conversation through a portal
+  into the inspector's `.inspector-prompts` slot (`Chat` prop `promptsIn`), so the inspector polls nothing of its own;
+  a transcript on its own (`viewer`) has the inspector inside its own `.pane-body` with the Prompts tab alone, and the
+  × returns the focus to the pane's `.files-toggle` or the viewer bar's `.view-btn` before the aside unmounts; absent
+  for a shell pane; under the sharing veil the desk aside is covered and inert and the transcript's inspector is not
+  rendered; **full screen** is the View menu's row, the palette, the chord ⌘⇧↵ on a Mac and Ctrl+Shift+↵ elsewhere (`app/full.tsx`, `app/escape.ts`: `isFullKey` by key code on Enter or NumpadEnter, never during a composition; caught on the window in the capture phase before the terminal and the composer and always consumed; `fullKeyTakes`, tested — not over an open dialog, panel, confirm, file viewer or menu) or its Leave button — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too, and the Files button keeps its hidden room), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`escapeIsFree`, tested) — so does the browser's exit, and a mode change clears it; the chord enters only in the Agents mode over a pane on screen with no transcript viewer, and always leaves when on; `FullTools` (`app/full.tsx`) is full screen's own controls, rendered first in the tab strip's tools where the strip is drawn, else in a `.full-row` at the top of the pane area (compact, a transcript on its own, no pane): the `.full-needs` indicator counts the other agents that need the person (`badgeOf` with the pane on screen as `except` in `app/badge.ts`, tested — the mark is the most pressing need's `AgentShape`, no names, zero keeps its room unseen) and pressed opens the next one as Alt+N (`useNextNeedingMe`), staying in full screen, with a polite live region saying the count; beside it `.full-leave` leaves; **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — the Needs-you queue in its order first (`waitingAgents`), then a finish not looked at and the rest in the roster's order (`needsMe`) — round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), each agent once, the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
   confirm, the file viewer; the keyboard sheet behind **?** — Shift and the slash key by position, never over a field or another dialog, the same key closes it — is `features/help/KeysDialog.tsx` over `help/keys.ts`, the one list of every key the page answers, tested; the palette has it as "Keyboard shortcuts"), `commands.tsx` (the **command
   palette** on ⌘K / Ctrl+K, by key code so any layout works: every pane
   as a row to jump to — each machine's liveliest first, shells at its
@@ -124,7 +219,22 @@
   typed word hits and orders them — the whole title, its start, a word's
   start, anywhere, a title's initials ("gt" → Go to Tasks); a title
   counts double, a shell half — panes before commands, ties in the given
-  order). The roster is read once for the
+  order. With nothing typed `arrange` lays the list out in sections, each
+  entry once: **Pinned** (the agents of the sidebar's `sidebar.pins`, in
+  pin order, read only — the palette pins nothing), **Recent** (the pref
+  `palette.recent`, per device and ids only, `MAX_RECENT` 8 kept and
+  `SHOWN_RECENT` 5 shown, written when an entry that is not `danger` and
+  not the search row is run from the palette; never the pane on screen or
+  a pinned entry), **Agents**, **This workspace** (`here()` in
+  `commands.tsx` marks the commands about the pane and workspace on screen
+  at their source; its heading names no workspace), **Commands**, then the
+  search row under no heading; a typed query keeps Agents then Commands
+  as `rank` orders them. Sections are `role="group"`s under their heading,
+  each row still `.palette-row[data-entry]`; an entry the live list lacks
+  is not shown and cannot run; `shortcut` draws a key cap (`.palette-kbd`,
+  hidden under a coarse pointer) rather than text in the hint; the
+  highlight is the entry's id (`selectedAt`), so a reorder of the roster
+  never moves what Enter runs). The roster is read once for the
   page: `features/roster/useRoster.tsx` (`RosterProvider`: `useQuery`
   with the ETag, reloaded on every `roster` event of the socket and
   polled every 15 s with it up, 3 s without; `stale` when the server is
@@ -150,17 +260,24 @@
   of the View menu and two of Settings › Look; the floating terminal's
   drawer and the toasts sit above it. Segments of fixed room with tabular
   figures, so nothing moves when a value does. **Plan limits** (left,
-  `LimitsSegment.tsx` over `pace.ts`, tested): "Used" or "Remaining", then
-  per agent whose windows remuda reads (`accountWindows`) its logo and "5h
-  38% · wk 54%" in `limitTone` (amber from 80 %, red at the limit — the
-  colour keyed to what is used when what remains is shown); hovering one is
-  a `Tip` dressed as a card (`Tip`'s `className`, `.tip-card`): each
-  window's 96 px bar with a tick at the share of its time gone
-  (`elapsedShare` over `windowMs`, 5 h or a week), the verdict (`verdict`,
-  ±`PACE_MARGIN` 10 points: "you are using it faster than the time passes" /
-  "on pace" / "under pace") and `timeGone`, the reset, remuda's forecast,
-  and "last reading 12 min ago" faded past `STALE_MS` 15 min; a click opens
-  the Usage panel. **The pane's place** (middle, `PlaceSegment.tsx` over
+  `LimitsSegment.tsx` over `pace.ts`, tested): the machine on screen's
+  own limits — the current pane's, else the first connected machine's
+  (`machineWindows(machine)` with its `accounts`, grouped `byAgent`):
+  "Used" or "Remaining", then per agent of that machine its logo and its
+  plan's own windows "5h 38% · wk 54%" (scoped ones stay in the card), else
+  its spend limit's month "mo 6%" (`spendSegment`), else why nothing was
+  read (`errorShort`, the button faded) — in `limitTone` (amber from 80 %,
+  red at the limit, a scoped window toning the group too — the colour keyed
+  to what is used when what remains is shown); hovering one is a `Tip`
+  dressed as a card (`Tip`'s `className`, `.tip-card`): the plan beside the
+  agent's name, each window's 96 px bar with a tick at the share of its time
+  gone (`elapsedShare` over `windowMs`, 5 h or a week; a scoped window
+  titled "Weekly · Fable"), the verdict (`verdict`, ±`PACE_MARGIN` 10
+  points: "you are using it faster than the time passes" / "on pace" /
+  "under pace") and `timeGone`, the reset, remuda's forecast, a spend
+  row ("Extra usage this month" with `spendWords`), why an agent failed
+  (`errorWords`, amber), and "last reading 12 min ago" faded past `STALE_MS`
+  15 min; a click opens the Usage panel. **The pane's place** (middle, `PlaceSegment.tsx` over
   `place.ts`, tested): the workspace's branch, the pane's pull request
   (else the workspace's first) with its icon in its state's colour
   (`prTone`: open green, a draft dim, merged mauve, closed red) and the

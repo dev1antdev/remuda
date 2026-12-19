@@ -96,47 +96,12 @@ func Plan(what string, r *health.Report) (Update, error) {
 		u.script = path + "\n" + setup.CoreInstaller()
 		u.Command = naming("# this remuda's own remuda-core installer, the one `remuda core -host H install` runs, over the SSH connection:\n# remuda-core "+health.PinnedCore+", its checksum verified, into ~/.local/bin", u.script)
 		return u, nil
-	case "skillshare":
-		if r == nil || AssetName(r.OS, r.Arch) == "" || windowsReport(r) && r.Arch == "arm64" {
-			return Update{}, fmt.Errorf("skillshare has no build for this machine, or its vitals are not read yet")
-		}
-		if r.SkillshareMigrate {
-			return Update{}, fmt.Errorf("an old ~/.config/skillshare folder is still there: run skillshare once in a terminal there so it moves it, or remove it if skillshare already lives in its new folder")
-		}
-		install := r.SkillshareVia == ""
-		if !install {
-			if r.SkillshareVia != "local" {
-				return Update{}, fmt.Errorf("skillshare is installed another way there: update it that way")
-			}
-			if !health.Newer(r.Skillshare, health.PinnedSkillshare) {
-				return Update{}, fmt.Errorf("skillshare %s is there already", r.Skillshare)
-			}
-		}
-		u := Update{What: what, Title: "Install skillshare", Note: "Syncs one source of skills, agents, MCP servers and hooks into every coding agent on the machine. The pinned release with its checksum verified, put in ~/.local/bin; nothing else is set up — run skillshare init in a terminal there once, then skillshare pull / sync there whenever Fleet setup shows it is behind."}
-		if !install {
-			u.Title, u.Note = "Update skillshare", r.Skillshare+arrow(health.PinnedSkillshare)+". "+u.Note
-		}
-		u.script = path + "\n" + setup.SkillshareInstaller()
-		u.Command = naming("# this remuda's own skillshare installer: skillshare "+health.PinnedSkillshare+", its checksum verified, into ~/.local/bin", u.script)
-		return u, nil
 	case "mcp":
 		if r == nil || r.Remuda == "" {
 			return Update{}, fmt.Errorf("remuda is not installed there to serve the roster")
 		}
 		return Update{What: what, Title: "Connect the agents (MCP)", Command: path + remudaThere + `"$r" mcp install`,
 			Note: "Registers remuda's MCP server with every coding agent on the machine through the agent's own command (claude mcp add, codex mcp add, gemini mcp add; Kimi when its CLI can): the agents can then see what the others are doing. Safe to run again; an agent already running sees the server once restarted."}, nil
-	case "statusline":
-		if r == nil || r.Claude == "" {
-			return Update{}, fmt.Errorf("Claude Code is not installed there")
-		}
-		if r.Remuda == "" {
-			return Update{}, fmt.Errorf("remuda is not installed there to keep the limits")
-		}
-		if r.Statusline {
-			return Update{}, fmt.Errorf("Claude Code's status line already goes through remuda there")
-		}
-		return Update{What: what, Title: "Show Claude Code's plan limits", Command: path + remudaThere + `"$r" statusline status >/dev/null 2>&1 || { echo "this remuda is older than the status line wrapper: update remuda here first"; exit 1; }; "$r" statusline install`,
-			Note: "Claude Code hands its status line the 5-hour and weekly limits of a Pro, Max or Ultra plan. This puts remuda in front of your status line in ~/.claude/settings.json (the file and the setting it replaces kept in remuda's state dir first): it notes the limits for the meter and the warnings, then runs your own status line as before. `remuda statusline uninstall` there puts it back."}, nil
 	case "claude":
 		if r == nil || r.Claude == "" {
 			return Update{}, fmt.Errorf("Claude Code is not installed there")
@@ -229,12 +194,6 @@ func Offered(r *health.Report, l health.Latest) []Update {
 		out = append(out, u)
 	}
 	if u, err := Plan("mcp", r); err == nil {
-		out = append(out, u)
-	}
-	if u, err := Plan("statusline", r); err == nil {
-		out = append(out, u)
-	}
-	if u, err := Plan("skillshare", r); err == nil {
 		out = append(out, u)
 	}
 	return out

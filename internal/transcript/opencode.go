@@ -62,13 +62,18 @@ type OpencodeUsage struct {
 	Updated    int64 // unix ms of the session's last write
 }
 
+// OpencodeDBHere is opencode's database path in the home given: XDG_DATA_HOME, else ~/.local/share.
+func OpencodeDBHere(home string) string {
+	if data := os.Getenv("XDG_DATA_HOME"); data != "" {
+		return filepath.Join(data, "opencode", "opencode.db")
+	}
+	return filepath.Join(home, ".local", "share", "opencode", "opencode.db")
+}
+
 // opencodeDB is the database's path on the machine: XDG_DATA_HOME, else ~/.local/share.
 func (r *Reader) opencodeDB() (string, error) {
 	if r.host.Local() {
-		if data := os.Getenv("XDG_DATA_HOME"); data != "" {
-			return filepath.Join(data, "opencode", "opencode.db"), nil
-		}
-		return filepath.Join(r.host.Home(), ".local", "share", "opencode", "opencode.db"), nil
+		return OpencodeDBHere(r.host.Home()), nil
 	}
 	out, err := shell.Text(r.host, `printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db"`, 10*time.Second)
 	if err != nil {
@@ -787,7 +792,7 @@ func parseOpencode(rows []map[string]string) ([]Turn, error) {
 		case "user":
 			finish()
 			promptAt, ended = at, 0
-			var out []Part
+			out := []Part{}
 			if data.Text != "" {
 				out = append(out, Part{Type: "text", Text: data.Text, At: ts})
 			}
@@ -795,7 +800,7 @@ func parseOpencode(rows []map[string]string) ([]Turn, error) {
 			turns = append(turns, Turn{Role: "user", Ts: ts, IDs: []string{id}, Parts: out, ended: ts})
 		case "assistant":
 			if len(turns) == 0 || turns[len(turns)-1].Role != "assistant" {
-				turns = append(turns, Turn{Role: "assistant", Ts: ts, ended: ts})
+				turns = append(turns, Turn{Role: "assistant", Ts: ts, Parts: []Part{}, ended: ts})
 			}
 			turn := &turns[len(turns)-1]
 			turn.IDs = append(turn.IDs, id)

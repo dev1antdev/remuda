@@ -221,3 +221,21 @@ func TestAFinishLookedAtThroughRemudaIsTold(t *testing.T) {
 		t.Fatalf("told again: %v", told)
 	}
 }
+
+func TestSeenStampsTheLookTime(t *testing.T) {
+	tr := New(t.TempDir(), nil)
+	now := time.Now()
+	if !tr.LookedAt("m", "p1").IsZero() {
+		t.Fatal("an untracked pane was looked at")
+	}
+	tr.Observe("m", snap(coreapi.StatusIdle, false), now)
+	if !tr.LookedAt("m", "p1").IsZero() {
+		t.Fatal("a pane not looked at carries a look time")
+	}
+	before := time.Now()
+	tr.Seen("m", "p1")
+	got := tr.LookedAt("m", "p1")
+	if got.Before(before) || got.After(time.Now()) {
+		t.Fatalf("LookedAt %v, want within the Seen call", got)
+	}
+}

@@ -15,18 +15,40 @@ import (
 
 // Window is one of an agent's subscription windows as the agent last reported it.
 type Window struct {
-	Agent    string    `json:"agent"`              // claude | codex
-	Name     string    `json:"name"`               // 5h | week, or the window's length in minutes for one of another size
+	Agent    string    `json:"agent"`              // claude | codex | opencode-go
+	Name     string    `json:"name"`               // 5h | week | month, or the window's length in minutes for one of another size
+	Scope    string    `json:"scope,omitempty"`    // the model the window is limited to ("Fable"); "" for the plan's own
 	Used     float64   `json:"used"`               // percent of the window spent, 0..100, above when exceeded
 	ResetsAt time.Time `json:"resets_at"`          // when the window starts afresh
 	At       time.Time `json:"at"`                 // when the agent reported it
 	Forecast *Outlook  `json:"forecast,omitempty"` // when it runs out at the pace of its recent readings (forecast.go), set by Service.Of
 }
 
-// Reading is what one machine says of the limits: the windows, and whether Claude Code's status line is wrapped to report them.
+// Reading is what one machine says of the limits: the windows and each agent's account, and — for the legacy reading
+// of an older remuda — whether Claude Code's status line is wrapped to report them.
 type Reading struct {
-	Windows []Window `json:"windows,omitempty"`
-	Wrapped bool     `json:"wrapped,omitempty"` // `remuda statusline` sits in front of Claude Code's status line there
+	Windows  []Window  `json:"windows,omitempty"`
+	Accounts []Account `json:"accounts,omitempty"` // each agent read on the machine
+	Wrapped  bool      `json:"wrapped,omitempty"`  // legacy reading only: `remuda statusline` sits in front of Claude Code's status line there
+}
+
+// Account is one agent's subscription on the machine besides its windows.
+type Account struct {
+	Agent      string    `json:"agent"`
+	Plan       string    `json:"plan,omitempty"`        // team, enterprise, plus, go …
+	Spend      *Spend    `json:"spend,omitempty"`       // a monthly spend limit (Claude's extra usage)
+	Error      string    `json:"error,omitempty"`       // a code: expired | locked | signed_out | refused | no_subscription | rate_limited | failed
+	Detail     string    `json:"detail,omitempty"`      // our own few words for Error=failed
+	At         time.Time `json:"at,omitzero"`           // the last read that succeeded
+	RetryAfter int       `json:"retry_after,omitempty"` // seconds; set by remuda limits on 429, dropped by Service
+}
+
+// Spend is a monthly spend limit: what is used of it, in the currency's own units.
+type Spend struct {
+	Used     float64 `json:"used"`
+	Limit    float64 `json:"limit"`
+	Percent  float64 `json:"percent"`
+	Currency string  `json:"currency"`
 }
 
 // SnapshotFile is where `remuda statusline` keeps the last rate limits Claude Code handed it, in the machine's state dir.
@@ -83,15 +105,49 @@ func Parse(out string, now time.Time) Reading {
 		}
 	}
 	r.Windows = kept
-	sort.SliceStable(r.Windows, func(i, j int) bool { return rank(r.Windows[i]) < rank(r.Windows[j]) })
+	sortWindows(r.Windows)
 	return r
 }
 
-// rank orders the windows: Claude's before Codex's, the 5-hour before the week
-func rank(w Window) string {
-	agent := map[string]string{"claude": "0", "codex": "1"}[w.Agent]
-	name := map[string]string{"5h": "0", "week": "1"}[w.Name]
-	return agent + w.Agent + name + w.Name
+// agentOrder and nameOrder are the orders windows keep: Claude's before Codex's before OpenCode Go's; 5 h, week, month.
+var (
+	agentOrder = []string{"claude", "codex", "opencode-go"}
+	nameOrder  = []string{"5h", "week", "month"}
+)
+
+// order is how early v stands in list, the list's length for one it lacks
+func order(list []string, v string) int {
+	for i, have := range list {
+		if have == v {
+			return i
+		}
+	}
+	return len(list)
+}
+
+// less orders two windows: by agent, name, then the plan's own before a scoped one and scope by name.
+func less(a, b Window) bool {
+	if a.Agent != b.Agent {
+		if ia, ib := order(agentOrder, a.Agent), order(agentOrder, b.Agent); ia != ib {
+			return ia < ib
+		}
+		return a.Agent < b.Agent
+	}
+	if a.Name != b.Name {
+		if ia, ib := order(nameOrder, a.Name), order(nameOrder, b.Name); ia != ib {
+			return ia < ib
+		}
+		return a.Name < b.Name
+	}
+	if (a.Scope == "") != (b.Scope == "") {
+		return a.Scope == ""
+	}
+	return a.Scope < b.Scope
+}
+
+// sortWindows puts windows in less order.
+func sortWindows(windows []Window) {
+	sort.SliceStable(windows, func(i, j int) bool { return less(windows[i], windows[j]) })
 }
 
 // CodexWindows are the windows of a Codex rollout record carrying rate_limits: its primary and its secondary.

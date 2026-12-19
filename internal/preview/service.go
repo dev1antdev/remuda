@@ -37,7 +37,6 @@ type Service struct {
 	Listen    func(port int, host string) (net.Listener, string, error)
 	Allow     func(*http.Request) bool // the person's own signed-in device or the token
 	IdleAfter time.Duration
-	Reserved  map[int]bool // cockpit ports never opened for a preview: skillshare's dashboards'
 
 	mu     sync.Mutex
 	open   map[string]*entry
@@ -100,7 +99,7 @@ func (s *Service) listen(port int, host string) (net.Listener, string, int, erro
 	}
 	var last error
 	for _, candidate := range candidates(port) {
-		if taken[candidate] || unsafePorts[candidate] || s.Reserved[candidate] {
+		if taken[candidate] || unsafePorts[candidate] {
 			continue
 		}
 		ln, url, err := s.Listen(candidate, host)

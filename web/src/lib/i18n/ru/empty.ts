@@ -10,4 +10,9 @@ export const empty: Dictionary = {
   "Pick an agent in the sidebar to see its chat, its terminal and its changes.": "Выберите агента в боковой панели, чтобы увидеть его чат, терминал и изменения.",
   "Nothing proposed.": "Предложений нет.",
   "A task an agent files lands here for you to accept or decline.": "Задача, которую заводит агент, попадает сюда, чтобы вы приняли или отклонили её.",
+  "A workspace is a folder on this machine where agents and terminals run.": "Пространство — это папка на этой машине, где работают агенты и терминалы.",
+  "Reading the machines…": "Читаю машины…",
+  "Reading the workspaces…": "Читаю пространства…",
+  "Can't reach remuda.": "Не удаётся связаться с remuda.",
+  "The page asks again every few seconds.": "Страница спросит снова через несколько секунд.",
 };

@@ -162,6 +162,37 @@ func TestAnOutputWatchComesAsHerdrsMatch(t *testing.T) {
 	}
 }
 
+func TestAgentNowReadsTheCoreItself(t *testing.T) {
+	ctx := within(t, 30*time.Second)
+	client := coretest.Server(t).Client(t)
+	adapter := adapterOf(t, client, core.AdapterHooks{})
+	// a shell at its own prompt: the agent has left
+	atShell, err := client.Run(ctx, core.RunParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a program that is no shell at its prompt and reports no status through OSC 7501: an agent still there, unknown
+	program, err := client.Run(ctx, core.RunParams{Argv: []string{"sh", "-c", "sleep 60"}, Literal: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		shellNow, shellErr := adapter.AgentNow(atShell.Address)
+		programNow, programErr := adapter.AgentNow(program.Address)
+		if shellErr == nil && shellNow.Left && programErr == nil && !programNow.Left && programNow.Status == coreapi.StatusUnknown {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("agent now never settled: shell %+v %v, program %+v %v", shellNow, shellErr, programNow, programErr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if _, err := adapter.AgentNow("t999"); !coreapi.IsCode(err, "pane_not_found") {
+		t.Fatalf("a terminal that is not there: %v", err)
+	}
+}
+
 func TestReadsAnswerInHerdrsWords(t *testing.T) {
 	ctx := within(t, 30*time.Second)
 	client := coretest.Server(t).Client(t)

@@ -26,7 +26,7 @@
   machine. `Build(machines, at)` is the `Table`: `Column`s, `Section`s
   agents (`agent.version`, `agent.via` per agent of `health.Agents`), remuda (`remuda.version`,
   `code.version`, `core.version`, `mcp` per
-  agent installed, `statusline`), claude (`claude.model`, `claude.fast`),
+  agent installed), claude (`claude.model`, `claude.fast`),
   instructions, and a `repo` section per repository on two machines or
   more (`repoKey`: `teleport.RemoteKey` of the origin, else `root:<first
   commit>`; named owner/repo, `folders` by machine for the sharing mode;
@@ -43,7 +43,7 @@
   best gets the machine's own offered `updates.Update` as its `Action`
   when it offers it (`agent.version` → the agent,
   `remuda.version` → remuda-release else remuda,
-  `code.version` → code, `core.version` → core, `mcp` → mcp, `statusline` → statusline); the
+  `code.version` → code, `core.version` → core, `mcp` → mcp); the
   machines below the best with no such update, and every other marked
   cell not at the best value (each of them in a row that ranks nothing:
   a hash, a model, a branch), are the row's `hand`, the page's to say by
@@ -80,27 +80,3 @@
   neutral names and a repository with a hidden folder by its project's.
   The e2e display suite fakes the route (`fakeFleet`) and checks the
   marks, the filter, the two updates and Run… opening Updates.
-  **skillshare** (`skillshareSection`, `skillshare.go`): its version and a
-  Windows migration waiting (the vitals), and what one read of the machine
-  finds (`ReadSkillshare`, `SkillshareScript`): `project list --json` and
-  `mcp list -g --json` — the only two skillshare commands remuda runs for the
-  table, from `$HOME` with `SKILLSHARE_AUTO_UPDATE_CHECK=false`, and neither
-  where `script.SkillsharePending` holds — and the source repository read by
-  remuda's own `ReadGitAll`: `script.SkillshareLocate` takes the git root from the config's
-  plain top-level `git_root` / `source` / `sources.skills` (a quoted key, an
-  anchor, alias or merge key, or a value it cannot read for certain leaves
-  no source at all) and only when that folder is a repository of its own,
-  not one nested in another checkout — then the commit and how far behind
-  its upstream as of the last fetch. No uncommitted-changes cell: `status`
-  and `diff` can run a tracked file's clean filter, as Git LFS's does,
-  moving content into its object store — a write.
-  Rows `skillshare.version` (the `skillshare` update for the older or
-  missing one), `skillshare.migrate`, `skillshare.commit`,
-  `skillshare.behind`, `skillshare.projects`, and one
-  `skillshare.mcp` per server; no hook or plugin rows — reading hooks runs
-  skillshare's persisting config load, and plugins every agent's own CLI.
-  Nothing here writes; a read may still move skillshare's own legacy
-  `backups`/`trash`/`logs` once (`--version` / `mcp list`), the accepted
-  residual. The read-only proof in the PR: `--version`, `project list` and
-  `mcp list` leave a symlinked legacy config and its checkout unchanged,
-  while `status -g --json` changes it (why the table does not call it).

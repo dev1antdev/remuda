@@ -17,14 +17,7 @@ import { t } from "@/lib/i18n";
 import { Budgets, PlanLimits } from "./UsageSections";
 import YearSection from "./YearSection";
 
-const PERIODS = [
-  { value: "1", label: t("Today") },
-  { value: "7", label: t("Last 7 days") },
-  { value: "30", label: t("Last 30 days") },
-  { value: "90", label: t("Last 90 days") },
-];
-
-import { tok, usd } from "./format";
+import { PERIODS, tok, usd } from "./format";
 import { plural } from "@/lib/text";
 
 export default function Usage({ machines, onClose, onOpenSession, embedded = false }: {
@@ -122,7 +115,7 @@ export default function Usage({ machines, onClose, onOpenSession, embedded = fal
         {t("What the agents' transcripts say they cost, at Claude Code's own API prices — on a subscription a measure of where the work went, not a bill. Each machine reads its own history.")}
       </Notice>
       {error && <Notice tone="error">{error}</Notice>}
-      <PlanLimits machines={machines} viewOnly={viewOnly} />
+      <PlanLimits machines={machines} machine={machine} viewOnly={viewOnly} />
       <Budgets budgets={budgets ?? []} machines={machines} editable={!viewOnly} />
       {sum.perMachine
         .filter((m) => m.error)

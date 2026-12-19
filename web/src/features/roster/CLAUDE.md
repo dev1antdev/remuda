@@ -21,10 +21,13 @@
   names, a plain tile for the icon, no branch, "hidden while sharing" for
   the agent's words, tooltips without paths; the header the same; the tab
   strip leaves out the person's tab names and pane titles (`tabFaces(tabs,
-  masked)`); `PaneArea` covers a hidden folder's lenses and files rail with
+  masked)`), and so does the compact header's agent picker
+  (`pickerRows(tabs, pane, masked)` in `tabs.ts`, the pure part beside
+  `othersNeedYou`; `STATUS_WORDS` there names a status in words for both); `PaneArea` covers a hidden folder's lenses and files rail with
   `SharingVeil` (the lenses `inert` underneath, the focus taken out) until
   "Show this pane", which holds until another pane is on screen — a
-  transcript on its own the same; the sidebar card shows no Jira chip, the machine's ⓘ, ⋯ and + say its
+  transcript on its own the same; the sidebar card shows no Jira chip, the Needs-you rows' ask and
+  tooltip go through `redact` and a hidden folder's row says Reason unknown, the machine's ⓘ, ⋯ and + say its
   neutral name and a stopped chat by its pane, the floating terminal's
   machine picker the neutral names; the palette's pane rows go by agent
   and neutral names (`paneEntries(…, masked)`), every command's words
@@ -36,6 +39,12 @@
   picker, the arenas, the scenes and their runs, Message several agents and Send to agent (a hidden
   folder's agent by the neutral name and its kind, `targetWords` in
   `agents/targets.ts`) and the chat's "Forwarded to …" notice after it —
+  and the sidebar's rows of worktrees being made in the background
+  (`CreatingRow.tsx`: a hidden folder's row says "new worktree" with no branch, its error through `redact`) —
   (`sharingDialogs.test.ts`; a rename's field keeps
   the name it changes). Nothing sent to or kept by the server changes; pushes,
-  webhooks and usage reports are not masked.
+  webhooks and usage reports are not masked. The creation summaries in both
+  dialogs (the New worktree confirmation bar and its error, the New workspace
+  summary), the worktree source list's empty words and errors, and the
+  Review's unreachable-machine notice go through the same redaction;
+  the Options fold's collapsed line names the fields, not their values.

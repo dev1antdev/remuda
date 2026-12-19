@@ -2,6 +2,7 @@
 // at the pane's pace; sending types into the live pane; text selected in an answer can be quoted into the reply.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { actions, app } from "@/app/store";
 import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import SendToAgent from "@/features/agents/SendToAgent";
@@ -17,6 +18,7 @@ import { Empty, Icon, Notice, Select, useTimedNotice } from "@/ui";
 import type { Subagent, Turn } from "./api";
 import Composer from "./Composer";
 import { DeniedNotice } from "./DeniedNotice";
+import { ChatStatus } from "./ChatStatus";
 import { ShellsLine } from "./ShellsLine";
 import { shellsOf } from "./shells";
 import { ALL_REVEALED, anchorsItself, hiddenCount, idle, nextReveal } from "./mount";
@@ -24,7 +26,7 @@ import { isPinned, pinKey, pinOf, togglePin, type Pin } from "./pins";
 import { PlanBar } from "./PlanBar";
 import { promptedAt, type LiveRead } from "./progress";
 import { ProgressLine } from "./ProgressLine";
-import { PromptsList, usePromptsShown } from "./PromptsList";
+import { PromptsList } from "./PromptsList";
 import { QuestionCard } from "./QuestionCard";
 import { quoteText } from "./quote";
 import { revealTurn } from "./reveal";
@@ -38,10 +40,9 @@ import { useFollowBottom } from "./useFollowBottom";
 import { useQuote } from "./useQuote";
 import { useScreenRead } from "./useScreenRead";
 import { useUndoTurns } from "./useUndoTurns";
-import { useMedia } from "@/lib/media";
 import { t } from "@/lib/i18n";
 
-export default function Chat({ machineId, paneId, status, origin, dir, usage, workspaceId, agent, active = true, subagent, session, viewOnly = false, focused = true, notice }: {
+export default function Chat({ machineId, paneId, status, origin, dir, usage, workspaceId, agent, active = true, subagent, session, viewOnly = false, focused = true, promptsIn = null, notice }: {
   machineId: string;
   paneId: string; // "" shows a transcript on its own (a search jump), read-only
   status: string;
@@ -55,6 +56,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   subagent?: string; // with no pane: one subagent's own conversation, read-only
   session?: string; // with no pane: the session to show when no jump names it (the viewer)
   viewOnly?: boolean; // a viewer link signed the page in: the conversation shows, nothing is typed
+  promptsIn?: HTMLElement | null; // the inspector's slot the prompts list is drawn into; null while it shows something else or is closed
   notice?: ReactNode; // a word over the composer from elsewhere on the page: a plan limit the agent stopped on
 }) {
   const readOnly = !paneId;
@@ -81,7 +83,7 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   const busy = status === "run" || status === "input";
 
   // the transcript, at the pane's pace: two seconds while the agent works or asks, ten otherwise
-  const { data: chat, error: fetchError } = useChat({ machineId, paneId, sessionId, dir, every: busy ? 2000 : 10000, active, subagent });
+  const { data: chat, error: fetchError, fresh } = useChat({ machineId, paneId, sessionId, dir, every: busy ? 2000 : 10000, active, subagent });
   // the pane's own session id goes to the store, so the Pins list can tell its pins from an older session's
   useEffect(() => {
     if (readOnly || sessionId !== null || !chat?.session_id) return;
@@ -92,6 +94,12 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   // a long conversation mounts from its end: the last turns at once, the earlier ones in idle slices; the find bar and a
   // jump to an earlier turn want them all at once. `revealed` belongs to one session, so a switch starts over.
   const turns = chat?.turns ?? [];
+  // the pane's own live conversation as it stands, for a lost composer send's transcript check: only while the chat
+  // shows the pane's live session, the body is fresh for these inputs and the conversation is its own (never the
+  // folder's newest fallback)
+  const liveAtSendRef = useRef<{ session: string; turns: Turn[] } | null>(null);
+  liveAtSendRef.current = !readOnly && sessionId === null && fresh && chat?.own && chat.session_id ? { session: chat.session_id, turns } : null;
+  const liveAtSend = useCallback(() => liveAtSendRef.current, []);
   // the shells the agent started in the background, as the turns shown tell of them
   const shells = useMemo(() => shellsOf(chat?.turns ?? []), [chat?.turns]);
   const loaded = chat?.session_id; // the file on screen, which the revealed count belongs to
@@ -137,8 +145,6 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   const screen = useScreenRead(machineId, paneId, { enabled: active && claude, working });
   const since = useMemo(() => promptedAt(turns), [turns]);
   const underWay = useMemo<LiveRead | null>(() => (working ? { progress: claude ? screen.read?.progress : undefined, readAt: screen.read?.at ?? 0, since } : null), [working, claude, screen.read, since]);
-  const [promptsShown] = usePromptsShown();
-  const phone = useMedia("(max-width: 919px)");
 
   // a search hit: scroll to its turn once that session is on screen, or say it is older than the loaded tail
   const pendingTurn = useRef<string | null>(jump?.turn ?? null);
@@ -293,11 +299,12 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
               undo={t.ids?.[0] ? undo.byAnswer.get(t.ids[0]) : undefined}
               onUndo={undo.onUndo}
               live={working && hidden + i === turns.length - 1}
+              finding={finding}
             />
           ))}
         </div>
-        {promptsShown && active && <PromptsList turns={turns} loading={chat === null} live={underWay} usage={usage} machineId={machineId} paneId={paneId} session={chat?.session_id} dir={dir} onOpenFile={onOpenFile} sheet={phone} />}
       </div>
+      {promptsIn && active && createPortal(<PromptsList turns={turns} loading={chat === null} live={underWay} usage={usage} machineId={machineId} paneId={paneId} session={chat?.session_id} dir={dir} onOpenFile={onOpenFile} />, promptsIn)}
       {!readOnly && !viewOnly && status === "input" && (
         <Notice tone="warn" icon="alert-triangle" className="chat-notice">
           <QuestionCard machineId={machineId} paneId={paneId} active={active} onKeys={keys}>
@@ -344,8 +351,9 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
         </button>
       )}
       {!readOnly && !older && <ShellsLine shells={shells} onOpen={viewOnly ? undefined : (shell) => onOpenFile({ path: shell.output, prefer: "file" })} />}
+      {!readOnly && <ChatStatus status={status} verb={underWay?.progress?.verb} />}
       {underWay && <ProgressLine live={underWay} />}
-      {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} />}
+      {!readOnly && !viewOnly && <Composer machineId={machineId} paneId={paneId} working={working} dir={dir} agent={agent} quote={quote} screen={claude ? { mode: screen.read?.mode, reread: screen.reload } : undefined} liveAtSend={liveAtSend} shownSession={chat?.session_id} active={active} />}
       {!readOnly && viewOnly && <div className="chat-viewonly">{t("Viewing only")}</div>}
       {forwarded && (
         <Notice tone="success" icon="check" className="chat-notice" onDismiss={clearForwarded}>

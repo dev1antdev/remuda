@@ -14,9 +14,9 @@ import (
 	"github.com/dev1antdev/remuda/internal/shell"
 )
 
-// snapshotAt is a machine's answer carrying Claude's 5-hour window at the use given, reported at a moment
+// snapshotAt is a machine's legacy answer carrying Claude's 5-hour window at the use given, reported at a moment
 func snapshotAt(at time.Time, used float64, resets time.Time) string {
-	return script.RS + "\n" + `{"at":"` + at.UTC().Format(time.RFC3339) + `","rate_limits":{"five_hour":{"used_percentage":` + strconv.FormatFloat(used, 'f', -1, 64) + `,"resets_at":` + strconv.FormatInt(resets.Unix(), 10) + `}}}` + "\n" + script.RS + "\n\n"
+	return legacyMarker + script.RS + "\n" + `{"at":"` + at.UTC().Format(time.RFC3339) + `","rate_limits":{"five_hour":{"used_percentage":` + strconv.FormatFloat(used, 'f', -1, 64) + `,"resets_at":` + strconv.FormatInt(resets.Unix(), 10) + `}}}` + "\n" + script.RS + "\n\n"
 }
 
 // paced is a service that read Claude's 5-hour window on gog every five minutes, rising by step from start, up to now
@@ -107,8 +107,8 @@ func TestHoldsAtNinetyFiveAndOnARunOutSoon(t *testing.T) {
 	if o := (Hold{Window: Window{Name: "5h", Used: 97, Forecast: &Outlook{}}}).Offer(Offer{}); o.RunsOut != nil || o.Used != 97 {
 		t.Fatalf("a hold at 97 %% offered as a forecast: %+v", o)
 	}
-	if hold, ok := s3.Holding("roofr", "claude"); !ok || hold.Episode == "" {
-		t.Fatalf("a machine with no reading of its own is not held by the account's: %+v %v", hold, ok)
+	if hold, ok := s3.Holding("roofr", "claude"); ok {
+		t.Fatalf("a machine with no reading of its own was held by another machine's: %+v", hold)
 	}
 }
 

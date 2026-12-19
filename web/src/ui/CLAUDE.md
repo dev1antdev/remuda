@@ -62,7 +62,7 @@
   new (no `unsafe-eval`, checked in headless Chrome). `ui/mermaidLook.ts`
   is the pure part, tested: `isMermaid` (a fence's first word mermaid or
   mmd), `isMermaidFile` / `isMarkdownFile` / `previewOf` / `opensDrawn`
-  for the file viewer, `lookOf` (`flavorOf` keeps any of the twenty
+  for the file viewer, `lookOf` (`flavorOf` keeps any of the twenty-one
   themes, Frappé else), `mermaidConfig` (the theme's swatches as
   mermaid's `base` theme variables, `darkMode` by its side, the accent on
   the shapes' edges).
@@ -110,7 +110,8 @@
   with a Reload button, never a blank page.
 
 - `web/src/ui/` — the shared pieces, `index.ts` the barrel: `Dialog` (one
-  scrim over the drawer, a head with icon/title/controls/X, Escape — but
+  scrim over the drawer, a head with an optional `lead` control before the
+  icon/title/controls/X, Escape — but
   not the Esc a tooltip or a menu inside it used to close itself, which
   Radix marks with preventDefault (`dialogEscape.ts`, tested) — focus
   in and back out — the opener is read before the first render, since an
@@ -126,14 +127,17 @@
   nothing to show — an icon on a soft tile, one line, and where it helps
   a hint and a button; `small` in a rail or a panel's list:
   a chat with no transcript, which offers the terminal, the
-  files rail's, the pane area with nothing picked,
-  the review with nothing picked or nothing uncommitted, the schedules,
-  and the Git lens's `GitEmpty`; a line inside a
-  list that is only a note stays a plain `.empty`). **Every loading
-  shape's bars wear one shimmer** — `.bone`, and with it the Git lens's
-  rows and files, the project tree's bars, an issue's and a pull
-  request's — a band of light crossing a quiet fill (`shimmer`), still
-  under reduced motion.
+  files rail's, the pane area with nothing picked (or before the roster
+  answers), the sidebar's machine with no workspaces and a server with no
+  machine, the review with nothing picked, loading, offline or
+  uncommitted, the automations' loading and empty states, and the Git
+  lens's `GitEmpty`; a line inside a list that is only a note stays a
+  plain `.empty`). **Every loading shape's bars wear one shimmer** —
+  `.bone`, and with it the Git lens's rows and files, the project tree's
+  bars, an issue's, a pull request's, the Review queue's and the
+  Automations section's — a band of light crossing a quiet fill
+  (`shimmer`), still under reduced motion. The new actions only open a
+  dialog or switch the mode; a viewer gets none.
   `lib/time.ts` (`ago`, `whenShort`, `fmtDate`, `fmtDay`) and
   `features/roster/options.tsx` (`machineOptions`, `folderOptions`,
   `machineLabel`) are the one way to say a time or build a roster select.
@@ -155,7 +159,7 @@
   follow their button as the page scrolls, a click inside a menu or a
   popover stays there (React carries a portal's clicks up its own tree,
   into the row the button sits in), a menu's rows may be a function worked
-  out when it opens, and `open` / `onOpenChange` hold one from outside (the tree's right-click); an open trigger is `[aria-expanded="true"]` in the
+  out when it opens, and `open` / `onOpenChange` hold one from outside (the tree's right-click); a row's optional `id` is written as `data-item` for a screen's own checks; an open trigger is `[aria-expanded="true"]` in the
   stylesheet, never `[data-state="open"]`, which the Tip over it
   overwrites with its own; every sidebar and card ⋯ is one of these — no
   menu at a fixed point any more — a tooltip never opens on a touch — every icon-only button of the

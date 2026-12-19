@@ -39,9 +39,10 @@ describe("watchPane", () => {
 });
 
 describe("parseEvent", () => {
-  it("keeps the two topics and drops anything else", () => {
+  it("keeps the three topics and drops anything else", () => {
     expect(parseEvent('{"topic":"roster"}')).toEqual({ topic: "roster", machine: undefined, pane: undefined, version: undefined });
     expect(parseEvent('{"topic":"chat","machine":"local","pane":"w1:p1","version":"12-3"}')).toEqual({ topic: "chat", machine: "local", pane: "w1:p1", version: "12-3" });
+    expect(parseEvent('{"topic":"queue","machine":"local","pane":"w1:p1"}')).toEqual({ topic: "queue", machine: "local", pane: "w1:p1", version: undefined });
     expect(parseEvent('{"topic":"weather"}')).toBeNull();
     expect(parseEvent("not json")).toBeNull();
     expect(parseEvent("null")).toBeNull();

@@ -136,19 +136,44 @@ type machineClock struct {
 
 // machineClock reads the machine's clock, refusing a reading whose call took over maxClockSpan.
 func (r *Reader) machineClock() (machineClock, error) {
-	asked := time.Now()
-	out, err := shell.Text(r.host, "date +%s", 10*time.Second)
+	asked, _, secs, err := r.dateSeconds()
 	if err != nil {
 		return machineClock{}, err
 	}
-	if took := time.Since(asked); took > maxClockSpan {
-		return machineClock{}, fmt.Errorf("the machine took %s to tell its time, too long to tell its processes apart", took.Round(time.Millisecond))
-	}
-	secs, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
-	if err != nil {
-		return machineClock{}, fmt.Errorf("the machine tells its time as %q", strings.TrimSpace(out))
-	}
 	return machineClock{asked: asked, latest: time.Unix(secs+1, 0)}, nil
+}
+
+// dateSeconds reads the machine's clock as whole unix seconds in a call of its own, with when it was asked and when
+// the answer came; a reading that took over maxClockSpan is refused.
+func (r *Reader) dateSeconds() (asked, answered time.Time, secs int64, err error) {
+	asked = time.Now()
+	out, err := shell.Text(r.host, "date +%s", 10*time.Second)
+	if err != nil {
+		return asked, time.Time{}, 0, err
+	}
+	answered = time.Now()
+	if took := answered.Sub(asked); took > maxClockSpan {
+		return asked, answered, 0, fmt.Errorf("the machine took %s to tell its time, too long to tell its processes apart", took.Round(time.Millisecond))
+	}
+	secs, err = strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil {
+		return asked, answered, 0, fmt.Errorf("the machine tells its time as %q", strings.TrimSpace(out))
+	}
+	return asked, answered, secs, nil
+}
+
+// ClockOffset bounds how far the machine's clock stands ahead of this one's, lo ≤ machine − here ≤ hi: zero for this
+// machine, read through no script; a remote one's from `date +%s` in a call of its own, refused when it took over
+// maxClockSpan.
+func (r *Reader) ClockOffset() (lo, hi time.Duration, err error) {
+	if r.host.Local() {
+		return 0, 0, nil
+	}
+	asked, answered, secs, err := r.dateSeconds()
+	if err != nil {
+		return 0, 0, err
+	}
+	return time.Unix(secs, 0).Sub(answered), time.Unix(secs+1, 0).Sub(asked), nil
 }
 
 // begunBy says whether a process with that start can be the one seen running here at seen: it began by then. Placed by

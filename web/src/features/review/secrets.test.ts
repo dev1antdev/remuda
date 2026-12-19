@@ -122,17 +122,23 @@ describe("the settings files", () => {
   });
   it("tell of a tracked local file and of one git would carry", () => {
     const [tracked] = settingsNotes([{ path: ".claude/settings.local.json", local: true, tracked: true }]);
-    expect(tracked).toMatchObject({ tone: "hint", fix: "Untrack it with git rm --cached .claude/settings.local.json and add it to .gitignore." });
+    expect(tracked).toMatchObject({ tone: "hint", title: "Your Claude Code approvals are tracked by git", where: ".claude/settings.local.json", fix: "Untrack it with git rm --cached .claude/settings.local.json and add it to .gitignore." });
     const [loose] = settingsNotes([{ path: ".claude/settings.local.json", local: true }]);
-    expect(loose).toMatchObject({ tone: "hint", fix: "Add it to .gitignore." });
+    expect(loose).toMatchObject({ tone: "hint", title: "Your Claude Code approvals are not ignored by git", where: ".claude/settings.local.json", fix: "Add it to .gitignore." });
   });
   it("warn of a secret in either file, with where it is and what to do", () => {
-    const note = settingsNotes([{ path: ".claude/settings.local.json", local: true, tracked: true, findings: [finding({ file: ".claude/settings.local.json", line: 4, rule: "auth-header" })] }])[0]!;
+    const note = settingsNotes([{ path: ".claude/settings.local.json", local: true, tracked: true, findings: [finding({ file: ".claude/settings.local.json", line: 4, rule: "auth-header", excerpt: "Authorization: Bearer ghp_••••••••a1B2" })] }])[0]!;
     expect(note.tone).toBe("warn");
+    expect(note.title).toBe("Possible secret in a file");
+    expect(note.where).toBe(".claude/settings.local.json:4");
     expect(note.text).toBe(".claude/settings.local.json holds 1 thing that looks like a secret (Authorization header at line 4): an allowed command can carry a token.");
     expect(note.fix).toMatch(/revoke it.*git rm --cached/);
-    const shared = settingsNotes([{ path: ".claude/settings.json", tracked: true, findings: [finding({ line: 2 }), finding({ line: 9, rule: "npm-token" })] }])[0]!;
+    for (const words of [note.title, note.where, note.text, note.fix]) expect(words).not.toMatch(/ghp_/);
+    const shared = settingsNotes([{ path: ".claude/settings.json", tracked: true, findings: [finding({ file: ".claude/settings.json", line: 2 }), finding({ file: ".claude/settings.json", line: 9, rule: "npm-token" })] }])[0]!;
+    expect(shared.where).toBe(".claude/settings.json:2");
     expect(shared.text).toMatch(/holds 2 things that look like secrets \(GitHub token at line 2, npm token at line 9\)/);
     expect(shared.fix).not.toMatch(/git rm/);
+    const whole = settingsNotes([{ path: ".claude/settings.json", findings: [finding({ file: "", line: 0, rule: "key-file" })] }])[0]!;
+    expect(whole.where).toBe(".claude/settings.json");
   });
 });

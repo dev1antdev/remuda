@@ -127,7 +127,6 @@ type Facts struct {
 	MCP          map[string]bool // by agent, whether remuda's server is registered; an agent whose config was not read is absent
 	Instructions map[string]File // the agents' global instruction files, by agent
 	Checkouts    []Checkout
-	Skillshare   *Skillshare // skillshare's state there, nil when not read or when it is not installed
 }
 
 var hashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)

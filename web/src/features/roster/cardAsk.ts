@@ -1,5 +1,5 @@
-// The workspace whose card details a touch screen asked for — its ⋯ menu's Details, a tap on its pull request — by
-// "machine|workspace": the card opens them as a popover beside itself, since a finger has no hover.
+// The workspace whose card details were asked for by hand — its ⋯ menu's Details on every device, a tap on its pull
+// request on a touch screen — by "machine|workspace": the card opens them as a popover beside itself when it has no hover.
 
 import { createStore } from "@/lib/store";
 

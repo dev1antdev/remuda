@@ -34,7 +34,13 @@
   `sharedPrefs` / `applyPref` / `watchWrites` are what the settings sync
   works with; `isTouch`), `media.ts` (`useMedia`:
   a media query as a hook, for a piece the stylesheet hides that would
-  otherwise poll unseen), `clock.ts` (`useNow`: the time, refreshed every
+  otherwise poll unseen; `COMPACT_QUERY` is the compact layout's query —
+  `(max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)`
+  — and `media.test.ts` fails if `styles.css` loses the same `@media`),
+  `viewport.ts` (`keyboardHeight(visual, layoutHeight, editing)`: the
+  visual viewport's height only while a field is typed in, the gap is at
+  least `KEYBOARD_MIN` 120 and the page is not zoomed; `isEditable` says
+  which focused elements ask for a keyboard, tested), `clock.ts` (`useNow`: the time, refreshed every
   so many ms, for a counter on screen), `text.ts` (`errMsg`,
   `basename` / `dirname`, `plural`, `shellQuote`), `pathname.ts` (a path's
   parts the way its machine writes them, tested: `windowsPath` — a drive
@@ -51,12 +57,14 @@
   monospace font: the pref keys `text.size` / `density` / `font.mono`,
   `TEXT_SCALE`, `textSizeOf` / `densityOf` / `monoOf`, `MONO_FONTS` and
   `monoStack`; `app/theme.ts` puts them on the root as `data-text`,
-  `data-density` and `--mono`), `theme.ts` (**the twenty themes**, ten
+  `data-density` and `--mono`), `theme.ts` (**the twenty-one themes**, eleven
   dark and ten light, each a `Palette` in `lib/themes/` — `palette.ts`
   the types (`Swatches`: Catppuccin's 26 named slots, crust … text and
   the fourteen `ACCENTS`; `TerminalColours`), `dark.ts` / `light.ts` the
   data: Catppuccin Frappé, Macchiato, Mocha, Dracula, Nord, Gruvbox Dark,
-  Tokyo Night, Rosé Pine, One Dark, Kanagawa; Catppuccin Latte,
+  Tokyo Night, Rosé Pine, One Dark, Kanagawa, remuda's own Remuda Graphite
+  (its own terminal sixteen, bright black overlay1, cursor peach);
+  Catppuccin Latte,
   Solarized Light, Gruvbox Light, Rosé Pine Dawn, Tokyo Night Day, GitHub
   Light, One Light, Everforest Light, Ayu Light, Flexoki Light — each
   palette's official values, its background and foreground ramp as the
@@ -137,21 +145,36 @@
   constants peach, comments overlay, functions and tags blue, types and
   attributes yellow, builtins red, operators sky, keys lavender).
 
-- `web/src/lib/legible.ts` — **legible colours on tinted rows**, after
-  gitview (tested on every theme): a syntax colour, or a tinted row's own,
-  under `MIN_CONTRAST` 3.5 against what is really behind it — the row's
+- `web/src/lib/legible.ts` — **legible colours**, worked out once per
+  theme and put on every document of the page as
+  `<style id="remuda-legible">` by `app/theme.ts` (`dressLegible`)
+  before the first render (tested on every theme). Its first line is the
+  theme's readable inks (`inkRules(flavor)`): each of the fourteen accent
+  slots and `subtext0` moved toward black on a light theme and white on a
+  dark one — the dim text toward the theme's `text` — in twentieths
+  until it reads at `INK_FLOOR` 4.5 against `inkGrounds` (the base, the
+  raised surface, the field's well, a hover tint of the ink over the
+  first two and, for a slot, its own 18 % soft fill over the base and the
+  raised surface); `readable` does the move on any list of grounds,
+  `inks` returns the fifteen values and `inkGrounds` the grounds, which
+  mirror the shares of `styles.css` (`lib/contrast.test.ts` reads the
+  sheet so they cannot drift, and checks every component's ink on its
+  real composited grounds). After it, the **colours on tinted rows**,
+  after gitview: a syntax colour, or a tinted row's own, under
+  `MIN_CONTRAST` 3.5 against what is really behind it — the row's
   tint (`TINTED_ROWS`: a diff's added and removed rows over the base or
   the raised surface, an edit's, a conflict's two sides) and the changed
   words' mark over it — is lifted toward the theme's text in twentieths,
   just enough (`lift`); `legibleRules(flavor)` is a rule for each colour
   it had to lift and none for one that reads, `legibleFor` keeps each
-  theme's; `app/theme.ts` (`dressLegible`) puts the theme's on every
-  document of the page as `<style id="remuda-legible">`.
+  theme's.
 
 - `web/src/lib/paths.ts` — `findPaths` / `findUrls`, shared by the terminal link
-  provider (`terminal/engine/links.ts`, which reads its row cell by cell, so
-  a wide character or a surrogate pair before or inside a link leaves the
-  underline on the link's own cells; tested) and the chat linkifier; keeps a
+  provider (`terminal/engine/links.ts`, which reads its row cell by cell — a
+  wide character or a surrogate pair before or inside a link leaves the
+  underline on the link's own cells — and joins a row the terminal
+  soft-wrapped with its continuation rows, so a link broken at the wrap is
+  one; tested) and the chat linkifier; keeps a
   `:line` suffix, drops trailing punctuation, never a path inside a URL.
   On a Windows machine's pane (`findPaths(text, true)`; the Markdown hears
   it through the `WindowsPaths` context of `ui/Markdown.tsx`, which
@@ -180,13 +203,15 @@
   Messages out: `{type: "ready", version, machine}` once the first roster
   is in (the server's version, the local machine's label); `{type:
   "badge", count, tone}` from `useBadge` whenever its reading changes
-  (red | amber | green | null); `{type: "menu", rows, working, idle}`
+  (red | amber | green | null; the wire names on purpose, the same
+  meanings as before); `{type: "menu", rows, working, idle}`
   from `app/useShellFeed.ts` whenever it changes — `app/shellFeed.ts`
   (`shellRows`, `sameFeed`, `modeOf`, tested) lists every agent that
   `needsMe` on a connected machine in the sidebar's order, at most
   `MAX_ROWS` 12, as `{machine, machineLabel, pane, workspace, title,
-  said, tone, state}` (`said` is "waiting for an answer" for a question,
-  the watchdog's note for an amber one, else the first line of the last
+  said, tone, state}` (`tone` maps `question` → red, `note` → amber,
+  `done` → green; `said` is "waiting for an answer" for a question,
+  the watchdog's note for a note, else the first line of the last
   answer) and counts the rest as working or idle; `{type: "alerts",
   prefs}` (`tellAppPrefs` in `features/alerts/prefs.ts`, tested) on every
   load and every change in the alerts panel — the app's socket device on

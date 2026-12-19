@@ -74,3 +74,13 @@ export function cardPRs(session: Session, leadPaneId?: string): CardPR[] {
   const seen = new Set<string>();
   return all.filter(({ pr }) => !seen.has(pr.url) && seen.add(pr.url));
 }
+
+// checkoutOf is the checkout folder a pane of the session stands on: the session's own dir, else the pane's cwd.
+export function checkoutOf(session: Session, paneId: string): string {
+  if (session.dir) return session.dir;
+  for (const tab of session.tabs) {
+    const pane = tab.panes.find((p) => p.id === paneId);
+    if (pane) return pane.cwd;
+  }
+  return "";
+}

@@ -42,12 +42,13 @@ affiliation or endorsement.
 
 ## Colours
 
-The page's colours are twenty published palettes, each laid out in
-Catppuccin's named slots, as values in `src/lib/themes/` and `src/styles.css`;
-where a palette has fewer than fourteen hues an accent is the nearest of its
-own or a blend of two, and a few text colours are moved only as far as reading
-needs (lib/theme.test.ts says which bar each meets). The terminal colours are
-each palette's own ports'.
+The page's colours are twenty published palettes and remuda's own, Remuda
+Graphite, each laid out in Catppuccin's named slots, as values in
+`src/lib/themes/` and `src/styles.css`; where a palette has fewer than fourteen
+hues an accent is the nearest of its own or a blend of two, and a few text
+colours are moved only as far as reading needs (lib/theme.test.ts says which
+bar each meets). The terminal colours are each palette's own ports'; Remuda
+Graphite's are its own.
 
 | Theme | Palette, author | Licence |
 |---|---|---|
@@ -64,6 +65,7 @@ each palette's own ports'.
 | Everforest Light | [Everforest](https://github.com/sainnhe/everforest), sainnhe | MIT, Copyright (c) 2019 sainnhe |
 | Ayu Light | [ayu](https://github.com/ayu-theme/ayu-colors), Konstantin Pschera | MIT, Copyright (c) Konstantin Pschera |
 | Flexoki Light | [Flexoki](https://stephango.com/flexoki), Steph Ango | MIT, Copyright (c) 2023 Steph Ango |
+| Remuda Graphite | remuda's own (the Quiet Cockpit concept) | MIT, as remuda |
 
 ## File and folder icons
 

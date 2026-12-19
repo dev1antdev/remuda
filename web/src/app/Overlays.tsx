@@ -5,7 +5,6 @@
 import { addMachine, createSession, createTab, renameMachine, renameSession, renameTab, type Created } from "@/features/roster/api";
 import NewWorktreeDialog from "@/features/roster/worktree/NewWorktreeDialog";
 import RemoveWorktreeDialog from "@/features/roster/worktree/RemoveWorktreeDialog";
-import { madeWords } from "@/features/roster/worktree/made";
 import ProjectSettingsDialog from "@/features/roster/project/ProjectSettingsDialog";
 import IconDialog from "@/features/icons/IconDialog";
 import LeftoversDialog from "@/features/roster/LeftoversDialog";
@@ -19,9 +18,11 @@ import ResumeDialog from "@/features/sleep/ResumeDialog";
 import ArenaDialog from "@/features/arena/ArenaDialog";
 import ArenaPanel from "@/features/arena/ArenaPanel";
 import PRPanel from "@/features/pr/PRPanel";
+import PipelineDialog from "@/features/pr/Pipeline";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
-import { AddMachineDialog, NewTabDialog, NewWorkspaceDialog, RenameDialog, RenameMachineDialog } from "@/features/roster/dialogs";
+import { AddMachineDialog, NewTabDialog, RenameDialog, RenameMachineDialog } from "@/features/roster/dialogs";
+import { NewWorkspaceDialog } from "@/features/roster/NewWorkspaceDialog";
 import Activity from "@/features/activity/Activity";
 import BroadcastDialog from "@/features/agents/BroadcastDialog";
 import PinsDialog from "@/features/chat/PinsDialog";
@@ -177,8 +178,9 @@ export default function Overlays() {
           onMade={(made) => {
             actions.closeDialog();
             refresh();
-            if (made.pane) actions.selectPane(worktreeOn.id, made.pane);
-            for (const text of madeWords(made)) actions.notify(text, { error: !!made.warning && text === made.warning });
+            if (!made.opened) return; // a background create shows its progress in the sidebar and takes no focus
+            actions.selectPane(worktreeOn.id, made.pane);
+            actions.notify(t("Its workspace was open already: it is in front now."));
           }}
         />
       )}
@@ -206,6 +208,7 @@ export default function Overlays() {
       )}
       {dialog?.kind === "broadcast" && <BroadcastDialog agents={targets} onClose={actions.closeDialog} />}
       {dialog?.kind === "keys" && <KeysDialog onClose={actions.closeDialog} />}
+      {dialog?.kind === "pipeline" && <PipelineDialog machineId={dialog.machineId} paneId={dialog.paneId} label={dialog.label} onClose={actions.closeDialog} />}
       {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} onClose={actions.closeDialog} />}
       {dialog?.kind === "recap" && <RecapDialog machineId={dialog.machineId} paneId={dialog.paneId} session={dialog.session} dir={dialog.dir} title={dialog.title} onClose={actions.closeDialog} />}
       {dialog?.kind === "handover" && (

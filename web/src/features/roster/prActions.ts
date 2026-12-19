@@ -2,12 +2,17 @@
 // failed checks' log, the reviewers' comments — whether its worktree may go, and the words that follow each.
 
 import type { PRStatus, PullRequest, Session } from "./api";
+import { isMergeURL } from "@/features/pr/links";
 import { t } from "@/lib/i18n";
 
 export type PRAction = "failure" | "review";
 
 // canHandFailure: the request is open and a check failed
 export const canHandFailure = (s?: PRStatus): boolean => !!s && s.state === "OPEN" && s.checks.fail > 0;
+
+// canInspectPipeline: the link is a GitLab merge request remuda has read, any state and any counts — the roster's
+// count looks one level below the head pipeline while the dialog walks the whole tree
+export const canInspectPipeline = (pr?: PullRequest): boolean => !!pr?.status && isMergeURL(pr.url);
 
 // canSendReview: the request is open, so a reviewer may have spoken (the server says when nobody has)
 export const canSendReview = (s?: PRStatus): boolean => !!s && s.state === "OPEN";

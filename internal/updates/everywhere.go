@@ -48,8 +48,8 @@ type Batch struct {
 // last, since installing it restarts the page's own remuda; remoteOrder puts remuda-core after a remote's release, whose
 // remuda is the one that knows `remuda core`
 var (
-	everywhereOrder = slices.Concat(health.Agents, []string{"code", "skillshare", "core", "remuda-release"})
-	remoteOrder     = slices.Concat(health.Agents, []string{"code", "skillshare", "remuda-release", "core"})
+	everywhereOrder = slices.Concat(health.Agents, []string{"code", "core", "remuda-release"})
+	remoteOrder     = slices.Concat(health.Agents, []string{"code", "remuda-release", "core"})
 )
 
 // StepTimeout is how long a step's job may run before the next one starts anyway.
@@ -68,8 +68,6 @@ func pendingUpdate(what string, r *health.Report, l health.Latest) bool {
 		return have != "" && latest != "" && health.Newer(have, latest)
 	case what == "code":
 		return r.CodeServer != "" && l.Code != "" && health.Newer(r.CodeServer, l.Code)
-	case what == "skillshare":
-		return r.SkillshareVia == "local" && !r.SkillshareMigrate && r.Skillshare != "" && health.Newer(r.Skillshare, health.PinnedSkillshare)
 	case what == "remuda-release", what == "core": // offered only when newer, or missing for remuda-core
 		return true
 	}

@@ -1,6 +1,7 @@
 // ProgressLine is the turn under way, over the composer: what Claude Code's own spinner says — "Refactoring… 2 min 14 s ·
 // ↓ 6.8k" — off the chat's read of the pane's screen, its clock ticking between reads; "Working…" and the time since the
-// prompt where the screen names nothing (another agent, a spinner out of sight).
+// prompt where the screen names nothing (another agent, a spinner out of sight). Its clock ticks outside every live
+// region: ChatStatus says what changed.
 
 import { useNow } from "@/lib/clock";
 import { tc } from "@/lib/i18n";
@@ -9,7 +10,7 @@ import { spinnerSeconds, spinnerWords, type LiveRead } from "./progress";
 export function ProgressLine({ live }: { live: LiveRead }) {
   const words = useSpinner(live);
   return (
-    <div className="chat-progress" role="status">
+    <div className="chat-progress">
       <span className="tool-spin" aria-hidden />
       <span className="chat-progress-words">{words}</span>
     </div>

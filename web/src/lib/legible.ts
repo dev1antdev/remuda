@@ -1,12 +1,18 @@
-// Legible colours on tinted rows, after gitview: a syntax colour that falls under MIN_CONTRAST against what is really
-// behind it — the row's tint over the ground it sits on, the changed words' mark over that — is lifted toward the theme's
-// text in twentieths, just enough; a colour that reads keeps its hue. Worked out once per theme and kept, as a small
-// stylesheet of the rows that need it (app/theme.ts puts it on the page).
+// Legible colours, worked out once per theme and kept as a small stylesheet (app/theme.ts puts it on the page before
+// the first render): the readable inks of the fourteen accent slots and the dim text, and the syntax and row colours
+// lifted on tinted rows. A colour lifted on a tinted row (after gitview) moves toward the theme's text in twentieths
+// until it reads at MIN_CONTRAST against what is really behind it — the row's tint over the ground it sits on, the
+// changed words' mark over that — and keeps its hue. A theme ink: when a status colour or the accent falls under
+// INK_FLOOR on its grounds (the page's base and raised surfaces, a field's well, a hover tint, its own soft fill) it
+// is moved toward black on a light theme and white on a dark one in twentieths, just enough; the dim text is moved
+// toward the theme's text the same way.
 
-import { contrast, swatches, type Flavor } from "./theme";
-import type { Swatches } from "./themes/palette";
+import { ACCENTS, type Accent, type Swatches } from "./themes/palette";
+import { contrast, swatches, themeOf, type Flavor } from "./theme";
 
 export const MIN_CONTRAST = 3.5;
+// INK_FLOOR is the ratio a word of a status, the accent or the dim text keeps against every ground it sits on
+export const INK_FLOOR = 4.5;
 
 type Slot = keyof Swatches;
 
@@ -48,6 +54,9 @@ export const TINTED_ROWS: TintedRow[] = [
   { selector: ".conflict-view .incoming", ground: "mantle", tint: "green", ink: "text", punct: false },
 ];
 
+// HOVER is the share styles.css mixes the ink in at for --bg-quiet-hover: the strongest of the translucent fills
+const HOVER = 0.12;
+
 type Rgb = [number, number, number];
 
 const rgbOf = (hex: string): Rgb => {
@@ -69,6 +78,45 @@ export function lift(fg: string, bg: string, ink: string): string {
   let lifted = fg;
   for (let step = 1; step <= 20 && contrast(lifted, bg) < MIN_CONTRAST; step++) lifted = mix(ink, fg, step / 20);
   return lifted;
+}
+
+// readable is fg moved toward `toward` in twentieths until it reads at INK_FLOOR on every ground, fg itself when it
+// already does
+export function readable(fg: string, grounds: string[], toward: string): string {
+  const reads = (colour: string) => grounds.every((ground) => contrast(colour, ground) >= INK_FLOOR);
+  if (reads(fg)) return fg;
+  let lifted = fg;
+  for (let step = 1; step <= 20 && !reads(lifted); step++) lifted = mix(toward, fg, step / 20);
+  return lifted;
+}
+
+// inkGrounds is what a colour of the theme sits on in styles.css: the base, the raised surface, a field's well (white
+// on a light theme, surface0 on a dark one), a hover tint of the ink over the first two, and with a slot its own soft
+// fill (TINT) over the base and the raised surface
+export function inkGrounds(flavor: Flavor, slot?: Accent): string[] {
+  const c = swatches(flavor);
+  const input = themeOf(flavor) === "light" ? "#ffffff" : c.surface0;
+  const grounds = [c.base, c.mantle, input, mix(c.text, c.base, HOVER), mix(c.text, c.mantle, HOVER)];
+  if (slot) grounds.push(mix(c[slot], c.base, TINT), mix(c[slot], c.mantle, TINT));
+  return grounds;
+}
+
+// inks are the readable ink of every accent slot and of the dim text for one theme: toward black on a light theme,
+// white on a dark one; the dim text moves toward the theme's own text
+export function inks(flavor: Flavor): Record<Accent | "subtext0", string> {
+  const c = swatches(flavor);
+  const toward = themeOf(flavor) === "light" ? "#000000" : "#ffffff";
+  const out = {} as Record<Accent | "subtext0", string>;
+  for (const slot of ACCENTS) out[slot] = readable(c[slot], inkGrounds(flavor, slot), toward);
+  out.subtext0 = readable(c.subtext0, inkGrounds(flavor), c.text);
+  return out;
+}
+
+// inkRules is the theme's one rule of inks: --ctp-<slot>-ink for every accent slot and --ctp-subtext0-ink
+export function inkRules(flavor: Flavor): string {
+  const all = inks(flavor);
+  const properties = [...ACCENTS, "subtext0" as const].map((slot) => `--ctp-${slot}-ink: ${all[slot]};`);
+  return `:root[data-flavor="${flavor}"] { ${properties.join(" ")} }`;
 }
 
 // legibleRules is the stylesheet a theme needs: a rule for every row colour and token colour that had to be lifted on
@@ -101,9 +149,10 @@ export function legibleRules(flavor: Flavor): string {
 
 // legibleCache keeps each theme's stylesheet once worked out
 const legibleCache = new Map<Flavor, string>();
+// legibleFor is what the theme's style element carries: its inks first, then the lifted rule(s) of its tinted rows
 export function legibleFor(flavor: Flavor): string {
   let rules = legibleCache.get(flavor);
-  if (rules === undefined) legibleCache.set(flavor, (rules = legibleRules(flavor)));
+  if (rules === undefined) legibleCache.set(flavor, (rules = inkRules(flavor) + "\n" + legibleRules(flavor)));
   return rules;
 }
 

@@ -69,8 +69,6 @@
   itself** (GitHub releases) every 6 hours unless `-no-version-check` —
   the only outbound requests remuda makes by itself (a read on demand
   asks again when the last look is over 5 minutes old, `RefreshLatest`);
-  the skillshare release is fetched only when the person presses its
-  Updates row (`install-skillshare.sh`, below);
   the others are a site's favicon and a GitHub owner's avatar, fetched
   only when the person asks for them in the icon dialog (`internal/icons`).
   `release.go`: the newest release with its assets (`Collector.Release`).
@@ -78,8 +76,7 @@
   `Plan(what, report)` / `Offered(report, latest)` are the commands for the
   agents and remuda-core (`what = mcp`, "Connect the agents":
   `remuda mcp install` on every machine with a remuda, see
-  `internal/mcp/CLAUDE.md`; `what = statusline`, "Show Claude Code's plan limits":
-  `remuda statusline install`, see `internal/limits/CLAUDE.md`), `ReleaseUpdate(have, os, arch, rel, local)` offers
+  `internal/mcp/CLAUDE.md`), `ReleaseUpdate(have, os, arch, rel, local)` offers
   `what = remuda-release` ("Download & install remuda vX") when the
   release's x.y.z is newer than the machine's (a build past a tag,
   `v0.4.0-24-g…`, is 0.4.0) and it has `remuda-<os>-<arch>` for the
@@ -148,12 +145,12 @@
   a Jira site nobody answers at, and the browser's copy of the roster
   dressed with agents (CDP's `Fetch` on `/api/roster`: a Claude Code at
   work with a PR, a Codex asking, a finished one, plan limits, a folder
-  icon — nothing changes on the server); four passes, 1440×900 and
+  icon — nothing changes on the server); five passes, 1440×900 and
   390×844 (touch), in English and Russian (`E2E_DISPLAY_PASSES` picks
   some), each in a theme other than Catppuccin's set through its pref
-  before the load and checked on the root (the desks Nord and Tokyo
-  Night, the phones Solarized Light and Rosé Pine Dawn), each opening
-  every screen the way a person does — Settings › Look's twenty theme
+  before the load and checked on the root (the desks Nord, Tokyo
+  Night and remuda's Graphite; the phones Latte and Rosé Pine Dawn), each opening
+  every screen the way a person does — Settings › Look's twenty-one theme
   cards checked to fit the dialog and to dress the page at a tap — the sidebar,
   a folded folder, the card's, the machine's and the vitals' menus, the
   tab strip and its + menu, the View menu, the chat lens (its tool cards, a message sent mid-turn, the spinner's progress, the prompts list with a card open — `fakeQuestion`, `PROMPTS_CHAT`), the split
@@ -173,9 +170,21 @@
   reattached, in those rows too (`terminalWrapFind`, the core's paint
   keeping the wrap, Core 15); every screen checked for a sideways scroll, a
   menu, popover, dialog, toast or drawer past the screen's edge, text
-  squeezed to nothing, content under the rail or the header, its
+  squeezed to nothing, content under the rail or the header, a selected
+  control (`.tab.on`, `.split-pane.on`, the selected lens) outside its
+  scroll container's visible area, its
   landmarks and no console error, screenshotted, a line each with its
-  time; every failure named by pass, screen and element, any one fails
+  time; a phone's passes also open REM-44's width group after the chat
+  screens — 320×568, 375×812, 390×844, 430×932 and one rotation, the
+  app's tabs dressed with long names (`dressLongTabs`), the longest
+  permission mode wording of the language (`fakeMode`), the selected tab
+  checked at both strip ends and probed on top, the header naming it,
+  the composer's 44×44 controls (Stop and Send apart on one line, the
+  mode's whole words on their row), the strip's controls 44 px tall, the
+  header, composer and turn actions 24×24 (`probeTargets`, sampling
+  `elementFromPoint` over each target's box), and the sidebar's note,
+  subagents fold, pin and menus 24×24 on the phone `sidebar-agents`
+  screen; every failure named by pass, screen and element, any one fails
   the run. The e2e remuda gets `-code-port` 7439, so the Code mode
   never reaches the person's own code-server; `E2E_SMOKE_ONLY` runs the
   smoke alone. The temp folder stays on a failure, with the screenshots

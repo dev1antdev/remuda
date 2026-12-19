@@ -71,21 +71,28 @@
   holds linked worktrees (`primaryOf`), on the selected card alone its
   distance from its upstream, "↑2 ↓1" (`session.sync`, `syncWords` /
   `syncTip`), and what the agent it speaks for needs or said
-  (`cardWords`: its note, "waiting for your answer", a plan limit, the
-  first line of what it answered; nothing while it only works — the line
+  (`cardWords` with `progressOf`: its note, "waiting for your answer", a plan limit, the lead agent's current progress
+  line while it works, else the first line of what it answered — an outdated progress line never there; nothing while
+  it only works — the line
   keeps its height empty, `.ws-sub` always drawn, so no card grows or
   shrinks as its agent works and rests, and an issue's chip stands there
   whatever else does); a workspace of shells alone shows `$` and its tabs. **Under every card a
   line per agent**, after Orca's and munza's better-sidebar
   (`AgentLines.tsx`; the pure part `sidebarAgents.ts`, tested): its logo,
   its title (`rowLabel`; muted at rest; a hidden folder's by its kind),
-  the time in its state (`since`, done and idle one state) and its
-  **shape**, which reads without colour (`shapeOf`, `marks.tsx`'s
-  `AgentShape`): working the braille spinner in its vendor's hue, asking
-  a red "Needs you" pill (a "!" square under a heading that says it
-  already: the priority order's Needs you section), the watchdog's note
-  an amber "!", done a filled dot, at rest a hollow ring; a click opens
-  that agent, the card's own click its lead. Under the pointer its age
+  the time in its state (`since`, done and idle one state), its cache
+  countdown (`CacheMark`: clock icon and words only on a line at least
+  300 px wide, its `title` carrying them either way) and its **shape**,
+  which reads without colour (`shapeOf`, `marks.tsx`'s `AgentShape`):
+  working the braille spinner in `--blue-ink` (the vendor hue stays on
+  the logo), asking a "Waiting" pill — the compact "?" square under the
+  priority order's Needs you section — a watchdog note or a plan-limit
+  stop (`stoppedOnLimit`) the red "!" square, done a filled dot, at rest
+  a hollow ring; a click opens that agent, the card's own click its lead.
+  The selected line (`.ws-agent-line.on`) carries the raised surface
+  (`--bg-input`, `--shadow-sm`) and the accent edge instead of its card,
+  and only its title may take two lines (the others stay one line with
+  an ellipsis). Under the pointer its age
   gives way to a pin (`agent-pin`, always shown on a touch screen; none
   for a viewer): the pinned agents, in pin order, stand in a **Pinned**
   group over the machines (`SidebarGroups.tsx` `PinnedAgents`, its
@@ -94,40 +101,58 @@
   gone from a connected machine or a machine the fleet lost, since the core
   gives a closed pane's id to a new one, and keeps one standing as a bare
   shell — a workspace asleep, an agent restarting onto an update or
-  resumed after a reboot comes back in that very pane). **The subagents at work** hang
-  under their agent on Orca's tree lines (`.sub-elbow`, the last corner
+  resumed after a reboot comes back in that very pane). **The subagents at work**
+  hang under their agent on Orca's tree lines (`.sub-elbow`, the last corner
   rounded; `pane.subagents.list`, the oldest five by name and "N more at
   work"), a click opening the transcript viewer on that one's own
   conversation (`viewer.subagent`, the parent's file by
   `pane.subagents.session`), a hidden folder's saying nothing of what they
-  do; the agent's chevron folds them (pref `sidebar.subagents.folded`, per
-  device), folded the count in the colour of work — they never ask, so a
-  folded agent still shows its own state. **"Needs you"** over the
-  machines (`NeedsYou`, after Orchi's inbox; absent when nobody waits):
-  every agent on a connected machine that asks or carries a watchdog
-  note (`waitingAgents`), the oldest wait first, a row each — its logo,
+  do. A worded row under the agent ("› 3 subagents", `.subagents-row`,
+  `aria-expanded`) folds them; it starts folded unless a choice is saved
+  (pref `sidebar.subagents.folded`, per device, `subagentsFolded` /
+  `toggledSubagents`) — they never ask, so a folded agent still shows its
+  own state. **"Needs you"** over the machines (`NeedsYou`, after Orchi's
+  inbox; absent when nobody waits): every agent on a connected machine
+  that asks or carries a watchdog note (`waitingAgents`), each once (a
+  row per `machine|pane`), the oldest wait first, a row each — its logo,
   workspace · machine, what it asks as `questionLine` reads it off its
   screen (`features/roster/useQuestions.ts` over `questions.ts`, tested:
   `GET /api/question` for the asking ones alone, at most `MAX_ASKING` 8,
   every 10 s while this very document is on screen — `documentVisible`,
   not `pageVisible`, which the Mac app's shut window keeps true — a round
-  never begun while the last is out, an unchanged reading drawing nothing,
-  `sameQuestions`; the line cut at `ASK_MAX` 90 by `said.ts`'s `cut`; the
-  asking ones alone and only while the sidebar is on screen — beside the
-  pane at a desk, the drawer open on a phone, never in full screen), else
-  the watchdog's note (`askWords`), and how long it waits; a click is
-  `actions.openPane`, nothing is answered there; under the screen-sharing
-  mode the neutral names and no ask. A **folded** folder or machine says
-  "2 need you · 1 working" (`HeadSummary`: a red chip, the spinner and
-  the words — the count alone in a head under 300 px, a container query —
-  then the finished; what does not fit wraps out of sight whole, the
-  chip first to stay), so folding never hides a question; an open
-  folder keeps its counts (`StateMarks`). A folder's icon glows softly
-  while one of its agents works (`.ws-folder-head.is-working`, a still
-  ring under reduced motion). **The foot** (`SidebarFoot.tsx`, sticky at
+  never begun while the last is out, an unchanged reading drawing
+  nothing, `sameQuestions` with the line's kind too; `dialogKind` reads
+  the kind, a question's own markers (multi-select, or "Type something.")
+  ahead of a permission request's (Claude Code's "Do you want to …?", the
+  trust prompt's "Yes, I trust this folder", opencode's "Permission
+  required"), else unknown; the line cut at `ASK_MAX` 90 by `said.ts`'s
+  `cut`; the asking ones alone and only while the sidebar is on screen —
+  beside the pane at a desk, the drawer open on a phone, never in full
+  screen), else the watchdog's note (`askWords`), and how long it waits.
+  Each row leads with its reason in words (`.inbox-reason`, in the ask's
+  ink; `reasonOf` / `reasonWords` in `sidebarAgents.ts`, tested): a
+  blocked agent's Permission or Question by its dialog, Stuck for a
+  watchdog note on one not blocked, else Reason unknown — not read, or
+  not recognised — nothing guessed. A row marks its agent (`inboxShape`):
+  a "?" square for a question, a "!" square for a watchdog note (a question
+  carrying a note is a "!" row quoting the question), and the ask wraps
+  to at most two lines. The group's head, count and soft fill are amber;
+  the ask is amber, red for a note. A click is `actions.openPane`, opening
+  in the lens the `open.lens` pref names (`opensWords` says so in the
+  tooltip), nothing is answered there; the ask and tooltip go through
+  `share.redact`; under the screen-sharing mode a hidden folder's row
+  wears the neutral names, "waiting for your answer" and Reason unknown
+  (its dialog is not read). A **folded** folder or machine says
+  "2 need you · 1 working" (`HeadSummary`: an amber chip, the blue
+  spinner and the words — the count alone in a head under 300 px, a
+  container query — then the finished; what does not fit wraps out of
+  sight whole, the chip first to stay), so folding never hides a question;
+  an open folder keeps its counts (`StateMarks`). A folder's icon wears
+  a still accent ring while one of its agents works
+  (`.ws-folder-head.is-working`). **The foot** (`SidebarFoot.tsx`, sticky at
   the bottom of the sidebar): "5 agents · 2 need you" across the
   connected machines (`fleetTally`), the second part a `linkish` to the
-  one that waited longest. **The orders** (pref `radar`, the sidebar's ⋯
+  one that waited longest, or "nobody needs you" when nobody waits. **The orders** (pref `radar`, the sidebar's ⋯
   and Sidebar settings): grouped by activity, flat, the core's own, **by
   priority** — sections Needs you / Done / Working / Idle by each card's
   most urgent agent, with counts — and **by ticket prefix** (`PR-12`,
@@ -158,9 +183,13 @@
   `cardPRs` every request the workspace's agents named, once, the one the
   card speaks for first, the rest "+1" with them in its Tip): ⌘-click
   (Ctrl-click off a Mac, `isLinkClick`) opens it on its site, a click
-  opens the PR menu with a mouse (`prMenuItems` and, for a merged linked
-  worktree, its removal; a viewer's Open alone) and the card's details on
-  a touch screen. A line with badges gives the room from its words first,
+  opens the PR menu with a mouse (`prMenuItems`, given the request's
+  checkout by `checkoutOf` — the session's dir, else the pane's cwd — with
+  the panel row "Pull request panel" / "Merge request panel"
+  (`panelOpener`) and a GitLab merge request read once also offers
+  "Failed jobs of MR !9…" there and in the workspace's ⋯ menu, and, for a
+  merged linked worktree, its removal; a viewer's Open alone) and the
+  card's details through its ⋯ menu on every device. A line with badges gives the room from its words first,
   then the Jira chip (its status words go, the dot stays), then the
   branch, and a workspace of several agents drops its "2 agents" there;
   with a chip and a pull request both on it the `primary` tag goes, the
@@ -168,15 +197,19 @@
   clipped at its edge and the sidebar never scrolls sideways
   (`overflow-x: hidden`; it once did, the whole list, for one long line).
   The card on screen is a raised surface with the accent along its left
-  edge; "Needs you" is one soft red block.
+  edge only while none of its agent lines is selected; the selected line
+  carries them. "Needs you" is one soft amber block.
   **The hover card** (`CardHover.tsx` over `ui/HoverCard.tsx`, the content
   `CardDetails.tsx`, `cardFacts.ts` tested): resting on a card opens, 340
   px beside it, its sections, each only when it has something — the card's
   own tooltip lines quietly above them (the row then wears no `title`,
   which would open over the card), the **Note** in full (a click edits
-  it), the **Pull request(s)** (state icon, title, "#212 · Open ·
-  owner/repo", the checks and review chips, copy the link, open it on its
-  site), the **Issue(s)** (the Jira issues the roster carries and the
+  it), the **Progress** section (one read-only row per agent update — its logo, the text, the agent and the relative
+  time, current first and outdated last, dimmed and tagged "Outdated"; after the Note and apart from it), the
+  **Pull request(s)** (state icon, title — a `.linkish` button
+  that opens the panel on the request for the person, plain text for a
+  viewer —, "#212 · Open · owner/repo", the checks and review chips,
+  copy the link, open it on its site), the **Issue(s)** (the Jira issues the roster carries and the
   GitHub issues the request closes, `cardIssues`), the **Live ports** (a
   dot, the port in mono, the process, the address) and the freshness foot
   (`freshWords`: "Refreshing from GitHub…" while a read runs, "Couldn't
@@ -187,9 +220,10 @@
   down while a dialog, a panel, a confirm or the file viewer is open,
   since it hangs above them (its note's click opens one). A folder the
   screen-sharing mode hides has no badges and no card (`detailsOf`). A
-  touch screen has no hover: the card's ⋯ menu leads with **Details** and
-  a tap on the PR opens the same content as a popover under the card
-  (`cardAsk.ts`), a tap outside or Esc closing it. **Notes**
+  touch screen has no hover, and a keyboard has no pointer: the card's ⋯
+  menu leads with **Details** on every device, and a tap on the PR opens
+  the same content as a popover under the card (`cardAsk.ts`), a tap
+  outside or Esc closing it; opened from the menu it takes focus. **Notes**
   (`internal/notes`): "Note…" in the card's and the folder's ⋯ menus
   (`cardMenu.ts`; the folder's for its main checkout while a workspace
   stands on it) and the palette's "Note on “x”…" (id `note`) open
@@ -226,9 +260,17 @@
   the New tab dialog; a shell's tab shows its terminal (`lensOn`), the
   lens asked for kept for the agents' tabs; the tab on screen is brought
   into view in a strip too narrow for every tab (a pane opened from the
-  sidebar or a notification on a phone). (`HealthButton.tsx`, `MachineMenu.tsx`; its head is a + menu — a
-  workspace on a connected machine, an agent from a recipe, each scene and "Scenes…", a PC — and a ⋯ menu — message
-  several agents, the order, Sidebar settings, which opens Settings on its Sidebar section; `RadarSettings.tsx` is
+  sidebar or a notification on a phone), and stays in the strip's
+  visible area whatever is scrolled or resized (`.tab.on` sticky to
+  either edge under its neighbours, every tab capped to the strip's
+  content width less `--ctl-tap` so it stays whole and a neighbour keeps
+  a slice); the header names the pane on screen with `paneWords`
+  (tested: a one-pane tab's face, else the pane's agent or "terminal"),
+  and under a finger the strip's controls reach `--ctl-tap` tall through
+  their hit areas (REM-44). (`HealthButton.tsx`, `MachineMenu.tsx`; its head is a + menu — a
+  workspace on a connected machine, an agent from a recipe, each scene and "Scenes…", a PC — a ⋯ menu — message
+  several agents, the order, Sidebar settings, which opens Settings on its Sidebar section — and under it the
+  "Find an agent" button that opens the command palette; `RadarSettings.tsx` is
   `RadarFields`, the order, the row label, the idle tiers and the
   shells switch, shown by **Settings** (`features/settings/
   SettingsDialog.tsx`, dialog kind `settings` with an optional `section`, the rail's last button
@@ -244,10 +286,11 @@
   the status bar's two switches; the switch that syncs those between devices, `internal/prefs`), Sidebar, General
   (`GeneralSection.tsx`: the language, `lib/i18n`, the way to the alerts and the keys, the version) — and
   **This cockpit**, never for a viewer — Sleep and resume, Jira, Backups,
-  Timelapse, and Devices (the signed-in devices and, under them, the agents' read-only keys and the viewer
-  links, a soft-red Revoke each);
+  Timelapse, and Devices (the signed-in devices and, under them, the agents' keys — they read the roster and a recap
+  and post their agents' progress lines — and the viewer links, a soft-red Revoke each);
   one spinner clock for
-  the braille frames and the pulsing question). A finished or
+  the braille frames and the pulsing question, which holds its first frame
+  and a steady "?" under reduced motion). A finished or
   idle workspace's second line says what the agent answered
   (`pane.said` from the roster), in the quiet colour and in its
   tooltip; the card's height and its other parts stay where they are.
@@ -259,3 +302,6 @@
   head carries its agents' states (working / ? / ✓ counts).
   `web/marks/*.svg` are the vendor logos (MIT packaging, see NOTICE.md),
   `npm run marks` regenerates `src/ui/marks.ts`; drawn inline in currentColor.
+- `LookedAt(machine, pane)` is when the pane was last looked at through remuda (`Seen` stamps it, zero when none);
+  not persisted. The sidebar draws an agent an idle sleep put to sleep (`pane.asleep`) as `Shape "asleep"` — a moon,
+  an unread dot when `unseen`, the line muted.

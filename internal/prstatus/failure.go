@@ -170,7 +170,7 @@ func FailureMessage(label, url string, checks []Check, logs map[string]string) (
 	for _, id := range runs {
 		ordered = append(ordered, runLog{heading: fmt.Sprintf("The failed steps of run %s, the end of their log:", id), text: logs[id]})
 	}
-	return failureMessage(label, url, checks, ordered)
+	return failureMessage(label, url, "", checks, ordered)
 }
 
 // runLog is one failed run's or job's log under the words that say what it is.
@@ -179,8 +179,9 @@ type runLog struct {
 	text    string
 }
 
-// failureMessage names the failed checks with their links, then each log's end under its heading.
-func failureMessage(label, url string, checks []Check, logs []runLog) (string, error) {
+// failureMessage names the failed checks with their links, then each log's end under its heading; a commit names the
+// head pipeline's last commit beside a merge request.
+func failureMessage(label, url, commit string, checks []Check, logs []runLog) (string, error) {
 	var failed []Check
 	for _, c := range checks {
 		if c.Failed() {
@@ -195,7 +196,11 @@ func failureMessage(label, url string, checks []Check, logs []runLog) (string, e
 		names = append(names, c.Name)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "CI failed on %s (%s): %s.\n", label, url, strings.Join(names, ", "))
+	if commit == "" {
+		fmt.Fprintf(&b, "CI failed on %s (%s): %s.\n", label, url, strings.Join(names, ", "))
+	} else {
+		fmt.Fprintf(&b, "CI failed on %s (%s) at commit %s: %s.\n", label, url, commit, strings.Join(names, ", "))
+	}
 	for _, c := range failed {
 		if c.Link != "" {
 			fmt.Fprintf(&b, "- %s: %s\n", c.Name, c.Link)

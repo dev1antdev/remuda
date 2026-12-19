@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -38,7 +39,7 @@ type Conn struct {
 // A connection carries a limited number of sessions: OpenSSH's MaxSessions is 10 by default, and past it the next one
 // is refused. So what opens one takes a place first, and each kind stops short of the last places: herdr's requests can
 // always get one, and a short script can get one past the long ones. Nine in all, as a script killed at its timeout is
-// still counted by sshd until it exits on the machine.
+// still counted by sshd until it exits on the machine — at its own deadline, where the machine has timeout(1).
 const (
 	maxSessions    = 9
 	rpcReserve     = 2 // places only herdr's requests reach
@@ -376,32 +377,55 @@ func RemoteCommand(command string) string {
 // config sets StdinNull or ForkAfterAuthentication), and is not run.
 const scriptEnd = "#remuda:end"
 
-// loader is the command line that reads a script with read, then runs it, its stdin what is left.
-func loader(read string) string {
-	return RemoteCommand(`s=$(` + read + `); case "$s" in *"` + scriptEnd + `") eval "$s" ;; ` +
-		`*) echo "remuda: the script did not reach the machine whole on the stdin of its ssh session (StdinNull or ForkAfterAuthentication in its ssh config?)" >&2; exit 125 ;; esac`)
+const (
+	// killAfter is how long a script ended at its machine-side deadline has after TERM before KILL.
+	killAfter = 5
+	// deadlineMargin is the second the machine's deadline sits past remuda's own: the machine starts counting once
+	// the session is set up, so remuda's timer fires first where the machine has timeout(1).
+	deadlineMargin = 1
+)
+
+// loaderProgram is the program that reads a script with read, then runs it, its stdin what is left.
+func loaderProgram(read string) string {
+	return `s=$(` + read + `); case "$s" in *"` + scriptEnd + `") eval "$s" ;; ` +
+		`*) echo "remuda: the script did not reach the machine whole on the stdin of its ssh session (StdinNull or ForkAfterAuthentication in its ssh config?)" >&2; exit 125 ;; esac`
 }
 
-// readScript is the command line of a script sent on stdin: read whole, then run with stdin at its end, as a script
-// on the command line finds it.
-var readScript = loader("cat")
+// loader is the command line that runs a script's loader program: under timeout(1) with the deadline when the
+// machine's timeout answers as POSIX's does (it puts the script in a process group of its own and never signals the
+// connection's, which Dropbear keeps a script in since it does not setsid), else directly as before.
+func loader(read string, deadline time.Duration) string {
+	program := script.Quote(loaderProgram(read))
+	if deadline <= 0 {
+		return "sh -c " + program
+	}
+	seconds := strconv.Itoa(int(math.Ceil(deadline.Seconds())) + deadlineMargin)
+	guard := `timeout -k ` + strconv.Itoa(killAfter) + ` 1 true </dev/null >/dev/null 2>&1 && exec timeout -k ` +
+		strconv.Itoa(killAfter) + ` ` + seconds + ` sh -c "$1"; eval "$1"`
+	return "sh -c " + script.Quote(guard) + " sh " + program
+}
+
+// readScript is the command line of a script sent on stdin with no deadline: read whole, then run with stdin at its
+// end, as a script on the command line finds it.
+var readScript = loader("cat", 0)
 
 // Remote is how a script travels to a machine: on the session's stdin, under a line every login shell reads as it is
 // written (no backslash, no line break, no quote but its own pair), since sshd hands the line to the account's shell
 // first — fish reads \ and \' inside single quotes, tcsh refuses a line break inside them — and Dropbear drops the
-// whole connection over a command past 9000 bytes.
-func Remote(command string) (line string, stdin io.Reader) {
-	return readScript, strings.NewReader(command + "\n" + scriptEnd + "\n")
+// whole connection over a command past 9000 bytes. A deadline above zero ends the script on the machine that long
+// after it starts, where the machine has POSIX timeout(1); zero leaves it as it was.
+func Remote(command string, deadline time.Duration) (line string, stdin io.Reader) {
+	return loader("cat", deadline), strings.NewReader(command + "\n" + scriptEnd + "\n")
 }
 
 // RemoteWithInput is how a script travels with data for its stdin: the script first, read by dd a byte at a time to
 // its length, which the line says, so what follows it stays the script's stdin; with none it is Remote.
-func RemoteWithInput(command string, input io.Reader) (line string, stdin io.Reader) {
+func RemoteWithInput(command string, input io.Reader, deadline time.Duration) (line string, stdin io.Reader) {
 	if input == nil {
-		return Remote(command)
+		return Remote(command, deadline)
 	}
 	whole := command + "\n" + scriptEnd + "\n"
-	return loader(`dd bs=1 count=` + strconv.Itoa(len(whole)) + ` 2>/dev/null`), io.MultiReader(strings.NewReader(whole), input)
+	return loader(`dd bs=1 count=`+strconv.Itoa(len(whole))+` 2>/dev/null`, deadline), io.MultiReader(strings.NewReader(whole), input)
 }
 
 // CommandConn starts the command and exposes its stdin and stdout as a net.Conn that the deadline ends: the way an
@@ -422,7 +446,7 @@ func (c *Conn) run(command string, timeout time.Duration, stdin io.Reader) ([]by
 		return nil, err
 	}
 	defer leave()
-	line, stdin := RemoteWithInput(command, stdin)
+	line, stdin := RemoteWithInput(command, stdin, timeout)
 	cmd := c.scriptSession(line, keep)
 	var out, errb bytes.Buffer
 	cmd.Stdin = stdin
@@ -472,7 +496,7 @@ func (c *Conn) Stream(command string, timeout time.Duration, sink func([]byte)) 
 		return err
 	}
 	defer leave()
-	line, stdin := Remote("exec 2>&1; " + command)
+	line, stdin := Remote("exec 2>&1; "+command, timeout)
 	cmd := c.scriptSession(line, keep)
 	cmd.Stdin = stdin
 	pr, pw := io.Pipe()

@@ -24,7 +24,8 @@
   that did was Core 26f); `-core` and
   `REMUDA_CORE`, with `-herdr-bin`, `-socket` and `-mirror`, went with the
   move (Core 26e); subcommands
-  `search` and `usage` for the deployed binary on a remote machine, and
+  `search`, `usage` and `limits` for the deployed binary on a remote
+  machine, and
   `setup`, `uninstall`, `code` and `core` (see "Installing and uninstalling" in
   `internal/setup/CLAUDE.md`) and `mcp` (the agents' door to the roster and the recaps, see
   `internal/mcp/CLAUDE.md`); `remuda -h` lists them (`help` in main.go). On Windows

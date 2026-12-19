@@ -19,6 +19,34 @@ import (
 
 func (s *Server) chatRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/chat", s.handleChat)
+	api.HandleFunc("GET /api/chat/conversation", s.handleConversation)
+}
+
+// handleConversation is GET /api/chat/conversation?machine&pane: the id of the file the pane's own conversation
+// began in ("" when unknown), the page's identity for a kept chat draft.
+func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
+	mc, err := s.machineFor(r, "")
+	if err != nil {
+		httpErr(w, 404, err)
+		return
+	}
+	pane := r.URL.Query().Get("pane")
+	if pane == "" {
+		httpErr(w, 400, fmt.Errorf("pane required"))
+		return
+	}
+	id, err := s.Chat.LiveConversation(mc.ID(), pane)
+	var notFound *chat.NotFoundError
+	switch {
+	case errors.As(err, &notFound):
+		httpErr(w, 404, err)
+		return
+	case err != nil:
+		httpErr(w, http.StatusBadGateway, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]string{"conversation": id})
 }
 
 var sessionIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,80}$`)
@@ -109,6 +137,9 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		sessions = []transcript.SessionInfo{}
 	}
 	answer := map[string]any{"session_id": conv.ID, "sessions": sessions, "turns": tail.Turns}
+	if paneID != "" {
+		answer["own"] = conv.Own // the pane's own session (or the one asked for), never the folder's newest fallback
+	}
 	if len(tail.Plan) > 0 {
 		answer["plan"] = tail.Plan
 	}

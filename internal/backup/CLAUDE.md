@@ -17,7 +17,9 @@
   without its `*.txt` logs; never `ssh/` (the masters' sockets),
   `backups/` (the copies this machine keeps), `timelapse/` (the agents'
   recordings, `internal/timelapse`: up to 200 MB of screens), `undo/` (the
-  turns kept to be undone, `internal/undo`: up to 200 MB of patches), the door's `agent-door.lock.*`, `serve.lock`, a `-wal` /
+  turns kept to be undone, `internal/undo`: up to 200 MB of patches), `search/` (the
+  conversation search's index, `internal/search`: copies of transcript texts, rebuilt on the other machine),
+  the door's `agent-door.lock.*`, `serve.lock`, a `-wal` /
   `-shm` / `-journal`, a `.log`, a file the atomic writer is still
   writing (`name.123456789`, a number of any length; the tailnet node's
   `name.tmp123456789`; `.partial`, `.new`); a `remuda-backup.json`
@@ -54,7 +56,7 @@
   `..` names, folders and regular files only), confirms, and `Restore`
   moves the dir aside as `<dir>.before-restore-<time>`, unpacks into a
   fresh 0700 one (every file 0600 or tighter) and carries the aside dir's
-  `backups/`, `timelapse/`, `undo/` and `skillshare/` over (`keptHere`: this machine's, not the
+  `backups/`, `timelapse/` and `undo/` over (`keptHere`: this machine's, not the
   cockpit's); a failure puts the old dir back. A copy holds the
   state dir alone: the machine's own `~/.ssh` (its key, the hosts it
   reaches) is not in it, which `restore` says when it is done. The page: Settings ›

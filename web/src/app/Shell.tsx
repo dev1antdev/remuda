@@ -33,6 +33,7 @@ import { modeShown } from "./modeShown";
 import { useFullKeys } from "./full";
 import { useNextKey, useNextNeedingMe, useWalkKeys } from "./next";
 import { useReopenKey } from "@/features/reopen/useReopenKey";
+import { useKeyboardFit } from "./keyboardFit";
 import { useWakeOnOpen } from "@/features/sleep/useWakeOnOpen";
 import { useSharingKey } from "./SharingChip";
 import { handShell, inShell } from "@/lib/shell";
@@ -56,7 +57,7 @@ export default function Shell() {
   const { machines, viewOnly, jiraSite } = useRoster();
   const shownMode = modeShown(mode, jiraSite);
   const toasts = useToasts();
-  useFullKeys();
+  useFullKeys(!!current && !viewer && shownMode === "herdr");
   useNextKey(useNextNeedingMe());
   useWalkKeys();
   useReopenKey(!viewOnly);
@@ -69,6 +70,7 @@ export default function Shell() {
   useShellFeed();
   useWakeOnOpen(current, shownMode === "herdr" && !viewOnly);
   useFloatKey(machines, current?.machine.id ?? null, !viewOnly);
+  useKeyboardFit();
 
   useEffect(() => {
     if (!current && machines.length === 0) return; // the roster has not answered yet: the address keeps the pane it asked for

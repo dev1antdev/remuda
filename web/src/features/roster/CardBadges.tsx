@@ -1,7 +1,7 @@
 // The right end of a workspace card's second line, in Orca's order: the note, a plug while its checkout serves ports,
 // and its pull request as one icon and number in the state's colour (cardPR.ts) — ⌘-click opens it on its site, a click
-// opens its menu with a mouse and the card's details on a touch screen. Nothing here moves when a value changes: the ✓
-// of a request ready to merge keeps its room.
+// opens its menu with a mouse, the card's ⋯ menu offers Details on every device and a tap on the PR opens them on a touch
+// screen. Nothing here moves when a value changes: the ✓ of a request ready to merge keeps its room.
 
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { actions } from "@/app/store";
@@ -11,7 +11,7 @@ import { t } from "@/lib/i18n";
 import { Icon, Menu, Tip, tipLines, type MenuItem } from "@/ui";
 import type { Machine, Session } from "./api";
 import { noteDir, noteTip, portsWords, type Details } from "./cardFacts";
-import { isLinkClick, moreTip, prLook, prNumber, prTip, type CardPR } from "./cardPR";
+import { checkoutOf, isLinkClick, moreTip, prLook, prNumber, prTip, type CardPR } from "./cardPR";
 import { canRemoveWorktree } from "./prActions";
 import { askRemoveWorktree, prMenuItems } from "./prMenu";
 
@@ -56,7 +56,7 @@ function PRBadge({ machine, session, first, more, editable, onDetails }: { machi
   const { pr, paneId } = first;
   const look = prLook(pr);
   const items = (): MenuItem[] => {
-    const rows = prMenuItems(machine.id, paneId, pr);
+    const rows = prMenuItems(machine.id, paneId, pr, checkoutOf(session, paneId));
     if (!editable) return rows.slice(0, 1); // a viewer opens the request and hands nothing to the agent
     if (canRemoveWorktree(session, pr)) rows.push({ sep: true }, { label: t("Close & remove worktree…"), icon: "trash", danger: true, disabled: machine.state !== "connected", onSelect: () => askRemoveWorktree(machine, session) });
     return rows;

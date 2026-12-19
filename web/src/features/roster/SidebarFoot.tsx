@@ -1,5 +1,5 @@
 // The sidebar's foot, after Orca's: "3 agents · 2 need you" across the connected machines, the second part a link to
-// the agent that has waited longest. Absent while no agent runs anywhere.
+// the agent that has waited longest, or "nobody needs you" when nobody waits. Absent while no agent runs anywhere.
 
 import { actions } from "@/app/store";
 import { Tip } from "@/ui";
@@ -11,7 +11,7 @@ export function SidebarFoot({ tally, oldest }: { tally: Tally; oldest: Waiting |
   return (
     <div className="sidebar-foot">
       <span>{agentsWords(tally.agents)}</span>
-      {tally.needs > 0 && oldest && (
+      {tally.needs > 0 && oldest ? (
         <>
           <span aria-hidden="true">·</span>
           <Tip text={t("Go to the one that has waited longest")} side="top">
@@ -19,6 +19,11 @@ export function SidebarFoot({ tally, oldest }: { tally: Tally; oldest: Waiting |
               {needWords(tally.needs)}
             </button>
           </Tip>
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true">·</span>
+          <span>{t("nobody needs you")}</span>
         </>
       )}
     </div>

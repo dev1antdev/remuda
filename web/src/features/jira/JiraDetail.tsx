@@ -7,10 +7,11 @@ import { issueTone } from "@/features/jira/jira";
 import { useRoster } from "@/features/roster/useRoster";
 import { openUrl } from "@/lib/host";
 import { usePref } from "@/lib/prefs";
-import { Icon, Notice, Select, Tip } from "@/ui";
+import { Icon, Menu, Notice, Select, Tip } from "@/ui";
 import { Markdown } from "@/ui/Markdown";
 import { t as tr } from "@/lib/i18n";
 import type { JiraFull } from "./api";
+import { startReason } from "./filter";
 import { chosenPlace, placeKey, startPlaces, type Place } from "./place";
 import { jiraBranch, jiraPrompt } from "./prompt";
 
@@ -40,8 +41,7 @@ export default function JiraDetail({ site, issueKey, issue, loading, error, onCl
     actions.openDialog({ kind: "worktree", machineId: place.machine, session, branch: jiraBranch(issue.key, issue.summary), title: issue.summary, prompt: jiraPrompt(issue, false) });
   };
 
-  const ready = !!issue;
-  const startWhy = places.length === 0 ? tr("Open a workspace of a git repository on a connected machine first.") : !place ? tr("Pick where the agent starts.") : "";
+  const reason = startReason(places.length, !!place);
 
   return (
     <aside className="tasks-detail jira-detail">
@@ -54,6 +54,11 @@ export default function JiraDetail({ site, issueKey, issue, loading, error, onCl
         )}
         {!issue && <span className="jira-key">{issueKey}</span>}
         <span className="tasks-ident">{issue?.status ?? ""}</span>
+        <Tip text={tr("Open in Jira")}>
+          <button type="button" className="icon-btn" aria-label={tr("Open in Jira")} disabled={!issue} onClick={() => issue && openUrl(issue.url)}>
+            <Icon name="external-link" size={16} />
+          </button>
+        </Tip>
         <Tip text={tr("Close")}>
           <button type="button" className="icon-btn tasks-close" onClick={onClose} aria-label={tr("Close")}>
             <Icon name="x" size={16} />
@@ -92,21 +97,29 @@ export default function JiraDetail({ site, issueKey, issue, loading, error, onCl
               <span className="tasks-field-name">{tr("Start in")}</span>
               <Select value={place ? `${place.machine}|${place.root}` : ""} options={options} onChange={(value) => setPicked(places.find((p) => `${p.machine}|${p.root}` === value) ?? null)} placeholder={tr("Pick a repository…")} />
             </div>
+            {reason && (
+              <p id="jira-start-why" className="jira-start-why">
+                {reason}
+              </p>
+            )}
             <div className="jira-actions">
-              <Tip text={startWhy}>
-                <button type="button" className="btn primary" disabled={!ready || !place} onClick={start}>
-                  <Icon name="play" size={14} /> {tr("Start agent")}
-                </button>
-              </Tip>
-              <button type="button" className="btn" disabled={!ready} onClick={() => onSend(false)}>
-                {tr("Send to agent")}
+              <button type="button" className="btn primary jira-start" disabled={!place} aria-describedby={reason ? "jira-start-why" : undefined} onClick={start}>
+                <Icon name="play" size={14} /> {tr("Start agent")}
               </button>
-              <button type="button" className="btn" disabled={!ready} onClick={() => onSend(true)}>
-                {tr("Send for grooming")}
-              </button>
-              <button type="button" className="btn ghost" onClick={() => openUrl(issue.url)}>
-                <Icon name="external-link" size={14} /> {tr("Open in Jira")}
-              </button>
+              <Menu
+                label={tr("Send to a running agent")}
+                side="top"
+                align="end"
+                trigger={
+                  <button type="button" className="btn jira-send">
+                    {tr("Send to an agent…")}
+                  </button>
+                }
+                items={[
+                  { label: tr("For work"), icon: "send", hint: tr("the issue as its prompt"), onSelect: () => onSend(false) },
+                  { label: tr("For grooming"), icon: "sparkles", hint: tr("/grill-me, then the issue"), onSelect: () => onSend(true) },
+                ]}
+              />
             </div>
           </div>
         </>

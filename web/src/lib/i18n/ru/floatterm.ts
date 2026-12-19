@@ -18,8 +18,8 @@ export const floatterm: Dictionary = {
   "No machine is connected for a terminal": "Нет подключённой машины для терминала",
   Shell: "Shell",
   "A floating terminal over any screen, on a shell of its own · {key}": "Плавающий терминал поверх любого экрана, со своим shell · {key}",
-  "the shell keeps running · {key}": "shell продолжает работать · {key}",
-  "a shell of its own over any screen, on this pane's machine · {key}": "свой shell поверх любого экрана, на машине этой панели · {key}",
+  "the shell keeps running": "shell продолжает работать",
+  "a shell of its own over any screen, on this pane's machine": "свой shell поверх любого экрана, на машине этой панели",
   "the floating terminal: a shell of its own over any screen, shown or hidden; from a terminal too": "плавающий терминал: свой shell поверх любого экрана, показать или спрятать; работает и из терминала",
   "{label}: drag it, or ↑ ↓ once it has the focus; double-click for the usual {px} px": "{label}: тяните, или ↑ ↓ когда он в фокусе; двойной клик — обычные {px} px",
 };

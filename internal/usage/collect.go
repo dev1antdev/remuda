@@ -105,7 +105,7 @@ func (b *builder) addOpencode(responses []transcript.OpencodeResponse) {
 		if b.days[day] == nil {
 			b.days[day] = &Totals{}
 		}
-		b.days[day].add(t)
+		b.days[day].Add(t)
 		model := r.Model
 		if m, ok := Lookup(r.Model); ok {
 			model = m.ID
@@ -113,7 +113,7 @@ func (b *builder) addOpencode(responses []transcript.OpencodeResponse) {
 		if b.modelsT[model] == nil {
 			b.modelsT[model] = &Totals{}
 		}
-		b.modelsT[model].add(t)
+		b.modelsT[model].Add(t)
 		dir := r.Dir
 		project := filepath.Base(dir)
 		if project == "" || project == "." || project == string(filepath.Separator) {
@@ -123,7 +123,7 @@ func (b *builder) addOpencode(responses []transcript.OpencodeResponse) {
 			b.projs[project] = &ProjectTotals{Project: project, Dir: dir}
 			b.projSessions[project] = map[string]bool{}
 		}
-		b.projs[project].add(t)
+		b.projs[project].Add(t)
 		b.projSessions[project][r.Session] = true
 		st := b.sessions[r.Session]
 		if st == nil {
@@ -134,7 +134,7 @@ func (b *builder) addOpencode(responses []transcript.OpencodeResponse) {
 		if st.Dir == "" {
 			st.Dir = dir
 		}
-		st.add(t)
+		st.Add(t)
 		at := r.At.UTC().Format(time.RFC3339)
 		if st.First == "" || at < st.First {
 			st.First = at
@@ -143,7 +143,7 @@ func (b *builder) addOpencode(responses []transcript.OpencodeResponse) {
 			st.Last = at
 		}
 		b.sessModels[r.Session][r.Model]++
-		b.rep.Total.add(t)
+		b.rep.Total.Add(t)
 		if b.daily != nil {
 			if b.daily[day] == nil {
 				b.daily[day] = map[string]*DayFolder{}
@@ -160,7 +160,7 @@ func (b *builder) addOpencode(responses []transcript.OpencodeResponse) {
 
 // mergeReports adds a second report's figures, days and folders to the first: opencode's to the transcripts'.
 func mergeReports(base, extra Report) Report {
-	base.Total.add(extra.Total)
+	base.Total.Add(extra.Total)
 	base.Files += extra.Files
 	days := map[string]int{}
 	for i, day := range base.Days {
@@ -168,7 +168,7 @@ func mergeReports(base, extra Report) Report {
 	}
 	for _, day := range extra.Days {
 		if i, ok := days[day.Date]; ok {
-			base.Days[i].add(day.Totals)
+			base.Days[i].Add(day.Totals)
 			continue
 		}
 		days[day.Date] = len(base.Days)
@@ -181,7 +181,7 @@ func mergeReports(base, extra Report) Report {
 	}
 	for _, project := range extra.Projects {
 		if i, ok := projects[project.Project]; ok {
-			base.Projects[i].add(project.Totals)
+			base.Projects[i].Add(project.Totals)
 			base.Projects[i].Sessions += project.Sessions
 			continue
 		}
@@ -195,7 +195,7 @@ func mergeReports(base, extra Report) Report {
 	}
 	for _, model := range extra.Models {
 		if i, ok := models[model.Model]; ok {
-			base.Models[i].add(model.Totals)
+			base.Models[i].Add(model.Totals)
 			continue
 		}
 		models[model.Model] = len(base.Models)

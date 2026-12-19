@@ -14,6 +14,7 @@ import (
 	"github.com/dev1antdev/remuda/internal/sessions"
 	"github.com/dev1antdev/remuda/internal/text"
 	"github.com/dev1antdev/remuda/internal/transcript"
+	"github.com/dev1antdev/remuda/internal/usage"
 )
 
 // Started is the place a run of an agent schedule made, watched until the agent has answered: the next run waits for it,
@@ -26,12 +27,14 @@ type Started struct {
 	MadeWorkspace bool      `json:"made_workspace"` // the workspace was made for it: closing takes the workspace, not just the tab
 	Worked        bool      `json:"worked"`         // the agent has been seen working since the start
 	At            time.Time `json:"at"`
+	Run           string    `json:"run,omitempty"` // the run's id in the book of runs
 }
 
 // Agents is how the store starts an agent for a schedule, takes its place down, reads what it answered and how it stands
 // now; wired by the app.
 type Agents struct {
-	Start  func(s Schedule) (Started, error)
+	// Start starts the agent; delivered, when not nil, hears the first prompt's outcome once it is known.
+	Start  func(s Schedule, delivered func(error)) (Started, error)
 	Close  func(run Started) error
 	Answer func(machine, pane string) string // the agent's last answer, "" for none
 	Status func(machine, pane string) string // herdr's agent status of the pane, events.Gone when no agent runs there now, "" when the machine has not said
@@ -45,6 +48,10 @@ type Agents struct {
 	Hold func(s Schedule) string
 	// Offer hands a run the plan window held to the person, to run on the other vendor's agent.
 	Offer func(s Schedule, why string)
+	// Spent is what the run's turns spent in the pane's own conversation, read while the pane is still there.
+	Spent func(machine, pane, prompt string, sent transcript.Sent) (usage.Totals, error)
+	// Windows says the machine is a Windows PC (false while not known).
+	Windows func(machine string) bool
 }
 
 // Swap is the agent a run starts instead of the schedule's own — an offer the person took — the saved schedule unchanged.
@@ -105,26 +112,56 @@ func (st *Store) fireAgent(s *Schedule, swap *Swap) {
 	}
 	now := st.now()
 	ranOn := cp.Machine // where the agent really starts: an edit made during the start must not file it elsewhere
+	runID := ""
+	if Counted(cp.Agent, st.Agents.Windows != nil && st.Agents.Windows(cp.Machine)) {
+		st.mu.Lock()
+		runID = st.recordRunLocked(cp.ID, cp.Machine, cp.Prompt, now)
+		// every earlier run of the schedule still unmeasured is without data: this run may go on in its conversation
+		for i := range st.runs.Runs {
+			r := &st.runs.Runs[i]
+			if r.Schedule == cp.ID && r.ID != runID && runningRun(*r) {
+				st.missRunLocked(r.ID, "the next run started before it was measured")
+			}
+		}
+		st.mu.Unlock()
+	}
 	var started Started
 	err := errors.New("no way to start an agent")
 	if st.Agents.Start != nil {
-		started, err = st.Agents.Start(cp)
+		var delivered func(error)
+		if runID != "" {
+			delivered = func(err error) { st.Delivered(runID, err) }
+		}
+		started, err = st.Agents.Start(cp, delivered)
 	}
 	st.mu.Lock()
 	cur, ok = st.items[s.ID]
 	if !ok {
+		if runID != "" {
+			st.removeRunLocked(runID)
+		}
 		st.mu.Unlock()
 		return
 	}
 	cur.LastRun, cur.Skipped, cur.LastDenied = now, "", nil
 	if err != nil {
 		cur.LastOK, cur.LastResult = false, err.Error()
+		if runID != "" {
+			st.removeRunLocked(runID)
+		}
 	} else {
 		cur.LastOK, cur.LastResult = true, "started in "+started.Pane
 		if swap != nil {
 			cur.LastResult += " with " + agentLabel(swap.Agent) + ", for the plan limit"
 		}
 		started.Machine, started.At = ranOn, now
+		if runID != "" {
+			st.placeRunLocked(runID, started.Pane)
+			started.Run = runID
+			if cur.Machine != ranOn {
+				st.missRunLocked(runID, "the automation moved to another machine as it started")
+			}
+		}
 		if cur.Machine == ranOn {
 			cur.LastPane = &started // not for a schedule the person has just pointed at another machine
 		}
@@ -167,14 +204,14 @@ func (st *Store) previousRun(s Schedule, run Started) (why, words string) {
 	}
 	agent := "its previous agent (" + run.Pane + ")"
 	if st.Agents.Exists != nil && !st.Agents.Exists(run.Machine) {
-		st.forget(s.ID, run) // the machine left the fleet: nothing runs there to wait for
+		st.forget(s.ID, run, "its machine left the fleet") // the machine left the fleet: nothing runs there to wait for
 		return "", ""
 	}
 	switch status {
 	case "":
 		return SkipUnsure, "no word yet on how " + agent + " stands"
 	case events.Gone:
-		st.forget(s.ID, run)
+		st.forget(s.ID, run, "its tab was gone before it finished")
 		return "", ""
 	case coreapi.StatusWorking:
 		return SkipWorking, agent + " is still working"
@@ -182,16 +219,16 @@ func (st *Store) previousRun(s Schedule, run Started) (why, words string) {
 		return SkipAsking, agent + " waits for an answer"
 	case coreapi.StatusDone:
 	default: // idle or unknown: through, if it ever worked or has an answer to show
-		if !run.Worked && (st.Agents.Answer == nil || st.Agents.Answer(run.Machine, run.Pane) == "") {
+		if !through(status, run.Worked, st.answerOf(run.Machine, run.Pane)) {
 			if st.now().Sub(run.At) < startingFor {
 				return SkipStarting, agent + " has not started on the prompt yet"
 			}
-			st.forget(s.ID, run)
+			st.forget(s.ID, run, "the prompt never reached the agent")
 			return "", ""
 		}
 	}
 	if st.claim(s.ID, run) && s.Close {
-		st.settle(s.ID, s.Label, run, true)
+		st.settle(s.ID, s.Label, run, true, true)
 	}
 	return "", ""
 }
@@ -212,8 +249,15 @@ func (st *Store) claim(id string, run Started) bool {
 	return true
 }
 
-// forget stops watching a run that is gone, or never took its prompt.
-func (st *Store) forget(id string, run Started) { st.claim(id, run) }
+// forget stops watching a run that is gone, or never took its prompt, and marks it without usage data.
+func (st *Store) forget(id string, run Started, why string) {
+	if !st.claim(id, run) {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.missRunLocked(run.Run, why)
+}
 
 // OnStatus hears every pane's status change: an agent a schedule started and watches is through once it has answered —
 // its answer noted, its tab taken down when the schedule closes its tabs — never while it asks something (the person
@@ -236,6 +280,7 @@ func (st *Store) OnStatus(e events.PaneStatus) {
 		case e.To == events.Gone:
 			s.LastPane = nil
 			changed = true
+			st.missRunLocked(run.Run, "its tab was gone before it finished")
 		case e.To == "working":
 			if !run.Worked {
 				run.Worked = true
@@ -259,7 +304,7 @@ func (st *Store) OnStatus(e events.PaneStatus) {
 		st.inflight.Add(1)
 		go func(d due) { // herdr's close and the transcript read must not hold the watcher's poll
 			defer st.inflight.Done()
-			st.settle(d.id, d.label, d.run, d.close)
+			st.settle(d.id, d.label, d.run, d.close, false)
 		}(d)
 	}
 }
@@ -277,8 +322,9 @@ func answered(to, from string, worked bool) bool {
 
 // settle reads the answer of a run that is through, and the calls it was denied without asking, and notes them on the
 // schedule — a turn that stopped on those calls answered nothing, and is said to have stopped; with close, the place is
-// taken down too and a push says what the agent answered.
-func (st *Store) settle(id, label string, run Started, close bool) {
+// taken down too and a push says what the agent answered. onLaunch is true when this settle is the launch path's
+// (previousRun): then it reads no transcript for accounting and waits for none.
+func (st *Store) settle(id, label string, run Started, close, onLaunch bool) {
 	answer := ""
 	if st.Agents.Answer != nil {
 		answer = text.FirstLine(st.Agents.Answer(run.Machine, run.Pane), 120)
@@ -286,6 +332,13 @@ func (st *Store) settle(id, label string, run Started, close bool) {
 	var denied transcript.Denials
 	if st.Agents.Denied != nil {
 		denied = st.Agents.Denied(run.Machine, run.Pane)
+	}
+	if onLaunch {
+		st.mu.Lock()
+		st.missRunLocked(run.Run, "the next run started before it was measured")
+		st.mu.Unlock()
+	} else {
+		st.measureRun(run.Run, run.Machine, run.Pane, close)
 	}
 	outcome := "answered"
 	stopped := answer == "" && denied.EndsTurn

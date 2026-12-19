@@ -1,42 +1,48 @@
-// The pane area: the tab strip (its tools slot the lens's one control and the View menu), the four lenses of the pane on
-// screen with the files rail beside them, or a transcript on its own.
+// The pane area: the tab strip (at a desk its tools slot holds the lens's controls, Run, the lens switch, Files and
+// the View menu; under 920 px only the lens's controls, Run and View), the four lenses of the pane on screen with the
+// files rail beside them, or a transcript on its own. On the compact layout the tab strip is not drawn:
+// the header's picker and tools menu stand for it and the find bar opens as a row of its own while it is on.
 // A lens stays mounted once seen, scoped to the pane: it never mounts hidden, since a terminal opened
 // unseen would attach at 80×24 and resize the shared pane. The split view (app/split.ts) shows the chat and the
 // terminal side by side, the store's lens naming the focused side; the terminal is the same mounted lens either way.
 
-import { useEffect, useRef, useState } from "react";
-import { useMedia } from "@/lib/media";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { COMPACT_QUERY, NARROW_QUERY, useMedia } from "@/lib/media";
 import { isMac, isTouch } from "@/lib/prefs";
 import { basename } from "@/lib/text";
-import { closeTab, createTab, renameTab } from "@/features/roster/api";
-import { offerReopen } from "@/features/reopen/offer";
-import { NO_MACHINES, startOn } from "@/features/roster/server";
+import { renameTab } from "@/features/roster/api";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
-import { ChatTools, useChatViewItems } from "@/features/chat/ChatTools";
+import { ChatTools } from "@/features/chat/ChatTools";
 import { FindTool } from "@/features/chat/FindBar";
 import TabStrip from "@/features/roster/TabStrip";
-import { closeTabAsk } from "@/features/roster/tabs";
-import { madeWorktree } from "@/features/roster/tidy";
 import RunButton from "@/features/roster/project/RunButton";
 import Chat from "@/features/chat/Chat";
 import { useChatWarmup } from "@/features/chat/useChatWarmup";
-import FilesRail from "./FilesRail";
+import FilesRail, { FilesToggle } from "./FilesRail";
 import Review from "@/features/review/Review";
 import { GitLens } from "@/features/git/GitLens";
 import { onWindows } from "@/features/roster/system";
-import { TerminalLens, TerminalTools, useTerminalViewItems } from "@/features/terminal/TerminalLens";
-import { timelapseRows } from "@/features/terminal/timelapse/row";
+import { TerminalLens, TerminalTools } from "@/features/terminal/TerminalLens";
 import { LimitNotice } from "@/features/usage/LimitNotice";
-import { accountWindows } from "@/features/usage/limits";
-import { Empty, Icon, Notice, PANELS, Resizer } from "@/ui";
+import { agentWakeKey } from "@/features/sleep/sleep";
+import { shellOpened, subscribeWakes, wakesVersion } from "@/features/sleep/wakeAgent";
+import { AsleepNotice, WakePanel } from "@/features/sleep/WakePanel";
+import { machineWindows } from "@/features/usage/limits";
+import { Icon, Notice, PANELS, Resizer } from "@/ui";
 import { WindowsPaths } from "@/ui/Markdown";
 import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
+import { FullTools } from "./full";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
-import { keepsTerminal, lensOn } from "./paneLens";
+import { inspectorTabs, sheetHolds, shownTab } from "./inspector";
+import NoPane from "./NoPane";
+import { keepsTerminal, lensOn, lensPanelId, lensTabId } from "./paneLens";
+import LensSwitch from "./LensSwitch";
+import { useLensMenuItems } from "./lensItems";
 import { SPLIT_QUERY, shownLenses, splitOn } from "./split";
+import { askRenameTab, closeTabFlow, newAgentTab, newTerminal } from "./tabActions";
 import ViewMenu from "./ViewMenu";
 import { t as tr } from "@/lib/i18n";
 
@@ -50,15 +56,20 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const asked = app.use((s) => s.lens);
   const lens = pinned ? "terminal" : lensOn(asked, agent); // a shell has its terminal alone
   const viewer = app.use((s) => s.viewer);
-  const footprint = app.use((s) => s.footprint);
-  const chatSession = app.use((s) => s.chatSession);
-  const narrow = useMedia("(max-width: 920px)"); // the stylesheet hides the rail there: it must not poll unseen
+  const sheet = app.use((s) => s.sheet);
+  const inspectorTab = app.use((s) => s.inspectorTab);
+  const full = app.use((s) => s.full);
+  const compact = useMedia(COMPACT_QUERY); // the compact layout: no tab strip, the header's picker and tools menu instead
+  const find = app.use((s) => s.find);
+  const narrow = useMedia(NARROW_QUERY); // the stylesheet hides the rail there: it must not poll unseen, and the header keeps the lens switch
   const splitAsked = app.use((s) => s.split);
   const wide = useMedia(SPLIT_QUERY);
   const split = splitOn(splitAsked && !!agent, wide, isTouch, lens); // the chat beside the terminal; lens is then the focused side
-  const { refresh, viewOnly, machines, server } = useRoster();
+  const { refresh, viewOnly, machines } = useRoster();
+  useSyncExternalStore(subscribeWakes, wakesVersion, wakesVersion);
   const share = useSharing();
   const [revealed, setRevealed] = useState(""); // the pane shown anyway while sharing, until another is on screen
+  const [promptsSlot, setPromptsSlot] = useState<HTMLElement | null>(null); // where the chat draws the inspector's prompts list
   const body = useRef<HTMLDivElement>(null);
   const viewerKey = viewer ? `viewer|${viewer.machine}|${viewer.session}` : "";
   const viewerHidden = !!viewer && (share.machineHidden(viewer.machine) || share.folderHidden(viewer.machine, viewer.dir));
@@ -104,18 +115,24 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const focusSide = (l: Lens) => {
     if (split && app.get().lens !== l) actions.setLens(l);
   };
-  const place = viewer
-    ? { machineId: viewer.machine, paneId: "", session: viewer.session, dir: viewer.dir, agent: viewer.subagent ? "" : "claude", workspace: basename(viewer.dir), machine: "" }
-    : current
-      ? { machineId: current.machine.id, paneId: current.pane.id, session: chatSession, dir: folderOf(current), agent: current.pane.agent, workspace: current.session.name, machine: current.machine.label, model: current.pane.usage?.name }
-      : { machineId: "", paneId: "", session: null, dir: "", agent: "", workspace: "", machine: "" };
-  const chatItems = useChatViewItems(place);
-  const terminalItems = [...useTerminalViewItems(current?.pane ?? { cols: 0, rows: 0 } as Located["pane"]), ...timelapseRows(place)];
+  const lensRows = useLensMenuItems(current);
+  // the sheet closes when it can no longer show (a resize past 920 px, a shell or empty pane, the sharing veil), so
+  // it never lies pending and comes back by itself; PaneArea is mounted in every one of those states
+  const place = viewer ? "transcript" : current?.pane.agent ? "pane" : null;
+  const sheetTab = place ? shownTab(inspectorTab, inspectorTabs(place, viewer ? true : shown("chat"))) : null;
+  useEffect(() => {
+    if (sheet && !sheetHolds(narrow, place, covered, sheetTab)) actions.closeInspector(true);
+  }, [sheet, narrow, place, covered, sheetTab]);
 
   if (viewer) {
     const sub = viewer.subagent;
     return (
       <main className="pane-area">
+        {full && (
+          <div className="full-row">
+            <FullTools current={null} />
+          </div>
+        )}
         <Notice
           tone="info"
           icon={sub ? "sparkles" : "search"}
@@ -123,7 +140,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
           action={
             <>
               <ChatTools />
-              <ViewMenu items={viewer.subagent ? chatItems.slice(0, 1) : chatItems} page={false} />
+              <ViewMenu items={viewer.subagent ? lensRows.chat.slice(0, 1) : lensRows.chat} page={false} />
             </>
           }
           onDismiss={actions.closeViewer}
@@ -138,95 +155,99 @@ export default function PaneArea({ current }: { current: Located | null }) {
             </>
           )}
         </Notice>
-        {covered ? (
-          <SharingVeil onShow={() => setRevealed(viewerKey)} />
-        ) : (
-          <WindowsPaths.Provider value={onWindows(machines.find((m) => m.id === viewer.machine))}>
-            <Chat
-              key={`viewer|${viewer.machine}|${viewer.session}|${sub?.id ?? ""}`}
-              machineId={viewer.machine}
-              paneId=""
-              status=""
-              origin={sub ? `${sub.description} (a subagent of ${basename(viewer.dir)})` : `${basename(viewer.dir)} (an old transcript)`}
-              dir={viewer.dir}
-              session={viewer.session}
-              subagent={sub?.id}
-            />
-          </WindowsPaths.Provider>
-        )}
+        <div className={`pane-body${covered ? " is-covered" : ""}`}>
+          {covered ? (
+            <SharingVeil onShow={() => setRevealed(viewerKey)} />
+          ) : (
+            <WindowsPaths.Provider value={onWindows(machines.find((m) => m.id === viewer.machine))}>
+              <Chat
+                key={`viewer|${viewer.machine}|${viewer.session}|${sub?.id ?? ""}`}
+                machineId={viewer.machine}
+                paneId=""
+                status=""
+                origin={sub ? `${sub.description} (a subagent of ${basename(viewer.dir)})` : `${basename(viewer.dir)} (an old transcript)`}
+                dir={viewer.dir}
+                session={viewer.session}
+                subagent={sub?.id}
+                promptsIn={promptsSlot}
+              />
+            </WindowsPaths.Provider>
+          )}
+          {!covered && <FilesRail key={viewerKey} place="transcript" chatShown narrow={narrow} covered={covered} onPromptsSlot={setPromptsSlot} />}
+        </div>
       </main>
     );
   }
-  if (!current) {
-    return (
-      <main className="pane-area">
-        {server && machines.length === 0 ? (
-          <Empty icon="server" title={tr("No machine yet.")} hint={tr(NO_MACHINES)} />
-        ) : (
-          <Empty
-            icon="terminal"
-            title={tr("No pane selected.")}
-            hint={tr("Pick an agent in the sidebar to see its chat, its terminal and its changes.")}
-            action={
-              !viewOnly &&
-              machines.length > 0 && (
-                <button type="button" className="btn" onClick={() => actions.openDialog({ kind: "workspace", machineId: startOn(machines) })}>
-                  <Icon name="plus" size={14} /> {tr("Start an agent")}
-                </button>
-              )
-            }
-          />
-        )}
-      </main>
-    );
-  }
+  if (!current) return <NoPane />;
   const { machine, session, tab, pane } = current;
   const folder = folderOf(current);
+  // an agent an idle sleep put to sleep: the person opening its pane gets the waking panel over a read-only
+  // terminal, then the shell and a notice with Wake; a viewer has the terminal read-only as ever
+  const asleep = !viewOnly ? pane.asleep : undefined;
+  const asleepKey = asleep ? agentWakeKey(machine.id, pane.id, asleep) : "";
+  const waking = !!asleep && !shellOpened(asleepKey);
+  // the lenses' panels answer the header's tabs of an agent's pane; a shell's switch is vacant, so its one panel has no role
+  const agentPanel: "tabpanel" | undefined = pane.agent ? "tabpanel" : undefined;
   return (
     <main className="pane-area">
-      <TabStrip
-        session={session}
-        tab={tab}
-        pane={pane}
-        readOnly={viewOnly}
-        masked={share.sessionHidden(machine.id, session)}
-        tools={
-          <>
-            {lens === "terminal" && !viewOnly && <FindTool what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />}
-            {lens === "terminal" && !viewOnly && <TerminalTools />}
-            {lens === "chat" && <ChatTools />}
-            {!viewOnly && (session.worktree || session.branch) && session.folder && <RunButton key={machine.id + "|" + session.folder} machineId={machine.id} workspace={session.id} pane={pane.id} root={session.folder} masked={share.sessionHidden(machine.id, session)} />}
-            <ViewMenu items={lens === "terminal" && !viewOnly ? terminalItems : lens === "chat" ? chatItems : []} shell={!pane.agent} />
-          </>
-        }
-        onSelect={(paneId) => actions.selectPane(machine.id, paneId)}
-        onNewTab={() => actions.openDialog({ kind: "tab", machineId: machine.id, session })}
-        onNewTerminal={() => void act(createTab({ machine: machine.id, workspace: session.id, name: "", agent: "" }).then((made) => actions.selectPane(machine.id, made.pane)))}
-        onRename={(t, label) => void act(renameTab(machine.id, t.id, label))}
-        onCloseTab={(t) => {
-          // a made worktree's last tab takes its workspace with it: the remove dialog says what of the worktree goes too
-          if (session.tabs.length === 1 && madeWorktree(session.worktree) && machine.state === "connected") return actions.openDialog({ kind: "remove-worktree", machineId: machine.id, session });
-          const msg = closeTabAsk(session.tabs, t, share.sessionHidden(machine.id, session), share.redact(session.name));
-          const agents = t.panes.filter((p) => p.agent).map((p) => p.id);
-          actions.ask(msg, tr("Close tab"), () => void act(closeTab(machine.id, t.id)).then(() => offerReopen(machine.id, agents)));
-        }}
-      />
+      {!compact && (
+        <TabStrip
+          session={session}
+          tab={tab}
+          pane={pane}
+          readOnly={viewOnly}
+          masked={share.sessionHidden(machine.id, session)}
+          tools={
+            <>
+              {full && <FullTools current={current} />}
+              {lens === "terminal" && !viewOnly && <FindTool what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />}
+              {lens === "terminal" && !viewOnly && <TerminalTools />}
+              {lens === "chat" && <ChatTools />}
+              {!viewOnly && (session.worktree || session.branch) && session.folder && <RunButton key={machine.id + "|" + session.folder} machineId={machine.id} workspace={session.id} pane={pane.id} root={session.folder} masked={share.sessionHidden(machine.id, session)} />}
+              {/* above 920 px (and never on the compact layout, where the tab strip is not drawn) the switch and Files stand in the strip */}
+              {!narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
+              {!narrow && <FilesToggle vacant={!pane.agent} />}
+              <ViewMenu items={lens === "terminal" && !viewOnly ? lensRows.terminal : lens === "chat" ? lensRows.chat : []} shell={!pane.agent} />
+            </>
+          }
+          onSelect={(paneId) => actions.selectPane(machine.id, paneId)}
+          onNewTab={() => newAgentTab(machine.id, session)}
+          onNewTerminal={() => newTerminal(machine.id, session)}
+          onRename={(t, label) => void act(renameTab(machine.id, t.id, label))}
+          onCloseTab={(t) => closeTabFlow(machine, session, t, share.sessionHidden(machine.id, session), share.redact(session.name))}
+        />
+      )}
+      {compact && full && (
+        <div className="full-row">
+          <FullTools current={current} />
+        </div>
+      )}
+      {compact && find && (lens === "chat" || (lens === "terminal" && !viewOnly)) && (
+        <div className="find-row">
+          {lens === "chat" ? (
+            <FindTool toggle={false} />
+          ) : (
+            <FindTool toggle={false} what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />
+          )}
+        </div>
+      )}
       <WindowsPaths.Provider value={onWindows(machine)}>
       <FollowPRLinks machineId={machine.id} dir={folder} paneId={pane.id} off={viewOnly}>
       <div className={`pane-body${split ? " is-split" : ""}${covered ? " is-covered" : ""}`} ref={body}>
         {covered && <SharingVeil onShow={() => setRevealed(paneKey)} />}
+        {waking && asleep && <WakePanel machineId={machine.id} paneId={pane.id} asleep={asleep} />}
         {seen("changes") && (
-          <div className="lens-pane" hidden={!shown("changes")}>
+          <div className="lens-pane" id={lensPanelId("changes")} hidden={!shown("changes")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("changes") : undefined}>
             <Review key={`${machine.id}|${session.id}|${folder}`} machineId={machine.id} paneId={pane.id} dir={folder} agent={pane.agent} onSeen={refresh} active={shown("changes")} editor={!onWindows(machine)} />
           </div>
         )}
         {seen("git") && (
-          <div className="lens-pane" hidden={!shown("git")}>
+          <div className="lens-pane" id={lensPanelId("git")} hidden={!shown("git")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("git") : undefined}>
             <GitLens key={`${machine.id}|${session.id}|${folder}`} machineId={machine.id} dir={folder} active={shown("git")} viewOnly={viewOnly} onChanges={() => actions.setLens("changes")} />
           </div>
         )}
         {seen("chat") && (
-          <div className={`lens-pane${split ? " split-chat" : ""}`} hidden={!shown("chat")} onFocusCapture={() => focusSide("chat")} onPointerDownCapture={() => focusSide("chat")}>
+          <div className={`lens-pane${split ? " split-chat" : ""}`} id={lensPanelId("chat")} hidden={!shown("chat")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("chat") : undefined} onFocusCapture={() => focusSide("chat")} onPointerDownCapture={() => focusSide("chat")}>
             <Chat
               key={`${machine.id}|${pane.id}`}
               machineId={machine.id}
@@ -240,29 +261,36 @@ export default function PaneArea({ current }: { current: Located | null }) {
               active={shown("chat")}
               focused={lens === "chat"}
               viewOnly={viewOnly}
-              notice={<LimitNotice machineId={machine.id} paneId={pane.id} agent={pane.agent} limit={pane.limit} windows={accountWindows(machines, Date.now())} viewOnly={viewOnly} />}
+              promptsIn={promptsSlot}
+              notice={<LimitNotice machineId={machine.id} paneId={pane.id} agent={pane.agent} limit={pane.limit} windows={machineWindows(machine, Date.now())} viewOnly={viewOnly} />}
             />
           </div>
         )}
         {split && <Resizer spec={PANELS.split} edge="right" label={tr("Chat width in the split")} />}
         {seen("terminal") && (
-          <div className={`lens-pane${split ? " split-terminal" : ""}`} hidden={!shown("terminal")} onFocusCapture={() => focusSide("terminal")} onPointerDownCapture={() => focusSide("terminal")}>
-            <TerminalLens key={`${machine.id}|${pane.id}`} machineId={machine.id} paneId={pane.id} cols={pane.cols} rows={pane.rows} agent={pane.agent !== ""} active={shown("terminal")} focused={lens === "terminal"} readOnly={viewOnly} />
+          <div className={`lens-pane${split ? " split-terminal" : ""}`} id={lensPanelId("terminal")} hidden={!shown("terminal")} role={agentPanel} aria-labelledby={agentPanel ? lensTabId("terminal") : undefined} onFocusCapture={() => focusSide("terminal")} onPointerDownCapture={() => focusSide("terminal")}>
+            <TerminalLens key={`${machine.id}|${pane.id}`} machineId={machine.id} paneId={pane.id} cols={pane.cols} rows={pane.rows} agent={pane.agent !== ""} active={shown("terminal")} focused={lens === "terminal"} readOnly={viewOnly || waking} />
           </div>
         )}
-        {footprint && pane.agent && <Resizer spec={PANELS.rail} edge="left" label={tr("Files rail width")} />}
-        {footprint && pane.agent && (
+        {asleep && !waking && <AsleepNotice machineId={machine.id} paneId={pane.id} asleep={asleep} />}
+        {pane.agent && (
           <FilesRail
             key={`${machine.id}|${pane.id}`}
-            machineId={machine.id}
-            paneId={pane.id}
-            status={pane.status}
-            dir={folder}
-            active={!narrow}
-            viewOnly={viewOnly}
-            editor={!viewOnly && !onWindows(machine)}
-            onOpenFile={(target) => actions.openFile(machine.id, pane.id, target, folder)}
-            onOpenInCode={onWindows(machine) ? undefined : (path) => (viewOnly ? actions.openFile(machine.id, pane.id, { path }, folder) : actions.openInCode(machine.id, folder, path))} // a viewer has no Code mode: the file viewer reads it; a Windows PC has no editor
+            place="pane"
+            chatShown={shown("chat")}
+            narrow={narrow}
+            covered={covered}
+            onPromptsSlot={setPromptsSlot}
+            files={{
+              machineId: machine.id,
+              paneId: pane.id,
+              status: pane.status,
+              dir: folder,
+              viewOnly,
+              editor: !viewOnly && !onWindows(machine),
+              onOpenFile: (target) => actions.openFile(machine.id, pane.id, target, folder),
+              onOpenInCode: onWindows(machine) ? undefined : (path) => (viewOnly ? actions.openFile(machine.id, pane.id, { path }, folder) : actions.openInCode(machine.id, folder, path)), // a viewer has no Code mode: the file viewer reads it; a Windows PC has no editor
+            }}
           />
         )}
       </div>

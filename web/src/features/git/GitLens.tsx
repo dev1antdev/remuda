@@ -76,19 +76,26 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
     return { kind: "commit", hash: commit.hash, subject: commit.subject, parents: commit.parents };
   };
 
-  const openMenu = (pressed: Pressed, at: MenuPoint) => {
-    const target = targetOf(pressed);
+  const showMenu = (target: Target | null, at: MenuPoint) => {
     if (!target || holdRef.current) return; // the checkout is read again: no menu opens
     const captured = ctx;
     const items: MenuItem[] = menuFor(target, ctx).map((row) => ("sep" in row ? { sep: true } : { label: row.label, icon: row.icon, danger: row.danger, onSelect: () => act(row.action, captured) }));
     setMenu({ at, items, key: Date.now() });
   };
 
+  const openMenu = (pressed: Pressed, at: MenuPoint) => showMenu(targetOf(pressed), at);
+
   const pick = (index: number) => {
     if (!history) return;
     const commit = rowCommit(history, index);
     if (!commit) return viewOnly ? undefined : onChanges();
     setSelected((was) => (was === commit.hash ? null : commit.hash));
+  };
+
+  // a key moving the selection: the commit is picked, never toggled off
+  const selectAt = (index: number) => {
+    const commit = history && rowCommit(history, index);
+    if (commit) setSelected(commit.hash);
   };
 
   const checkout = (ref: { kind: Ref["kind"]; name: string }) => {
@@ -114,6 +121,10 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
   };
 
   const picked = selected && history ? history.commits.find((c) => c.hash === selected) : undefined;
+  // a ref in the commit's details opens the same menu as its label in the row
+  const openRefMenu = (ref: { kind: Ref["kind"]; name: string }, at: MenuPoint) => {
+    if (picked && ref.kind !== "head") showMenu({ kind: ref.kind, name: ref.name, hash: picked.hash }, at);
+  };
   const body = !dir ? (
     <GitEmpty icon="folder" title={t("No folder")} body={t("This pane has no folder, so there is no history to show.")} />
   ) : error && !history ? (
@@ -137,6 +148,7 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
       menus={!viewOnly}
       more={more}
       onPick={pick}
+      onSelect={selectAt}
       onMenu={openMenu}
       onCheckout={checkout}
       onMore={() => void loadMore()}
@@ -147,7 +159,7 @@ export function GitLens({ machineId, dir, active, viewOnly, onChanges }: { machi
       <GitHeader branch={state?.branch} head={state?.head} scope={scope} onScope={setScope} count={history?.log.repo ? commitsWords(history.commits.length, history.log.more) : "…"} fetching={fetching || !!sync.running} sync={viewOnly || !dir ? undefined : syncRows(state?.branch ?? "", sync.running, (action, noVerify) => void sync.run(action, undefined, noVerify))} onRefresh={refresh} />
       {state?.operation && <GitStopped operation={state.operation} conflicts={state.conflicts} readOnly={viewOnly} onAbort={abort} onChanges={onChanges} />}
       {body}
-      {picked && <CommitDetails key={picked.hash} machineId={machineId} dir={dir} commit={picked} now={now} onClose={() => setSelected(null)} />}
+      {picked && <CommitDetails key={picked.hash} machineId={machineId} dir={dir} commit={picked} remotes={scope.remotes} now={now} onRef={viewOnly ? undefined : openRefMenu} onClose={() => setSelected(null)} />}
       {menu && <MenuAt key={menu.key} at={menu.at} items={menu.items} label={t("Git")} onClose={() => setMenu(null)} />}
       {sync.held && <PushHeldDialog held={{ outcome: sync.held }} name={sync.name} onClose={sync.dropHeld} onPush={() => void sync.run("push", sync.held ?? undefined)} />}
       {dialog && <OpDialog machineId={machineId} dir={dir} action={dialog.action} ctx={dialog.ctx} changes={state?.changes} onDone={(result, values) => finished(dialog.action, values, result)} onClose={() => setDialog(null)} />}
