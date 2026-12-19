@@ -158,7 +158,11 @@
   390×844 (touch), in English and Russian (`E2E_DISPLAY_PASSES` picks
   some), each in a theme other than Catppuccin's set through its pref
   before the load and checked on the root (the desks Nord, Tokyo
-  Night and remuda's Graphite; the phones Latte and Rosé Pine Dawn), each opening
+  Night and remuda's Graphite; the phones Latte and Rosé Pine Dawn); two more
+  passes name the Quiet Cockpit's reference states (`REFERENCE_PASSES`) and run
+  only when `E2E_DISPLAY_PASSES` names them, `ref-desk` (1440×900, Graphite, RU)
+  and `ref-phone` (390×844, Latte, RU), both at the default text size and the
+  comfortable density; each opening
   every screen the way a person does — Settings › Look's twenty-one theme
   cards checked to fit the dialog and to dress the page at a tap — the sidebar,
   a folded folder, the card's, the machine's and the vitals' menus, the
