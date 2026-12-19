@@ -22,18 +22,20 @@ export async function expandPrompt(text: string, machineId: string, dir: string)
   return expand(text, { dir, branch, file });
 }
 
-// QuickPromptsButton is ⚡ in the composer: the saved texts for this folder in a menu that stays inside the window, and
-// Manage… at its foot
-export function QuickPromptsButton({ dir, onPick, onManage }: { dir: string; onPick: (text: string) => void; onManage: () => void }) {
+// useQuickPromptRows is the saved prompts this folder offers as menu rows, then the list's own state heading: ⚡ and the
+// phone's ⋯ menu both draw them, and the hook is called at the top of the component that opens either
+export function useQuickPromptRows(dir: string, onPick: (text: string) => void): MenuItem[] {
   const { data: prompts, error } = useQuery(fetchQuick, []);
   const visible = (prompts ?? []).filter((q) => !q.dir || q.dir === dir);
   const state: MenuItem[] = error ? [{ heading: String(error) }] : !prompts ? [{ heading: t("Loading…") }] : visible.length === 0 ? [{ heading: t("No quick prompts yet.") }] : [];
-  const items = (): MenuItem[] => [
-    ...visible.map((q): MenuItem => ({ label: q.label, icon: "zap", hint: q.dir ? t("this folder") : undefined, onSelect: () => onPick(q.text) })),
-    ...state,
-    { sep: true },
-    { label: t("Manage…"), icon: "sliders", onSelect: onManage },
-  ];
+  return [...visible.map((q): MenuItem => ({ label: q.label, icon: "zap", hint: q.dir ? t("this folder") : undefined, onSelect: () => onPick(q.text) })), ...state];
+}
+
+// QuickPromptsButton is ⚡ in the composer: the saved texts for this folder in a menu that stays inside the window, and
+// Manage… at its foot
+export function QuickPromptsButton({ dir, onPick, onManage }: { dir: string; onPick: (text: string) => void; onManage: () => void }) {
+  const rows = useQuickPromptRows(dir, onPick);
+  const items = (): MenuItem[] => [...rows, { sep: true }, { label: t("Manage…"), icon: "sliders", onSelect: onManage }];
   return (
     <Menu
       label={t("Quick prompts")}

@@ -4407,7 +4407,8 @@ async function phoneWidthScreens() {
         check(!!title?.shown, "the header does not show the pane's words");
         check(!!title && title.text.includes(label.slice(0, 12)), `the header does not name the selected tab: ${title?.text}`);
         check(!!title && title.width >= Math.min(64, title.scroll), `the header's agent words only got ${Math.round(title?.width ?? 0)} px of ${Math.round(Math.min(64, title?.scroll ?? 0))}`);
-        // the composer: 44×44 controls, Stop and Send apart on one line, the mode's whole words on a row of their own
+        // the composer: 44×44 controls, Stop and Send apart on one line, the mode's whole words sharing that row when
+        // they fit beside the actions, else standing on a row of their own above (REM-68)
         for (const p of await probeTargets(".composer-send, .composer-stop, .composer-tools .composer-attach, .composer-tools .mode-chip", 44, 44)) failed(p);
         const geo = await evaluate(`(() => {
           const box = (s) => document.querySelector(s)?.getBoundingClientRect();
@@ -4421,13 +4422,15 @@ async function phoneWidthScreens() {
         const chip = await evaluate(`(() => {
           const words = document.querySelector(".composer-mode .mode-chip-words");
           const row = document.querySelector(".composer-mode")?.getBoundingClientRect();
+          const chip = document.querySelector(".composer-mode .mode-chip:not(.composer-mode-sizer)")?.getBoundingClientRect();
           const tool = document.querySelector(".composer-tools .composer-attach")?.getBoundingClientRect();
-          if (!words || !row || !tool) return null;
-          return { text: words.textContent, scroll: words.scrollWidth, client: words.clientWidth, above: row.bottom <= tool.top + 1 };
+          const send = document.querySelector(".composer-send")?.getBoundingClientRect();
+          if (!words || !row || !chip || !tool || !send) return null;
+          return { text: words.textContent, scroll: words.scrollWidth, client: words.clientWidth, above: row.bottom <= tool.top + 1, shares: Math.abs(chip.top + chip.height / 2 - (send.top + send.height / 2)) <= 1 && chip.right <= tool.left + 1 };
         })()`);
         check(!!chip && chip.text === wantWords, `the mode chip reads «${chip?.text}», not «${wantWords}»`);
         check(!!chip && chip.scroll <= chip.client + 1, `the mode chip cuts its words: ${chip?.scroll} px in ${chip?.client}`);
-        check(!!chip && chip.above, "the mode chip does not stand on a row of its own");
+        check(!!chip && (chip.above || chip.shares), "the mode chip neither shares the tools row nor stands on a row of its own");
         // the header's controls reach 44 px square, the picker and the lens buttons 44 px tall; other header and
         // composer controls take a 24 px minimum
         for (const p of await probeTargets(".topbar .burger, .topbar .bell, .tools-btn", 44, 44)) failed(p);
@@ -5019,7 +5022,584 @@ async function phoneHeaderScreens() {
   await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal`, () => present(".pane-area .pane-body"));
 }
 
-// ---- REM-52: terminal readability — keep at the person's text size on a wide grid, the whole-lines fit, the View rows'
+// ---- REM-68 (QC-04): the phone chat's own states in isolation — the denied count one line and its details across the
+// notice's width, the permission mode sharing the tools row when its reserved room fits, the ⋯ menu's rows and focus
+// return, the newest turn kept in the log while the details open or the composer grows, the dismissed notice, the
+// idle composer keeping Stop's room, and the keyboard's and landscape's short heights ----
+
+// CHAT_LAYOUT is the phone chat's layout probe over the shown lens: no word of two or more letters or digits split
+// across lines in the denied notice's count, the progress line and the composer (outside the call list and the field);
+// the call list never running sideways; no two visible controls of the notice and composer overlapping, nor the log,
+// notice, progress, composer box and rail lying over one another; the field, Send and the shown Stop inside the screen
+// and hit at their centres (an idle phone keeps Stop's room unseen); and while `follow`, the newest turn's bottom in
+// the log
+const CHAT_LAYOUT = (follow, working) => `(() => {
+  const problems = [];
+  const pane = document.querySelector(".lens-pane:not([hidden])");
+  if (!pane) return ["the chat lens is not shown"];
+  const shown = (el) => {
+    if (!el || !el.isConnected) return false;
+    const s = getComputedStyle(el);
+    if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
+    if (el.closest("[hidden], [inert]")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0.1 && r.height > 0.1;
+  };
+  const name = (el) => {
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+    const label = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 30);
+    return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (label ? " «" + label + "»" : "");
+  };
+  const over = (a, b) => [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
+  for (const host of [pane.querySelector(".chat-denied"), pane.querySelector(".chat-progress"), pane.querySelector(".composer")]) {
+    if (!host || !shown(host)) continue;
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest(".chat-denied-list, textarea, [aria-hidden='true'], svg")) continue;
+      if (!shown(parent)) continue;
+      for (const m of node.textContent.matchAll(/[\\p{L}\\p{N}]{2,}/gu)) {
+        const range = document.createRange();
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        const tops = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => r.top);
+        if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 2) problems.push(name(parent) + " splits «" + m[0] + "» across " + new Set(tops.map((t) => Math.round(t))).size + " lines");
+      }
+    }
+  }
+  for (const list of pane.querySelectorAll(".chat-denied-list")) if (shown(list) && list.scrollWidth > list.clientWidth + 1) problems.push("the denied calls run sideways: " + list.scrollWidth + " px in " + list.clientWidth);
+  const boxes = [...pane.querySelectorAll(".chat-denied button, .composer button, .composer textarea, .composer [role=button]")].filter((el) => shown(el) && el.getAttribute("aria-hidden") !== "true").map((el) => [el, el.getBoundingClientRect()]);
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const [w, h] = over(boxes[i][1], boxes[j][1]);
+      if (w > 1 && h > 1) problems.push(name(boxes[i][0]) + " overlaps " + name(boxes[j][0]) + " by " + Math.round(w) + "×" + Math.round(h));
+    }
+  const blocks = [[".chat-log", pane.querySelector(".chat-log")], [".chat-denied", pane.querySelector(".chat-denied")], [".chat-progress", pane.querySelector(".chat-progress")], [".composer-box", pane.querySelector(".composer-box")], [".rail", document.querySelector(".rail")]].filter(([, el]) => shown(el)).map(([sel, el]) => [sel, el.getBoundingClientRect()]);
+  for (let i = 0; i < blocks.length; i++)
+    for (let j = i + 1; j < blocks.length; j++) {
+      const [w, h] = over(blocks[i][1], blocks[j][1]);
+      if (w > 1 && h > 1) problems.push(blocks[i][0] + " lies over " + blocks[j][0] + " by " + Math.round(w) + "×" + Math.round(h));
+    }
+  const inside = (el, what) => {
+    const r = el.getBoundingClientRect();
+    if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) problems.push(what + " is outside the screen: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + innerWidth + "×" + innerHeight);
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!hit || !(hit === el || el.contains(hit))) problems.push(what + " is covered at its centre");
+  };
+  const field = pane.querySelector(".composer textarea");
+  if (!field) problems.push("the composer has no field");
+  else inside(field, "the composer field");
+  const send = pane.querySelector(".composer-send");
+  if (!send) problems.push("the composer has no Send");
+  else inside(send, "Send");
+  const stop = pane.querySelector(".composer-stop:not(.is-vacant)");
+  const vacant = pane.querySelector(".composer-stop.is-vacant");
+  if (${working}) {
+    if (!stop || !shown(stop)) problems.push("the composer shows no Stop while the agent works");
+    else inside(stop, "Stop");
+    if (vacant) problems.push("a working composer keeps the vacant Stop");
+  } else {
+    if (stop && shown(stop)) problems.push("Stop is shown while the agent does not work");
+    if (!vacant || shown(vacant)) problems.push("the idle composer does not keep Stop's room unseen");
+  }
+  if (${follow}) {
+    const log = pane.querySelector(".chat-log");
+    const turns = log ? [...log.querySelectorAll(":scope > .turn")] : [];
+    const last = turns[turns.length - 1];
+    if (!log || !last) problems.push("the chat log shows no turn");
+    else {
+      const l = log.getBoundingClientRect(), t = last.getBoundingClientRect();
+      if (t.bottom > l.bottom + 1 || t.bottom < l.top) problems.push("the newest turn is not inside the log: bottom " + Math.round(t.bottom) + " against " + Math.round(l.top) + ".." + Math.round(l.bottom));
+    }
+  }
+  return problems;
+})()`;
+
+// ROW_RULE is the phone composer's row decision: the mode chip shares the tools row exactly when its reserved room
+// (the longest mode's words) plus the actions' own width fits the row, else it stands above them; its words are never
+// cut and stay on one line while it shares the row (REM-68)
+const ROW_RULE = `(() => {
+  const problems = [];
+  const pane = document.querySelector(".lens-pane:not([hidden])");
+  const tools = pane?.querySelector(".composer-tools");
+  const mode = tools?.querySelector(".composer-mode");
+  if (!tools || !mode) return problems;
+  const s = getComputedStyle(tools), m = getComputedStyle(mode);
+  if (m.display === "contents") return problems;
+  const row = tools.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  const gap = parseFloat(s.columnGap || "0") || 0;
+  const mr = mode.getBoundingClientRect();
+  const modeW = mr.width + (parseFloat(m.marginLeft) || 0) + (parseFloat(m.marginRight) || 0);
+  const actions = tools.querySelector(".composer-actions");
+  if (!actions) return ["the composer has no actions block"];
+  const a = getComputedStyle(actions);
+  const kids = [...actions.children].filter((c) => getComputedStyle(c).display !== "none");
+  let actionsW = (parseFloat(a.columnGap || "0") || 0) * Math.max(0, kids.length - 1);
+  for (const c of kids) {
+    const cs = getComputedStyle(c);
+    if (c.classList.contains("composer-gap")) actionsW += parseFloat(cs.minWidth || "0") || 0;
+    else actionsW += c.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+  }
+  const fits = modeW + gap + actionsW <= row;
+  const chip = mode.querySelector(".mode-chip:not(.composer-mode-sizer)");
+  const send = pane.querySelector(".composer-send");
+  if (!chip || !send) return problems;
+  const cr = chip.getBoundingClientRect(), sr = send.getBoundingClientRect();
+  const shares = Math.abs(cr.top + cr.height / 2 - (sr.top + sr.height / 2)) <= 1 && cr.right <= actions.getBoundingClientRect().left + 1;
+  // within 2 px the row is too close to call across fonts and platforms; beyond it the drawn row must agree with the sum
+  if (Math.abs(modeW + gap + actionsW - row) > 2 && shares !== fits)
+    problems.push("the mode chip " + (shares ? "shares" : "does not share") + " the tools row, while " + Math.round(modeW) + " + " + Math.round(actionsW) + " px " + (fits ? "fits" : "does not fit") + " the " + Math.round(row) + " px row at " + innerWidth + " px");
+  const words = chip.querySelector(".mode-chip-words");
+  if (words) {
+    const rects = [];
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    for (const r of range.getClientRects()) if (r.width > 0.5 && r.height > 0.5) rects.push(r);
+    if (!rects.length) problems.push("the mode chip shows no words");
+    if (rects.some((r) => r.left < cr.left - 1 || r.right > cr.right + 1 || r.top < cr.top - 1 || r.bottom > cr.bottom + 1)) problems.push("the mode chip cuts its words at " + innerWidth + " px");
+    const tops = rects.map((r) => r.top);
+    if (shares && tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 2) problems.push("the mode chip wraps its words while sharing the tools row at " + innerWidth + " px");
+  }
+  return problems;
+})()`;
+
+// phoneChatScreens is REM-68's isolated display case: it normalises its own state (details collapsed, no dismissal, an
+// empty draft) instead of trusting the screens before it
+async function phoneChatScreens() {
+  promptsChat = true;
+  dressDenied = true;
+  fakeMode = pass.lang === "ru" ? "acceptEdits" : "bypass";
+  const workingPane = DRESS[paneA1];
+  const wantWords = pass.lang === "ru" ? "принимать правки" : "bypass permissions";
+  const quietWords = pass.lang === "ru" ? "ручной режим" : "manual mode";
+  const words =
+    pass.lang === "ru"
+      ? { queue: "В очередь", prompts: "Быстрые промпты", manage: "Настроить быстрые промпты…" }
+      : { queue: "Add to the queue", prompts: "Quick prompts", manage: "Manage quick prompts…" };
+  const pane = ".lens-pane:not([hidden])";
+  const chatUrl = `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`;
+  const expanded = () => evaluate(`document.querySelector(${JSON.stringify(pane + " .chat-denied .chat-denied-toggle")})?.getAttribute("aria-expanded") === "true"`);
+  const setDraft = (text) =>
+    evaluate(`(() => { const field = document.querySelector(${JSON.stringify(pane + " .composer textarea")}); if (!field) return false; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, ${JSON.stringify(text)}); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const draftText = () => evaluate(`document.querySelector(${JSON.stringify(pane + " .composer textarea")})?.value ?? null`);
+  const toEnd = () => evaluate(`(() => { const log = document.querySelector(${JSON.stringify(pane + " .chat-log")}); if (log) log.scrollTop = log.scrollHeight; })()`);
+  const toggleDenied = async (want) => {
+    await tap(`${pane} .chat-denied .chat-denied-toggle`);
+    if (!(await until(async () => (await expanded()) === want, 4))) throw new Error(`the denied notice did not ${want ? "open" : "close"}`);
+  };
+  const problemsOf = async (probe) => (await until(async () => { const p = await evaluate(probe); return p.length ? null : p; }, 2)) ?? (await evaluate(probe));
+  const chatLayout = async (follow, working) => {
+    for (const p of await problemsOf(CHAT_LAYOUT(follow, working))) failed(p);
+  };
+  const rowRule = async () => {
+    for (const p of await problemsOf(ROW_RULE)) failed(p);
+  };
+  const restoreDenied = () => evaluate(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("remuda.denied.seen:")) { localStorage.removeItem(k); dispatchEvent(new StorageEvent("storage", { key: k })); } })()`);
+  // stateOf reads the composer's tool rows, the Send box and the mode's words as they stand
+  const stateOf = () =>
+    evaluate(`(() => {
+      const pane = document.querySelector(${JSON.stringify(pane)});
+      const send = pane?.querySelector(".composer-send")?.getBoundingClientRect();
+      if (!send) return null;
+      const tops = [...pane.querySelectorAll(".composer-tools button, .composer-tools .mode-chip:not(.composer-mode-sizer)")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; }).map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }).sort((a, b) => a - b);
+      let rows = 0, last = -Infinity;
+      for (const t of tops) if (t - last > 8) { rows++; last = t; }
+      return { send: [send.left, send.top, send.width, send.height], rows, words: pane.querySelector(".composer-mode .mode-chip:not(.composer-mode-sizer) .mode-chip-words")?.textContent ?? "" };
+    })()`);
+  const moved = (a, b) => !a || !b || a.rows !== b.rows || a.send.some((v, i) => Math.abs(v - b.send[i]) > 1);
+
+  await closeAll();
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await restoreDenied();
+  await palette("lens:chat");
+  const ready = await until(
+    () =>
+      evaluate(`(() => {
+        const pane = document.querySelector(${JSON.stringify(pane)});
+        return !!pane?.querySelector(".chat-denied .chat-denied-toggle .chat-denied-head")
+          && !!pane.querySelector(".chat-progress")?.textContent.includes("Refactoring")
+          && pane.querySelector(".composer-mode .mode-chip:not(.composer-mode-sizer) .mode-chip-words")?.textContent === ${JSON.stringify(wantWords)};
+      })()`),
+    30,
+  );
+  if (!ready) {
+    failed("the denied notice, the progress line or the permission mode never came up for the phone chat");
+    return;
+  }
+  if (await expanded()) await toggleDenied(false);
+  await setDraft("");
+  await sleep(250);
+
+  // 1. working, collapsed: one-line count, 44 px controls, Stop and Send apart on one row, the row's own layout rule
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-chat-${w}`, {
+      open: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        await fitCheck(w);
+        await toEnd();
+        await sleep(300);
+        await chatLayout(true, true);
+        await rowRule();
+        for (const p of await probeTargets(".composer-send, .composer-stop, .composer-tools .composer-attach, .composer-tools .mode-chip", 44, 44)) failed(p);
+        const geo = await evaluate(`(() => {
+          const pane = document.querySelector(${JSON.stringify(pane)});
+          const box = (s) => pane?.querySelector(s)?.getBoundingClientRect();
+          const send = box(".composer-send"), stop = box(".composer-stop");
+          if (!send || !stop) return null;
+          return { gap: send.left - stop.right, send: send.top + send.height / 2, stop: stop.top + stop.height / 2 };
+        })()`);
+        check(!!geo, "Stop and Send are not both in the composer");
+        check(!!geo && geo.gap >= 8, `Stop and Send are ${geo ? Math.round(geo.gap * 10) / 10 : "?"} px apart, not 8`);
+        check(!!geo && Math.abs(geo.stop - geo.send) <= 1, "Stop and Send are not on one line");
+        const head = await evaluate(`(() => {
+          const toggle = document.querySelector(${JSON.stringify(pane + " .chat-denied .chat-denied-toggle")});
+          const head = toggle?.querySelector(".chat-denied-head");
+          if (!toggle || !head) return null;
+          const range = document.createRange();
+          range.selectNodeContents(head);
+          const tops = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => r.top);
+          return { text: head.textContent, lines: new Set(tops.map((t) => Math.round(t))).size, spread: tops.length ? Math.max(...tops) - Math.min(...tops) : 0 };
+        })()`);
+        check(!!head && /\b2\b/.test(head.text), `the denied count reads ${JSON.stringify(head?.text)}`);
+        check(!!head && head.lines === 1 && head.spread <= 2, `the collapsed denied count takes ${head?.lines} lines at ${w} px`);
+        if (w === 390 && h === 844) {
+          const m = await evaluate(`(() => {
+            const pane = document.querySelector(${JSON.stringify(pane)});
+            const h = (s) => Math.round(pane.querySelector(s)?.getBoundingClientRect().height ?? 0);
+            return { log: h(".chat-log"), composer: h(".composer"), denied: h(".chat-denied") };
+          })()`);
+          const s = await stateOf();
+          say(`${pass.name} 390×844 working: log ${m.log} px, composer ${m.composer} px, denied ${m.denied} px, tool rows ${s?.rows}`);
+        }
+      },
+      expect: [`${pane} .chat-denied .chat-denied-toggle`, `${pane} .composer-more`, `${pane} .composer-send`],
+      close: async () => {},
+    });
+  }
+
+  // 2. opened from the end: the details lie across the notice's inner width, capped at 30 % of the height, and the log
+  //    keeps following so the newest turn stays inside it
+  for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+    await screen(`phone-chat-${w}-open`, {
+      open: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await sleep(300);
+        await fitCheck(w);
+        await toEnd();
+        await sleep(300);
+        await toggleDenied(true);
+        await chatLayout(true, true);
+        const details = await evaluate(`(() => {
+          const pane = document.querySelector(${JSON.stringify(pane)});
+          const more = pane.querySelector(".chat-denied-more");
+          const notice = pane.querySelector(".chat-denied");
+          const icon = notice?.querySelector(".notice-icon")?.getBoundingClientRect();
+          const dismiss = notice?.querySelector(".icon-btn")?.getBoundingClientRect();
+          if (!more || !notice || !icon || !dismiss) return null;
+          const r = more.getBoundingClientRect();
+          return {
+            left: r.left, right: r.right, iconLeft: icon.left, dismissRight: dismiss.right, height: r.height, cap: 0.3 * innerHeight + 1,
+            overflowY: getComputedStyle(more).overflowY,
+            calls: more.querySelectorAll(".chat-denied-call").length, reason: more.querySelector(".chat-denied-reason")?.textContent ?? "", terminal: more.querySelector(".linkish")?.textContent ?? "",
+          };
+        })()`);
+        check(!!details, "the denied details are not shown when opened");
+        check(!!details && details.left <= details.iconLeft + 1 && details.right >= details.dismissRight - 1, `the denied details span ${details ? Math.round(details.left) + ".." + Math.round(details.right) : "?"}, not ${details ? Math.round(details.iconLeft) + ".." + Math.round(details.dismissRight) : "?"}`);
+        check(!!details && details.height <= details.cap, `the denied details are ${Math.round(details?.height ?? 0)} px tall, above 30 % of ${h}`);
+        check(!!details && details.overflowY === "auto", "the denied details do not scroll inside themselves");
+        check(!!details && details.calls === 2 && details.reason !== "" && details.terminal !== "", "the denied details lack the reason, the two calls or the terminal link");
+      },
+      expect: [`${pane} .chat-denied-reason`, `${pane} .chat-denied .chat-denied-call`, `${pane} .chat-denied-more .linkish`],
+      close: async () => {
+        if (await expanded()) await toggleDenied(false);
+      },
+    });
+  }
+
+  // 3. a reader who scrolled away keeps their place when the details open; one at the end keeps the newest turn in view
+  await screen("phone-chat-follow", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      const top = () => evaluate(`document.querySelector(${JSON.stringify(pane + " .chat-log")})?.scrollTop ?? -1`);
+      // the log pins its end for a few frames after a resize: scroll it away until the top holds, so the reader's
+      // own place is what the follow sees (a pin still running would carry it back to the end)
+      let was = -1;
+      for (let i = 0; i < 12 && was !== 0; i++) {
+        await evaluate(`(() => { const log = document.querySelector(${JSON.stringify(pane + " .chat-log")}); if (log) log.scrollTop = 0; })()`);
+        await sleep(300);
+        was = await top();
+      }
+      check(was === 0, `the log did not scroll to its top: ${was}`);
+      await toggleDenied(true);
+      await sleep(400);
+      check((await top()) === was, `opening the details moved a reader away from the top: ${was} → ${await top()}`);
+      await toggleDenied(false);
+      await toEnd();
+      await sleep(300);
+      await toggleDenied(true);
+      await chatLayout(true, true);
+    },
+    expect: [`${pane} .chat-denied-more`, `${pane} .chat-progress`],
+    close: async () => {
+      if (await expanded()) await toggleDenied(false);
+      await toEnd();
+      await sleep(200);
+    },
+  });
+
+  // 4. a typed three-line draft survives the details, the ⋯ menu and resizes; the menu's rows and focus return; nothing
+  //    is sent or written to the server by any of it
+  await screen("phone-chat-draft", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await fitCheck(390);
+      await evaluate(`document.querySelector(${JSON.stringify(pane + " .composer textarea")})?.focus()`);
+      await sleep(150);
+      for (const [i, line] of ["draft-68 one", "two", "three"].entries()) {
+        if (i > 0) await activate(); // Enter with its carriage return: a phone's keyboard breaks the line, it sends nothing
+        await send("Input.insertText", { text: line });
+      }
+      if (!(await until(async () => (await draftText()) === "draft-68 one\ntwo\nthree", 3))) throw new Error(`typing the three-line draft produced ${JSON.stringify(await draftText())}`);
+      writeWatch.armed = true;
+      writeWatch.count = 0;
+      await toggleDenied(true);
+      await toggleDenied(false);
+      await tap(`${pane} .composer-more`);
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the composer's ⋯ opened no menu");
+      const menu = await evaluate(`(() => ({
+        items: [...document.querySelectorAll(".menu .menu-item")].map((e) => ({ text: e.textContent, disabled: e.hasAttribute("data-disabled") || e.getAttribute("aria-disabled") === "true" })),
+        headings: [...document.querySelectorAll(".menu .menu-heading")].map((e) => e.textContent),
+      }))()`);
+      const queueRow = menu.items.find((i) => i.text.includes(words.queue));
+      check(!!queueRow && !queueRow.disabled, `the ⋯ menu has no enabled «${words.queue}» row: ${JSON.stringify(menu.items)}`);
+      check(menu.headings.includes(words.prompts), `the ⋯ menu lacks the «${words.prompts}» heading: ${JSON.stringify(menu.headings)}`);
+      check(menu.items.some((i) => i.text.includes(words.manage)), `the ⋯ menu lacks «${words.manage}»`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 4))) throw new Error("Escape did not close the ⋯ menu");
+      if (!(await until(() => evaluate(`document.activeElement?.classList.contains("composer-more") === true`), 3))) failed("closing the ⋯ menu did not return the focus to its button");
+      await send("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await fitCheck(844);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await fitCheck(390);
+      await evaluate(`document.querySelector(${JSON.stringify(pane + " .composer textarea")})?.focus()`);
+      await sleep(100);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 508, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      await fitCheck(390);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await evaluate(`document.activeElement?.blur()`);
+      await sleep(200);
+      writeWatch.armed = false;
+      check(writeWatch.count === 0, `opening the details and the menu, rotating and resizing the phone sent ${writeWatch.count} write(s) to the server`);
+      check((await draftText()) === "draft-68 one\ntwo\nthree", `the draft came out of the toggle, the menu and the resizes as ${JSON.stringify(await draftText())}`);
+      await toEnd();
+      await sleep(250);
+      await chatLayout(true, true);
+      await rowRule();
+    },
+    expect: [`${pane} .composer-more`],
+    close: async () => {},
+  });
+
+  // 5. a long draft stays bounded with its own scroll, and an empty draft disables "Add to the queue" in the menu
+  const twelve = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
+  await screen("phone-chat-long-draft", {
+    open: async () => {
+      await setDraft(twelve);
+      await sleep(400);
+      const box = await evaluate(`(() => {
+        const field = document.querySelector(${JSON.stringify(pane + " .composer textarea")});
+        if (!field) return null;
+        const r = field.getBoundingClientRect();
+        return { height: r.height, client: field.clientHeight, scroll: field.scrollHeight, cap: 0.4 * innerHeight + 1, lines: field.value.split("\\n").length };
+      })()`);
+      check(!!box && box.lines === 12, "the long draft did not reach the field");
+      check(!!box && box.height <= box.cap, `the composer field grew to ${Math.round(box?.height ?? 0)} px, past 40 % of the height`);
+      check(!!box && box.scroll > box.client, `the long draft does not scroll inside the field: ${box?.scroll} px in ${box?.client}`);
+      await chatLayout(true, true);
+      await rowRule();
+      await setDraft("");
+      await sleep(250);
+      await tap(`${pane} .composer-more`);
+      if (!(await until(() => present(".menu .menu-item"), 4))) throw new Error("the ⋯ menu did not open with an empty draft");
+      const idleRow = await evaluate(`(() => { const row = [...document.querySelectorAll(".menu .menu-item")].find((e) => e.textContent.includes(${JSON.stringify(words.queue)})); return row ? { disabled: row.hasAttribute("data-disabled") || row.getAttribute("aria-disabled") === "true" } : null; })()`);
+      check(!!idleRow && idleRow.disabled, "«Add to the queue» is not disabled with an empty draft");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu")), 4))) throw new Error("Escape did not close the ⋯ menu");
+    },
+    expect: [`${pane} .composer textarea`],
+    close: async () => {
+      await setDraft("");
+      await sleep(150);
+      await toEnd();
+    },
+  });
+
+  // 6. an uploaded attachment chip grows the composer above the box; the log keeps the newest turn and the controls stay
+  //    apart; removing the chip strips its mention
+  await screen("phone-chat-attachment", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await toEnd();
+      await sleep(250);
+      const note = `${tmp}/display/rem68-note.txt`;
+      writeFileSync(note, "REM-68 attachment\n");
+      const picker = await send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(pane + " .composer input[type=file]")})` });
+      if (!picker.result?.result?.objectId) throw new Error("the composer has no file input");
+      await send("DOM.setFileInputFiles", { files: [note], objectId: picker.result.result.objectId });
+      if (!(await until(() => evaluate(`(() => { const a = document.querySelector(${JSON.stringify(pane + " .attachment")}); return !!a && !a.classList.contains("pending") && !a.classList.contains("failed"); })()`), 10))) throw new Error("the attachment did not finish uploading");
+      await sleep(400);
+      await chatLayout(true, true);
+      await rowRule();
+      await tap(`${pane} .attachment-x`);
+      if (!(await until(async () => !(await present(`${pane} .attachment`)), 5))) throw new Error("the attachment chip did not go away");
+      await setDraft("");
+      await sleep(250);
+      await chatLayout(true, true);
+    },
+    expect: [`${pane} .composer-more`],
+    close: async () => {},
+  });
+
+  // 7. the idle agent's composer keeps Stop's room unseen, so Send and the rows stay where they were through working →
+  //    done and through a shorter permission mode's words; the original state comes back for the screens after
+  await screen("phone-chat-idle", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await toEnd();
+      await sleep(300);
+      const before = await stateOf();
+      check(!!before, "the working composer was not found");
+      DRESS[paneA1] = { ...workingPane, status: "done", radar: { state: "done", last_active: Date.now() } };
+      await send("Page.navigate", { url: chatUrl });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back after the working agent finished");
+      if (!(await until(() => evaluate(`!!document.querySelector(${JSON.stringify(pane + " .composer-stop.is-vacant")}) && !document.querySelector(${JSON.stringify(pane + " .chat-progress")})`), 20))) throw new Error("the idle composer did not drop the progress line and keep Stop's room");
+      await sleep(300);
+      await toEnd();
+      await sleep(200);
+      const idle = await stateOf();
+      check(!moved(before, idle), `finishing the turn moved the composer: ${JSON.stringify(before)} → ${JSON.stringify(idle)}`);
+      await chatLayout(true, false);
+      await rowRule();
+      fakeMode = "default";
+      await send("Page.navigate", { url: chatUrl });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back after the mode changed");
+      if (!(await until(() => evaluate(`document.querySelector(${JSON.stringify(pane + " .composer-mode .mode-chip:not(.composer-mode-sizer) .mode-chip-words")})?.textContent === ${JSON.stringify(quietWords)}`), 20))) throw new Error(`the mode chip never read «${quietWords}»`);
+      await sleep(300);
+      await toEnd();
+      await sleep(200);
+      const quiet = await stateOf();
+      check(!moved(idle, quiet), `changing the permission mode moved the composer: ${JSON.stringify(idle)} → ${JSON.stringify(quiet)}`);
+      await chatLayout(true, false);
+      await rowRule();
+      fakeMode = pass.lang === "ru" ? "acceptEdits" : "bypass";
+      DRESS[paneA1] = workingPane;
+      await send("Page.navigate", { url: chatUrl });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the chat did not come back after the idle screen");
+      if (!(await until(() => evaluate(`document.querySelector(${JSON.stringify(pane + " .composer-mode .mode-chip:not(.composer-mode-sizer) .mode-chip-words")})?.textContent === ${JSON.stringify(wantWords)} && !!document.querySelector(${JSON.stringify(pane + " .chat-progress")})`), 20))) throw new Error("the working chat with its mode did not come back");
+      await sleep(300);
+      await toEnd();
+    },
+    expect: [`${pane} .chat-denied`],
+    close: async () => {
+      DRESS[paneA1] = workingPane;
+      fakeMode = pass.lang === "ru" ? "acceptEdits" : "bypass";
+      if (!(await present(`${pane} .chat-progress`))) {
+        await send("Page.navigate", { url: chatUrl });
+        await until(() => evaluate(`!!document.querySelector(${JSON.stringify(pane + " .chat-progress")})`), 20);
+      }
+    },
+  });
+
+  // 8. dismissing the notice gives the log the room back and the newest turn stays in view; clearing the dismissal
+  //    brings it back for the screens after
+  await screen("phone-chat-dismissed", {
+    open: async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      await toEnd();
+      await sleep(250);
+      await tap(`${pane} .chat-denied .icon-btn`);
+      if (!(await until(async () => !(await present(`${pane} .chat-denied`)), 4))) throw new Error("the denied notice did not dismiss");
+      await sleep(400);
+      await chatLayout(true, true);
+    },
+    expect: [`${pane} .composer-more`],
+    close: async () => {
+      await restoreDenied();
+      if (!(await until(() => present(`${pane} .chat-denied .chat-denied-toggle`), 4))) failed("the denied notice did not come back once the dismissal was cleared");
+      await toEnd();
+      await sleep(200);
+    },
+  });
+
+  // 9. the keyboard's height simulated by a short viewport with the field focused: everything reachable, no overlap, no
+  //    split word, the log at least 24 px showing the newest turn
+  await screen("phone-chat-keyboard", {
+    open: async () => {
+      for (const [w, h] of [[390, 508], [320, 308]]) {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await evaluate(`document.querySelector(${JSON.stringify(pane + " .composer textarea")})?.focus()`);
+        await sleep(400);
+        await fitCheck(w);
+        await chatLayout(true, true);
+        const log = await evaluate(`document.querySelector(${JSON.stringify(pane + " .chat-log")})?.clientHeight ?? 0`);
+        check(log >= 24, `at ${w}×${h} with the field focused the log has ${log} px of room`);
+      }
+      await evaluate(`document.activeElement?.blur()`);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      await fitCheck(390);
+      await toEnd();
+      await sleep(250);
+    },
+    expect: [`${pane} .composer-more`],
+    close: async () => {},
+  });
+
+  // 10. landscape: 844 × 390 reads with the rail and header up; 568 × 320 is the typing state a phone on its side has
+  //     room for (the field focused, the short-screen rule yields the lens row and the rail as the keyboard comes up);
+  //     568 px is still the phone's composer, 844 px the desk's, and the same reachability, overlap and word rules hold
+  await screen("phone-chat-landscape", {
+    open: async () => {
+      for (const [w, h] of [[844, 390], [568, 320]]) {
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        if (w === 568) await evaluate(`document.querySelector(${JSON.stringify(pane + " .composer textarea")})?.focus()`);
+        await sleep(400);
+        await fitCheck(w);
+        await toEnd();
+        await sleep(300);
+        await chatLayout(true, true);
+        await rowRule();
+        check((await evaluate(`!!document.querySelector(${JSON.stringify(pane + " .composer-more")})`)) === (w <= 600), `at ${w}×${h} the composer's ⋯ menu is ${w <= 600 ? "missing" : "drawn at a desk width"}`);
+      }
+      await evaluate(`document.activeElement?.blur()`);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      await toEnd();
+    },
+    expect: [`${pane} .chat-denied`],
+    close: async () => {},
+  });
+
+  promptsChat = false;
+  dressDenied = true;
+  fakeMode = "acceptEdits";
+  DRESS[paneA1] = workingPane;
+  await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+  await sleep(400);
+  await palette("lens:terminal");
+}
+
+// ---- REM-52: terminal readability — keep it at the person's text size on a wide grid, the whole-lines fit, the View rows'
 // shared / this-view split and the grouped key bar reaching every key in narrow portrait and landscape
 
 // terminalReading drives one workspace of its own: a desk's viewer sizes its pane's grid and types the mark whose
@@ -7076,22 +7656,31 @@ async function runPass() {
       expect: [".tabstrip .lens-switch"],
     });
   await screen("chat-lens", { open: async () => palette("lens:chat"), expect: [".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .composer"], close: async () => palette("lens:terminal") });
-  // the calls the agent was denied without asking, over the composer: one warn line with the count, Show calls and
-  // dismiss; opened, the reason, the calls and the way to its terminal
+  // the calls the agent was denied without asking, over the composer: one warn line whose count is the disclosure
+  // (REM-68) and a dismissal; opened, the reason, the calls and the way to its terminal — collapsed again before the
+  // next screen, so no screen after this starts with details left open
   await screen("chat-denied", {
     open: async () => {
       await palette("lens:chat");
-      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle"), 10))) throw new Error("the denied notice is not a line with Show calls");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle .chat-denied-head"), 10))) throw new Error("the denied notice is not a line whose count is the disclosure");
       check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied")?.classList.contains("warn") === true`), "the denied notice is not in the warn tone");
-      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-more")?.hidden === true`), "the denied calls are shown before Show calls is pressed");
-      const head = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-head")?.textContent ?? ""`);
+      check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-more")?.hidden === true`), "the denied calls are shown before the count is pressed");
+      const head = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle .chat-denied-head")?.textContent ?? ""`);
       const denied = pass.lang === "ru" ? "вызова отклонены" : "calls denied";
       check(/\b2\b/.test(head) && head.includes(denied), `the denied line reads ${JSON.stringify(head)}, not 2 calls denied`);
       await tap(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle");
-      if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle")?.getAttribute("aria-expanded") === "true"`), 4))) failed("Show calls does not say it opened the denied calls");
+      if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle")?.getAttribute("aria-expanded") === "true"`), 4))) failed("the denied count does not say it opened the denied calls");
     },
     expect: [".lens-pane:not([hidden]) .chat-denied-reason", ".lens-pane:not([hidden]) .chat-denied .chat-denied-call", ".lens-pane:not([hidden]) .chat-denied-more .linkish"],
-    close: async () => palette("lens:terminal"),
+    close: async () => {
+      const open = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle")?.getAttribute("aria-expanded") === "true"`);
+      if (await open()) {
+        await tap(".lens-pane:not([hidden]) .chat-denied .chat-denied-toggle");
+        if (!(await until(async () => !(await open()), 4))) failed("the denied details did not collapse before the next screen");
+        check(await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-denied .chat-denied-more")?.hidden === true`), "the denied calls stay shown after the count collapsed them");
+      }
+      await palette("lens:terminal");
+    },
   });
   // the event timeline over the chat: the recorded events, the worth-a-look list and the jump to its turn
   await screen("chat-timeline", {
@@ -7277,6 +7866,7 @@ async function runPass() {
   if (pass.phone) {
     await phoneWidthScreens();
     await phoneHeaderScreens();
+    await phoneChatScreens();
   } else await layoutTransitions();
   if (!pass.phone)
     await screen("split-view", {

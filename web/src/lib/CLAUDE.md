@@ -36,7 +36,10 @@
   a media query as a hook, for a piece the stylesheet hides that would
   otherwise poll unseen; `COMPACT_QUERY` is the compact layout's query —
   `(max-width: 768px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)`
-  — and `media.test.ts` fails if `styles.css` loses the same `@media`),
+  — and `PHONE_QUERY` the 600 px phone rules' (`(max-width: 600px)`: the
+  chat's inset, the composer that wraps the mode chip and puts quick
+  prompts, the queue and dictation in one ⋯ menu), and `media.test.ts`
+  fails if `styles.css` loses either `@media`),
   `viewport.ts` (`keyboardHeight(visual, layoutHeight, editing)`: the
   visual viewport's height only while a field is typed in, the gap is at
   least `KEYBOARD_MIN` 120 and the page is not zoomed; `isEditable` says

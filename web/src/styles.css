@@ -4819,14 +4819,24 @@ body.is-resizing iframe {
   --chat-inset: max(18px, calc((100% - 880px) / 2));
 }
 
+/* the log's 16 px at the top and foot stand on the outer turns, not its own padding: squeezed on a short screen to
+   nothing it overlaps nothing below it, where a padding floor would hold 32 px open (REM-68) */
 .chat-log {
   flex: 1;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 16px var(--chat-inset, 18px);
+  padding: 0 var(--chat-inset, 18px);
   display: flex;
   flex-direction: column;
   gap: var(--gap-row);
+}
+
+.chat-log > .turn:first-child {
+  margin-top: var(--sp-16);
+}
+
+.chat-log > .turn:last-child {
+  margin-bottom: var(--sp-16);
 }
 
 .chat-empty {
@@ -5398,7 +5408,8 @@ div.turn-note,
   font-size: var(--fs-chat);
 }
 
-/* the permission mode's own row on a narrow screen wraps the chip; at a desk it dissolves into the tools row */
+/* at a desk the permission mode dissolves into the tools row; on a narrow screen it is one grid cell holding the chip
+   and the sizer reserving the longest mode's room */
 .composer-mode {
   display: contents;
 }
@@ -5409,6 +5420,21 @@ div.turn-note,
   gap: 2px;
   min-width: 0;
   padding: 4px 6px 6px 8px;
+}
+
+/* the tools beside the mode: attach, the ⚡ or ⋯ menu, Stop and Send. At a desk and a tablet the block dissolves so
+   its buttons sit in the tools row as they always did, shrinking by their own minimums; only the phone's row below
+   gives it a box of its own, to grow into the row or wrap under the mode (REM-68) */
+.composer-actions {
+  display: contents;
+}
+
+.composer-mode-sizer {
+  display: none;
+}
+
+.composer-stop.is-vacant {
+  visibility: hidden;
 }
 
 .composer-gap {
@@ -5451,20 +5477,43 @@ div.turn-note,
     --chat-inset: 12px;
   }
 
-  /* the mode chip takes a row of its own — reserved for every Claude Code pane — so its whole words show, and the
-     tools, Stop and Send share the row beneath */
+  /* the mode chip shares the tools row while its whole words fit beside the actions, else it wraps to a row of its own
+     above them; the sizer keeps the longest mode's room unseen, so the row breaks the same way whatever the mode. A
+     flex line wraps on the items' base sizes, before any shrinking; on its own line the actions fill the row */
   .composer-tools {
     flex-wrap: wrap;
     padding-left: 6px;
   }
 
-  .composer-mode {
+  .composer-actions {
     display: flex;
     align-items: center;
-    flex: 1 0 100%;
-    min-height: var(--ctl-sm);
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
+  /* the spacer between the tools and Stop gives its room up when the row is exactly as wide as its parts */
+  .composer-actions .composer-gap {
+    min-width: 0;
+  }
+
+  .composer-mode {
+    display: grid;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    min-height: var(--ctl-sm);
+    margin-right: var(--sp-4);
+  }
+
+  .composer-mode > * {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+
+  /* the chip keeps the tighter padding step on a phone, so at 390 px its whole words stand beside the tools */
   .composer-mode .mode-chip {
     flex: 0 1 auto;
     min-width: 0;
@@ -5472,6 +5521,7 @@ div.turn-note,
     margin-right: 0;
     height: auto;
     min-height: var(--ctl-sm);
+    padding-inline: var(--sp-4);
     white-space: normal;
     text-align: start;
   }
@@ -5480,6 +5530,12 @@ div.turn-note,
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
+  }
+
+  .composer-mode-sizer {
+    display: inline-flex;
+    visibility: hidden;
+    pointer-events: none;
   }
 }
 
@@ -7451,11 +7507,24 @@ ul.pick-list {
   gap: 4px;
 }
 
+/* the count is the disclosure: one line while collapsed, the details across the notice's width under it */
+.chat-denied {
+  flex-wrap: wrap;
+  overflow-wrap: break-word;
+}
+
+.chat-denied > .notice-text {
+  display: contents;
+}
+
 .chat-denied-toggle {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-4);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  text-align: start;
 }
 
 .chat-denied-toggle .icon {
@@ -7468,7 +7537,13 @@ ul.pick-list {
 
 .chat-denied-more {
   display: block;
+  flex: 1 0 100%;
+  order: 1;
+  /* a fifth of the screen at most: on 320 × 568 the opened details leave the newest turn in the log */
+  max-height: 20dvh;
   margin-top: var(--sp-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .chat-denied-more[hidden] {
@@ -9585,6 +9660,10 @@ button.usage-row:hover {
   .composer-tools {
     gap: 0;
     padding-inline: 6px;
+  }
+
+  .composer-actions {
+    gap: 0;
   }
 
   .composer-mode {
@@ -17898,6 +17977,30 @@ button.pr-line:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* a short touch screen — the keyboard up, or a phone on its side: the chat's bands tighten so the progress line, the
+   denied count and the composer share the pane and the log keeps its newest turn (REM-68) */
+@media (pointer: coarse) and (max-height: 500px) {
+  .chat-notice {
+    margin-bottom: var(--sp-4);
+  }
+
+  .chat-denied {
+    padding-block: var(--sp-4);
+  }
+
+  .chat-progress {
+    margin-bottom: var(--sp-4);
+  }
+
+  .composer {
+    padding-bottom: calc(var(--sp-8) + env(safe-area-inset-bottom));
+  }
+
+  .composer-tools {
+    padding-block: var(--sp-4);
+  }
 }
 
 /* the prompts list fills the inspector's Prompts tab: a desk column or the bottom sheet; the chat draws it there */

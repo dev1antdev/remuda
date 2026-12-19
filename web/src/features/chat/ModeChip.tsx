@@ -7,7 +7,7 @@ import { act } from "@/app/act";
 import { sendKeys } from "@/features/roster/api";
 import { t } from "@/lib/i18n";
 import { Icon, Tip } from "@/ui";
-import { MODE_ICON, isPermissionMode, modeTone, modeWords } from "./mode";
+import { MODE_ICON, isPermissionMode, longestModeWords, modeTone, modeWords } from "./mode";
 
 export type ScreenMode = { mode?: string; reread: () => void }; // the footer's mode as last read, and a read again
 
@@ -37,5 +37,15 @@ export function ModeChip({ machineId, paneId, screen }: { machineId: string; pan
         <Icon name={MODE_ICON[mode]} size={12} /> <span className="mode-chip-words">{words}</span>
       </button>
     </Tip>
+  );
+}
+
+// ModeSizer keeps the room of the longest mode's words beside the chip on a narrow composer, so the row breaks the same
+// way whatever the mode: hidden above 600 px, unseen at a finger
+export function ModeSizer() {
+  return (
+    <span className="btn sm mode-chip composer-mode-sizer" aria-hidden="true">
+      <Icon name="alert-triangle" size={12} /> <span className="mode-chip-words">{longestModeWords()}</span>
+    </span>
   );
 }

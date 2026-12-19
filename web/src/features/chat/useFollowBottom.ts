@@ -58,7 +58,8 @@ export function useFollowBottom(logRef: RefObject<HTMLDivElement | null>, { acti
   }, [chat, mounted, logRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a turn that grows with no new turn — a diagram drawn, a picture loaded, a font come in — pins the end again, else
-  // the reader who was at the bottom is left that much above it
+  // the reader who was at the bottom is left that much above it; so does the log itself being resized under a notice,
+  // the composer or a keyboard: a reader who follows stays at the end, a reader who scrolled away keeps their place
   const activeRef = useRef(active);
   activeRef.current = active;
   useEffect(() => {
@@ -85,6 +86,7 @@ export function useFollowBottom(logRef: RefObject<HTMLDivElement | null>, { acti
     };
     const added = new MutationObserver(watchTurns);
     watchTurns();
+    resized.observe(log); // the log's own box, not a turn: not in `watched`, never unobserved by watchTurns
     added.observe(log, { childList: true });
     return () => {
       resized.disconnect();
