@@ -224,8 +224,16 @@ that stands out.
   line (the second opinion short as the reviewer's name and its count) and the strip is capped so it scrolls inside
   itself before it takes the diff's room. The foot (`.review-draft-bar`) is a sibling under the split, never an
   overlay: the `.review-progress` count first, then the draft's bar. The selected file's head (`.review-detail-head`)
-  names its side and holds the Viewed toggle, the viewer and Code buttons; a `.review-file-collision` note per
-  collision on that file sits above its diff. A row chosen in the list wears `.on` and its head `aria-current`; a
+  names its side and holds the Viewed toggle, the viewer and Code buttons. Above its diff stands one line per
+  collision on the file (`.review-file-collision`: `.review-file-collision-row` holding `.review-file-collision-line`
+  naming the base's line or range, the base and the peer, and `.review-file-collision-why`, a `.linkish` disclosure
+  with `aria-expanded`, reading the landing order in `.review-file-collision-order` under it), and a second
+  opinion's comment is one line too:
+  the severity chip (`.review-opinion-sev`), the address when it is listed apart (`.review-note-where`), the text
+  as a `<details>` (`.review-opinion-text`), ellipsized closed and wrapped whole open, the reviewer's name read
+  only by a screen reader, then `.review-opinion-actions` — Add to my review and Dismiss — on the same row, wrapped
+  under the text when a screen is too narrow for both; a high comment starts open. A row
+  chosen in the list wears `.on` and its head `aria-current`; a
   viewed row wears `.review-viewed-mark`. A narrow lens wears `.is-narrow` on the lens, whose own width is measured
   (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and
   the counts stay in the list behind the picker) and trims the outer padding and gaps so the changed lines sit under
@@ -269,11 +277,15 @@ that stands out.
   `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent-ink` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.
 - **The Changes lens's controls** follow the families: the scope and file pickers are `.btn`; the `⋯` is an
-  `.icon-btn` with a `Tip` and an `aria-label`; the risk disclosures and How to fix are `.linkish` with
-  `aria-expanded` and `aria-controls`; the Viewed toggle is a `.btn.sm` with `aria-pressed`, `.on` while the file
+  `.icon-btn` with a `Tip` and an `aria-label`; the risk disclosures, How to fix and the collision note's Who
+  lands first are `.linkish` with `aria-expanded` and `aria-controls`; the Viewed toggle is a `.btn.sm` with
+  `aria-pressed`, `.on` while the file
   counts as viewed and aria-disabled for a file unchanged since the last look (its tip says so); a list row's head is
   a button with no chevron (choosing it selects the file; the diff is read in the detail, never unfolded in the row);
-  the verdict buttons read "Reject…" and "Approve…" as they open their dialog.
+  the verdict buttons read "Reject…" and "Approve…" as they open their dialog. The commit split (`.commit-go`,
+  `.commit-mode`) wears `.btn.primary` only while it can commit — commit mode, no reason it is off
+  (`whyNotCommit`) and not held by the secret check's findings; held, quiet or disabled it is a plain `.btn`, its
+  reason the `.commit-hint` under the box.
 - **The Jira mode's** head puts the search first (`JiraHead.tsx`): `.jira-search` shares `.issue-search`'s rule (a
   field of the design system's own with its icon, its clear button keeping its room while the search is empty), then
   the Filter button (`.jira-filter-btn`: `.on` and `aria-expanded` while its disclosure is open, the scope in words —
@@ -345,12 +357,23 @@ that stands out.
   one summary line (`.tool-fold`: chevron, count, tools, `.tool-recovered` for the failures a retry fixed, time),
   while calls still running, failures no later identical call fixed and calls with no result stay visible under it.
   Opening the line shows the run as it was, and the person's own choice wins; while the find bar is open every fold
-  is open so a search finds the rows. A message sent while the agent worked wears the person's bubble fill with its
+  is open so a search finds the rows. A failure a later identical call fixed is said once: the fold's
+  `.tool-recovered`, else `.tool-fixed` on the call's own line. A tool call's file is shown relative to the pane's
+  folder, the full path its title. A message sent while the agent worked wears the person's bubble fill with its
   caption, never a dashed outline; another agent's is violet. Calls the agent was denied without asking are one
   `warn` `Notice` line whose count is the disclosure (`.chat-denied-toggle`, `aria-expanded`; clamped to the notice's
   width in normal words at spaces only): collapsed it is one line at every width, opened the reason, the calls
   (their unbroken paths breaking anywhere) and Open in the terminal lie below across its width, at most `20dvh`
   with their own scroll, and the dismissal sits at the line's end.
+- **An answer's head** (`.turn-head`) is one row: the agent's mark (`Logo`; none in a transcript with no agent),
+  its name in `.turn-speaker` (the vendor's own name, or "Agent"), then on a finished turn what it spent in
+  `.turn-meta` (`--fg-dim`: "4 min 12 s · ↓ 9.1k · 38k tokens · $0.42", the `↓` count as the CLI counts it) and red
+  `.turn-wrong` for unresolved failures and repeats; a live turn shows no figures, the progress line having them.
+  Its `.turn-head-end` holds the pinned mark and an always-visible `⋯` (`.turn-more`, an `.icon-btn` with a `Tip`
+  and an `aria-label`, never shown on hover alone), whose `Menu` holds words: Forward to another agent…, Copy link
+  to this turn, Pin this turn as a checkbox row and Undo this turn…, only the rows the turn has — a turn with none
+  draws no `⋯`. The person's message wears the same `⋯` beside its bubble (`.turn-user-row`: Copy link and Pin
+  alone) and its pinned mark in the corner. Find skips a turn's head.
 - An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
   (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
   with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers

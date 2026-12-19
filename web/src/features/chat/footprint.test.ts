@@ -71,6 +71,17 @@ describe("toolLabel", () => {
     expect(toolLabel({ type: "tool", tool_name: "Bash", input: { command: "x".repeat(70) } }).hint).toBe("x".repeat(60) + "…");
     expect(toolLabel({ type: "tool", input: "cut" })).toEqual({ name: "tool", hint: "", file: null });
   });
+
+  it("shows a file relative to the pane's folder, keeping the full path the call opens", () => {
+    expect(toolLabel({ type: "tool", tool_name: "Read", input: { file_path: "/w/app/README.md" } }, "/w/app")).toEqual({ name: "Read", hint: "README.md", file: "/w/app/README.md" });
+    expect(toolLabel({ type: "tool", tool_name: "Edit", input: { file_path: "/w/app/src/a.go" } }, "/w/app").hint).toBe("src/a.go");
+    // outside the folder, and with no folder, the path stands whole
+    expect(toolLabel({ type: "tool", tool_name: "Read", input: { file_path: "/w/other/a.go" } }, "/w/app")).toEqual({ name: "Read", hint: "/w/other/a.go", file: "/w/other/a.go" });
+    expect(toolLabel({ type: "tool", tool_name: "Read", input: { file_path: "/w/other/a.go" } }, "")).toEqual({ name: "Read", hint: "/w/other/a.go", file: "/w/other/a.go" });
+    // a long relative path is cut from its front, as an absolute one was
+    const deep = "/w/app/" + "d".repeat(40) + "/" + "e".repeat(30) + "/a.go";
+    expect(toolLabel({ type: "tool", tool_name: "Read", input: { file_path: deep } }, "/w/app").hint).toBe("…" + ("d".repeat(40) + "/" + "e".repeat(30) + "/a.go").slice(-69));
+  });
 });
 
 describe("imagePath", () => {

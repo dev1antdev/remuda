@@ -45,9 +45,19 @@
   input) staying under it as pinned rows. Open, the run is exactly as before (`ToolFold` renders its body only while
   open); the person's own toggle wins over the automatic fold and survives polls, and `finding` opens every fold so
   the find bar, which walks the DOM, finds rows while it is open. `callStateOf(part, live, shell)` is the one state a
-  call has (the shell decides when it started one). `callStats`/`callWords`/`recoveredWords` are the answer foot's
-  words: red only for unresolved failures and true repeats (a retry of a failed call is not a repeat), fixed ones
-  named neutrally. `Chat` passes `finding`; `TurnView` computes the recovered set per turn and passes it down.
+  call has (the shell decides when it started one). `callStats`/`callWords` are the head's red words: unresolved
+  failures and true repeats only (a retry of a failed call is not a repeat); `recoveredWords` is the fold's neutral
+  line. A recovered failure outside every fold (a card with one settled call, `retryTagged`) wears `.tool-fixed` on
+  its own line, the fold's summary saying it once when there is a fold. `dir` makes `toolLabel` show a call's file
+  relative to the pane's folder (`shownPath`), the full path staying the title and the link's target. `Chat` passes
+  `finding` and `dir`; `TurnView` computes the recovered set per turn and passes it down.
+- `web/src/features/chat/TurnView.tsx` (+ `turnHead.ts`, tested) — **one turn**: an answer's `.turn-head` (agent mark
+  and name by `speakerName`, what the answer spent by `turnFigures` — none on a live turn, the progress line having
+  them — `.turn-wrong` for `callWords`, the pinned mark and the always-visible `⋯` `.icon-btn.turn-more` with a `Tip`
+  and `aria-label`), whose `Menu` rows `turnMenuItems` builds in words (forward an answer's text, copy the link, pin
+  as a checkbox row, undo an answer's kept turn); a person's message puts the same `⋯` beside its bubble
+  (`.turn-user-row`) and keeps its pin mark in the corner. The memo's compare includes `agent` and `dir`.
+  `useFind.ts`'s TreeWalker rejects text inside `.turn-head`, so a search for "Claude" never finds every speaker.
 - `web/src/features/chat/DeniedNotice.tsx` (`denied.ts`, tested) — one `warn` `Notice` line over the composer for
   the calls Claude Code was denied without asking (REM-68): the count is the disclosure (`.chat-denied-toggle`
   holding `.chat-denied-head`, `aria-expanded`/`aria-controls`) and dismiss is kept until another call is denied;
@@ -109,8 +119,8 @@
   (`ModelDialog.tsx`, dialog kind `model`: a row of the chat's View menu
   and a palette command, for a Claude Code pane) sends `/model <id>` —
   Opus, Sonnet, Haiku or a typed id — through `/api/submit`, so the
-  terminal shows the switch and the next answer's foot line names the
-  model; the pane's current model from the meter in its hint. Claude
+  terminal shows the switch and the next answer's head names the model
+  in its figures' tooltip; the pane's current model from the meter in its hint. Claude
   Code 2.1.312 also saves the pick as the default for new sessions
   (`model` in `~/.claude/settings.json`, its own doing), which the hint
   says; a probe of it must put the person's default back the same way.

@@ -327,7 +327,7 @@ const CHECKS = `(() => {
 // the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links;
 // the sidebar's Needs-you rows, pinned place and card metadata, the deliberately dimmed asleep and stale cards aside
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words, .inbox-workspace, .inbox-machine, .inbox-why, .inbox-ask, .agent-line-where, .ws-item:not(.is-asleep):not(.is-idle_stale) > .ws-main .ws-sub";
+  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .turn-speaker, .turn-meta, .tool-fixed, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words, .inbox-workspace, .inbox-machine, .inbox-why, .inbox-ask, .agent-line-where, .ws-item:not(.is-asleep):not(.is-idle_stale) > .ws-main .ws-sub";
 
 // the colours of the page as the browser composes them, shared by the two probes below: a colour is [r, g, b, a] in
 // 0–255 and 0–1; over draws a translucent colour over what is behind it, in floating point; background walks an
@@ -2738,6 +2738,373 @@ async function codeContrastSweep() {
   say(`${where} (${((Date.now() - began) / 1000).toFixed(1)} s)${mine.length ? ` — FAILED\n${mine.map((f) => `    ${f.slice(where.length + 2)}`).join("\n")}` : ""}`);
 }
 
+// FOCUS_SIZES are the three desk screens REM-70 checks the quiet Chat and Changes at
+const FOCUS_SIZES = [[1280, 720], [1440, 900], [1920, 1080]];
+const setDesktop = async (w, h) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await sleep(450);
+};
+
+// chatFocusScreens holds the chat at the three desk sizes: one head per answer on one row, no foot or action row,
+// no figures on the live turn, the retry said once, paths relative to the folder, the ⋯ menu by keyboard, visible
+// without hover, open across two polls without a remount, skipped by find, and still under reduced motion
+async function chatFocusScreens() {
+  promptsChat = true;
+  for (const [w, h] of FOCUS_SIZES) {
+    await screen(`chat-focus-${w}x${h}`, {
+      open: async () => {
+        await setDesktop(w, h);
+        if (!(await present(".lens-pane:not([hidden]) .chat-log"))) await palette("lens:chat");
+        if (!(await until(() => present('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"]'), 15))) throw new Error("the finished answer is not on screen");
+        if (!(await until(() => present('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p2a"] .tool-spin'), 10))) failed("the live turn draws no running call");
+        await fitCheck(w);
+        // the reading column: at most 880 px wide and centred in the log
+        const column = await evaluate(`(() => {
+          const log = document.querySelector(".lens-pane:not([hidden]) .chat-log");
+          const turn = log?.querySelector('.turn[data-ids~="e2e-p1a"]');
+          if (!log || !turn) return null;
+          const s = getComputedStyle(log), r = turn.getBoundingClientRect(), b = log.getBoundingClientRect();
+          const left = b.left + parseFloat(s.paddingLeft);
+          const right = b.left + log.clientWidth - parseFloat(s.paddingRight);
+          return { width: r.width, centre: (r.left + r.right) / 2, contentCentre: (left + right) / 2 };
+        })()`);
+        check(!!column && column.width <= 881, `the reading column is ${column?.width} px wide, not at most 880`);
+        check(!!column && Math.abs(column.centre - column.contentCentre) <= 2, `the reading column is off centre: ${JSON.stringify(column)}`);
+        say(`${pass.name} › chat-focus-${w}x${h}: reading column ${Math.round(column?.width ?? 0)} px`);
+        if (!(await present('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"] > .turn-head'))) {
+          failed("the finished answer draws no head (the pages before REM-70 show the foot)");
+          return;
+        }
+        // one head per answer, its parts on one row; nothing of the old foot or action row
+        const heads = await evaluate(`(() => {
+          const turns = [...document.querySelectorAll(".lens-pane:not([hidden]) .chat-log .turn-assistant")];
+          return turns.map((turn) => {
+            const found = [...turn.children].filter((kid) => kid.classList.contains("turn-head"));
+            const head = found[0];
+            if (!head) return { heads: 0 };
+            const kids = [...head.children].filter((k) => { const r = k.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+            const mids = kids.map((k) => { const r = k.getBoundingClientRect(); return r.top + r.height / 2; });
+            return { heads: found.length, kids: kids.length, spread: kids.length ? Math.max(...mids) - Math.min(...mids) : 99 };
+          });
+        })()`);
+        check(heads.length >= 2 && heads.every((x) => x.heads === 1), `an answer does not have one head: ${JSON.stringify(heads)}`);
+        check(heads.every((x) => x.kids > 0 && x.spread <= 2), `a head's parts do not stand on one row: ${JSON.stringify(heads)}`);
+        check((await count(".lens-pane:not([hidden]) .turn-spent, .lens-pane:not([hidden]) .turn-actions, .lens-pane:not([hidden]) .turn-forward, .lens-pane:not([hidden]) .turn-undo")) === 0, "an old foot or action row is still drawn");
+        // the finished answer: vendor mark and name, its figures; the live one: no figures, the progress line's ↓
+        const finished = await evaluate(`(() => {
+          const turn = document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"]');
+          const head = turn?.querySelector(":scope > .turn-head");
+          return { speaker: head?.querySelector(".turn-speaker")?.textContent ?? "", logo: !!head?.querySelector(".radar-logo"), meta: head?.querySelector(".turn-meta")?.textContent ?? "", wrong: head?.querySelector(".turn-wrong")?.textContent ?? "" };
+        })()`);
+        const figures = pass.lang === "ru" ? "4 мин 12 с · ↓ 9.1k · 38k токенов · $0.42" : "4 min 12 s · ↓ 9.1k · 38k tokens · $0.42";
+        check(finished.speaker === "Claude Code" && finished.logo, `the finished answer's head reads ${JSON.stringify(finished.speaker)} with logo ${finished.logo}`);
+        check(finished.meta === figures, `the finished answer's figures read ${JSON.stringify(finished.meta)}, not ${JSON.stringify(figures)}`);
+        check(finished.wrong === "", `a turn whose failure was fixed on retry shows red words: ${JSON.stringify(finished.wrong)}`);
+        const live = await evaluate(`(() => {
+          const turn = document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p2a"]');
+          return { meta: !!turn?.querySelector(":scope > .turn-head .turn-meta"), progress: document.querySelector(".lens-pane:not([hidden]) .chat-progress")?.textContent ?? "" };
+        })()`);
+        check(!live.meta, "the live turn's head shows figures");
+        check(live.progress.includes("↓"), `the progress line carries no ↓: ${JSON.stringify(live.progress)}`);
+        // the retry outcome is said once: the fold's summary
+        const fixed = await evaluate(`(() => {
+          const turn = document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"]');
+          const words = ${JSON.stringify(pass.lang === "ru" ? "исправлен" : "fixed on retry")};
+          const hits = [...(turn?.querySelectorAll("*") ?? [])].filter((el) => (el.textContent ?? "").includes(words) && ![...el.children].some((kid) => (kid.textContent ?? "").includes(words)));
+          const fold = turn?.querySelector(".tool-fold .tool-recovered");
+          return { count: hits.length, fold: !!fold && hits.length === 1 && hits[0] === fold, tag: turn?.querySelectorAll(".tool-fixed").length ?? -1, classes: hits.map((el) => el.className) };
+        })()`);
+        check(fixed.count === 1 && fixed.fold && fixed.tag === 0, `the retry outcome is not said once, in the fold: ${JSON.stringify(fixed)}`);
+        // tool paths relative to the pane's folder; the full path stays the title
+        const read = await evaluate(`(() => {
+          const turn = document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p2a"]');
+          const button = turn?.querySelector(".tool-call button.tool-target");
+          return button ? { text: button.textContent, title: button.getAttribute("title") ?? "" } : null;
+        })()`);
+        const full = (read?.title ?? "").split("\n")[0];
+        check(read?.text === "README.md", `the live turn's Read line reads ${JSON.stringify(read?.text)}, not README.md`);
+        check(full.startsWith("/") && full.endsWith("/README.md"), `the Read line's title does not hold the full path: ${JSON.stringify(read?.title)}`);
+        // the answer's ⋯: by the keyboard, in words, its pin a checkbox, Esc returning the focus
+        const more = await mark(`document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"] > .turn-head .turn-more')`, "turn-more");
+        await evaluate(`document.querySelector(${JSON.stringify(more)})?.focus()`);
+        check(await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(more)})`), "the answer's ⋯ cannot take the focus");
+        await activate();
+        if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("Enter on the ⋯ opened no menu");
+        const rows = await evaluate(`[...document.querySelectorAll(".menu .menu-item")].map((row) => ({ id: row.dataset.item ?? "", checked: row.getAttribute("aria-checked"), text: row.textContent ?? "" }))`);
+        const ids = rows.map((r) => r.id);
+        const pinRow = rows.find((r) => r.id === "pin");
+        check(ids.includes("forward") && ids.includes("link") && ids.includes("pin"), `the answer's ⋯ holds ${ids.join(", ")}, not forward, link and pin`);
+        check(!!pinRow && (pinRow.checked === "true" || pinRow.checked === "false"), `the pin row is not a checkbox: ${JSON.stringify(pinRow)}`);
+        check(rows.find((r) => r.id === "forward")?.text.includes(pass.lang === "ru" ? "Переслать другому агенту…" : "Forward to another agent…") === true, `the forward row is not in words: ${JSON.stringify(rows.find((r) => r.id === "forward")?.text)}`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 2))) failed("Esc did not close the answer's ⋯ menu");
+        check(await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(more)})`), "Esc did not return the focus to the answer's ⋯");
+        // the person's ⋯ holds only link and pin
+        await tap(await mark(`document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p2"] .turn-user-row .turn-more')`, "user-more"));
+        if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the person's ⋯ opened no menu");
+        const userIds = await evaluate(`[...document.querySelectorAll(".menu .menu-item")].map((row) => row.dataset.item ?? "")`);
+        check(userIds.length === 2 && userIds.includes("link") && userIds.includes("pin"), `the person's ⋯ holds ${userIds.join(", ")}, not link and pin`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 2))) failed("Esc did not close the person's ⋯ menu");
+        // no hover-only actions: every ⋯ stands and takes 24×24 without the pointer over it
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+        await sleep(120);
+        const always = await evaluate(`(() => { const all = [...document.querySelectorAll(".lens-pane:not([hidden]) .chat-log .turn-more")]; return { n: all.length, ok: all.every((b) => { const s = getComputedStyle(b); return s.opacity === "1" && s.visibility === "visible" && s.display !== "none"; }) }; })()`);
+        check(always.n > 0 && always.ok, `a ⋯ is hidden until hovered: ${JSON.stringify(always)}`);
+        for (const problem of await probeTargets(".lens-pane:not([hidden]) .chat-log .turn-more", 24, 24, true)) failed(problem);
+        // no remount across two polls while the menu is open, and the scroll stays where it was
+        await evaluate(`(() => {
+          const turn = document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"]');
+          window.__turnFocus = turn;
+          turn?.querySelector(":scope > .turn-head .turn-more")?.scrollIntoView({ block: "center" });
+        })()`);
+        await sleep(500);
+        const before = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-log").scrollTop`);
+        await tap(await mark(`document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"] > .turn-head .turn-more')`, "poll-more"));
+        if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the ⋯ menu did not open for the poll check");
+        const openedAt = await evaluate(`document.querySelector(".lens-pane:not([hidden]) .chat-log").scrollTop`);
+        check(Math.abs(openedAt - before) <= 1, `opening the ⋯ moved the log's scroll by ${openedAt - before} px`);
+        await sleep(4500);
+        const held = await evaluate(`(() => {
+          const log = document.querySelector(".lens-pane:not([hidden]) .chat-log");
+          const turn = document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"]');
+          return { same: !!turn && window.__turnFocus === turn, scroll: log?.scrollTop ?? -1, open: !!document.querySelector(".menu .menu-item") };
+        })()`);
+        check(held.same, "a poll while the menu was open remounted the turn");
+        check(held.open, "a poll while the menu was open closed it");
+        check(Math.abs(held.scroll - openedAt) <= 1, `a poll moved the log's scroll by ${held.scroll - openedAt} px`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => !(await present(".menu .menu-item")), 2))) failed("Esc did not close the menu after the polls");
+        // find never marks text inside a turn's head
+        await palette("find");
+        if (!(await until(() => present(".find-bar input"), 4))) throw new Error("the find bar did not open");
+        // the palette gives the focus back to the button that opened it; a press on the field puts it there for typing
+        if (!(await evaluate(`document.activeElement?.matches?.(".find-bar input") === true`))) await tap(".find-bar input");
+        if (!(await until(() => evaluate(`document.activeElement?.matches?.(".find-bar input") === true`), 2))) failed("the find bar's field did not take the focus");
+        await send("Input.insertText", { text: "Claude" });
+        await sleep(300);
+        const found = await evaluate(`(() => {
+          const registry = typeof CSS !== "undefined" && CSS.highlights ? CSS.highlights.get("remuda-find") : null;
+          if (!registry) return null;
+          const ranges = [...registry];
+          const inHead = ranges.filter((range) => { const node = range.startContainer; const el = node.nodeType === 1 ? node : node.parentElement; return !!el?.closest?.(".turn-head"); }).length;
+          return { ranges: ranges.length, inHead };
+        })()`);
+        check(found !== null, "no find highlight registry in this browser");
+        check(!!found && found.inHead === 0, `find marked ${found?.inHead ?? "?"} of ${found?.ranges ?? "?"} matches inside a turn's head`);
+        await key("Escape", "Escape");
+        if (!(await until(async () => !(await present(".find-bar")), 3))) failed("Esc did not close the find bar");
+        // under reduced motion the menu's opening runs no animation
+        if (w === 1440) {
+          await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+          try {
+            await tap(await mark(`document.querySelector('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-p1a"] > .turn-head .turn-more')`, "still-more"));
+            if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the ⋯ menu did not open under reduced motion");
+            await sleep(180);
+            const moving = await runningAnimations();
+            check(moving.length === 0, `opening a turn's menu under reduced motion runs ${moving.length} animations: ${moving.slice(0, 3).join("; ")}`);
+            await key("Escape", "Escape");
+            if (!(await until(async () => !(await present(".menu .menu-item")), 2))) failed("Esc did not close the menu under reduced motion");
+          } finally {
+            await send("Emulation.setEmulatedMedia", { features: [] });
+          }
+        }
+      },
+      expect: [".lens-pane:not([hidden]) .turn-head", ".lens-pane:not([hidden]) .turn-user-row .turn-more"],
+      close: async () => {
+        await send("Emulation.setEmulatedMedia", { features: [] }).catch(() => {});
+        await setDesktop(pass.width, pass.height);
+      },
+    });
+  }
+}
+
+// changesFocusScreens holds the Changes lens on src/app.go at the three desk sizes: the first rows of the hunks and
+// the settings warning in view, the one-line opinion and collision notes, the selected file kept while notes open,
+// a draft is added and the inspector opens, and the held commit button quiet
+async function changesFocusScreens() {
+  for (const [w, h] of FOCUS_SIZES) {
+    await screen(`changes-focus-${w}x${h}`, {
+      open: async () => {
+        await setDesktop(w, h);
+        if (!(await present(`${LENS} .review-detail-head`))) await palette("lens:changes");
+        if (!(await until(() => present(`${LENS} .review-detail .review-hunk`), 10))) throw new Error("the Changes lens shows no diff");
+        const shown = await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`);
+        if (!shown.includes("src/app.go")) {
+          await listShown();
+          await pick("src/app.go");
+          if (!(await until(() => evaluate(`(document.querySelector('${LENS} .review-detail-path')?.textContent ?? "").includes("src/app.go")`), 6))) throw new Error("src/app.go was not selected");
+        }
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed(`src/app.go shows ${await count(`${LENS} .review-detail .review-hunk`)} hunks, not 2`);
+        await sleep(300);
+        await fitCheck(w);
+        const stillApp = () => evaluate(`(document.querySelector('${LENS} .review-detail-path')?.textContent ?? "").includes("app.go")`);
+        const detailScroll = () => evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        const columns = () => count(`${LENS} .review-detail .review-diff.columns`);
+        // the first removed and added rows of each hunk the size asks for, and the warning, wholly in view:
+        // both hunks at 1920 and at 1440 in the reference-text passes; the larger-text pass at 1440 needs one column
+        // for both (in two it shows the first hunk's pair and the warning), and every pass at 1280 shows the first pair
+        const inMode = async (label) => {
+          const both = w >= 1920 || (w >= 1440 && (pass.lang !== "ru" || label === "one column"));
+          const hunks = both ? [0, 1] : [0];
+          for (const index of hunks) {
+            for (const kind of ["del", "add"]) {
+              const ok = await inView(`document.querySelectorAll('${LENS} .review-detail .review-hunk')[${index}]?.querySelector('.fv-line.${kind}')`, `hunk-${index}-${kind}`);
+              if (ok) continue;
+              const heights = await evaluate(`(() => {
+                const q = (s) => document.querySelector('${LENS} ' + s)?.getBoundingClientRect().height ?? -1;
+                const notes = [...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].map((n) => {
+                  const s = n.querySelector("summary");
+                  return { sev: [...n.classList].filter((c) => c.startsWith("sev-")).join(" ") || "none", h: Math.round(n.getBoundingClientRect().height * 10) / 10, open: !!n.querySelector("details")?.open, sumH: s?.clientHeight ?? -1, sumW: s?.clientWidth ?? -1, line: s ? parseFloat(getComputedStyle(s).lineHeight) : -1 };
+                });
+                const why = document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-why');
+                return { detail: document.querySelector('${LENS} .review-detail')?.clientHeight ?? -1, collision: Math.round(q('.review-detail .review-file-collision') * 10) / 10, why: why ? Math.round(why.getBoundingClientRect().height * 10) / 10 : -1, notes, hunk0: Math.round(q('.review-detail .review-hunk') * 10) / 10 };
+              })()`);
+              check(false, `the first ${kind} row of hunk ${index + 1} is not wholly in view (${label}): ${viewNote} heights ${JSON.stringify(heights)}`);
+            }
+          }
+          const strip = await inView(`document.querySelector('${LENS} .review-secret')`, "focus-secret", true);
+          check(strip, `the settings warning is not in view (${label}): ${viewNote}`);
+        };
+        const before = (await columns()) === 1 ? "two columns" : "one column";
+        await inMode(before);
+        // the other column mode, when the lens is wide enough to offer it
+        if (!(await narrowLens())) {
+          await menuChoice("columns");
+          const after = (await columns()) === 1 ? "two columns" : "one column";
+          check(after !== before, "the columns switch did not change the diff's mode");
+          await sleep(250);
+          await fitCheck(w);
+          await inMode(after);
+          await menuChoice("columns");
+          if (!(await until(async () => ((await columns()) === 1) === (before === "two columns"), 3))) failed("the columns switch did not restore the diff's mode");
+          await sleep(250);
+        }
+        // the second opinion's notes: one line closed, open on a press, the buttons on the same row, high open
+        const notes = () =>
+          evaluate(`(() => {
+            const list = [...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')];
+            return list.map((note) => {
+              const details = note.querySelector(".review-opinion-text");
+              const summary = details?.querySelector("summary");
+              const style = summary ? getComputedStyle(summary) : null;
+              const button = note.querySelector(".btn");
+              const dismiss = note.querySelector(".icon-btn");
+              const rect = summary?.getBoundingClientRect();
+              return {
+                sev: [...note.classList].filter((c) => c.startsWith("sev-")).join(" "),
+                open: !!details?.open,
+                height: summary?.clientHeight ?? -1,
+                line: style ? parseFloat(style.lineHeight) : -1,
+                scroll: summary?.scrollWidth ?? -1,
+                client: summary?.clientWidth ?? -1,
+                btnTop: button?.getBoundingClientRect().top ?? null,
+                xTop: dismiss?.getBoundingClientRect().top ?? null,
+                bottom: rect?.bottom ?? null,
+                text: summary?.textContent ?? "",
+              };
+            });
+          })()`);
+        const firstNotes = await notes();
+        check(firstNotes.length >= 3, `the diff carries ${firstNotes.length} second-opinion notes, not 3`);
+        const high = firstNotes.find((n) => n.sev.includes("sev-high"));
+        const low = firstNotes.find((n) => n.sev.includes("sev-low"));
+        check(!!high && high.open, `the high note does not start open: ${JSON.stringify(high)}`);
+        check(!!low && !low.open, `the low note starts open: ${JSON.stringify(low)}`);
+        for (const note of firstNotes) {
+          if (!note.open) check(note.height > 0 && note.height <= note.line * 1.5 + 0.5, `a closed note is ${note.height} px tall, not one line of ${note.line}`);
+          else check(note.scroll <= note.client + 1, `an open note's text is cut: ${note.scroll} in ${note.client}`);
+          check(note.btnTop !== null && note.xTop !== null && note.bottom !== null && note.btnTop < note.bottom && note.xTop < note.bottom, `a note's buttons are not on its row: ${JSON.stringify(note)}`);
+        }
+        // the notes' controls only exist once the notes are compact lines
+        const compact = firstNotes.length > 0 && firstNotes.every((n) => n.height >= 0);
+        if (!compact) {
+          failed("a second-opinion note draws no opening line (the page shows a whole card)");
+          return;
+        }
+        // the low note opens on a press, its whole text wrapping inside the note, and closes again
+        const lowSummary = `[...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((note) => note.classList.contains("sev-low"))?.querySelector("summary")`;
+        await tap(await mark(lowSummary, "low-note-open"));
+        if (!(await until(() => evaluate(`(() => { const note = [...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((n) => n.classList.contains("sev-low")); return note?.querySelector(".review-opinion-text")?.open === true; })()`), 3))) failed("a press on the low note's summary did not open it");
+        const opened = (await notes()).find((n) => n.sev.includes("sev-low"));
+        check(!!opened && opened.open && opened.scroll <= opened.client + 1, `the opened low note cuts its text: ${JSON.stringify(opened)}`);
+        check(await stillApp(), "opening a second-opinion note changed the selected file");
+        const scrollAtNote = await detailScroll();
+        await tap(await mark(lowSummary, "low-note-close"));
+        if (!(await until(() => evaluate(`(() => { const note = [...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((n) => n.classList.contains("sev-low")); return note?.querySelector(".review-opinion-text")?.open === false; })()`), 3))) failed("a second press on the low note's summary did not close it");
+        check(await stillApp(), "closing a second-opinion note changed the selected file");
+        check(Math.abs((await detailScroll()) - scrollAtNote) <= 1, `closing a second-opinion note moved the detail's scroll by ${(await detailScroll()) - scrollAtNote} px`);
+        // the collision note: one line above the diff, the landing order behind its disclosure
+        const collision = await evaluate(`(() => {
+          const note = document.querySelector('${LENS} .review-detail .review-file-collision');
+          const why = note?.querySelector(".review-file-collision-why");
+          const line = note?.querySelector(".review-file-collision-line");
+          const order = note?.querySelector(".review-file-collision-order");
+          if (!note || !why || !line || !order) return null;
+          const s = getComputedStyle(note);
+          return { height: note.getBoundingClientRect().height, lineHeight: parseFloat(s.lineHeight), pad: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom), expanded: why.getAttribute("aria-expanded"), orderHidden: order.hidden, text: line.textContent ?? "" };
+        })()`);
+        check(!!collision && /6.12/.test(collision.text) && /main/.test(collision.text) && /feature-x/.test(collision.text), `the collision line reads ${JSON.stringify(collision?.text)}`);
+        check(!!collision && collision.expanded === "false" && collision.orderHidden === true, `the collision order starts open: ${JSON.stringify(collision)}`);
+        check(!!collision && collision.height <= collision.lineHeight * 1.6 + collision.pad + 1.5, `the closed collision note is not one line: ${JSON.stringify(collision)}`);
+        const beforeOrder = await detailScroll();
+        await evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-why')?.click()`);
+        if (!(await until(() => evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-order')?.hidden === false`), 3))) failed("Who lands first did not show the order");
+        check(await evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-why')?.getAttribute("aria-expanded") === "true"`), "Who lands first does not say it is open");
+        const order = await evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-order')?.textContent ?? ""`);
+        check(/lands first|вливается первым|Сначала влейте/i.test(order), `the collision order reads ${JSON.stringify(order)}`);
+        check(await stillApp(), "opening the collision order changed the selected file");
+        const afterOrder = await detailScroll();
+        check(afterOrder >= beforeOrder - 1, `opening the collision order moved the detail's scroll up by ${beforeOrder - afterOrder} px`);
+        check(beforeOrder === 0 || afterOrder > 0, "opening the collision order reset the detail's scroll to its top");
+        await evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-why')?.click()`);
+        if (!(await until(() => evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision .review-file-collision-order')?.hidden === true`), 3))) failed("a second press did not hide the order");
+        // a draft comment under the first added line keeps the selected file and the scroll where they were
+        await tap(await mark(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.commentable.add')`, "focus-added-line"));
+        if (!(await until(() => present(`${LENS} .review-detail .review-comment textarea`), 3))) throw new Error("no comment box under the line");
+        await send("Input.insertText", { text: "Keep the greeting in one place." });
+        const beforeSubmit = await detailScroll();
+        await evaluate(`document.querySelector('${LENS} .review-detail .review-comment button[type=submit]')?.click()`);
+        if (!(await until(() => present(`${LENS} .review-detail .review-note`), 3))) failed("the comment did not join the draft");
+        check(await stillApp(), "adding a draft comment changed the selected file");
+        check(Math.abs((await detailScroll()) - beforeSubmit) <= 1, `adding a draft comment moved the detail's scroll by ${(await detailScroll()) - beforeSubmit} px`);
+        await tap(`${LENS} .review-detail .review-note .icon-btn`);
+        if (!(await until(async () => !(await present(`${LENS} .review-detail .review-note`)), 3))) failed("removing the draft comment did not take it off the row");
+        check(await stillApp(), "removing a draft comment changed the selected file");
+        // the commit button is quiet while the agent at work holds it, and its reason stands as words
+        const commit = await evaluate(`(() => {
+          const go = document.querySelector('${LENS} .commit-go'), mode = document.querySelector('${LENS} .commit-mode'), hint = document.querySelector('${LENS} .commit-hint');
+          return go && mode ? { go: go.className, mode: mode.className, disabled: go.disabled, hint: hint?.textContent ?? "" } : null;
+        })()`);
+        check(!!commit && !/(^|\s)primary(\s|$)/.test(commit.go) && !/(^|\s)primary(\s|$)/.test(commit.mode), `a held commit button is still filled: ${JSON.stringify(commit)}`);
+        check(!!commit && commit.disabled === true && /Claude Code/.test(commit.hint), `the held commit button or its reason is missing: ${JSON.stringify(commit)}`);
+        // the inspector open beside the lens: no page scroll, the closed notes still one line, the file kept
+        if (w === 1440) {
+          if (await present(".footprint")) await tap(".files-toggle");
+          if (!(await until(async () => !(await present(".footprint")), 3))) throw new Error("the inspector stayed open before its focus check");
+          await tap(".files-toggle");
+          if (!(await until(() => present(".pane-body > .footprint"), 5))) throw new Error("the Files button opened no inspector");
+          await sleep(300);
+          await fitCheck(1440);
+          check(await stillApp(), "opening the inspector changed the selected file");
+          check((await count(`${LENS} .review-detail .review-hunk`)) >= 2, "the selected file's hunks left with the inspector open");
+          const closed = (await notes()).filter((n) => !n.open);
+          check(closed.length > 0 && closed.every((n) => n.height > 0 && n.height <= n.line * 1.5 + 0.5), `a closed note is not one line with the inspector open: ${JSON.stringify(closed)}`);
+          await tap(".files-toggle");
+          if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the inspector again");
+        }
+        // leave the detail at its top for the screen's shot: the collision note and the first pair together
+        await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); if (d) d.scrollTop = 0; })()`);
+        await sleep(150);
+      },
+      expect: [`${LENS} .review-detail .review-hunk`, `${LENS} .review-detail .review-opinion`, `${LENS} .review-detail .review-file-collision`],
+      close: async () => {
+        await setDesktop(pass.width, pass.height);
+      },
+    });
+  }
+}
+
 // changesScreens draws the lens on every pass: the list and the selected file's diff beside it on a desk, behind the
 // picker on a phone, with the words marked and coloured; the risk strip above the diff; the two columns at a desk;
 // an unfold, a long line, a comment in the draft, the Viewed toggle, the collisions and the second opinion opened on
@@ -2806,6 +3173,7 @@ async function changesScreens() {
     expect: [`${LENS} .review-detail .review-hunk`, `${LENS} .review-secret`],
     close: async () => {},
   });
+  if (!pass.phone) await changesFocusScreens();
   if (pass.phone) {
     // REM-66 AC-001/002/009/011: a file picked from the list shows its first removed and added lines whole and the
     // warning in sight at every phone width, with no gesture, no page scroll and no focus moved into the detail
@@ -3023,7 +3391,7 @@ async function changesScreens() {
       if (!(await until(() => evaluate(`(() => { const hunks = [...document.querySelectorAll('${LENS} .review-detail .review-hunk')]; return hunks.length >= 2 && hunks[1].contains(document.activeElement); })()`), 3))) failed("n did not move the focus to the second hunk");
       await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); d.scrollTop = d.scrollHeight; return true; })()`);
       await sleep(200);
-      const fit = await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); const bar = document.querySelector('${LENS} .review-draft-bar'); const lines = [...d.querySelectorAll('.fv-line')]; const last = lines[lines.length - 1]?.getBoundingClientRect(); const db = d.getBoundingClientRect(); const foot = bar?.getBoundingClientRect(); const doc = document.scrollingElement; return { inside: !!last && last.bottom <= db.bottom + 0.5, clear: !!last && !!foot && last.bottom <= foot.top + 0.5, noX: doc.scrollWidth <= innerWidth, noY: doc.scrollHeight <= innerHeight, scrolled: d.scrollTop > 0 }; })()`);
+      const fit = await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); const bar = document.querySelector('${LENS} .review-draft-bar'); const lines = [...d.querySelectorAll('.fv-line')]; const last = lines[lines.length - 1]?.getBoundingClientRect(); const db = d.getBoundingClientRect(); const foot = bar?.getBoundingClientRect(); const doc = document.scrollingElement; const over = [...document.querySelectorAll("body *")].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > innerHeight + 0.5; }).map((el) => { const r = el.getBoundingClientRect(); return el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).slice(0, 3).join(".") : "") + "@" + Math.round(r.top) + "-" + Math.round(r.bottom) + ":" + getComputedStyle(el).position + (el.closest(".review-detail") ? ":detail" : "") + (el.closest(".lens-pane[hidden]") ? ":hidden" : ""); }).slice(0, 8); return { inside: !!last && last.bottom <= db.bottom + 0.5, clear: !!last && !!foot && last.bottom <= foot.top + 0.5, noX: doc.scrollWidth <= innerWidth, noY: doc.scrollHeight <= innerHeight, scrolled: d.scrollTop > 0, docH: doc.scrollHeight, winH: innerHeight, bodyH: document.body.scrollHeight, rootH: document.documentElement.scrollHeight, rootOverflow: getComputedStyle(document.documentElement).overflowY, bodyOverflow: getComputedStyle(document.body).overflowY, over }; })()`);
       check(fit.scrolled, "the detail did not scroll to its end");
       check(fit.inside && fit.clear, `the last line is not clear of the detail's edge and the foot: ${JSON.stringify(fit)}`);
       check(fit.noX && fit.noY, `the page overflows: ${JSON.stringify(fit)}`);
@@ -3084,6 +3452,20 @@ async function changesScreens() {
       if (!(await until(() => present(`${LENS} .review-detail .review-file-collision`), 6))) throw new Error("no collision note above src/app.go");
       const note = await evaluate(`document.querySelector('${LENS} .review-detail .review-file-collision')?.textContent ?? ""`);
       check(/6.12/.test(note) && /main/.test(note) && /feature-x/.test(note), `the collision note does not name the lines, the base and the peer: ${note}`);
+      // REM-70: the note is one line, and its disclosure reads which workspace lands first
+      const why = `${LENS} .review-detail .review-file-collision .review-file-collision-why`;
+      if (!(await until(() => present(why), 3))) throw new Error("no Who lands first in the collision note");
+      check(await evaluate(`document.querySelector(${JSON.stringify(why)})?.getAttribute("aria-expanded") === "false"`), "the collision order starts open");
+      check(await evaluate(`document.querySelector(${JSON.stringify(`${LENS} .review-detail .review-file-collision .review-file-collision-order`)})?.hidden === true`), "the collision order shows while its disclosure is closed");
+      const noteLine = await evaluate(`(() => { const box = document.querySelector(${JSON.stringify(`${LENS} .review-detail .review-file-collision`)}); const line = box?.querySelector(".review-file-collision-line"); if (!box || !line) return null; const s = getComputedStyle(box); return { height: box.getBoundingClientRect().height, lineHeight: parseFloat(s.lineHeight), pad: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) }; })()`);
+      check(!!noteLine && noteLine.height <= noteLine.lineHeight * 1.6 + noteLine.pad + 1.5, `the closed collision note is not one line: ${JSON.stringify(noteLine)}`);
+      await tap(why);
+      if (!(await until(() => evaluate(`document.querySelector(${JSON.stringify(`${LENS} .review-detail .review-file-collision .review-file-collision-order`)})?.hidden === false`), 3))) failed("Who lands first did not show the order");
+      check(await evaluate(`document.querySelector(${JSON.stringify(why)})?.getAttribute("aria-expanded") === "true"`), "the order toggle does not say it is open");
+      const order = await evaluate(`document.querySelector(${JSON.stringify(`${LENS} .review-detail .review-file-collision .review-file-collision-order`)})?.textContent ?? ""`);
+      check(/lands first|вливается первым|Сначала влейте/i.test(order), `the opened collision order reads ${JSON.stringify(order)}`);
+      await tap(why);
+      if (!(await until(() => evaluate(`document.querySelector(${JSON.stringify(`${LENS} .review-detail .review-file-collision .review-file-collision-order`)})?.hidden === true`), 3))) failed("Who lands first did not hide the order again");
       const toggle = `${LENS} .review-risk-toggle.is-collisions`;
       if (!(await until(() => present(toggle), 4))) throw new Error("the risk strip does not count the collisions");
       check(/\b2\b/.test(await evaluate(`document.querySelector('${toggle}')?.textContent ?? ""`)), "the collision toggle does not count two");
@@ -4440,7 +4822,7 @@ async function phoneWidthScreens() {
         for (const p of await probeTargets(focus, 24, 24)) failed(p);
         await evaluate(`(() => { const log = document.querySelector(".lens-pane:not([hidden]) .chat-log"); if (log) log.scrollTop = log.scrollHeight; })()`);
         await sleep(200);
-        for (const p of await probeTargets(".lens-pane:not([hidden]) .turn-actions button, .lens-pane:not([hidden]) .turn-actions a[href]", 24, 24)) failed(p);
+        for (const p of await probeTargets(".lens-pane:not([hidden]) .chat-log .turn-more", 24, 24)) failed(p);
       },
       expect: [".agent-picker .title-agent", ".agent-picker .title-name", ".composer-mode .mode-chip", ".composer-stop", ".composer-send"],
       close: async () => {},
@@ -7750,13 +8132,15 @@ async function runPass() {
       await palette("lens:terminal");
     },
   });
-  // an answer whose changes the cockpit kept offers Undo this turn on its foot, which opens the undo on that very turn
+  // an answer whose changes the cockpit kept offers Undo this turn in its ⋯ menu, which opens the undo on that very turn
   await screen("chat-undo", {
     open: async () => {
       undoChat = true;
       await palette("lens:chat");
-      if (!(await until(() => present(".lens-pane:not([hidden]) .turn-undo"), 20))) throw new Error("the answer's foot offers no Undo this turn");
-      await tap(".lens-pane:not([hidden]) .turn-undo");
+      if (!(await until(() => present('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-undo-answer"] > .turn-head .turn-more'), 20))) throw new Error("the answer's ⋯ offers no Undo this turn");
+      await tap('.lens-pane:not([hidden]) .chat-log .turn[data-ids~="e2e-undo-answer"] > .turn-head .turn-more');
+      if (!(await until(() => present('.menu .menu-item[data-item="undo"]'), 3))) throw new Error("the answer's ⋯ menu has no Undo this turn row");
+      await tap('.menu .menu-item[data-item="undo"]');
     },
     expect: [".modal .undo-files"],
     close: async () => {
@@ -7825,6 +8209,7 @@ async function runPass() {
     expect: [".lens-pane:not([hidden]) .tool-fold[open] .tool-mark.is-failed", ".lens-pane:not([hidden]) .tool-fold .tool-call.is-failed .tool-io", ".lens-pane:not([hidden]) .tool-card .tool-spin"],
     close: async () => {},
   });
+  if (!pass.phone) await chatFocusScreens();
   // REM-61: the prompts list is the inspector's Prompts tab — the same area beside the log at a desk, the bottom
   // sheet on a phone — never a column of its own
   await screen("chat-prompts", {

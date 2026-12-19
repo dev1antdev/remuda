@@ -16,6 +16,7 @@ export const collisions: Dictionary = {
   "its agents have finished": "его агенты закончили",
   "its change is the smaller one": "его изменение меньше",
   "This one lands first: {why}; {peer} rebases on it.": "Это пространство вливается первым: {why}; {peer} перебазируется на него.",
+  "Who lands first": "Кто вливается первым",
   "This one lands first; {peer} rebases on it.": "Это пространство вливается первым; {peer} перебазируется на него.",
   "Land {peer} first: {why}; this one rebases on it.": "Сначала влейте {peer}: {why}; это пространство перебазируется на него.",
   "Land {peer} first; this one rebases on it.": "Сначала влейте {peer}; это пространство перебазируется на него.",

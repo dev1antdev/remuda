@@ -48,6 +48,10 @@ export function whyNotCommit(state: CommitState): string {
   return "";
 }
 
+// commitFilled: the commit split is the surface's one filled button only while it can commit — commit mode, no reason
+// it is off (whyNotCommit), and not held back by the secret check's findings
+export const commitFilled = (mode: CommitMode, whyNot: string, held: boolean): boolean => mode !== "amend" && !whyNot && !held;
+
 // commitHint is the quiet line under the box: what Commit all stages, what Amend rewrites, a pushed commit's warning,
 // and the hooks skipped when the person chose so
 export function commitHint(state: CommitState, amendPushed: boolean, subfolder: boolean): string {
