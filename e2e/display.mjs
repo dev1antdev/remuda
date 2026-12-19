@@ -2502,6 +2502,46 @@ const inView = async (expression, attr, winOnly = false) => {
   viewNote = out.text;
   return out.ok;
 };
+// resizeTo is a phone's viewport shrinking or turning: the lens re-measures on its own, and a lens under SHORT_BELOW
+// of its own height wears .is-short
+const resizeTo = async (w, h) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+  const ready = await until(() => evaluate(`(() => { if (Math.abs(innerWidth - ${w}) > 1 || Math.abs(innerHeight - ${h}) > 1) return false; const l = document.querySelector(${JSON.stringify(LENS)}); if (!l) return false; const r = l.getBoundingClientRect(); return l.classList.contains("is-short") === (r.height > 0 && r.height < 340); })()`), 6);
+  if (!ready) failed(`the lens did not re-measure at ${w} × ${h}`);
+  await sleep(250);
+};
+// pairShown says the picked file's first removed and added lines are whole in the detail's view, below the risk strip
+// and above the draft foot
+const pairShown = async (label) => {
+  const del = await inView(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.del')`, `${label}-del`);
+  check(del, `the first removed line is not wholly inside the detail's view: ${viewNote}`);
+  const add = await inView(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.add')`, `${label}-add`);
+  check(add, `the first added line is not wholly inside the detail's view: ${viewNote}`);
+  const bounds = await evaluate(`(() => {
+    const l = document.querySelector(${JSON.stringify(LENS)});
+    const detail = l?.querySelector(".review-detail");
+    const d = detail?.querySelector(".review-diff .fv-line.del");
+    const a = detail?.querySelector(".review-diff .fv-line.add");
+    const risks = l?.querySelector(".review-risks");
+    const foot = l?.querySelector(".review-draft-bar");
+    if (!d || !a || !risks) return null;
+    const strip = risks.getBoundingClientRect().bottom, floor = foot ? foot.getBoundingClientRect().top : innerHeight;
+    const db = d.getBoundingClientRect(), ab = a.getBoundingClientRect();
+    return { ok: db.top >= strip - 0.5 && db.bottom <= floor + 0.5 && ab.top >= strip - 0.5 && ab.bottom <= floor + 0.5, text: JSON.stringify({ strip: Math.round(strip), foot: Math.round(floor), del: [Math.round(db.top), Math.round(db.bottom)], add: [Math.round(ab.top), Math.round(ab.bottom)] }) };
+  })()`);
+  check(!!bounds?.ok, `the first pair is not between the risk strip and the foot: ${bounds?.text ?? "no pair"}`);
+};
+// secretShown says the possible-secret warning is whole in the window
+const secretShown = async (label) => {
+  const ok = await inView(`document.querySelector('${LENS} .review-secret')`, `${label}-secret`, true);
+  check(ok, `the possible-secret warning is not wholly inside the window: ${viewNote}`);
+};
+// pageStill says the document has not scrolled and overflows neither way
+const pageStill = () => evaluate(`(() => { const doc = document.scrollingElement; return !!doc && doc.scrollTop === 0 && doc.scrollLeft === 0 && doc.scrollWidth <= innerWidth && doc.scrollHeight <= innerHeight; })()`);
+// focusOutside says the focus is not in the detail (a pick leaves it where it was)
+const focusOutside = () => evaluate(`!document.activeElement?.closest?.(".review-detail")`);
+// noToken says the lens never shows the token the fixture's settings file carries
+const noToken = () => evaluate(`!document.querySelector(${JSON.stringify(LENS)})?.innerText.includes(${JSON.stringify(shuffledKey(40))})`);
 // rowTag reads what a file's row says in a tag (opening a narrow lens's picker for the moment, then closing it)
 const rowTag = async (path, cls) => {
   const row = await fileRow(path);
@@ -2574,10 +2614,140 @@ async function changesScreens() {
       check(addIn, `the first added line is not wholly inside the detail's view: ${viewNote}`);
       const stripIn = await inView(`document.querySelector('${LENS} .review-secret')`, "secret-first", true);
       check(stripIn, `the possible-secret warning is not in the window with the selected file: ${viewNote}`);
+      // REM-66 AC-003: where the pair already stands in view, the pick scrolls nothing
+      check((await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`)) === 0, "the pick scrolled a detail whose first pair is already in view");
     },
     expect: [`${LENS} .review-detail .review-hunk`, `${LENS} .review-secret`],
     close: async () => {},
   });
+  if (pass.phone) {
+    // REM-66 AC-001/002/009/011: a file picked from the list shows its first removed and added lines whole and the
+    // warning in sight at every phone width, with no gesture, no page scroll and no focus moved into the detail
+    for (const [w, h] of [[320, 568], [375, 812], [390, 844], [430, 932]]) {
+      await screen(`changes-first-${w}x${h}`, {
+        open: async () => {
+          await resizeTo(w, h);
+          await pick("docs/notes.md");
+          if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+          await pick("src/app.go");
+          if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+          if (w === 320) check(!(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") ?? true`)), "the 320 × 568 lens wears is-short");
+          await pairShown(`first-${w}`);
+          await secretShown(`first-${w}`);
+          check(await focusOutside(), "the pick put the focus in the detail");
+          check(await pageStill(), "the page scrolled or overflows after the pick");
+          check(await noToken(), "the lens shows the token's value");
+        },
+        expect: [`${LENS} .review-detail .review-hunk`],
+        close: async () => {},
+      });
+    }
+    // REM-66 AC-004/006: picked at 390 × 844, shrinking to 320 × 568 brings the pair in view; once the person scrolls
+    // the detail, a resize leaves their scroll alone
+    await screen("changes-first-resized", {
+      open: async () => {
+        await resizeTo(390, 844);
+        await pick("docs/notes.md");
+        if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+        await pick("src/app.go");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+        check((await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`)) === 0, "the 390 × 844 pick scrolled a detail whose pair already stands in view");
+        await resizeTo(320, 568);
+        await pairShown("resized");
+        await secretShown("resized");
+        check(await pageStill(), "the page scrolled or overflows after the shrink");
+        const at = await evaluate(`(() => { const r = document.querySelector('${LENS} .review-detail')?.getBoundingClientRect(); return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null; })()`);
+        const before = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at[0], y: at[1], deltaX: 0, deltaY: -70 });
+        await sleep(300);
+        const scrolled = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        check(scrolled >= 0 && scrolled !== before, `the wheel did not scroll the detail: ${before} → ${scrolled}`);
+        await resizeTo(375, 812);
+        const taller = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        await resizeTo(320, 568);
+        const back = await evaluate(`document.querySelector('${LENS} .review-detail')?.scrollTop ?? -1`);
+        // the browser itself may clamp or anchor the scroll as the viewport grows; the app must never put it back where
+        // the auto-scroll left it
+        check(back !== before, `resizing after the person scrolled put the detail back where the auto-scroll left it: ${before} → ${scrolled} → ${taller} → ${back}`);
+      },
+      expect: [`${LENS} .review-detail .review-hunk`],
+      close: async () => {},
+    });
+    // REM-66 AC-005: picked on a short lens (a phone on its side) and turned to portrait with no touch on the detail
+    await screen("changes-rotated", {
+      open: async () => {
+        await resizeTo(568, 320);
+        check(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") === true`), "the 568 × 320 lens is not short");
+        await pick("docs/notes.md");
+        if (!(await until(async () => (await evaluate(`document.querySelector('${LENS} .review-detail-path')?.textContent ?? ""`)).includes("docs/notes.md"), 6))) failed("docs/notes.md was not selected");
+        await pick("src/app.go");
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+        await resizeTo(320, 568);
+        check(!(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") ?? true`)), "the 320 × 568 lens stayed short");
+        await pairShown("rotated");
+        await secretShown("rotated");
+      },
+      expect: [`${LENS} .review-detail .review-hunk`],
+      close: async () => {},
+    });
+    // REM-66 AC-007/008: a phone on its side scrolls the whole lens as one — both hunks, details, a draft and the
+    // verdicts all reachable, the page itself still and the token never shown
+    for (const [w, h] of [[568, 320], [844, 390]]) {
+      await screen(`changes-landscape-${w}x${h}`, {
+        open: async () => {
+          await resizeTo(w, h);
+          check(await evaluate(`(() => { const l = document.querySelector(${JSON.stringify(LENS)}); return !!l && l.classList.contains("is-short") && l.classList.contains("is-narrow") && !l.querySelector(".review-nav"); })()`), `the ${w} × ${h} lens is not one short column`);
+          await pick("src/app.go");
+          if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
+          check(await evaluate(`(() => { const l = document.querySelector(${JSON.stringify(LENS)}); return !!l && l.scrollHeight > l.clientHeight; })()`), "the short lens does not scroll as one");
+          check(await pageStill(), "the page overflowed on the short lens");
+          check(await noToken(), "the lens shows the token's value");
+          const secret = `${LENS} .review-secret`;
+          await tap(`${secret} .review-secret-fix`);
+          if (!(await until(() => present(`${secret} .review-secret-details`), 3))) failed("How to fix did not unfold the advice on the short lens");
+          await tap(`${secret} .review-secret-fix`);
+          if (!(await until(async () => !(await present(`${secret} .review-secret-details`)), 3))) failed("How to fix did not fold the advice away");
+          const collisions = `${LENS} .review-risk-toggle.is-collisions`;
+          await tap(collisions);
+          if (!(await until(() => present(`${LENS} .review-risk-panel .review-collision`), 4))) failed("the collisions panel did not open on the short lens");
+          check((await count(`${LENS} .review-risk-panel .review-collision`)) === 2, "the collisions panel does not list two");
+          await tap(collisions);
+          if (!(await until(async () => !(await present(`${LENS} .review-risk-panel .review-collision`)), 3))) failed("the collisions panel did not close");
+          const line = await mark(`document.querySelector('${LENS} .review-detail .review-diff .fv-line.commentable.add')`, "short-add");
+          await tap(line);
+          if (!(await until(() => present(`${LENS} .review-detail .review-comment textarea`), 3))) throw new Error("no comment box under the added line");
+          await send("Input.insertText", { text: "Say hello on the short lens." });
+          await tap(`${LENS} .review-detail .review-comment button[type=submit]`);
+          if (!(await until(() => present(`${LENS} .review-detail .review-note`), 3))) failed("the comment did not join the draft on the short lens");
+          await tap(`${LENS} .review-detail .review-note .icon-btn`);
+          if (!(await until(async () => !(await present(`${LENS} .review-detail .review-note`)), 3))) failed("the draft comment was not removed on the short lens");
+          const end = await evaluate(`(() => {
+            const l = document.querySelector(${JSON.stringify(LENS)});
+            l.scrollTop = l.scrollHeight;
+            const d = l.querySelector(".review-detail");
+            const lines = [...d.querySelectorAll(".fv-line")];
+            const last = lines[lines.length - 1]?.getBoundingClientRect();
+            const foot = l.querySelector(".review-draft-bar");
+            const floor = foot ? foot.getBoundingClientRect().top : innerHeight;
+            const verdicts = [...l.querySelectorAll(".review-verdicts .btn")];
+            return {
+              inside: !!last && last.top >= 0 && last.bottom <= innerHeight + 0.5 && last.bottom <= floor + 0.5,
+              verdicts: verdicts.length === 2 && verdicts.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5; }),
+              text: JSON.stringify({ last: last ? [Math.round(last.top), Math.round(last.bottom)] : null, floor: Math.round(floor), win: [innerWidth, innerHeight] }),
+            };
+          })()`);
+          check(end.inside, `the last line is not reachable clear of the foot on the short lens: ${end.text}`);
+          check(end.verdicts, `the verdicts are not reachable on the short lens: ${end.text}`);
+        },
+        expect: [`${LENS} .review-detail .review-hunk`],
+        close: async () => {},
+      });
+    }
+    // the phone pass goes back to its own size and file, as the screens after these expect
+    await resizeTo(pass.width, pass.height);
+    await pick("src/app.go");
+    if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go was not back on the detail after the phone sizes");
+  }
   await screen("changes-viewed", {
     open: async () => {
       // REM-49 AC-012: the Viewed toggle counts per file on this device; the saved baseline stays untouched
