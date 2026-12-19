@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	modernc.org/sqlite v1.64.0
 	tailscale.com v1.106.1
 )
