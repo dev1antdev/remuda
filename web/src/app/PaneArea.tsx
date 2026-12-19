@@ -33,6 +33,7 @@ import { Icon, Notice, PANELS, Resizer } from "@/ui";
 import { WindowsPaths } from "@/ui/Markdown";
 import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
+import { FullTools } from "./full";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
 import NoPane from "./NoPane";
@@ -55,6 +56,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const lens = pinned ? "terminal" : lensOn(asked, agent); // a shell has its terminal alone
   const viewer = app.use((s) => s.viewer);
   const footprint = app.use((s) => s.footprint);
+  const full = app.use((s) => s.full);
   const compact = useMedia(COMPACT_QUERY); // the compact layout: no tab strip, the header's picker and tools menu instead
   const find = app.use((s) => s.find);
   const narrow = useMedia(NARROW_QUERY); // the stylesheet hides the rail there: it must not poll unseen, and the header keeps the lens switch
@@ -116,6 +118,11 @@ export default function PaneArea({ current }: { current: Located | null }) {
     const sub = viewer.subagent;
     return (
       <main className="pane-area">
+        {full && (
+          <div className="full-row">
+            <FullTools current={null} />
+          </div>
+        )}
         <Notice
           tone="info"
           icon={sub ? "sparkles" : "search"}
@@ -178,6 +185,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
           masked={share.sessionHidden(machine.id, session)}
           tools={
             <>
+              {full && <FullTools current={current} />}
               {lens === "terminal" && !viewOnly && <FindTool what={tr("in the scrollback")} shortcut={isMac ? "⌘F" : "Ctrl+Shift+F"} note={tr("A full-screen program keeps its own history: only its screen is found.")} />}
               {lens === "terminal" && !viewOnly && <TerminalTools />}
               {lens === "chat" && <ChatTools />}
@@ -194,6 +202,11 @@ export default function PaneArea({ current }: { current: Located | null }) {
           onRename={(t, label) => void act(renameTab(machine.id, t.id, label))}
           onCloseTab={(t) => closeTabFlow(machine, session, t, share.sessionHidden(machine.id, session), share.redact(session.name))}
         />
+      )}
+      {compact && full && (
+        <div className="full-row">
+          <FullTools current={current} />
+        </div>
       )}
       {compact && find && (lens === "chat" || (lens === "terminal" && !viewOnly)) && (
         <div className="find-row">

@@ -66,14 +66,16 @@ export function pressing(a: Need | null, b: Need | null): Need | null {
   return RANK[b] > RANK[a] ? b : a;
 }
 
-// badgeOf counts the agents on connected machines that need the person and the need of the most pressing of them
-export function badgeOf(machines: Machine[], radar: RadarPrefs, now: number): Badge {
+// badgeOf counts the agents on connected machines that need the person and the need of the most pressing of them;
+// except leaves one pane out — the pane on screen, for the indicator in full screen
+export function badgeOf(machines: Machine[], radar: RadarPrefs, now: number, except?: { machineId: string; paneId: string } | null): Badge {
   const badge: Badge = { count: 0, need: null };
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
     for (const session of machine.sessions)
       for (const tab of session.tabs)
         for (const pane of tab.panes) {
+          if (except && except.machineId === machine.id && except.paneId === pane.id) continue;
           const need = needOf(pane, radar, now);
           if (!need) continue;
           badge.count++;
