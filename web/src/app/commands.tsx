@@ -36,6 +36,7 @@ import { SHARING_KEY_NAME } from "./sharingKey";
 import { resetPanels } from "@/ui";
 import type { IconName } from "@/ui/icons";
 import { folderOf, useCurrent } from "./current";
+import { fullKeyWords } from "./escape";
 import { enterFull, leaveFull } from "./full";
 import { NEXT_KEY, useNextNeedingMe } from "./next";
 import { REOPEN_KEY } from "@/features/reopen/closed";
@@ -203,7 +204,7 @@ function useCommands(): (query: string) => Entry[] {
       }
 
       command("ribbon", ribbonShown ? t("Hide the activity ribbon") : t("Show the activity ribbon"), () => setRibbonShown(!ribbonShown), { hint: t("the last 30 minutes of the agent's work, coloured by what it did"), icon: "layers", keywords: ["ribbon", "activity", "herd", "last 30 minutes", "what it did", "tools", "quiet"] });
-      if (current && !viewer && mode === "herdr") here("full", full ? t("Leave full screen") : t("Full screen"), full ? leaveFull : enterFull, { hint: full ? t("the header and the sidebar back") : t("the lens takes the whole screen; Esc leaves"), icon: full ? "minimize" : "maximize", keywords: ["fullscreen", "zen", "focus", "maximize", "screen"] });
+      if (current && !viewer && mode === "herdr") here("full", full ? t("Leave full screen") : t("Full screen"), full ? leaveFull : enterFull, { hint: full ? `${fullKeyWords(isMac)} · ${t("the header and the sidebar back")}` : `${fullKeyWords(isMac)} · ${t("the lens takes the whole screen; Esc leaves")}`, icon: full ? "minimize" : "maximize", keywords: ["fullscreen", "zen", "focus", "maximize", "screen"] });
       const railOpen = narrow ? sheet : footprint;
       const railShown = railOpen && inspectorTab !== "prompts";
       command("rail", railShown ? t("Hide the files rail") : t("Show the files rail"), () => (railShown ? actions.closeInspector(narrow) : actions.openInspector("files", narrow)), { hint: t("the files the agent touched, beside the lenses"), icon: "folder", keywords: ["footprint", "files"] });

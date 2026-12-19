@@ -76,6 +76,8 @@ await new Promise((resolve, reject) => {
 let nextId = 0;
 const waiting = new Map();
 let consoleErrors = [];
+// writeWatch counts intercepted writes to the API while armed, for the screen proving a roster change sends none
+const writeWatch = { armed: false, count: 0 };
 socket.onmessage = (message) => {
   const msg = JSON.parse(message.data);
   if (msg.id && waiting.has(msg.id)) {
@@ -84,6 +86,7 @@ socket.onmessage = (message) => {
   }
   if (msg.method === "Fetch.requestPaused") {
     const url = msg.params.request?.url ?? "";
+    if (writeWatch.armed && msg.params.request?.method !== "GET" && url.includes("/api/")) writeWatch.count++;
     if (url.includes("/api/opinion")) void fakeOpinion(msg.params);
     else if (url.includes("/api/pr/")) void fakePullRequests(msg.params, send);
     else if (/\/api\/(scenes\/|scene-runs\/)/.test(url)) void fakeScenes(msg.params);
@@ -322,7 +325,7 @@ const CHECKS = `(() => {
 
 // the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-cost, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a";
+  ".topbar .usage-pill, .usage-pill-cost, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
 
 // the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
 // background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
@@ -559,6 +562,8 @@ let dressSetupAsk = false;
 let dressSchedules = false;
 // dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
 let dressAsleep = false;
+// dressGone drops the workspace holding that pane from the browser's copy of the roster, for the screen about a pane going
+let dressGone = "";
 const NOTE_TEXT = "Waiting on the API team for the new endpoint.\nDon't merge before Friday's release.";
 // the morning's first step lays its tab out as two panes, the agent on the left and a dev server on the right
 const SCENE_LAYOUT = { agent: 0, root: { type: "split", direction: "right", ratio: 0.6, first: { type: "pane" }, second: { type: "pane", dir: "src", command: ["npm", "run", "dev"] } } };
@@ -1311,6 +1316,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   }
   for (const machine of roster.machines ?? []) {
     if (machine.id !== "local") continue;
+    if (dressGone) machine.sessions = (machine.sessions ?? []).filter((s) => !(s.tabs ?? []).some((tab) => (tab.panes ?? []).some((pane) => pane.id === dressGone)));
     // Claude Code's sign-in there ends in a day and a half at the latest, so it may end at any time: a red concern with a shell to sign in again from;
     // its settings keep fast mode on Opus 4.8 as the default, so every dialog that starts Claude Code on its default model says it goes on 30 Nov
     const health = machine.health ?? { at: iso(now), disk_free_gb: 120, disk_used_pct: 30, load1: 0.4 };
@@ -4274,6 +4280,27 @@ const stampPane = (name) =>
   evaluate(`(() => { document.querySelectorAll("[data-nav-pane]").forEach((el) => el.removeAttribute("data-nav-pane")); const el = document.querySelector(".lens-pane:not([hidden])"); if (!el) return false; el.setAttribute("data-nav-pane", ${JSON.stringify(name)}); return true; })()`);
 const paneShown = (name) => present(`.lens-pane[data-nav-pane=${JSON.stringify(name)}]`);
 
+// the full-screen chord: ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, as the page tells them apart (lib/prefs.ts isMac)
+const fullChord = () => key("Enter", "Enter", CMD | 8);
+const inFull = () => evaluate(`document.querySelector(".app")?.classList.contains("is-full") === true`);
+// onLens switches to a lens only when it is not the one selected (the palette offers no row for the lens on screen)
+const onLens = async (id) => {
+  const selected = await evaluate(`document.querySelector('.lens-switch [role=tab][aria-selected="true"]')?.id ?? ""`);
+  if (selected !== `lens-tab-${id}`) await palette(`lens:${id}`);
+  if (!(await until(() => present(".lens-pane:not([hidden])"), 10))) throw new Error(`the ${id} lens did not come up`);
+};
+// rosterMute mutes the app's folder on the server so the roster's ETag changes and the page reads it again, dressed;
+// rosterUnmute puts the server back and makes the page read its roster once more
+const rosterMute = () => api("PUT", "/api/mutes", { machine: "local", dir: appDir, until: iso(Date.now() + 3600e3) });
+const rosterUnmute = () => api("DELETE", "/api/mutes", { machine: "local", dir: appDir });
+// pickMenu presses the open menu's row whose words contain the text
+const pickMenu = async (text) => {
+  if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("no menu is open");
+  const clicked = await evaluate(`(() => { const item = [...document.querySelectorAll(".menu .menu-item")].find((el) => el.textContent.includes(${JSON.stringify(text)})); if (!item) return false; item.click(); return true; })()`);
+  if (!clicked) throw new Error(`the open menu has no row saying “${text}”`);
+  await sleep(200);
+};
+
 // deskNav checks the desk header and tab strip: one lens switch in the tabs row, the Files button beside it, project and
 // branch in the header, the selected lens marked with an accent bar
 async function deskNav() {
@@ -4575,6 +4602,62 @@ async function workspaceNavScreens() {
       expect: [".topbar .lens-switch", ".topbar .title-agent"],
       close: async () => {},
     });
+    // full screen on a phone: the tools menu enters it, the row at the top of the pane area holds the count and the
+    // Leave button (44 px), the header goes, and the button leaves with the pane, lens and draft kept
+    const enterPhoneFull = async () => {
+      await tap(".tools-btn");
+      await pickMenu(pass.lang === "ru" ? "На весь экран" : "Full screen");
+      if (!(await until(inFull, 4))) throw new Error("the tools menu's Full screen did not enter full screen");
+      await sleep(350);
+    };
+    await screen("phone-full", {
+      open: async () => {
+        await palette("lens:chat");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .composer textarea"), 10))) throw new Error("the chat composer did not come up");
+        await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.focus()`);
+        await send("Input.insertText", { text: "draft-59" });
+        if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value === "draft-59"`), 3))) throw new Error("the draft did not reach the composer");
+        await enterPhoneFull();
+        check(await evaluate(`!document.querySelector(".topbar") || getComputedStyle(document.querySelector(".topbar")).display === "none"`), "full screen on a phone still draws the header");
+        check(await present(".full-row .full-leave"), "full screen on a phone has no Leave button in its row");
+        check(await present(".full-row .full-needs"), "full screen on a phone has no count of the other agents in its row");
+        check(await evaluate(`(() => { const el = document.querySelector(".full-row .full-leave"); if (!el) return false; const r = el.getBoundingClientRect(); return r.height >= 44; })()`), `full screen's Leave button is ${await evaluate(`Math.round(document.querySelector(".full-row .full-leave")?.getBoundingClientRect().height ?? 0)`)} px tall under a finger, not 44`);
+        check(await evaluate(`(() => { const row = document.querySelector(".full-row")?.getBoundingClientRect(); const body = document.querySelector(".pane-body")?.getBoundingClientRect(); return !!row && !!body && row.bottom <= body.top + 1; })()`), "full screen's row lies over the pane body on a phone");
+      },
+      expect: [".app.is-full", ".full-row .full-leave"],
+      close: async () => {
+        const before = await evaluate(`location.search`);
+        await tap(".full-row .full-leave");
+        if (!(await until(async () => !(await inFull()), 4))) failed("the Leave button did not leave full screen on a phone");
+        await sleep(250);
+        check((await evaluate(`location.search`)) === before, "leaving full screen on a phone moved the address");
+        check(await evaluate(`document.querySelector(".lens-switch [data-lens=chat]")?.getAttribute("aria-selected") === "true"`), "leaving full screen on a phone moved the lens from Chat");
+        check((await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value`)) === "draft-59", "leaving full screen on a phone lost the composer's draft");
+        await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.select()`);
+        await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+        if (!(await until(() => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value === ""`), 3))) failed("the composer's draft was not cleared on a phone");
+        await sleep(200);
+      },
+    });
+    await screen("phone-full-terminal", {
+      open: async () => {
+        await onAgents();
+        await palette("lens:terminal");
+        if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) throw new Error("the terminal lens did not come up on a phone");
+        await enterPhoneFull();
+        check(await present(".full-row .full-leave"), "full screen on a phone over the terminal has no Leave button in its row");
+        check(await present(".lens-pane:not([hidden]) .xterm-screen"), "full screen on a phone left the terminal");
+        check(await evaluate(`!document.querySelector(".topbar") || getComputedStyle(document.querySelector(".topbar")).display === "none"`), "full screen on a phone over the terminal still draws the header");
+      },
+      expect: [".app.is-full", ".full-row .full-leave", ".lens-pane:not([hidden]) .xterm-screen"],
+      close: async () => {
+        await tap(".full-row .full-leave");
+        if (!(await until(async () => !(await inFull()), 4))) failed("the Leave button did not leave full screen over the terminal on a phone");
+        await sleep(250);
+        check(await evaluate(`document.querySelector(".lens-switch [data-lens=terminal]")?.getAttribute("aria-selected") === "true"`), "leaving full screen over the terminal on a phone moved the lens");
+      },
+    });
     await inspectorNarrowScreens();
     return;
   }
@@ -4727,26 +4810,309 @@ async function workspaceNavScreens() {
     },
   });
 
-  // full screen: the tab strip keeps the lens switch, the Files button keeps its hidden room, the opened rail stays hidden
+  // full screen: the quiet count and the Leave button lead the tab strip's tools without moving the right group's edge;
+  // the opened rail and the header go; leaving by the button keeps the widths, the lens, the address and the chat's scroll
+  let fullLeaveState = null;
   await screen("nav-full", {
     open: async () => {
       await onAgents();
+      ribbonChat = true;
+      await onLens("chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .chat-log .turn"), 10))) throw new Error("the chat lens did not come up with its turns");
       if (!(await present(".footprint"))) await tap(".files-toggle");
       if (!(await until(() => present(".footprint"), 5))) throw new Error("the rail did not open before full screen");
+      const before = await navBoxes();
+      const state = await evaluate(`(() => {
+        const log = document.querySelector(".lens-pane:not([hidden]) .chat-log");
+        if (!log) return null;
+        log.scrollTop = Math.max(0, (log.scrollHeight - log.clientHeight) / 2);
+        return { scroll: log.scrollTop, side: document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0, rail: document.querySelector(".footprint")?.getBoundingClientRect().width ?? 0, query: location.search, lens: document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") };
+      })()`);
+      if (!state) throw new Error("no chat log to record before full screen");
+      fullLeaveState = { before, state };
       await palette("full");
-      if (!(await until(() => evaluate(`document.querySelector(".app")?.classList.contains("is-full") === true`), 4))) throw new Error("full screen did not open");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
       await sleep(350);
+      check(await present(".tabstrip .full-tools .full-leave"), "in full screen the tab strip has no Leave button");
+      check(await evaluate(`document.querySelector(".tabstrip .tabs-tools")?.firstElementChild?.classList.contains("full-tools") === true`), "in full screen the strip's tools do not lead with full screen's controls");
+      check(await present(".tabstrip .full-tools .full-needs"), "in full screen the strip's tools have no count of the other agents");
       check(await present(".tabstrip .lens-switch"), "in full screen at a desk the lens switch is gone");
       check(await evaluate(`(() => { const el = document.querySelector(".files-toggle"); if (!el) return false; const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility === "hidden" && r.width > 0; })()`), "in full screen the Files button gives up its room or shows");
       check(await evaluate(`(() => { const el = document.querySelector(".footprint"); return !el || getComputedStyle(el).display === "none"; })()`), "the opened rail is not hidden in full screen");
+      const after = await navBoxes();
+      check(after.files && before.files && after.view && before.view && Math.abs(after.files[2] - before.files[2]) <= 1 && Math.abs(after.view[2] - before.view[2]) <= 1, `full screen moved the right group's edge: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      check(await evaluate(`document.querySelector(".tabstrip .full-tools").getBoundingClientRect().right <= document.querySelector(".tabstrip .lens-switch").getBoundingClientRect().left + 1`), "full screen's controls overlap or follow the lens switch");
+      const nowState = await evaluate(`({ query: location.search, lens: document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") })`);
+      check(nowState.query === state.query && nowState.lens === state.lens, `entering full screen moved the address or the lens: ${JSON.stringify(state)} → ${JSON.stringify(nowState)}`);
     },
-    expect: [".tabstrip .lens-switch", ".app.is-full"],
+    expect: [".tabstrip .lens-switch", ".app.is-full", ".tabstrip .full-tools .full-leave"],
     close: async () => {
-      await key("Escape", "Escape");
-      if (!(await until(() => evaluate(`!document.querySelector(".app")?.classList.contains("is-full")`), 4))) failed("Esc did not leave full screen");
+      await tap(".tabstrip .full-tools .full-leave");
+      if (!(await until(async () => !(await inFull()), 4))) failed("the Leave button did not leave full screen");
       await sleep(300);
+      if (fullLeaveState) {
+        const { state } = fullLeaveState;
+        const back = await evaluate(`(() => {
+          const log = document.querySelector(".lens-pane:not([hidden]) .chat-log");
+          return { scroll: log?.scrollTop ?? -1, side: document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0, rail: document.querySelector(".footprint")?.getBoundingClientRect().width ?? 0, query: location.search, lens: document.getElementById("lens-tab-chat")?.getAttribute("aria-selected") };
+        })()`);
+        check(back.side === state.side && back.rail === state.rail, `leaving full screen moved the sidebar or the rail: ${JSON.stringify(state)} → ${JSON.stringify(back)}`);
+        check(back.query === state.query && back.lens === state.lens, `leaving full screen moved the address or the lens: ${JSON.stringify(state)} → ${JSON.stringify(back)}`);
+        check(Math.abs(back.scroll - state.scroll) <= 2, `leaving full screen moved the chat's scroll from ${state.scroll} to ${back.scroll}`);
+      }
+      fullLeaveState = null;
+      ribbonChat = false;
+      await sleep(250);
       if (await present('.files-toggle[aria-pressed="true"]')) await tap(".files-toggle");
       if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the rail after full screen");
+      await onLens("terminal");
+    },
+  });
+
+  // the chord from the terminal: it enters and leaves full screen without one byte reaching the terminal, the focus stays
+  let keyTerminalBefore = "";
+  await screen("nav-full-key-terminal", {
+    open: async () => {
+      await onAgents();
+      await onLens("terminal");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 10))) throw new Error("the terminal lens did not come up");
+      await tap(".lens-pane:not([hidden]) .xterm .xterm-screen");
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-helper-textarea")?.focus()`);
+      if (!(await until(() => evaluate(`document.activeElement?.closest?.(".xterm") !== null`), 3))) throw new Error("the terminal did not take the focus");
+      const text = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-rows")?.textContent ?? ""`);
+      // the shell's own prompt may still be arriving: read once it has held still for two looks
+      let before = await text();
+      for (let steady = 0, i = 0; steady < 2 && i < 20; i++) {
+        await sleep(250);
+        const next = await text();
+        steady = next === before && next.trim() !== "" ? steady + 1 : 0;
+        before = next;
+      }
+      keyTerminalBefore = before;
+      await fullChord();
+      if (!(await until(inFull, 4))) throw new Error("the chord did not enter full screen from the terminal");
+      check(await evaluate(`document.activeElement?.closest?.(".xterm") !== null`), "entering full screen from the terminal moved the focus out of it");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen from the terminal");
+      // full screen taller than the pane showed other scrollback rows of its own: read the terminal once it is back the
+      // size it was, where a bare Enter from the chord would leave a new prompt line in the scrollback
+      const text = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .xterm-rows")?.textContent ?? ""`);
+      let now = await text();
+      for (let steady = 0, i = 0; steady < 2 && i < 12; i++) {
+        await sleep(250);
+        const next = await text();
+        steady = next === now ? steady + 1 : 0;
+        now = next;
+      }
+      check(now === keyTerminalBefore, "the full-screen chord typed into the terminal");
+      keyTerminalBefore = "";
+    },
+  });
+
+  // the chord from the composer: enters and leaves with the draft untouched and nothing sent
+  await screen("nav-full-key-composer", {
+    open: async () => {
+      await onAgents();
+      await onLens("chat");
+      if (!(await until(() => present(".lens-pane:not([hidden]) .composer textarea"), 10))) throw new Error("the chat composer did not come up");
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.focus()`);
+      await send("Input.insertText", { text: "draft-59" });
+      const draft = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value ?? null`);
+      if (!(await until(async () => (await draft()) === "draft-59", 3))) throw new Error("the draft did not reach the composer");
+      await fullChord();
+      if (!(await until(inFull, 4))) throw new Error("the chord did not enter full screen from the composer");
+      check((await draft()) === "draft-59", `entering full screen from the composer changed the draft to ${JSON.stringify(await draft())}`);
+    },
+    expect: [".app.is-full", ".lens-pane:not([hidden]) .composer textarea"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen from the composer");
+      await sleep(200);
+      const draft = () => evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.value ?? null`);
+      check((await draft()) === "draft-59", `leaving full screen from the composer changed the draft to ${JSON.stringify(await draft())}`);
+      check(await present(".lens-pane:not([hidden]) .composer"), "leaving full screen from the composer lost the composer");
+      await evaluate(`document.querySelector(".lens-pane:not([hidden]) .composer textarea")?.select()`);
+      await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+      if (!(await until(async () => (await draft()) === "", 3))) failed(`the composer's draft was not cleared: ${JSON.stringify(await draft())}`);
+    },
+  });
+
+  // Esc with a nested menu or the keyboard sheet open: the overlay closes, full screen stays; a second Esc leaves
+  await screen("nav-full-esc-nested", {
+    open: async () => {
+      await onAgents();
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      await tap(".tabstrip .view-btn");
+      if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the View menu did not open in full screen");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".menu .menu-item")), 3))) throw new Error("Esc did not close the View menu");
+      check(await inFull(), "Esc that closed the View menu also left full screen");
+      await evaluate(`document.activeElement?.blur?.()`);
+      await key("?", "Slash", 8);
+      if (!(await until(() => present(".keys-dialog .keys-row"), 4))) throw new Error("? did not open the keyboard sheet in full screen");
+      check(
+        await evaluate(`[...document.querySelectorAll(".keys-dialog .keys-row")].some((row) => {
+          const caps = row.querySelector(".keys-caps")?.textContent?.replace(/\\s+/g, "") ?? "";
+          return caps === (${JSON.stringify(mac)} ? "⌘⇧↵" : "Ctrl⇧↵") && row.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "на весь экран" : "full screen: the lens alone")});
+        })`),
+        "the keyboard sheet does not list the full-screen chord",
+      );
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(".modal")), 3))) throw new Error("Esc did not close the keyboard sheet");
+      check(await inFull(), "Esc that closed the keyboard sheet also left full screen");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await evaluate(`document.activeElement?.blur?.()`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await inFull()), 4))) failed("a second Esc did not leave full screen");
+      await sleep(200);
+    },
+  });
+
+  // a third agent starts asking while in full screen: the count and its live region move, the pane, lens and focus stay,
+  // and nothing is written to the server; pressing the count opens the next agent that needs the person
+  await screen("nav-full-attention", {
+    open: async () => {
+      await onAgents();
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      if (!(await until(() => evaluate(`document.querySelector(".tabstrip .full-needs-count")?.textContent === "2"`), 4))) throw new Error(`the indicator does not count the two other agents that need the person: ${await evaluate(`document.querySelector(".tabstrip .full-needs-count")?.textContent`)}`);
+      await mark(`document.querySelector(".tabstrip .tab.on .tab-main")`, "attention-focus");
+      await evaluate(`document.querySelector('[data-e2e="attention-focus"]')?.focus()`);
+      if (!(await until(() => evaluate(`document.activeElement?.getAttribute("data-e2e") === "attention-focus"`), 3))) throw new Error("the tab did not take the focus");
+      const state = await evaluate(`({ query: location.search, lens: [...document.querySelectorAll(".lens-switch [role=tab][aria-selected=true]")].map((el) => el.id).join(" ") })`);
+      writeWatch.armed = true;
+      writeWatch.count = 0;
+      const saved = DRESS[paneN];
+      DRESS[paneN] = { agent: "claude", status: "input", title: "Review the migration", radar: { state: "blocked", since: Date.now() - 30e3, last_active: Date.now() - 30e3 } };
+      try {
+        await rosterMute();
+        if (!(await until(() => evaluate(`document.querySelector(".tabstrip .full-needs-count")?.textContent === "3"`), 10))) throw new Error("the indicator did not count the newly asking agent");
+        writeWatch.armed = false;
+        check((await evaluate(`document.querySelector(".tabstrip .full-needs")?.classList.contains("is-vacant")`)) === false, "with three other agents needing the person the indicator reads vacant");
+        check((await evaluate(`document.querySelector(".tabstrip .full-tools .sr-only[role=status]")?.textContent ?? ""`)) === (pass.lang === "ru" ? "Ещё 3 агента ждут вас" : "3 other agents need you"), `the live region says ${JSON.stringify(await evaluate(`document.querySelector(".tabstrip .full-tools .sr-only[role=status]")?.textContent ?? ""`))}`);
+        const now = await evaluate(`({ query: location.search, lens: [...document.querySelectorAll(".lens-switch [role=tab][aria-selected=true]")].map((el) => el.id).join(" "), focus: document.activeElement?.getAttribute("data-e2e") ?? null })`);
+        check(now.query === state.query && now.lens === state.lens, `a second agent asking changed the pane or the lens: ${JSON.stringify(state)} → ${JSON.stringify(now)}`);
+        check(now.focus === "attention-focus", `a second agent asking moved the focus to ${JSON.stringify(now.focus)}`);
+        check(writeWatch.count === 0, `a second agent asking sent ${writeWatch.count} write(s) to the server`);
+      } finally {
+        writeWatch.armed = false;
+        DRESS[paneN] = saved;
+      }
+    },
+    expect: [".app.is-full", ".tabstrip .full-needs:not(.is-vacant) .full-needs-count"],
+    close: async () => {
+      await tap(".tabstrip .full-tools .full-needs");
+      if (!(await until(() => evaluate(`location.search.includes(${JSON.stringify(`pane=${encodeURIComponent(paneA2)}`)})`), 5))) failed(`pressing the indicator did not open the next agent that needs the person: ${await evaluate("location.search")}`);
+      check(await inFull(), "pressing the indicator left full screen");
+      await rosterUnmute();
+      await sleep(500);
+      await until(() => evaluate(`document.title.startsWith("(2) ")`), 20);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the attention screen");
+      await sleep(300);
+    },
+  });
+
+  // the pane on screen goes while in full screen: the fallback pane keeps full screen and its Leave button, and Esc leaves
+  await screen("nav-full-gone", {
+    open: async () => {
+      await onAgents();
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      if (!(await until(() => present(".tabstrip .full-tools .full-leave"), 4))) throw new Error("no Leave button in the tab strip");
+      dressGone = paneA1;
+      await rosterMute();
+      if (!(await until(() => evaluate(`!location.search.includes(${JSON.stringify(`pane=${encodeURIComponent(paneA1)}`)}) && location.search.includes("pane=")`), 10))) throw new Error(`the pane on screen going picked no fallback pane: ${await evaluate("location.search")}`);
+      await sleep(350);
+      check(await inFull(), "the pane on screen going left full screen");
+      check(await present(".pane-area .pane-body"), "the pane on screen going blanked the pane area");
+      check(await evaluate(`!!document.querySelector(".tabstrip .full-tools .full-leave") || !!document.querySelector(".full-row .full-leave")`), "the fallback pane has no Leave button");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await evaluate(`document.activeElement?.blur?.()`);
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await inFull()), 4))) failed("Esc did not leave full screen after the pane went");
+      dressGone = "";
+      await rosterUnmute();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the gone-pane screen");
+      await sleep(300);
+    },
+  });
+
+  // nobody else needs the person in full screen: the indicator keeps its room unseen and inert, and the live region is quiet
+  let quietSaved = null;
+  await screen("nav-full-quiet", {
+    open: async () => {
+      quietSaved = { A2: DRESS[paneA2], B: DRESS[paneB] };
+      DRESS[paneA2] = { ...DRESS[paneA2], status: "run", radar: { state: "working", since: now - 2 * 60e3, last_active: now - 30e3 } };
+      DRESS[paneB] = { ...DRESS[paneB], status: "run", radar: { state: "working", since: now - 2 * 60e3, last_active: now - 30e3 } };
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come up for the quiet screen");
+      if (!(await until(() => evaluate(`document.title === "remuda"`), 10))) throw new Error(`putting every need to rest did not reach the roster: ${await evaluate("document.title")}`);
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      if (!(await until(() => evaluate(`!!document.querySelector(".tabstrip .full-tools .full-needs")`), 4))) throw new Error("no indicator in full screen");
+      check(await evaluate(`(() => { const el = document.querySelector(".tabstrip .full-tools .full-needs"); if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return el.classList.contains("is-vacant") && r.width > 0 && s.visibility === "hidden" && el.getAttribute("tabindex") === "-1" && el.hasAttribute("inert") && el.getAttribute("aria-hidden") === "true"; })()`), "with nobody else needing the person the indicator does not keep its room unseen, inert and unfocusable");
+      check((await evaluate(`document.querySelector(".tabstrip .full-tools .sr-only[role=status]")?.textContent ?? ""`)) === "", "with nobody else needing the person the live region still says something");
+    },
+    expect: [".app.is-full", ".tabstrip .full-tools .full-leave"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen from the quiet screen");
+      if (quietSaved) {
+        DRESS[paneA2] = quietSaved.A2;
+        DRESS[paneB] = quietSaved.B;
+        quietSaved = null;
+      }
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the quiet screen");
+      await until(() => evaluate(`document.title.startsWith("(2) ")`), 10);
+      await sleep(300);
+    },
+  });
+
+  // crossing 768 px and 920 px in full screen: full screen stays, a Leave button stays reachable at every width, no lens remounts
+  await screen("nav-full-resize", {
+    open: async () => {
+      await onAgents();
+      if (!(await until(() => present(".lens-pane:not([hidden])"), 8))) throw new Error("no lens came up before full screen");
+      if (!(await stampPane("full-resize"))) throw new Error("no lens on screen to stamp");
+      await palette("full");
+      if (!(await until(inFull, 4))) throw new Error("full screen did not open");
+      check(await present(".tabstrip .full-tools .full-leave"), "no Leave button in the tab strip at 1440 px in full screen");
+      const at = async (width, height, mobile = false) => {
+        await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
+        await sleep(400);
+      };
+      await at(390, 844, true);
+      check(await present(".full-row .full-leave"), "in full screen at 390 px the row has no Leave button");
+      check((await count(".tabstrip")) === 0, "in full screen at 390 px the tab strip is still drawn");
+      check(await inFull(), "crossing to 390 px left full screen");
+      check(await paneShown("full-resize"), "crossing to 390 px in full screen remounted the lens on screen");
+      await at(900, 720);
+      check(await present(".tabstrip .full-tools .full-leave"), "in full screen at 900 px the tab strip has no Leave button");
+      check((await count(".full-row")) === 0, "in full screen at 900 px the compact row is drawn");
+      check(await inFull(), "crossing to 900 px left full screen");
+      check(await paneShown("full-resize"), "crossing to 900 px in full screen remounted the lens on screen");
+      await at(1440, 900);
+      check(await present(".tabstrip .full-tools .full-leave"), "back at 1440 px the tab strip has no Leave button");
+      check(await paneShown("full-resize"), "back at 1440 px the lens on screen was remounted");
+    },
+    expect: [".app.is-full"],
+    close: async () => {
+      await fullChord();
+      if (!(await until(async () => !(await inFull()), 4))) failed("the chord did not leave full screen after the resize");
+      await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
     },
   });
 

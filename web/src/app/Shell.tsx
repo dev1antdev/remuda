@@ -57,7 +57,7 @@ export default function Shell() {
   const { machines, viewOnly, jiraSite } = useRoster();
   const shownMode = modeShown(mode, jiraSite);
   const toasts = useToasts();
-  useFullKeys();
+  useFullKeys(!!current && !viewer && shownMode === "herdr");
   useNextKey(useNextNeedingMe());
   useWalkKeys();
   useReopenKey(!viewOnly);

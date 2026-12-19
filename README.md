@@ -1611,11 +1611,17 @@ its text, so it reads the file as it is by then) — an agent on another
 machine is told which machine the file is on. A folder lists its first
 500 entries. Nothing in the tree writes a file. Hidden on a phone.
 
-**Full screen** (View › Full screen, or the palette): the header,
+**Full screen** (View › Full screen, ⌘⇧↵ on a Mac or Ctrl+Shift+↵ elsewhere — from the
+terminal and the composer too — or the palette): the header,
 the sidebar and the rail go and the lens takes the whole screen — a
 terminal on the whole monitor, a chat on the whole phone. The tab strip
-stays with its tools (at a desk the lens switch too); Esc outside the terminal, or the same button,
-brings the page back.
+stays with its tools (at a desk the lens switch too), now leading with
+the count of the other agents that need you and a **Leave full screen**
+button; on a phone, or with no pane, that row sits at the top of the pane
+area instead. Pressing the count opens the next agent that needs you and
+stays in full screen; it never switches, focuses or sends anything by
+itself. The terminal and the composer keep their own Esc: the chord, or
+the button, leaves; an Esc nothing else took leaves too.
 
 **Chat beside the terminal** (View › Chat beside the terminal, or the
 palette): on a screen at least 1180 px wide with a mouse, the chat sits
