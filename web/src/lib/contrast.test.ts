@@ -43,8 +43,13 @@ const surfaces = (flavor: Flavor) => {
     quiet: (s: string) => mix(c.text, s, 0.07),
     hover: (s: string) => mix(c.text, s, 0.12),
     soft: (slot: Accent, s: string) => mix(c[slot], s, 0.18),
+    needs: (s: string) => mix(c.yellow, s, 0.09),
   };
 };
+
+// the grounds under a Needs-you row's words: the block at rest (amber 9 % over the sidebar), cleared to the sidebar's
+// surface under the pointer, and the selected row's own well
+const onNeedsYou = (s: ReturnType<typeof surfaces>) => [s.needs(s.raised), s.raised, s.input];
 
 type Ink = "dim" | "text" | "accent" | Accent;
 
@@ -109,6 +114,14 @@ const ROWS: Row[] = [
   { component: "git file directory", selector: ".git-file-dir", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
   { component: "fingerprint directory", selector: ".fp-dir", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
   { component: "workspace age", selector: ".ws-age", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised)] },
+  { component: "card metadata", selector: ".ws-sub", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised)] },
+  { component: "pinned place", selector: ".agent-line-where", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised)] },
+  { component: "needs-you block", selector: ".sidebar-group.needs-you", declares: ["background: color-mix(in srgb, var(--amber) 9%, transparent);"] },
+  { component: "needs-you row hover", selector: ".inbox-row:hover", declares: ["background: var(--bg-raised);"] },
+  { component: "needs-you machine", selector: ".inbox-machine", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: onNeedsYou },
+  { component: "needs-you reason", selector: ".inbox-why", declares: ["color: var(--amber-ink);"], ink: "yellow", grounds: onNeedsYou },
+  { component: "needs-you note reason", selector: ".inbox-row.is-note .inbox-why", declares: ["color: var(--red-ink);"], ink: "red", grounds: onNeedsYou },
+  { component: "needs-you request", selector: ".inbox-ask", declares: ["color: var(--fg);"], ink: "text", grounds: onNeedsYou },
   { component: "selected agent line", selector: ".ws-agent-line.on", declares: ["background: var(--bg-input);"] },
   {
     component: "selected git row edge",
@@ -215,7 +228,7 @@ describe("the stylesheet's status, accent and dim words", () => {
   });
 
   it("keeps the faint ink off the metadata, paths and chips of the acceptance criteria", () => {
-    const guarded = [".usage-pill-cost", ".tool-target", ".fv-path", ".review-dir", ".git-file-dir", ".fp-dir", ".ws-age", ".radar-ctx", ".radar-cache", ".risk-chip", ".pr-state.is-dim"];
+    const guarded = [".usage-pill-cost", ".tool-target", ".fv-path", ".review-dir", ".git-file-dir", ".fp-dir", ".ws-age", ".ws-sub", ".agent-line-where", ".inbox-machine", ".radar-ctx", ".radar-cache", ".risk-chip", ".pr-state.is-dim"];
     const strays: string[] = [];
     for (const selector of guarded) for (const rule of withSelector(selector)) if (rule.body.includes("color: var(--fg-faint);")) strays.push(selector);
     expect(strays).toEqual([]);

@@ -50,3 +50,29 @@
   summary), the worktree source list's empty words and errors, and the
   Review's unreachable-machine notice go through the same redaction;
   the Options fold's collapsed line names the fields, not their values.
+
+- **Needs you and the selected task ahead of metadata** (REM-69): a
+  Needs-you row is three lines — `.inbox-where` (workspace and age, the
+  machine only while `Sidebar.tsx` passes `several`: the roster holds more
+  than one machine; it is always in `aria-label` and `title`), `.inbox-why`
+  (`AgentShape` compact, `.inbox-reason`, and `.inbox-head` "Bash command"
+  after it for a known command) and `.inbox-ask` alone at the width of
+  `.inbox-text`, up to two lines in `--fg` — `code.inbox-ask.is-command` in
+  `--mono` `--fs-code` for a command the dialog's own words name
+  (`commandOf` in `questions.ts`: Claude Code's "Bash command" head with
+  the first detail line, opencode's `$ ` line after "Permission required";
+  `Asked` carries `command` and `head`, `sameQuestions` compares them),
+  else the ask in words (`inboxAsk` in `sidebarAgents.ts`, tested). Nothing
+  is inferred. Under the pointer `.inbox-row:hover` clears the amber block
+  to `--bg-raised`; `.on` stays `--bg-input` + `--shadow-sm`. While sharing,
+  a hidden folder's row reads neither dialog and has no head or command.
+  A workspace card's `.ws-line` has no `.ws-badge` or `.radar-ctx`, and its
+  `.ws-age` only when `item.rows.length === 0`; the ⋯ button keeps its room
+  unseen on a card with no age (revealed under hover, focus-within, open
+  menu, always under a coarse pointer). `CardBadges` draws the fresh
+  `.ws-badge` and the context `.radar-ctx` first in `.ws-tail`; `cardWords`
+  answers `""` for a blocked or noted lead. An open folder head draws no
+  counts (`StateMarks` is gone; folded `HeadSummary` stays). `.ws-sub`,
+  `.inbox-machine` and `.agent-line-where` wear `--fg-dim`;
+  `lib/contrast.test.ts` and the display e2e's `READABLE` probe hold them
+  to 4.5:1.

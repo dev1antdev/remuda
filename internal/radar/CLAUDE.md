@@ -63,20 +63,23 @@
   never a tab's own, and offer no icon (none is drawn then, and the
   dialog names the folder); a connected machine with no workspace says
   so, with a New workspace… link. Open, it holds a
-  two-line card per workspace — the name or branch, the review badge, the
-  mute, the context from 50 %, the age ("<1m", "12m", "3h") that the ⋯
-  menu takes the place of under the pointer; under it the branch
-  (`session.branch`, read with the review badges) when the title does not
-  say it, a quiet `primary` tag on the main checkout of a folder that
-  holds linked worktrees (`primaryOf`), on the selected card alone its
-  distance from its upstream, "↑2 ↓1" (`session.sync`, `syncWords` /
-  `syncTip`), and what the agent it speaks for needs or said
-  (`cardWords` with `progressOf`: its note, "waiting for your answer", a plan limit, the lead agent's current progress
-  line while it works, else the first line of what it answered — an outdated progress line never there; nothing while
-  it only works — the line
-  keeps its height empty, `.ws-sub` always drawn, so no card grows or
-  shrinks as its agent works and rests, and an issue's chip stands there
-  whatever else does); a workspace of shells alone shows `$` and its tabs. **Under every card a
+  two-line card per workspace — the name or branch with its collision mark
+  and mute, the age ("<1m", "12m", "3h") only on a card with no agent lines
+  under it (the ⋯ menu takes its place under the pointer; a card without an
+  age keeps the button's room unseen, so its name never moves on hover); the
+  second line is the quiet metadata in `--fg-dim` — the branch
+  (`session.branch`) when the title does not say it, a quiet `primary` tag on
+  the main checkout of a folder that holds linked worktrees (`primaryOf`), on
+  the selected card alone its distance from its upstream, "↑2 ↓1"
+  (`session.sync`, `syncWords` / `syncTip`), an issue's chip, and what the
+  agent the card speaks for is doing or said (`cardWords` with `progressOf`:
+  a plan limit, the lead agent's current progress line while it works, else
+  the first line of what it answered — an outdated progress line never there;
+  nothing while it only works, and nothing for a lead blocked or carrying a
+  watchdog note, which its own line and Needs you name — the line keeps its
+  height empty, `.ws-sub` always drawn, so no card grows or shrinks as its
+  agent works and rests); at its right the `.ws-tail` (below). A workspace of
+  shells alone shows `$` and its tabs. **Under every card a
   line per agent**, after Orca's and munza's better-sidebar
   (`AgentLines.tsx`; the pure part `sidebarAgents.ts`, tested): its logo,
   its title (`rowLabel`; muted at rest; a hidden folder's by its kind),
@@ -114,40 +117,51 @@
   own state. **"Needs you"** over the machines (`NeedsYou`, after Orchi's
   inbox; absent when nobody waits): every agent on a connected machine
   that asks or carries a watchdog note (`waitingAgents`), each once (a
-  row per `machine|pane`), the oldest wait first, a row each — its logo,
-  workspace · machine, what it asks as `questionLine` reads it off its
-  screen (`features/roster/useQuestions.ts` over `questions.ts`, tested:
-  `GET /api/question` for the asking ones alone, at most `MAX_ASKING` 8,
-  every 10 s while this very document is on screen — `documentVisible`,
-  not `pageVisible`, which the Mac app's shut window keeps true — a round
-  never begun while the last is out, an unchanged reading drawing
-  nothing, `sameQuestions` with the line's kind too; `dialogKind` reads
-  the kind, a question's own markers (multi-select, or "Type something.")
-  ahead of a permission request's (Claude Code's "Do you want to …?", the
-  trust prompt's "Yes, I trust this folder", opencode's "Permission
-  required"), else unknown; the line cut at `ASK_MAX` 90 by `said.ts`'s
-  `cut`; the asking ones alone and only while the sidebar is on screen —
-  beside the pane at a desk, the drawer open on a phone, never in full
-  screen), else the watchdog's note (`askWords`), and how long it waits.
-  Each row leads with its reason in words (`.inbox-reason`, in the ask's
-  ink; `reasonOf` / `reasonWords` in `sidebarAgents.ts`, tested): a
-  blocked agent's Permission or Question by its dialog, Stuck for a
-  watchdog note on one not blocked, else Reason unknown — not read, or
-  not recognised — nothing guessed. A row marks its agent (`inboxShape`):
-  a "?" square for a question, a "!" square for a watchdog note (a question
-  carrying a note is a "!" row quoting the question), and the ask wraps
-  to at most two lines. The group's head, count and soft fill are amber;
-  the ask is amber, red for a note. A click is `actions.openPane`, opening
-  in the lens the `open.lens` pref names (`opensWords` says so in the
-  tooltip), nothing is answered there; the ask and tooltip go through
-  `share.redact`; under the screen-sharing mode a hidden folder's row
-  wears the neutral names, "waiting for your answer" and Reason unknown
-  (its dialog is not read). A **folded** folder or machine says
-  "2 need you · 1 working" (`HeadSummary`: an amber chip, the blue
-  spinner and the words — the count alone in a head under 300 px, a
-  container query — then the finished; what does not fit wraps out of
-  sight whole, the chip first to stay), so folding never hides a question;
-  an open folder keeps its counts (`StateMarks`). A folder's icon wears
+  row per `machine|pane`), the oldest wait first, a row each of three lines
+  — its logo, then (1) `.inbox-where`: workspace and age, the machine named
+  only while the roster has more than one (it is always in the row's name
+  and tooltip); (2) `.inbox-why`: the mark (`inboxShape`: a "?" square for a
+  question, a "!" square for a watchdog note — a question carrying a note is
+  a "!" row quoting the question) and the reason in words (`.inbox-reason`;
+  `reasonOf` / `reasonWords` in `sidebarAgents.ts`, tested: a blocked
+  agent's Permission or Question by its dialog, Stuck for a watchdog note on
+  one not blocked, else Reason unknown — not read, or not recognised —
+  nothing guessed), amber, red for a note; and (3) the ask alone on a line
+  of its own at the full width of the text column, `--fg`, up to two lines
+  (`inboxAsk`): a command the dialog's own words name — Claude Code's "Bash
+  command" with the command as the first line of its detail, or opencode's
+  "Permission required" with a `$ ` line under it (`commandOf` in
+  `questions.ts`, tested) — is drawn as code (`.inbox-ask.is-command`,
+  `--mono` `--fs-code`) with the dialog's head (`.inbox-head`, "Bash
+  command") after the reason; anything else is the watchdog's note or what
+  the screen says (`askWords`), in words. Nothing is inferred. The ask is
+  read off the screen (`features/roster/useQuestions.ts` over
+  `questions.ts`, tested: `GET /api/question` for the asking ones alone, at
+  most `MAX_ASKING` 8, every 10 s while this very document is on screen —
+  `documentVisible`, not `pageVisible`, which the Mac app's shut window
+  keeps true — a round never begun while the last is out, an unchanged
+  reading drawing nothing, `sameQuestions` with the line's kind, command and
+  head too; `dialogKind` reads the kind, a question's own markers
+  (multi-select, or "Type something.") ahead of a permission request's
+  (Claude Code's "Do you want to …?", the trust prompt's "Yes, I trust this
+  folder", opencode's "Permission required"), else unknown; the line cut at
+  `ASK_MAX` 90 by `said.ts`'s `cut`; the asking ones alone and only while
+  the sidebar is on screen — beside the pane at a desk, the drawer open on a
+  phone, never in full screen). The group's head, count and soft fill are
+  amber; under the pointer a row clears the block to `--bg-raised` (every
+  ink of the row reads at 4.5:1 on it in every theme), the selected row is
+  `--bg-input` with `--shadow-sm`. A click is `actions.openPane`, opening in
+  the lens the `open.lens` pref names (`opensWords` says so in the tooltip),
+  nothing is answered there; the ask, head and tooltip go through
+  `share.redact`; under the screen-sharing mode a hidden folder's row wears
+  the neutral names, "waiting for your answer" and Reason unknown, and
+  draws neither a command nor a head (its dialog is not read). A **folded**
+  folder or machine says "2 need you · 1 working" (`HeadSummary`: an amber
+  chip, the blue spinner and the words — the count alone in a head under
+  300 px, a container query — then the finished; what does not fit wraps
+  out of sight whole, the chip first to stay), so folding never hides a
+  question; an open folder head draws no counts, its agents' lines say
+  each. A folder's icon wears
   a still accent ring while one of its agents works
   (`.ws-folder-head.is-working`). **The foot** (`SidebarFoot.tsx`, sticky at
   the bottom of the sidebar): "5 agents · 2 need you" across the
@@ -169,7 +183,10 @@
   (`walkOrder`, `stepAgent`), the pane opening as a sidebar click does.
   **The workspace card's badges and hover card** (after Orca and munza's
   better-sidebar): the second line's right end (`CardBadges.tsx`,
-  `.ws-tail`, one call site in `rows.tsx`) holds, in Orca's order, the
+  `.ws-tail`, one call site in `rows.tsx`) holds, in Orca's order first the
+  unreviewed-files count (`.ws-badge`, `session.review.fresh`, its Tip "4
+  files changed since you last reviewed") and the context chip from 50 %
+  (`.radar-ctx`, a card of one agent), then the
   note icon (its text the Tip, a click edits it), a plug while
   `session.ports` lists any (its Tip "2 live ports: 3000, 5432"; the
   status bar's reading puts them there) and the pull request as **one

@@ -1,30 +1,43 @@
-// The right end of a workspace card's second line, in Orca's order: the note, a plug while its checkout serves ports,
-// and its pull request as one icon and number in the state's colour (cardPR.ts) — ⌘-click opens it on its site, a click
-// opens its menu with a mouse, the card's ⋯ menu offers Details on every device and a tap on the PR opens them on a touch
-// screen. Nothing here moves when a value changes: the ✓ of a request ready to merge keeps its room.
+// The right end of a workspace card's second line, in Orca's order: the unreviewed-files count and the context chip
+// while it is half full, then the note, a plug while its checkout serves ports, and its pull request as one icon and
+// number in the state's colour (cardPR.ts) — ⌘-click opens it on its site, a click opens its menu with a mouse, the
+// card's ⋯ menu offers Details on every device and a tap on the PR opens them on a touch screen. Nothing here moves
+// when a value changes: the ✓ of a request ready to merge keeps its room.
 
 import { useRef, type MouseEvent, type PointerEvent } from "react";
+import { fillClass } from "@/features/usage/format";
 import { actions } from "@/app/store";
 import { openUrl } from "@/lib/host";
 import { isMac } from "@/lib/prefs";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 import { Icon, Menu, Tip, tipLines, type MenuItem } from "@/ui";
-import type { Machine, Session } from "./api";
+import type { Machine, PaneUsage, Session } from "./api";
 import { noteDir, noteTip, portsWords, type Details } from "./cardFacts";
 import { checkoutOf, isLinkClick, moreTip, prLook, prNumber, prTip, type CardPR } from "./cardPR";
 import { canRemoveWorktree } from "./prActions";
 import { askRemoveWorktree, prMenuItems } from "./prMenu";
 
-export function CardBadges({ machine, session, name, details, editable, onDetails }: { machine: Machine; session: Session; name: string; details: Details; editable: boolean; onDetails: () => void }) {
+export function CardBadges({ machine, session, name, details, fresh, usage, editable, onDetails }: { machine: Machine; session: Session; name: string; details: Details; fresh: number; usage?: PaneUsage; editable: boolean; onDetails: () => void }) {
   const { note, ports } = details;
   const [first, ...more] = details.prs;
-  if (!note && !ports.length && !first) return null;
+  const fill = usage && usage.window > 0 ? usage.context / usage.window : 0;
+  if (!fresh && fill < 0.5 && !note && !ports.length && !first) return null;
   const editNote = (e: MouseEvent) => {
     e.stopPropagation();
     actions.openDialog({ kind: "note", machineId: machine.id, dir: noteDir(session), name, text: note });
   };
   return (
     <span className="ws-tail">
+      {fresh > 0 && (
+        <span className="ws-badge" title={tn(fresh, "{n} file changed since you last reviewed", "{n} files changed since you last reviewed")}>
+          {fresh}
+        </span>
+      )}
+      {fill >= 0.5 && usage && (
+        <span className={`radar-ctx${fillClass(fill)}`} title={t("Context {pct}% full · {model} · ${cost}", { pct: Math.round(100 * fill), model: usage.name, cost: usage.cost.toFixed(2) })}>
+          {Math.round(100 * fill)}%
+        </span>
+      )}
       {note && (
         <Tip text={tipLines(noteTip(note))}>
           {editable ? (

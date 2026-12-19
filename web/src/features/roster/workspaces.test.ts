@@ -131,10 +131,10 @@ describe("primaryOf", () => {
 
 describe("cardWords", () => {
   const item = (s: Session): WorkspaceItem => entries(machine([s]), DEFAULT_RADAR).flatMap(entryItems)[0]!;
-  it("says what the agent needs or answered, nothing while it only works, the tabs of a workspace of shells", () => {
+  it("says what the agent answered, nothing while it only works or waits on its line and Needs you, the tabs of a workspace of shells", () => {
     expect(cardWords(item(session("a", [tab([pane({ title: "Fix it", radar: { state: "working" } })])])))).toBe("");
-    expect(cardWords(item(session("b", [tab([pane({ radar: { state: "blocked" } })])])))).toBe("waiting for your answer");
-    expect(cardWords(item(session("c", [tab([pane({ radar: { state: "working", alert: "stuck 25 min" } })])])))).toBe("stuck 25 min");
+    expect(cardWords(item(session("b", [tab([pane({ radar: { state: "blocked" } })])])))).toBe("");
+    expect(cardWords(item(session("c", [tab([pane({ radar: { state: "working", alert: "stuck 25 min" } })])])))).toBe("");
     expect(cardWords(item(session("d", [tab([pane({ said: "All green.", radar: { state: "done" } })])])))).toBe("All green.");
     expect(cardWords(item(session("e", [tab([pane({ agent: "" })]), tab([pane({ agent: "" })])])))).toBe("2 tabs");
     expect(cardWords(item(session("f", [tab([pane({ agent: "" })])])))).toBe("terminal");
@@ -156,10 +156,10 @@ describe("cardWords", () => {
     expect(cardWords(item(session("j", [tab([finishedQuiet])], { progress: progress(finishedQuiet.id, "Running the tests") })))).toBe("Running the tests");
 
     const blocked = pane({ radar: { state: "blocked" } });
-    expect(cardWords(item(session("k", [tab([blocked])], { progress: progress(blocked.id, "Running the tests") })))).toBe("waiting for your answer");
+    expect(cardWords(item(session("k", [tab([blocked])], { progress: progress(blocked.id, "Running the tests") })))).toBe("");
 
     const alerting = pane({ radar: { state: "working", alert: "stuck 25 min" } });
-    expect(cardWords(item(session("l", [tab([alerting])], { progress: progress(alerting.id, "Running the tests") })))).toBe("stuck 25 min");
+    expect(cardWords(item(session("l", [tab([alerting])], { progress: progress(alerting.id, "Running the tests") })))).toBe("");
 
     // another pane's progress is not the lead's words
     const leadPane = pane({ radar: { state: "working", since: ago(1) } });

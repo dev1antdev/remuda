@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Question } from "@/features/chat/api";
-import { MAX_ASKING, askedOf, dialogKind, questionLine, sameQuestions, type Asked } from "./questions";
+import { MAX_ASKING, askedOf, commandOf, dialogKind, questionLine, sameQuestions, type Asked } from "./questions";
 
 const ask = (text: string, labels: string[], over: Partial<Question> = {}): Question => ({
   text,
@@ -58,14 +58,46 @@ describe("dialogKind", () => {
   });
 });
 
-describe("sameQuestions", () => {
-  const at = (line: string, kind: Asked["kind"] = "unknown"): Asked => ({ line, kind });
+describe("commandOf", () => {
+  const q = (text: string): Question => ({ text, key: "k", options: [] });
 
-  it("tells an unchanged reading of the questions from a new one, its kind included", () => {
+  it("reads the command from the dialog's own words: Claude Code's Bash command head, opencode's Permission required", () => {
+    expect(commandOf(q("Bash command\n\nrm -rf build\nRemove the build folder\n\nDo you want to proceed?"))).toEqual({ command: "rm -rf build", head: "Bash command" });
+    expect(commandOf(q("Bash command\ngo build ./...\nbuild the app\nDo you want to proceed?"))).toEqual({ command: "go build ./...", head: "Bash command" });
+    expect(commandOf(q("read the file .env and tell me what FOO is\n\n△ Permission required\n\n$ ls -la /private/tmp/oc-perm"))).toEqual({ command: "ls -la /private/tmp/oc-perm", head: "" });
+  });
+
+  it("names no command for anything else: a Bash dialog with no command, an edit, a question, the trust prompt, a bare dollar", () => {
+    for (const text of [
+      "Bash command\nDo you want to proceed?",
+      "Edit file\nsrc/app.ts\n\nDo you want to make this edit to app.ts?",
+      "Which database?",
+      "Accessing workspace:\n\n/tmp/repo\n\nQuick safety check: Is this a project you created or one you trust?",
+      "Pick a plan\n\n$ 5 a month\n\nWhich one?",
+      "What should I do?\n\n$ ls -la",
+    ])
+      expect(commandOf(q(text))).toEqual({ command: "", head: "" });
+    expect(commandOf(null)).toEqual({ command: "", head: "" });
+  });
+
+  it("cuts a long command to the length a line holds", () => {
+    const long = "echo " + "a".repeat(200);
+    const { command, head } = commandOf(q(`Bash command\n${long}\n\nDo you want to proceed?`));
+    expect(head).toBe("Bash command");
+    expect(Array.from(command).length).toBeLessThan(long.length);
+    expect(command.endsWith("…")).toBe(true);
+  });
+});
+
+describe("sameQuestions", () => {
+  const at = (line: string, kind: Asked["kind"] = "unknown", command = "", head = ""): Asked => ({ line, kind, command, head });
+
+  it("tells an unchanged reading of the questions from a new one, its kind and command included", () => {
     const a = new Map([["local|w1:p1", at("Bash command · rm -rf build", "permission")]]);
     expect(sameQuestions(a, new Map(a))).toBe(true);
     expect(sameQuestions(a, new Map([["local|w1:p1", at("Bash command · ls", "permission")]]))).toBe(false);
     expect(sameQuestions(a, new Map([["local|w1:p1", at("Bash command · rm -rf build", "unknown")]]))).toBe(false);
+    expect(sameQuestions(a, new Map([["local|w1:p1", at("Bash command · rm -rf build", "permission", "rm -rf build", "Bash command")]]))).toBe(false);
     expect(sameQuestions(a, new Map())).toBe(false);
     expect(sameQuestions(new Map(), new Map())).toBe(true);
   });

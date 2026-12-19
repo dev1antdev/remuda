@@ -324,9 +324,10 @@ const CHECKS = `(() => {
   return problems;
 })()`;
 
-// the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
+// the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links;
+// the sidebar's Needs-you rows, pinned place and card metadata, the deliberately dimmed asleep and stale cards aside
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
+  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words, .inbox-workspace, .inbox-machine, .inbox-why, .inbox-ask, .agent-line-where, .ws-item:not(.is-asleep):not(.is-idle_stale) > .ws-main .ws-sub";
 
 // the colours of the page as the browser composes them, shared by the two probes below: a colour is [r, g, b, a] in
 // 0–255 and 0–1; over draws a translucent colour over what is behind it, in floating point; background walks an
@@ -412,7 +413,8 @@ const READABLE = `(() => {
       if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
       // a descendant coloured on its own is another component's word, not this one's
       if (getComputedStyle(el).color !== worn) continue;
-      if (el.closest(":disabled, [aria-disabled='true'], .sr-only, [aria-hidden='true'], svg")) continue;
+      // a state mark (AgentShape) is a shape with an aria-label, not a word: its glyph sits on its own soft fill
+      if (el.closest(":disabled, [aria-disabled='true'], .sr-only, [aria-hidden='true'], svg, .agent-shape")) continue;
       if (typeof el.className === "string" && el.className.split(/\\s+/).some((c) => /^hl-/.test(c))) continue;
       if (!shown(el)) continue;
       const s = getComputedStyle(el);
@@ -623,6 +625,9 @@ let app, tree, notes, paneA1, paneA2, paneB, paneN, paneTree, morningScene, even
 let DRESS = {};
 // dressFleet adds the away and the two-workspace Pi machines to the browser's roster while the blocked screen runs
 let dressFleet = false;
+// dressCounters raises the repository's and its worktree's unreviewed counts and the repository's upstream distance,
+// for the screen proving a poll that changes counters moves nothing else
+let dressCounters = false;
 // dressNoReview deletes every workspace's review while the Review place's empty state runs
 let dressNoReview = false;
 // dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
@@ -1432,6 +1437,13 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
         ];
       }
       dressCollisions(session);
+      if (dressCounters) {
+        if (session.id === app.id) {
+          session.review = { ...(session.review ?? { changed: 0, fresh: 0 }), changed: 12, fresh: 12 };
+          session.sync = { ahead: 12, behind: 3 };
+        }
+        if (session.id === tree.id) session.review = { ...(session.review ?? { changed: 0, fresh: 0 }), changed: 9, fresh: 9 };
+      }
       if (session.id === app.id) session.ports = portsOfApp(); // the status bar counts them, the sidebar card draws them
       if (session.id === tree.id) session.ports = portsOfTree();
       for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
@@ -6451,6 +6463,106 @@ async function runPass() {
   });
   await usageSummaryScreens();
   await activityScreens();
+  // sidebarReadChecks (REM-69) checks what the sidebar really draws on the fixture: the known command in code type on
+  // its own line, whole, at the full width of the row's text; the selected agent's title whole in its two lines at its
+  // 12 px size; the card's first line free of counters, age and the fresh badge, the badge first in the second line's
+  // tail in the metadata ink; the open folder head free of counts; one machine's Needs-you row naming no machine
+  const sidebarReadChecks = async (label, { singleLine = true } = {}) => {
+    const read = await evaluate(`(() => {
+      const box = (el) => el?.getBoundingClientRect();
+      const card = ${firstCardOf("app")};
+      const line = card?.querySelector(".ws-line");
+      const sub = card?.querySelector(".ws-sub");
+      const tail = sub?.querySelector(".ws-tail");
+      const badge = tail?.querySelector(".ws-badge");
+      const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+      const row = rows.find((el) => el.querySelector(".inbox-ask")?.textContent === "go build ./...");
+      const ask = row?.querySelector(".inbox-ask");
+      const why = row?.querySelector(".inbox-why");
+      const text = row?.querySelector(".inbox-text");
+      const reason = row?.querySelector(".inbox-reason");
+      const mono = document.createElement("span");
+      mono.style.fontFamily = "var(--mono)";
+      const size = document.createElement("span");
+      size.style.fontSize = "calc(12px * var(--text-scale))";
+      document.body.append(mono, size);
+      const monoFamily = getComputedStyle(mono).fontFamily;
+      const wordSize = getComputedStyle(size).fontSize;
+      mono.remove();
+      size.remove();
+      const askStyle = ask ? getComputedStyle(ask) : null;
+      const selWords = document.querySelector(".ws-agent-line.on .ws-agent-words");
+      const selStyle = selWords ? getComputedStyle(selWords) : null;
+      const head = ${folderHead("app")};
+      const age = document.querySelector(".ws-item .ws-agent-line .ws-age");
+      const machineLabel = document.querySelector(".machine-label")?.textContent ?? "";
+      return {
+        askPresent: !!ask,
+        askText: ask?.textContent ?? "",
+        askCode: ask?.classList.contains("is-command") ?? false,
+        askMono: !!askStyle && askStyle.fontFamily === monoFamily,
+        askLines: askStyle ? Math.round(ask.clientHeight / parseFloat(askStyle.lineHeight)) : 0,
+        askClipY: ask ? ask.scrollHeight - ask.clientHeight : 99,
+        askClipX: ask ? ask.scrollWidth - ask.clientWidth : 99,
+        askBelow: ask && why ? box(ask).top >= box(why).bottom - 1 : false,
+        askWidth: ask && text && why && box(ask) && box(text) && box(why) ? { ask: box(ask).width, text: box(text).width, dx: Math.abs(box(ask).left - box(why).left) } : null,
+        reason: reason?.textContent ?? "",
+        head: why?.querySelector(".inbox-head")?.textContent ?? "",
+        square: why?.querySelector(".agent-shape.is-asking-square")?.textContent?.trim() === "?",
+        selClip: selWords ? selWords.scrollHeight - selWords.clientHeight : 99,
+        selLines: selStyle ? Math.round(selWords.clientHeight / parseFloat(selStyle.lineHeight)) : 0,
+        selSize: selStyle?.fontSize ?? "",
+        wantSize: wordSize,
+        lineAge: !!line?.querySelector(".ws-age"),
+        lineBadge: !!line?.querySelector(".ws-badge"),
+        lineCtx: !!line?.querySelector(".radar-ctx"),
+        fresh: badge?.textContent?.trim() ?? "",
+        freshFirst: !!badge && tail?.firstElementChild === badge,
+        subInk: sub ? getComputedStyle(sub).color : "",
+        ageInk: age ? getComputedStyle(age).color : "",
+        openCounts: !!head && (!!head.querySelector(".radar-mark") || !!head.querySelector(".head-summary")),
+        machines: row ? rows.filter((r) => r.querySelector(".inbox-machine")).length : -1,
+        aria: row?.getAttribute("aria-label") ?? "",
+        machineLabel,
+      };
+    })()`);
+    const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
+    check(read.askPresent && read.askText === "go build ./...", `${label}: the waiting command is not the whole “go build ./...” (${JSON.stringify(read.askText)})`);
+    check(read.askCode && read.askMono, `${label}: the known command is not drawn as code`);
+    check(read.askClipY <= 1 && read.askClipX <= 1, `${label}: the command is clipped (${read.askClipY} × ${read.askClipX})`);
+    check(read.askLines >= 1 && read.askLines <= (singleLine ? 1 : 2), `${label}: the command takes ${read.askLines} lines`);
+    check(read.askBelow, `${label}: the command does not stand on a line of its own under its reason`);
+    check(!!read.askWidth && read.askWidth.dx <= 1 && read.askWidth.text > 0 && read.askWidth.ask >= read.askWidth.text - 1, `${label}: the command does not span the text column`);
+    check(read.reason === permission && read.head === "Bash command" && read.square, `${label}: the row's reason, its head or its ? square is wrong (${JSON.stringify([read.reason, read.head, read.square])})`);
+    // the whole title in its two lines at every pass; a phone wearing the largest text keeps the budget instead (its
+    // 320 px drawer and the pin leave a long title at two lines with the end clamped)
+    if (!pass.phone || (pass.look["text.size"] ?? "normal") !== "larger") check(read.selClip <= 1, `${label}: the selected agent's title is clipped (${read.selClip} px)`);
+    else check(read.selLines >= 1 && read.selLines <= 2, `${label}: the selected agent's title takes ${read.selLines} lines, not its two-line budget`);
+    check(read.selSize === read.wantSize && read.selSize !== "", `${label}: the selected agent's title is ${read.selSize}, not ${read.wantSize}`);
+    check(!read.lineAge && !read.lineBadge && !read.lineCtx, `${label}: the card's first line still shows an age, a fresh badge or a context chip`);
+    check(read.fresh === "4" && read.freshFirst, `${label}: the fresh badge is not first in the second line's tail (${JSON.stringify([read.fresh, read.freshFirst])})`);
+    check(read.subInk === read.ageInk && read.subInk !== "", `${label}: the card's metadata ink is ${read.subInk}, not the agent line's age ${read.ageInk}`);
+    check(!read.openCounts, `${label}: an open folder head still draws its agents' counts`);
+    check(read.machines === 0, `${label}: one machine's Needs-you rows name a machine`);
+    check(read.machineLabel !== "" && read.aria.includes(read.machineLabel), `${label}: a row's name omits the machine (${JSON.stringify([read.machineLabel, read.aria])})`);
+    // folding the folder shows its summary with the needs chip, and opening it again takes the counts away
+    await tap(await mark(folderHead("app"), "app-folder-head"));
+    check(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3), `${label}: folding the app folder shows no needs chip`);
+    await tap(await mark(folderHead("app"), "app-folder-head"));
+    check(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3), `${label}: opening the app folder again leaves its summary or loses its cards`);
+    // at a desk the pointer resting on the card shows its ⋯ and moves neither the name nor anything beside it
+    if (!pass.phone) {
+      const width = () => evaluate(`(() => { const n = document.querySelector('[data-e2e="app-card-main"] .ws-name'); return n ? Math.round(n.clientWidth * 10) / 10 : -1; })()`);
+      await mark(`${firstCardOf("app")}?.querySelector(".ws-main")`, "app-card-main");
+      const before = await width();
+      await hover('[data-e2e="app-card-main"]');
+      await sleep(150);
+      check((await width()) === before, `${label}: hovering the card moves its name by ${(await width()) - before} px`);
+      check(await evaluate(`getComputedStyle(document.querySelector('[data-e2e="app-card-main"] .ws-menu-btn')).visibility === "visible"`), `${label}: hovering the card does not show its ⋯ button`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+      await sleep(150);
+    }
+  };
   await screen("sidebar", {
     open: async () => {
       await sidebarOpen();
@@ -6467,6 +6579,7 @@ async function runPass() {
     open: async () => {
       await sidebarOpen();
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
+      await sidebarReadChecks("sidebar-agents");
       const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
       check(
         await evaluate(`(() => { const row = [...document.querySelectorAll(".needs-you .inbox-row")].find((el) => el.querySelector(".inbox-ask")?.textContent.includes("go build ./...")); const label = row?.getAttribute("aria-label") ?? ""; return row?.querySelector(".inbox-reason")?.textContent === ${JSON.stringify(permission)} && label.includes(${JSON.stringify(permission)}) && label.includes("Codex"); })()`),
@@ -6481,7 +6594,6 @@ async function runPass() {
         "the asking agent's line wears no Waiting pill",
       );
       check(await evaluate(`!!document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square") && document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square").textContent.trim() === "?"`), "a waiting Needs you row does not wear the ? square");
-      if (!pass.phone) check(await evaluate(`(() => { const ask = [...document.querySelectorAll(".needs-you .inbox-ask")].find((el) => el.textContent.includes("go build ./...")); return !!ask && ask.scrollHeight <= ask.clientHeight + 1; })()`), "the waiting ask is cut instead of wrapping to two lines");
       const fold = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold")`, "subagents-fold");
       check(await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(fold)}); return !!b && b.getAttribute("aria-expanded") === "false" && b.textContent.includes("3"); })()`), "the subagents are not folded in a row saying 3 subagents");
       check(await evaluate(`!${firstCardOf("app")}?.querySelector(".sub-tree .sub-line")`), "the folded subagents still draw their tree");
@@ -6489,7 +6601,6 @@ async function runPass() {
       if (!(await until(() => evaluate(`${firstCardOf("app")}?.querySelectorAll(".sub-tree .sub-line").length === 3`), 3))) failed("opening the subagents row does not show the three sub-lines");
       check(await evaluate(`!!document.querySelector(".ws-item.on .ws-agent-line.on")`), "the selected agent's line is not marked on");
       check(await evaluate(`(() => { const line = document.querySelector(".ws-item.on .ws-agent-line.on"); const card = line?.closest(".ws-item"); return !!card && getComputedStyle(card, "::before").content === "none"; })()`), "the selected card still draws its own accent edge beside its selected line");
-      if (!pass.phone) check(await evaluate(`(() => { const words = document.querySelector(".ws-agent-line.on .ws-agent-words"); return !!words && words.scrollHeight <= words.clientHeight + 1; })()`), "the selected agent's title is clipped instead of whole in two lines");
       check(await evaluate(`!!${firstCardOf("app")}?.querySelector(".primary-tag")`), "the main checkout beside its worktree wears no primary tag");
       check(await evaluate(`${firstCardOf("app")}?.querySelector(".ws-sync")?.textContent === "↑2 ↓1"`), "the selected card does not say how far it stands from its upstream");
       check(await evaluate(`!!document.querySelector(".sidebar-foot .sidebar-foot-needs")`), "the foot does not link to the agent waiting");
@@ -6499,6 +6610,109 @@ async function runPass() {
     expect: [".needs-you .inbox-row", ".sub-tree .sub-line", ".ws-agent-line.shape-working", ".ws-agent-line.shape-done"],
     close: async () => {
       await setPref("sidebar.subagents.folded", {});
+    },
+  });
+  if (!pass.phone) {
+    // REM-69: the same sidebar read at 1280 px, where the default 304 px width holds
+    await screen("sidebar-agents-1280", {
+      open: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+        await sleep(350);
+        await sidebarOpen();
+        if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("at 1280 px the inbox does not say what the Codex asks");
+        check((await evaluate(`document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0`)) === 304, "the sidebar is not 304 px wide at 1280 px");
+        await sidebarReadChecks("sidebar-agents-1280");
+      },
+      expect: [".needs-you .inbox-ask.is-command", ".ws-item.on .ws-agent-line.on"],
+      close: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
+        await sleep(300);
+      },
+    });
+    // REM-69: at the narrowest saved width (200 px) the command wraps within two lines, the reason stays whole and
+    // the sidebar does not run sideways (the machines are folded so the screen checks the Needs-you row alone: a
+    // card's second-line metadata is squeezed at this width by the existing give-way rules, REM-69's own scope aside);
+    // giving the width back puts it at 304 px
+    await screen("sidebar-agents-narrow", {
+      open: async () => {
+        await sidebarOpen();
+        await setPref("panel.sidebar", 200);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 3))) failed("the saved 200 px width is not applied");
+        await tap(".machine-toggle");
+        if (!(await until(() => evaluate(`!document.querySelector(".ws-item") && !!document.querySelector(".needs-you .inbox-row")`), 3))) failed("folding the machine does not leave the Needs-you row alone");
+        await sleep(150);
+        const read = await evaluate(`(() => {
+          const sidebar = document.querySelector(".sidebar");
+          const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+          const row = rows.find((el) => el.querySelector(".inbox-ask")?.textContent === "go build ./...");
+          const ask = row?.querySelector(".inbox-ask");
+          const reason = row?.querySelector(".inbox-reason");
+          const style = ask ? getComputedStyle(ask) : null;
+          return {
+            present: !!ask,
+            clipY: ask ? ask.scrollHeight - ask.clientHeight : 99,
+            lines: style ? Math.round(ask.clientHeight / parseFloat(style.lineHeight)) : 0,
+            reason: reason?.textContent ?? "",
+            reasonClipX: reason ? reason.scrollWidth - reason.clientWidth : 99,
+            overflow: sidebar ? sidebar.scrollWidth - sidebar.clientWidth : 99,
+          };
+        })()`);
+        check(read.present && read.lines >= 1 && read.lines <= 2 && read.clipY <= 1, `at 200 px the command wraps past two lines or is clipped (${JSON.stringify(read)})`);
+        check(read.reason === (pass.lang === "ru" ? "Разрешение" : "Permission") && read.reasonClipX <= 1, `at 200 px the row's reason is not whole (${JSON.stringify(read)})`);
+        check(read.overflow <= 1, `at 200 px the sidebar runs sideways by ${read.overflow} px`);
+      },
+      expect: [".needs-you .inbox-ask.is-command"],
+      close: async () => {
+        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+        await setPref("collapsed", {});
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
+        if (!(await until(() => present(".ws-item"), 3))) failed("opening the machine again does not bring its cards back");
+      },
+    });
+  }
+  // REM-69: counters changing during a poll move nothing — the waiting row, the selected line and the card's name keep
+  // their places, the folded folder and subagents stay folded, and the Needs-you count stays the same
+  await screen("sidebar-steady", {
+    open: async () => {
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("the steady queue does not show the waiting command");
+      await tap(await mark(folderHead("notes"), "notes-folder-head"));
+      if (!(await until(() => evaluate(`${folderHead("notes")}?.getAttribute("aria-expanded") === "false"`), 3))) failed("the notes folder did not fold");
+      const snap = () =>
+        evaluate(`(() => {
+          const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.top * 10) / 10, Math.round(r.height * 10) / 10]; };
+          const card = ${firstCardOf("app")};
+          const name = card?.querySelector(".ws-name");
+          const fold = card?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold");
+          return {
+            row: box(document.querySelector(".needs-you .inbox-row")),
+            line: box(document.querySelector(".ws-agent-line.on")),
+            name: name ? [Math.round(name.clientWidth * 10) / 10, Math.round(name.scrollWidth * 10) / 10] : null,
+            subFold: fold?.getAttribute("aria-expanded") ?? null,
+            notes: ${folderHead("notes")}?.getAttribute("aria-expanded") ?? null,
+            count: document.querySelector(".needs-you .badge")?.textContent ?? "",
+          };
+        })()`);
+      const before = await snap();
+      check(before.row && before.line && before.name && before.subFold === "false" && before.notes === "false" && before.count === "1", `the steady sidebar starts wrong: ${JSON.stringify(before)}`);
+      dressCounters = true;
+      await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+      if (!(await until(() => evaluate(`(${firstCardOf("app")})?.querySelector(".ws-tail .ws-badge")?.textContent?.trim() === "12"`), 20))) failed("a poll with the counters raised never showed the new fresh count");
+      const after = await snap();
+      const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);
+      check(near(before.row, after.row), `the waiting row moved during a poll: ${JSON.stringify([before.row, after.row])}`);
+      check(near(before.line, after.line), `the selected agent's line moved during a poll: ${JSON.stringify([before.line, after.line])}`);
+      check(near(before.name, after.name), `the card's name moved during a poll: ${JSON.stringify([before.name, after.name])}`);
+      check(after.subFold === "false", "a poll expanded the folded subagents");
+      check(after.notes === "false", "a poll expanded the folded folder");
+      check(after.count === before.count, `the Needs-you count changed with the counters: ${before.count} → ${after.count}`);
+    },
+    expect: [".needs-you .inbox-row", ".ws-tail .ws-badge"],
+    close: async () => {
+      dressCounters = false;
+      await setPref("wsFolded", {});
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
     },
   });
   // an agent pinned from its line's pin (under the pointer at a desk, always there on a phone) stands in the pinned
@@ -6574,6 +6788,24 @@ async function runPass() {
       check(await evaluate(`document.querySelector(".machine-offline")?.textContent === ${JSON.stringify(pass.lang === "ru" ? "недоступна" : "unreachable")}`), "the unreachable machine does not say it in words");
       check(await evaluate(`[...document.querySelectorAll(".ws-agent-line .ws-agent-words")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title workspace is not drawn");
       check((await evaluate(`document.querySelectorAll(".machine").length`)) >= 3, "the dressed fleet draws fewer than this machine, the away one and Pi");
+      // REM-69: with several machines every Needs-you row names its machine, the Pi's names Pi, and the stuck note is
+      // words, not code
+      const fleet = await evaluate(`(() => {
+        const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
+        const pi = rows.find((row) => row.querySelector(".inbox-workspace")?.textContent === "api");
+        const note = rows.find((row) => row.classList.contains("is-note"));
+        return {
+          rows: rows.length,
+          named: rows.filter((row) => row.querySelector(".inbox-machine")).length,
+          pi: pi?.querySelector(".inbox-machine")?.textContent ?? "",
+          noteCode: note?.querySelector(".inbox-ask")?.classList.contains("is-command") ?? true,
+          noteHead: note?.querySelector(".inbox-head")?.textContent ?? "",
+          noteWhy: note?.querySelector(".inbox-why")?.querySelector(".agent-shape.is-note")?.textContent?.trim() ?? "",
+        };
+      })()`);
+      check(fleet.rows >= 3 && fleet.named === fleet.rows, `not every Needs-you row of the fleet names its machine: ${JSON.stringify(fleet)}`);
+      check(fleet.pi === "Pi box", `the Pi's waiting row names no Pi box: ${JSON.stringify(fleet.pi)}`);
+      check(!fleet.noteCode && fleet.noteHead === "" && fleet.noteWhy === "!", `the stuck row draws a note as a command or loses its ! square: ${JSON.stringify(fleet)}`);
     },
     expect: [".inbox-row.is-note", ".ws-agent-line.shape-note", ".machine-offline"],
     close: async () => {
@@ -6653,7 +6885,8 @@ async function runPass() {
             const ask = row.querySelector(".inbox-ask")?.textContent ?? "";
             const ws = row.querySelector(".inbox-workspace")?.textContent ?? "";
             const title = row.getAttribute("title") ?? "";
-            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
+            const code = row.querySelector(".inbox-ask.is-command") !== null || row.querySelector(".inbox-head") !== null;
+            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !code && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
           });
         })()`),
         "the shared queue leaks its ask or a real folder name, or does not say the reason is unknown",

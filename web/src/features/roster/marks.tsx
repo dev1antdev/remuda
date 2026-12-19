@@ -1,7 +1,7 @@
 // The sidebar's marks after Orca: an agent's shape — the spinner, the "Waiting" pill (a "?" square where a heading
-// already says it), the watchdog's or a plan-limit stop's "!" square, a filled dot, a hollow ring — an open folder's
-// counts, a folded head's "2 need you · 1 working", a muted workspace's bell. Every shape reads without its colour;
-// the words are in the tooltips.
+// already says it), the watchdog's or a plan-limit stop's "!" square, a filled dot, a hollow ring — a folded head's
+// "2 need you · 1 working", a muted workspace's bell. Every shape reads without its colour; the words are in the
+// tooltips.
 
 import { Icon } from "@/ui";
 import type { Pane, Session } from "./api";
@@ -50,25 +50,6 @@ export function MutedMark({ session }: { session: Session }) {
     <span className="radar-muted" title={muteWords(until)} aria-label={muteWords(until)}>
       <Icon name="bell-off" size={12} />
     </span>
-  );
-}
-
-// StateMarks are an open folder's counts: how many work, ask, finished
-export function StateMarks({ working, blocked, done, step }: { working: number; blocked: number; done: number; step: number }) {
-  return (
-    <>
-      {working > 0 && (
-        <span className="radar-mark working">
-          {markOf("working", step)} {working}
-        </span>
-      )}
-      {blocked > 0 && <span className="radar-mark blocked">? {blocked}</span>}
-      {done > 0 && (
-        <span className="radar-mark done">
-          <Icon name="check" size={12} /> {done}
-        </span>
-      )}
-    </>
   );
 }
 
