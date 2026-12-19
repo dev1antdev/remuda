@@ -35,4 +35,12 @@ export const activity: Dictionary = {
     "Оставлено {n}: агенты всё ещё ждут ответа.",
   ],
   "filtered: {words}": "фильтр: {words}",
+  "Mark read": "Отметить прочитанным",
+  "Open {name}": "Открыть {name}",
+  "Closed pane": "Закрытая панель",
+  "Not tied to an agent": "Не привязано к агенту",
+  "Nothing here yet": "Здесь пока пусто",
+  "Group the events": "Группировать события",
+  "By time": "По времени",
+  "By agent": "По агенту",
 };

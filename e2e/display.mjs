@@ -325,7 +325,7 @@ const CHECKS = `(() => {
 
 // the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-cost, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
+  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words";
 
 // the readable-words probe: a text-bearing element inside a listed component reads at 4.5:1 (3:1 when large) on the
 // background its ancestors compose, alpha and opacity included; a gradient or an image behind it is skipped; the
@@ -1124,6 +1124,7 @@ const LONG_TABS = {
   en: ["Draw every screen of the page at two widths", "Check the build before the release"],
   ru: ["Нарисовать каждый экран страницы в двух ширинах", "Проверить сборку перед выпуском"],
 };
+let dressBudget = false; // a budget covering every folder, for the usage summary's budget row
 let dressLongTabs = false;
 let fakeMode = "acceptEdits";
 let dressDenied = true;
@@ -1362,6 +1363,8 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   if (dressBareMachine) roster.machines = [...(roster.machines ?? []), { id: "e2e-bare", label: "Bare box", host: "bare", source: "", state: "connected", sessions: [] }];
   if (dressFleet) roster.machines = [...(roster.machines ?? []), ...FLEET];
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
+  roster.feed_rev = FEED.rev; // moves with FEED.entries so an open activity panel reads them again
+  if (dressBudget) roster.budgets = [{ id: "e2e-budget-1", limit: 20, period: "week", spent: 17, start: iso(now - 2 * 86400e3), collected: iso(now) }]; // a budget covering every folder, 85 % spent
   roster.jira = jiraSite; // the Jira mode is on the rail while the roster names the site
   roster.offers = [PLAN_OFFER.id]; // a schedule Claude's plan limit holds, offered on Codex (fakeOffers answers it)
   roster.server = SERVER_HOST; // the Server place a remuda -server draws: its host's vitals, the readings a Raspberry Pi gives
@@ -1610,15 +1613,13 @@ async function dressChat({ requestId, request, responseStatusCode, responseHeade
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify(chat)).toString("base64") });
 }
 
-// FEED is the activity the browser is shown: an id far past the server's own, and the alert a screen puts in it
-const FEED = { id: 900000, entries: [] };
+// FEED is the activity the browser is shown: an id far past the server's own, its revision (so an open panel reads
+// its entries again when a screen moves it) and the entries a screen puts in it
+const FEED = { id: 900000, rev: 1, entries: [] };
 
-// dressFeed answers the page's read of the activity with FEED's entries, so an alert can be made to arrive
+// dressFeed answers the page's read of the activity with FEED's entries — none when a screen sets none — so an
+// empty inbox and an alert can both be made to show
 async function dressFeed({ requestId, responseHeaders = [] }) {
-  if (FEED.entries.length === 0) {
-    await send("Fetch.continueRequest", { requestId });
-    return;
-  }
   const headers = responseHeaders.filter((h) => !/^(etag|content-length|content-encoding)$/i.test(h.name));
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(JSON.stringify({ entries: FEED.entries })).toString("base64") });
 }
@@ -1680,6 +1681,242 @@ async function alertScreens() {
     expect: [".toast"],
     close: async () => {
       await evaluate(`${toastWith("remuda ·")}?.querySelector('.icon-btn')?.click()`);
+      await closeAll();
+    },
+  });
+}
+
+// muteApp and unmuteApp change the roster on the server — a mute on the app folder shows in it — so the page reads
+// the roster (with whatever the fixture puts in it) again, not a 304 from an unchanged body
+async function muteApp() {
+  await api("PUT", "/api/mutes", { machine: "local", dir: appDir, until: iso(Date.now() + 3600e3) });
+}
+async function unmuteApp() {
+  await api("DELETE", "/api/mutes", { machine: "local", dir: appDir }).catch(() => {});
+}
+
+// usageSummaryScreens: the usage pill's number and bar wear the context's own tone, a separate marker carries the
+// 86 % weekly window (not the context's 62 %), and a press opens the labelled summary — a budget covering the folder
+// within it, "≈ $4.20" called an estimate, the report a press further — on a desk and under a finger (REM-55)
+async function usageSummaryScreens() {
+  const ru = pass.lang === "ru";
+  const markWords = ru ? "нед 86%" : "wk 86%";
+  const pop = ".popover.usage-summary";
+  const summaryText = () => evaluate(`document.querySelector(${JSON.stringify(pop)})?.textContent ?? ""`);
+  const pill = () =>
+    evaluate(`(() => {
+      const el = document.querySelector(".topbar .usage-pill");
+      if (!el) return null;
+      const ctx = el.querySelector(".usage-pill-ctx");
+      const mark = el.querySelector(".usage-pill-mark");
+      return { label: el.getAttribute("aria-label") ?? "", title: el.getAttribute("title"), ctxClass: ctx?.className ?? "", ctxText: ctx?.textContent ?? "", markClass: mark?.className ?? "", markText: mark?.querySelector(".usage-pill-mark-text")?.textContent ?? "" };
+    })()`);
+
+  await screen("usage-summary", {
+    open: async () => {
+      const before = await pill();
+      if (!before) throw new Error("the header draws no usage pill on an agent pane");
+      check(before.title === null, "the usage pill still wears a title tooltip");
+      check(!/is-amber|is-red/.test(before.ctxClass), `the pill's context wears a limit's tone: ${before.ctxClass}`);
+      check(before.ctxText === "62%", `the pill's context reads ${JSON.stringify(before.ctxText)}, not 62%`);
+      check(/\bis-amber\b/.test(before.markClass), `the 86 % weekly window is not marked amber: ${before.markClass}`);
+      check(before.markText === markWords, `the marker reads ${JSON.stringify(before.markText)}, not ${JSON.stringify(markWords)}`);
+      check(
+        before.label.includes(ru ? "контекст 62 %" : "context 62 %") && before.label.includes("86 %") && before.label.includes("≈ $4.20") && before.label.includes(ru ? "оценка" : "an estimate"),
+        `the pill's accessible name misses a part: ${before.label}`,
+      );
+      check(await evaluate(`document.querySelector(".topbar .usage-pill-cost")?.textContent?.includes("≈ $4.20") === true`), "the pill's cost does not read ≈ $4.20");
+      if (pass.phone) {
+        // the marker keeps the icon's room with nothing marked: the pill does not change width
+        const widths = await evaluate(`(() => {
+          const el = document.querySelector(".topbar .usage-pill");
+          const mark = el.querySelector(".usage-pill-mark");
+          const was = mark.className;
+          const beforeW = el.getBoundingClientRect().width;
+          mark.className = "usage-pill-mark is-empty";
+          const afterW = el.getBoundingClientRect().width;
+          mark.className = was;
+          return [beforeW, afterW];
+        })()`);
+        check(Math.abs(widths[0] - widths[1]) <= 0.5, `the pill shifts ${JSON.stringify(widths)} when its marker goes on a phone`);
+      }
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill opened no summary");
+      const heads = await evaluate(`[...document.querySelectorAll(${JSON.stringify(pop + " h4")})].map((h) => h.textContent.trim())`);
+      check(heads.length === 4, `the usage summary has ${heads.length} section headings, not its four`);
+      const want = ru ? ["Контекст — этот агент", "Лимиты плана —", "Бюджеты — эта папка", "Стоимость — оценка"] : ["Context — this agent", "Plan limits —", "Budgets — this folder", "Cost — an estimate"];
+      for (const words of want) check(heads.some((h) => h.includes(words)), `the usage summary has no heading ${JSON.stringify(words)}: ${JSON.stringify(heads)}`);
+      const text = await summaryText();
+      check(text.includes(ru ? "124k из 200k" : "124k of 200k") && text.includes("62 %"), "the context section does not say the tokens used of the window");
+      check(text.includes("Claude") && text.includes("86 %") && text.includes("Codex") && text.includes("31 %"), "the plan limits miss a window of the machine's agents");
+      check(/≈ \$4\.20/.test(text) && text.includes(ru ? "не счёт" : "not a bill"), "the summary does not state the estimate and that it is not a bill");
+      check(text.includes(ru ? "Эту папку не покрывает ни один бюджет." : "No budget covers this folder."), "a folder with no budget does not say so");
+      // a budget covering the folder: its spend, limit and percent stand in the summary, and the weekly window's 86 %
+      // still holds the marker against its 85 %
+      dressBudget = true;
+      await muteApp();
+      if (!(await until(async () => (await summaryText()).includes("85 %"), 10))) failed("a budget covering the folder did not reach the usage summary");
+      const withBudget = await summaryText();
+      check(withBudget.includes(ru ? "всё" : "everything") && withBudget.includes("$17.0") && withBudget.includes("$20.0"), `the budget row does not say its scope, spend and limit: ${withBudget.slice(0, 300)}`);
+      check((await pill())?.markText === markWords, "a smaller budget displaced the weekly limit's marker");
+      await key("Escape", "Escape");
+      if (!(await until(async () => !(await present(pop)), 3))) failed("Escape does not close the usage summary");
+      if (!(await until(() => evaluate(`document.activeElement?.classList.contains("usage-pill") === true`), 3))) failed("Escape does not return the focus to the usage pill");
+      // a press outside closes it as well (the layer takes outside presses once it has settled)
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill did not reopen its summary");
+      await sleep(150);
+      const outside = pass.phone ? [pass.width - 4, Math.round(pass.height / 2)] : await centre(".pane-area");
+      if (outside) await press(outside);
+      if (!(await until(async () => !(await present(pop)), 3))) failed("a press outside does not close the usage summary");
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill did not open its summary again");
+    },
+    expect: [pop, ".usage-summary-foot .btn"],
+    close: async () => {
+      dressBudget = false;
+      if (await present(pop)) await key("Escape", "Escape");
+      await unmuteApp();
+      await closeAll();
+    },
+  });
+  // the summary's foot opens Settings on the Usage section
+  await screen("usage-summary-report", {
+    open: async () => {
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill opened no summary");
+      await tap(".usage-summary-foot .btn");
+      if (!(await until(() => present(".modal .usage-settings"), 6))) failed("Open the usage report did not open Settings on the Usage section");
+    },
+    expect: [".modal .usage-settings"],
+  });
+  // a pane whose agent has answered nothing yet: the pill is still there, reading —, while the machine's limits keep
+  // their own marker, and the summary says in words that the context and cost are not known yet
+  await screen("usage-summary-fresh", {
+    open: async () => {
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA2)}&lens=terminal` });
+      if (!(await until(() => present(".topbar .usage-pill"), 15))) throw new Error("the page came back without a usage pill on an agent pane");
+      const fresh = await evaluate(`(() => {
+        const el = document.querySelector(".topbar .usage-pill");
+        return { ctx: el.querySelector(".usage-pill-ctx")?.textContent ?? "", cost: !!el.querySelector(".usage-pill-cost"), mark: el.querySelector(".usage-pill-mark")?.className ?? "", markText: el.querySelector(".usage-pill-mark-text")?.textContent ?? "" };
+      })()`);
+      check(fresh.ctx === "—", `a pane with no usage yet reads ${JSON.stringify(fresh.ctx)}, not —`);
+      check(!fresh.cost, "a pane with no usage yet shows a cost");
+      check(/\bis-amber\b/.test(fresh.mark) && fresh.markText === markWords, `the machine's weekly limit lost its marker on a pane without usage: ${fresh.mark} ${fresh.markText}`);
+      await tap(".topbar .usage-pill");
+      if (!(await until(() => present(pop), 4))) throw new Error("the usage pill without a context opened no summary");
+      const text = await summaryText();
+      check(text.includes(ru ? "Ещё не сообщено" : "Not reported yet") && text.includes(ru ? "Стоимости пока нет." : "No cost yet."), "the summary does not say in words that the context and cost are not known yet");
+      check(text.includes("Claude") && text.includes("86 %"), "the summary of a pane without usage lost the machine's plan limits");
+    },
+    expect: [pop, ".usage-summary-foot .btn"],
+    close: async () => {
+      if (await present(pop)) await key("Escape", "Escape");
+      await closeAll();
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back after the fresh pane");
+    },
+  });
+}
+
+// activityScreens: the activity inbox groups by time or by agent (the per-device pref `activity.group`, By time at
+// first), the head marks everything shown read, a group marks itself, a family with no entries empties to Empty with
+// Show everything, the dialog keeps one height with its filters pinned — and a new alert while it stands open is one
+// toast and one row (REM-55)
+async function activityScreens() {
+  const ru = pass.lang === "ru";
+  const modal = ".activity-dialog";
+  const asking = Object.keys(DRESS).find((id) => DRESS[id].status === "input");
+  const at = (min) => iso(Date.now() - min * 60e3);
+  const entries = [
+    { id: FEED.id - 20, at: at(2), kind: "done", machine: "local", pane: paneA1, title: "app finished", body: "claude is done after 2m", unread: true },
+    { id: FEED.id - 19, at: at(5), kind: "input", machine: "local", pane: asking, title: "app needs you", body: "codex is waiting for an answer", unread: true, pending: "asking" },
+    { id: FEED.id - 18, at: at(8), kind: "done", machine: "local", pane: paneA1, title: "app finished again", unread: false },
+    { id: FEED.id - 17, at: at(9), kind: "budget", machine: "local", title: "Budget reached", body: "$21.00 of $20.00 this week", unread: true },
+    { id: FEED.id - 16, at: at(11), kind: "done", machine: "local", pane: "ghost-pane-1", title: "A closed pane finished", unread: true },
+    { id: FEED.id - 15, at: at(12), kind: "input", machine: "local", pane: asking, title: "app needs you", body: "codex asks another", unread: false, pending: "asking" },
+  ];
+
+  await screen("activity-empty", {
+    open: async () => {
+      FEED.entries = [];
+      await palette("activity");
+      if (!(await until(() => present(`${modal} .empty-state`), 6))) throw new Error("the empty activity inbox draws no Empty");
+      const title = await evaluate(`document.querySelector(${JSON.stringify(`${modal} .empty-state .empty-title`)})?.textContent ?? ""`);
+      check(title === (ru ? "Здесь пока пусто" : "Nothing here yet"), `the empty inbox's title reads ${JSON.stringify(title)}`);
+      check((await count(`${modal} .activity-row`)) === 0, "an empty inbox draws rows");
+    },
+    expect: [`${modal} .empty-state`],
+  });
+  await screen("activity-inbox", {
+    open: async () => {
+      FEED.entries = entries;
+      await palette("activity");
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === entries.length, 8))) throw new Error(`the activity inbox does not list its ${entries.length} entries`);
+      // by time at first: the days stand, the filters, the head's visible Mark all as read and the ⋯ menu
+      check((await count(`${modal} .activity-day`)) >= 1, "the activity inbox draws no day group");
+      check((await count(`${modal} .activity-chip`)) > 0, "the activity inbox draws no filter chips");
+      check((await count(`${modal} .activity-mark`)) === entries.length, "a row has no visible read/unread button");
+      const markAll = await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${modal} .modal-head-controls .btn`)})].some((b) => b.textContent.includes(${JSON.stringify(ru ? "Отметить всё прочитанным" : "Mark all as read")}) && !b.disabled)`);
+      check(markAll, "the head has no enabled Mark all as read button");
+      const dialogHeight = () => evaluate(`Math.round(document.querySelector(${JSON.stringify(modal)})?.getBoundingClientRect().height ?? 0)`);
+      const fixed = await dialogHeight();
+      check(Math.abs(fixed - Math.round(pass.height * 0.84)) <= 2, `the activity dialog's height is ${fixed} px, not the 84dvh it keeps`);
+      check(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(`${modal} .activity-filter`)})).position === "sticky"`), "the activity filters do not stay pinned while the list scrolls");
+      const inboxMenu = `${modal} .modal-head-controls .icon-btn[aria-label=${JSON.stringify(ru ? "Действия с входящими" : "Inbox actions")}]`;
+      await tap(inboxMenu);
+      if (!(await until(() => present("[role=menu]"), 4))) throw new Error("the inbox actions menu did not open");
+      const items = await evaluate(`[...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((i) => i.textContent.trim())`);
+      check(items.length === 1 && items[0].includes(ru ? "Очистить прочитанные…" : "Clear read…"), `the inbox actions menu lists ${JSON.stringify(items)}, not Clear read… alone`);
+      await key("Escape", "Escape");
+      await sleep(200);
+      // a family with no entries empties the list, kept at one height, and Show everything brings every row back
+      await tap(`${modal} .activity-chip[data-family="machines"]`);
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === 0 && (await present(`${modal} .empty-state.small`)), 5))) failed("a chip with no entries does not show the small Empty");
+      check((await dialogHeight()) === fixed, "filtering the activity inbox changed the dialog's height");
+      await tap(`${modal} .empty-state.small .btn`);
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === entries.length, 5))) failed("Show everything from the empty filter did not bring the rows back");
+      // by agent: one section per pane, what names no pane last, the closed pane not openable; the pref is kept
+      const grouping = `${modal} .activity-filter-tools .sel[aria-label^=${JSON.stringify(ru ? "Группировать события" : "Group the events")}]`;
+      await tap(grouping);
+      if (!(await until(() => present(".sel-pop .sel-opt"), 4))) throw new Error("the grouping Select did not open");
+      await evaluate(`[...document.querySelectorAll(".sel-pop .sel-opt")].find((o) => o.textContent.includes(${JSON.stringify(ru ? "По агенту" : "By agent")}))?.click()`);
+      if (!(await until(async () => (await count(`${modal} .activity-group`)) === 4, 5))) failed(`By agent draws ${await count(`${modal} .activity-group`)} groups, not its four`);
+      check((await count(`${modal} .activity-row`)) === entries.length, "By agent loses or doubles rows");
+      check((await evaluate(`localStorage.getItem("remuda.activity.group")`)) === '"agent"', "the grouping choice is not kept per device");
+      const heads = await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${modal} .activity-group-open`)})].map((b) => ({ text: b.textContent.trim(), disabled: b.disabled }))`);
+      check(heads.length === 4 && heads[heads.length - 1].text.includes(ru ? "Не привязано к агенту" : "Not tied to an agent"), `the last agent group is not the one naming no pane: ${JSON.stringify(heads)}`);
+      check(heads.some((h) => h.text.includes(ru ? "Закрытая панель" : "Closed pane") && h.disabled), `a group of a gone pane is not named and disabled as a closed pane: ${JSON.stringify(heads)}`);
+      check(heads.filter((h) => !h.disabled).length === 2, `the two live panes do not both open: ${JSON.stringify(heads)}`);
+      // Mark read on a group marks its entries and drops its unread count
+      const badgesBefore = await count(`${modal} .activity-group-head .badge`);
+      const marksBefore = await count(`${modal} .activity-group-mark`);
+      await tap(`${modal} .activity-group-mark`);
+      if (!(await until(async () => (await count(`${modal} .activity-group-mark`)) === marksBefore - 1, 4))) failed("a group's Mark read did not clear its unread entries");
+      check((await count(`${modal} .activity-group-head .badge`)) === badgesBefore - 1, "a group's unread badge stayed after Mark read");
+      // a new alert while the inbox stands open: one toast and one row, nothing delivered twice
+      FEED.id += 1;
+      FEED.rev += 1;
+      FEED.entries = [...entries, { id: FEED.id, at: iso(Date.now()), kind: "input", machine: "local", pane: asking, title: "app needs you", body: "codex is waiting for an answer", unread: true, pending: "asking" }];
+      await muteApp();
+      if (!(await until(async () => (await count(`${modal} .activity-row`)) === entries.length + 1, 10))) failed("one new alert while the inbox is open did not add exactly one row");
+      const toastWith = `[...document.querySelectorAll('.toast')].find((t) => t.textContent.includes("app needs you"))`;
+      if (!(await until(() => evaluate(`!!${toastWith}`), 10))) failed("a new alert while the inbox is open showed no toast");
+      check((await evaluate(`[...document.querySelectorAll('.toast')].filter((t) => t.textContent.includes("app needs you")).length`)) === 1, "a new alert put more than one toast on the page");
+      check((await count(`${modal} .activity-row`)) === entries.length + 1, "the new alert is listed more than once");
+      await evaluate(`${toastWith}?.querySelector('.icon-btn')?.click()`);
+      // the grouping survives a reload: the panel opens again on By agent with its sections
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the page did not come back for the grouping reload");
+      await palette("activity");
+      if (!(await until(async () => (await count(`${modal} .activity-group`)) >= 1, 6))) failed("after a reload the activity panel did not open on By agent, the grouping it kept");
+      check((await evaluate(`localStorage.getItem("remuda.activity.group")`)) === '"agent"', "the grouping pref did not survive the reload");
+    },
+    expect: [`${modal} .activity-group-head`],
+    close: async () => {
+      FEED.entries = [];
+      await setPref("activity.group", "time");
+      await unmuteApp();
       await closeAll();
     },
   });
@@ -4956,6 +5193,14 @@ async function workspaceNavScreens() {
         if (!(await until(async () => (await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`)) !== viewerBefore, 5))) failed("a viewer link's Needs you row did not open its pane");
         const viewedSent = await restoreInputRecorder();
         check(viewedSent.length === 0, `a viewer link's queue sent input: ${viewedSent.join("; ")}`);
+        // a viewer's activity inbox has no way to mark anything read
+        FEED.entries = [{ id: FEED.id - 5, at: iso(Date.now() - 60e3), kind: "done", machine: "local", pane: paneA1, title: "app finished", unread: true }];
+        await palette("activity");
+        if (!(await until(() => present(".activity-row"), 6))) throw new Error("the viewer's activity inbox lists no entry");
+        check((await count(".activity-dialog .activity-mark")) === 0, "a viewer link's activity rows offer Mark as read");
+        check((await count(".activity-dialog .modal-head-controls .btn")) === 0, "a viewer link's activity head draws Mark all as read");
+        await closeAll();
+        FEED.entries = [];
       },
       expect: [".topbar .viewonly-badge", ".tabstrip .lens-switch", ".files-toggle"],
       close: async () => {
@@ -5130,6 +5375,8 @@ async function runPass() {
       if (!(await until(async () => !(await present('[data-toast^="plan-offer-"]')), 3))) failed("the offer's toast stays once dismissed");
     },
   });
+  await usageSummaryScreens();
+  await activityScreens();
   await screen("sidebar", {
     open: async () => {
       await sidebarOpen();
@@ -5445,6 +5692,7 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=chat` });
       if (!(await until(() => present(".lens-pane:not([hidden]) .xterm-screen"), 15))) failed("a ?lens=chat link to a shell pane did not land on its terminal");
       check(!(await present(".lens-pane:not([hidden]) .chat-log, .lens-pane:not([hidden]) .review")), "a shell pane shows a chat or the changes");
+      check((await count(".topbar .usage-pill")) === 0, "a shell pane draws a usage pill");
       check(await evaluate(`(() => { const nav = document.querySelector(".lens-switch"); return !!nav && nav.classList.contains("is-vacant") && getComputedStyle(nav).visibility === "hidden" && nav.getBoundingClientRect().width > 0; })()`), "a shell pane's lens switch is drawn, or gave up its room");
       if (pass.phone) check((await count(".files-toggle")) === 0, "a phone draws a Files button");
       else {

@@ -19,9 +19,16 @@
   Automations list, the
   Repositories panel and, on a `-server` host, the Server's vitals, each
   embedded in the settings pane (`Usage`, `Schedules`, `ReposPanel`,
-  `ServerPanel` take `embedded`); their palette rows and the header's usage
-  pill open Settings on that section, not a panel of their own. The activity
-  feed keeps its own panel, opened by the bell beside Search. The header
+  `ServerPanel` take `embedded`); their palette rows and the usage summary's
+  "Open the usage report" open Settings on that section, not a panel of their
+  own. The activity feed keeps its own panel, opened by the bell beside Search.
+  **The usage pill** (`features/usage/UsagePill.tsx`, rendered by
+  `app/Header.tsx` for every agent pane — never for a shell, nor in a
+  transcript viewer) wears the context's own tone; a separate marker carries
+  a plan window, spend limit or covering budget at 80 % or more (REM-55). It
+  has no `title`: its `aria-label` speaks the context, the marker and the
+  estimate, and a press opens the usage-summary `Popover`
+  (`UsageSummary.tsx`) with its four labelled sections. The header
   at a desk is `[title — takes the slack][sharing][usage pill][activity][search]`:
   the usage group is anchored right, the pill grows leftwards into the
   title's slack, and the title names where the person is — machine, project,

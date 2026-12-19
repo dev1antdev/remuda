@@ -1835,20 +1835,25 @@ says so and its tab stays, the denied calls listed there.
 
 **Activity** (the bell in the header) is what happened while you were
 away: every finish, question, watchdog note, failed schedule, trigger and
-workspace ready for another look, by day, newest first, from every machine — the same things the
+workspace ready for another look, from every machine — the same things the
 pushes carry, kept whether or not a device is subscribed. It is an inbox
 shared across your devices: every new entry is unread until you mark it
 read — a row's own button marks it read or unread, a click opens its pane
 and marks that entry read, and opening the panel marks nothing — and the
-bell wears a dot while anything unread remains. Chips at the top narrow
+bell wears a dot while anything unread remains. It groups by time — Today,
+Yesterday, then dates, newest first — or by agent: one section per pane,
+ordered by its newest event, whose head opens the pane and carries its
+unread count and "Mark read"; events that name no pane come last, and a
+pane the roster no longer has reads "Closed pane". Chips at the top narrow
 the list to a kind — questions, finishes, watchdog notes, triggers,
 schedules, budgets, review, machines, what was sent — with an Unread
 switch that keeps the unread entries and the questions an agent still
-waits on, and a select to one machine, each chip saying how many it holds;
-the bell's tooltip says when a filter is on. The panel's menu marks
-everything shown read or clears the read entries (after a confirm naming
-the count) — a question an agent still waits on stays, checked with its
-core as the clear runs. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
+waits on, a select for the grouping, and a select to one machine, each
+chip saying how many it holds; the bell's tooltip says when a filter is
+on. "Mark all as read" in the panel's head marks everything the filters
+show; the ⋯ menu clears the read entries (after a confirm naming the
+count) — a question an agent still waits on stays, checked with its core
+as the clear runs. The alert settings sit at the panel's foot. Everything typed into an agent through remuda is a
 quiet row there as well — "iPhone sent «yes» to api · w3:p1" — so you
 can see afterwards what went where from which device; those rows are
 born read and light no dot.
@@ -2132,8 +2137,8 @@ shared, a hidden folder is left out of the year.
 
 **Budgets:** at the top of that report, a limit per day, week or month
 on everything, on one machine or on one of its folders. The usage pill
-in the header turns amber when a budget covering the pane is 80 % spent
-and red past the limit, with the budget in its tooltip; a push comes
+in the header shows a separate marker when a budget covering the pane is
+80 % spent, and redder past the limit; a push comes
 once at 80 % and once when the limit is crossed, then not again until
 the next period. The spend is read every five minutes from the same
 transcripts, at the same API-equivalent prices: on a subscription a
@@ -2144,8 +2149,8 @@ pane's meter.
 **Plan limits:** what a subscription really runs out of — read from the
 providers themselves, on each machine by that machine's own `remuda
 limits`, every five minutes — at the very top of the report, in the
-status bar and the usage pill's tooltip (its colour turns amber at
-80 %), on the pane's machine alone, and in each machine's ⓘ: "Claude
+status bar and the usage pill's marker (amber at 80 %, red at the
+limit), on the pane's machine alone, and in each machine's ⓘ: "Claude
 5 h: 62 %, resets 14:00". **Claude Code:** its 5-hour and weekly
 windows, each model-scoped weekly window ("weekly · Fable"), the plan
 (Team, Enterprise, …) and, on an Enterprise seat, the monthly extra
