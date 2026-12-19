@@ -1,33 +1,8 @@
-// The Russian words of the activity ribbon — an agent's last half hour on a wall tile and over the chat — and of the
-// year's heatmap on the Usage panel's Spend tab.
+// The Russian words of the year's heatmap on the Usage panel's Spend tab.
 
 import type { Dictionary } from "../../i18n";
 
 export const ribbon: Dictionary = {
-  "ribbon|Thinking": "Размышления",
-  "ribbon|Reading": "Чтение",
-  "ribbon|Writing": "Запись",
-  "ribbon|Shell": "Терминал",
-  "ribbon|Waiting": "Ожидание",
-  "ribbon|Other tools": "Другие инструменты",
-  "ribbon|Quiet": "Тишина",
-  "ribbon|Not read": "Не прочитано",
-  "{time} so far": "уже {time}",
-  "{time} with no call running and nothing written · {ago}": "{time} без вызовов и записей · {ago}",
-  "{time} waiting for you": "{time} ждёт вас",
-  "Nothing in the last 30 minutes": "Ничего за последние 30 минут",
-  "{n} tools": ["{n} вызов", "{n} вызова", "{n} вызовов"],
-  "no tools": "без вызовов",
-  "{time} so far, {tools}{failed}": "уже {time}, {tools}{failed}",
-  "What the agent did in the last 30 minutes. The arrow keys walk it.": "Что агент делал последние 30 минут. Стрелки проходят по отрезкам.",
-  "Go to its turn": "К этому ходу",
-  "30 min → now": "30 мин → сейчас",
-  "Before the compaction: this file goes on from a summary of the one before": "До сжатия: этот файл продолжает беседу по сводке предыдущего",
-  "Activity ribbon": "Лента активности",
-  "the last 30 minutes of the agent's work, coloured by what it did": "последние 30 минут работы агента, раскрашенные по тому, что он делал",
-  "Hide the activity ribbon": "Скрыть ленту активности",
-  "Show the activity ribbon": "Показать ленту активности",
-
   "{day} · nothing": "{day} · ничего",
   "{d} d {h} h": "{d} дн. {h} ч",
   "Reading {n} days…": ["Читаю {n} день…", "Читаю {n} дня…", "Читаю {n} дней…"],

@@ -57,7 +57,7 @@ that stands out.
   dark one until the word reads at 4.5:1 on `--bg`, `--bg-raised`, the field's well, a hover tint and its own soft
   fill. Every `color:` of a status or the accent uses the ink; the bare colour is for fills, rings, bars, borders and
   icons. A diff's tinted rows keep the bare colour (`legible.ts` lifts them itself).
-- A slot is used directly only where the colour is the meaning: code highlighting, the activity ribbon's kinds, the
+- A slot is used directly only where the colour is the meaning: code highlighting, the timeline's event kinds, the
   accent picker. A vendor's hue (`ui/brand.ts`) is never green or red — those mean done and blocked.
 - A rule a light theme changes keys on `data-theme="light"`, never on one theme.
 
@@ -183,6 +183,12 @@ that stands out.
 - **A set of actions is a `Menu` with words** (`.menu`, `.menu-item`: an icon, the words, a hint, a shortcut), not a
   row of icons; a row carrying a mark is a checkbox item, its state read aloud; a row may wear an agent's logo
   (`logo`) instead of an icon. A panel behind a button is a `Popover` (`.popover`), a tooltip a `Tip` (`.tip`).
+- **The session's event timeline** over the chat is one row — the Events `.icon-btn` with its `Tip`, the track and the
+  prompts switch — and one line of words (`.timeline`, `.timeline-row`, `.timeline-track`, `.timeline-line`). The track
+  is one tab stop: ← → Home End pick a stretch, Enter opens its events, Esc clears it; a press or tap picks the nearest
+  column within 16 px. Its marks are coloured by kind (`.timeline-mark`), and the lists behind the button and the
+  track are a `Popover` of `.linkish.timeline-event` rows, each with an icon and a kind word, so colour is never the
+  only cue; the live region says only what a press picked and `.timeline-words` names the hovered stretch.
 - **Fields** share one rule — every input, textarea and `.sel`, with `.sm` and `.bare`: the `--bg-field` well, a
   `--line-strong` border, `--r-md`, `--ctl` tall, `--fs-control`; focus is an `--accent-ink` border and a 3 px `--accent-soft`
   ring; placeholders are `--fg-faint`. Every native `<select>` is the `Select` from `ui/Select.tsx`.

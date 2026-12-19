@@ -32,7 +32,7 @@ const SHELL_TOOLS = new Set(["Bash", "exec_command", "shell", "local_shell"]);
 
 // promptOf is what the person wrote in a user turn: its texts but an interruption's note, a compaction's summary and a
 // background task's note, which Claude Code writes as records of their own that the prompt after them shares a turn with
-const promptOf = (turn: Turn) =>
+export const promptOf = (turn: Turn) =>
   turn.parts
     .filter((p) => p.type === "text")
     .map((p) => (p.text ?? "").trim())

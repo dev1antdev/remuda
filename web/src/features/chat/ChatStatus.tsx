@@ -1,6 +1,6 @@
 // ChatStatus is the chat's one status region, on the page for the chat's whole life: empty at mount, it says what
 // changed since — the turn's verb starting or changing, the agent waiting, the agent finished — never a tick.
-// ProgressLine and the ribbon beside it show their times outside every live region.
+// ProgressLine, ShellsLine and the timeline show their times outside every live region.
 
 import { useRef } from "react";
 import { keptVerb, statusWords } from "./statusWords";

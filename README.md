@@ -385,8 +385,8 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
 - **Settings that follow you** — "Sync these settings between devices",
   the last row of Settings › Look, keeps the theme, the dark and light ones, the
   accent, the density, the code font, the sidebar's settings,
-  the review's two columns, the files rail, the timeline, the activity
-  ribbon, the year's tone, Code's Follow and the panels' widths in this remuda,
+  the review's two columns, the files rail, the timeline, the year's
+  tone, Code's Follow and the panels' widths in this remuda,
   so the phone and the desk agree: a change on one device reaches the
   others within a minute (at once when they come back into view), the
   newer choice winning. Alerts, quiet hours, read-aloud, the text sizes
@@ -1858,13 +1858,21 @@ a match is only in older rows this terminal no longer shows — with ⌘F there 
 well on a Mac and Ctrl+Shift+F elsewhere, since Ctrl+F belongs to the
 shell: this browser's terminal scrolls to each match, alone, the match is marked on the screen, Esc gives it the
 focus back, and on a phone the key bar has a search key.
-**The timeline** (View › Timeline, on by default with a mouse) is a
-thin bar over the conversation: every prompt and its answer laid out in
-time — a break over ten minutes drawn as ten, so a lunch does not
-flatten the day — with the moments worth a look marked and named under
-it: the first failed call, the longest call, a loop of identical calls,
-the questions the agent asked, a compaction. A click on any of them
-jumps to that turn. It works on a transcript opened from the search too.
+**The timeline** (View › Timeline, on by default with a mouse) is one
+track over the whole loaded conversation: every recorded event in time —
+the prompts, the calls that read, edited or ran a command, a failed call
+and the retry that fixed it, a question, a compaction, an answer
+finished — with a long break drawn as ten minutes, so a lunch does not
+flatten the day. A mark is coloured by kind and named in words: point at
+it, or walk the columns with ← → Home End, and the line under the track
+names the stretch in words; the live region speaks only what a press
+picked. Enter or a press opens the stretch's events as a list, and the
+Events button opens what is worth a look across the conversation —
+failures, retries, questions and compactions, newest first; ↑ ↓ walk the
+rows and Enter jumps to the turn that holds the event. A tap picks the
+nearest column within 16 px so nothing has to be aimed at a tiny mark.
+It works on a transcript opened from the search too, and a phone turns
+it on from the View menu or the palette.
 **The prompts list** (the switch at the timeline's end, View › Prompts,
 or the palette) reads the conversation prompt by prompt, newest first —
 a column beside the chat at a desk, a sheet on a phone: when each prompt
@@ -1881,17 +1889,6 @@ the handover and the export count it as yours. Each run of tool calls
 is one card, a line a call: done, failed or running, what it was about,
 how long it took, a chevron for its result; an answer's foot adds the
 tokens it wrote, "↓ 9.1k", as the CLI counts them.
-**The activity ribbon** (View › Activity ribbon, on by default) is what
-the agent did in the last half hour, now at the right, under the
-timeline: a stretch per call in
-the colour of its kind — reading cyan, writing yellow, the shell purple,
-waiting on you or on its subagents grey, other tools pink — over the
-time it spent thinking in blue, and "Quiet" in light red once three
-minutes pass with no call running and nothing written. Point at a
-stretch, or tap it, and the line under it names it with its kind's icon
-— "Bash · go test ./... · 48 s · failed · 20 min ago"; otherwise the
-line says what the latest turn came to, "1 min 7 s, 18 tools, 1 failed",
-or "Nothing in the last 30 minutes" when it ended before them.
 **Plan** — when the agent keeps a task list (Claude Code's own
 TaskCreate / TaskUpdate, or TodoWrite), a quiet line over the chat says
 how far it is and what it is on, in the agent's own words — "Plan 3/7 ·

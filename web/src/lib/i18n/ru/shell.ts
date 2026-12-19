@@ -120,8 +120,6 @@ export const shell: Dictionary = {
   "of {workspace}": "в {workspace}",
   "on the chat lens: every match marked, Enter walks them": "в линзе чата: все совпадения выделены, Enter переходит по ним",
   "one text to the agents you tick, each in turn": "один текст отмеченным агентам, каждому по очереди",
-  "prompts and answers in time over the chat; the first error, the longest call, loops and questions marked": "промпты и ответы во времени над чатом; отмечены первая ошибка, самый долгий вызов, циклы и вопросы",
-  "prompts and answers in time over the transcript; the first error, the longest call, loops and questions marked": "промпты и ответы во времени над расшифровкой; отмечены первая ошибка, самый долгий вызов, циклы и вопросы",
   "prompts sent to agents on a timetable": "промпты агентам по расписанию",
   "prompts, answers, tools, files, cost — Copy as Markdown": "промпты, ответы, инструменты, файлы, стоимость — копируется как Markdown",
   "read with gh on the machine, as you; an agent can start on it at once": "читается через gh на машине от вашего имени; агента можно запустить на неё сразу",

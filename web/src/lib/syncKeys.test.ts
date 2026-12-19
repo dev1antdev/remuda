@@ -3,7 +3,7 @@ import { isShared, merge, plan } from "./syncKeys";
 
 describe("isShared", () => {
   it("names the keys that travel", () => {
-    for (const key of ["theme", "theme.dark", "theme.light", "theme.accent", "radar", "review.split", "chat.timeline", "ribbon", "footprint", "usage.heat", "code.follow", "sidebar.pins"]) expect(isShared(key), key).toBe(true);
+    for (const key of ["theme", "theme.dark", "theme.light", "theme.accent", "radar", "review.split", "chat.timeline", "footprint", "usage.heat", "code.follow", "sidebar.pins"]) expect(isShared(key), key).toBe(true);
   });
   it("takes every panel width by its prefix, not the bare prefix", () => {
     expect(isShared("panel.sidebar")).toBe(true);
@@ -18,6 +18,7 @@ describe("isShared", () => {
     expect(isShared("pins")).toBe(false);
   });
   it("keeps the device's own keys at home", () => {
+    expect(isShared("ribbon")).toBe(false);
     for (const key of ["alerts", "alerts.voice", "alerts.quiet", "prompt.history:local|/x", "feed.seen", "release.seen", "wall", "wall.hidden", "standup.period", "collapsed", "wsFolded", "termFont", "text.size", "send.targets", "mode", "prefs.sync", "__stamps", "theme.other"]) expect(isShared(key), key).toBe(false);
     for (const key of ["density", "font.mono", "lang"]) expect(isShared(key), key).toBe(true);
   });

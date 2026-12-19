@@ -7,23 +7,29 @@ import { t, tn } from "@/lib/i18n";
 
 export type CallStats = { failed: number; recovered: number; repeated: number };
 
-// recoveredCalls is the index of every failed tool call of a turn that a later call with the same tool and input
-// (callKey) ended done; a failure fixed any other way stays unresolved
-export function recoveredCalls(parts: Part[], stateOf: (part: Part) => CallState = (part) => callState(part, false)): Set<number> {
-  const out = new Set<number>();
+// retriesOf pairs each failed tool call of a turn with the first later call of the same tool and input (callKey) that
+// ended done; a failure fixed any other way stays unresolved
+export function retriesOf(parts: Part[], stateOf: (part: Part) => CallState = (part) => callState(part, false)): Map<number, number> {
+  const keys = parts.map((part) => (part.type === "tool" ? callKey(part) : ""));
+  const out = new Map<number, number>();
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!;
     if (part.type !== "tool" || stateOf(part) !== "failed") continue;
-    const key = callKey(part);
     for (let j = i + 1; j < parts.length; j++) {
       const later = parts[j]!;
-      if (later.type === "tool" && callKey(later) === key && stateOf(later) === "done") {
-        out.add(i);
+      if (later.type === "tool" && keys[j] === keys[i] && stateOf(later) === "done") {
+        out.set(i, j);
         break;
       }
     }
   }
   return out;
+}
+
+// recoveredCalls is the index of every failed tool call of a turn that a later call with the same tool and input
+// (callKey) ended done
+export function recoveredCalls(parts: Part[], stateOf: (part: Part) => CallState = (part) => callState(part, false)): Set<number> {
+  return new Set(retriesOf(parts, stateOf).keys());
 }
 
 // callStats counts the turn's unresolved failures, the failures a retry fixed, and its repeats: a call whose tool and
