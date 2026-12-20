@@ -109,4 +109,4 @@
   never counts it back. `Wake` claims before reading the record and `wakeAll` settles per agent. Page:
   `features/sleep/` `wakeAgent.ts` (per sleep key: waking/joined/failed/settled, `markShellOpened`), `WakePanel.tsx`
   (the waking panel over a read-only terminal; failed: Wake again / Open its shell; `AsleepNotice` with Wake), the
-  roster's `pane.asleep` and sidebar line (`agent-asleep`/`wake-panel` screens in `e2e/display.mjs`).
+  roster's `pane.asleep` and sidebar line (`agent-asleep`/`wake-panel`/`wake-notice` screens in `e2e/display.mjs`).

@@ -397,6 +397,31 @@ const CHECKS = `(() => {
     if (r.left < l - 1 || r.top < t - 1 || r.right > rr + 1 || r.bottom > bb + 1)
       problems.push(name(el) + " is selected but outside its visible region: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + [l, t, rr, bb].map(Math.round).join(","));
   }
+  // a notice with an action (REM-84): its words keep 10em or the whole row, its action lies inside it, and its
+  // dismissal stays at the end of the first row
+  for (const body of document.querySelectorAll(".notice > .notice-body")) {
+    if (!shown(body)) continue;
+    const notice = body.parentElement;
+    const br = body.getBoundingClientRect();
+    const text = body.querySelector(":scope > .notice-text");
+    if (text && shown(text)) {
+      const tr = text.getBoundingClientRect();
+      const floor = Math.min(10 * parseFloat(getComputedStyle(text).fontSize), br.width) - 1;
+      if (tr.width < floor) problems.push(name(notice) + " squeezes its words to " + Math.round(tr.width) + " px beside its action");
+    }
+    for (const child of body.children) {
+      if (child === text || !shown(child)) continue;
+      const r = child.getBoundingClientRect();
+      if (r.left < br.left - 1 || r.right > br.right + 1)
+        problems.push(name(child) + " runs past its notice: " + [r.left, r.right].map(Math.round).join(",") + " in " + [br.left, br.right].map(Math.round).join(","));
+    }
+    const dismiss = notice.querySelector(":scope > .notice-body ~ .icon-btn");
+    if (dismiss && shown(dismiss)) {
+      const d = dismiss.getBoundingClientRect();
+      const top = br.top + Math.max(0, (br.height - d.height) / 2) + 1;
+      if (d.left < br.right || d.top > top) problems.push(name(notice) + "'s dismissal is not at the end of its first row");
+    }
+  }
   return problems;
 })()`;
 
@@ -1712,6 +1737,45 @@ async function sleepScreens() {
       check(await evaluate(`[...document.querySelectorAll(".wake-panel .wake-actions .btn")].some((b) => /Open its shell|Открыть оболочку/.test(b.textContent || ""))`), "a failed wake offers no Open its shell");
     },
     expect: [".wake-panel", ".wake-panel .wake-actions .btn.primary"],
+    close: async () => {
+      await closeAll();
+      dressAsleep = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await sleep(300);
+    },
+  });
+  // REM-84: the wake notice over an opened shell is centred, up to 12 px short of each edge of its block, and Wake
+  // stays on the words' row on a desk, dropping under the words on a phone whose failed wake's words need the room
+  await screen("wake-notice", {
+    open: async () => {
+      dressAsleep = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=terminal` });
+      if (!(await until(() => present(".wake-panel .wake-actions .btn.primary"), 10))) return failed("opening an asleep pane drew no failed waking panel for the shell notice");
+      await tap(".wake-panel .wake-actions .btn:not(.primary)");
+      if (!(await until(() => present(".pane-body > .wake-notice .notice-body > .btn"), 6))) throw new Error("Open its shell drew no wake notice over the terminal");
+      const r = await evaluate(`(() => {
+        const n = document.querySelector(".pane-body > .wake-notice");
+        const body = n?.querySelector(":scope > .notice-body");
+        const text = body?.querySelector(":scope > .notice-text");
+        const btn = body?.querySelector(":scope > .btn");
+        const cb = n?.offsetParent;
+        if (!n || !body || !text || !btn || !cb) return null;
+        const N = n.getBoundingClientRect(), T = text.getBoundingClientRect(), U = btn.getBoundingClientRect(), C = cb.getBoundingClientRect();
+        return { notice: [N.left, N.right, N.width], block: [C.left + cb.clientLeft, C.left + cb.clientLeft + cb.clientWidth, cb.clientWidth], text: [T.left, T.top, T.bottom], btn: [U.left, U.top] };
+      })()`);
+      if (!r) return failed("the wake notice could not be measured");
+      const [nl, nr, nw] = r.notice;
+      const [cl, cr, cw] = r.block;
+      check(nl >= cl + 11 && nr <= cr - 11, `the wake notice does not lie 11 px inside its block: ${JSON.stringify(r)}`);
+      check(Math.abs(nl - cl - (cr - nr)) <= 1.5, `the wake notice is not centred in its block: ${JSON.stringify(r)}`);
+      if (!pass.phone) check(Math.abs(r.btn[1] - r.text[1]) <= 1, `at a desk the wake notice's Wake button left its words' row: ${JSON.stringify(r)}`);
+      if (pass.phone) {
+        check(nw >= cw - 24 - 1, `at a phone the wake notice is narrower than its block less 24 px: ${JSON.stringify(r)}`);
+        check(r.btn[1] >= r.text[2] - 1, `at a phone the wake notice's Wake button is not under its words: ${JSON.stringify(r)}`);
+        check(Math.abs(r.btn[0] - r.text[0]) <= 1, `at a phone the wake notice's Wake button does not start at the words' left edge: ${JSON.stringify(r)}`);
+      }
+    },
+    expect: [".pane-body > .wake-notice"],
     close: async () => {
       await closeAll();
       dressAsleep = false;
@@ -4419,6 +4483,12 @@ async function worktreeScreens() {
       if (!(await until(createInView, 2))) failed("Create is out of view at the top of the dialog");
       await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 1e6 })`);
       if (!(await until(createInView, 2))) failed("Create is out of view at the bottom of the dialog");
+      // REM-84: the retired-model notice and its Use button
+      if (!(await until(() => present(".new-worktree .retired-notice .notice-body > .btn"), 4))) failed("the New worktree dialog shows no retired-model notice with its Use button");
+      if (!pass.phone) {
+        const deskTops = await evaluate(`(() => { const body = document.querySelector(".new-worktree .retired-notice .notice-body"); const t = body?.querySelector(":scope > .notice-text")?.getBoundingClientRect(); const b = body?.querySelector(":scope > .btn")?.getBoundingClientRect(); return t && b ? [t.top, b.top] : null; })()`);
+        check(!!deskTops && Math.abs(deskTops[0] - deskTops[1]) <= 1, `at a desk the retired-model notice's Use button left its words' row (${JSON.stringify(deskTops)})`);
+      }
     },
     expect: [".new-worktree .nw-details .nw-note", ".new-worktree .nw-confirm .start-summary"],
   });
@@ -4562,6 +4632,43 @@ async function worktreeScreens() {
       await until(() => present(".pane-area .pane-body"), 15);
     },
   });
+}
+
+// noticeWrapScreens: REM-84 — on a phone, with the largest text, the retired-model notice in the New worktree dialog
+// reads in full lines, its Use button whole under the words at their left edge, at 320 and 390 px
+async function noticeWrapScreens() {
+  const savedText = pass.look["text.size"] ?? "normal";
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    await screen(`notice-wrap-${w}`, {
+      open: async () => {
+        await setPref("text.size", "larger");
+        await phoneAt(w, h);
+        await palette("worktree");
+        if (!(await until(() => present(".new-worktree .retired-notice .notice-body > .btn"), 6))) throw new Error("the New worktree dialog shows no retired-model notice with its Use button");
+        const r = await evaluate(`(() => {
+          const body = document.querySelector(".new-worktree .retired-notice .notice-body");
+          const text = body?.querySelector(":scope > .notice-text");
+          const btn = body?.querySelector(":scope > .btn");
+          if (!body || !text || !btn) return null;
+          const B = body.getBoundingClientRect(), T = text.getBoundingClientRect(), U = btn.getBoundingClientRect();
+          return { body: [B.left, B.right], text: [T.left, T.right, T.top, T.bottom], btn: [U.left, U.right, U.top] };
+        })()`);
+        if (!r) return failed("the retired-model notice has no words and button to measure");
+        check(Math.abs(r.text[0] - r.body[0]) <= 1 && Math.abs(r.text[1] - r.body[1]) <= 1, `at ${w} px the retired-model notice's words do not span the notice: ${JSON.stringify(r)}`);
+        check(r.btn[2] >= r.text[3] - 1, `at ${w} px the retired-model notice's Use button is not under its words: ${JSON.stringify(r)}`);
+        check(Math.abs(r.btn[0] - r.text[0]) <= 1, `at ${w} px the retired-model notice's Use button does not start at the words' left edge: ${JSON.stringify(r)}`);
+        check(r.btn[1] <= r.body[1] + 1, `at ${w} px the retired-model notice's Use button runs past the notice: ${JSON.stringify(r)}`);
+        await fitCheck(w, "notice-wrap");
+      },
+      expect: [".new-worktree .retired-notice"],
+      close: async () => {
+        await closeAll();
+        await setPref("text.size", savedText);
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+        await sleep(350);
+      },
+    });
+  }
 }
 
 // creatingScreens: the background worktree creations on the sidebar — the stub row of one being checked out and the row
@@ -8888,6 +8995,7 @@ async function runPass() {
     expect: [".modal"],
   });
   await worktreeScreens();
+  if (pass.phone) await noticeWrapScreens();
   await creatingScreens();
   await screen("machine-menu", {
     open: async () => {

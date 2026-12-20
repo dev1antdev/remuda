@@ -359,7 +359,10 @@ that stands out.
 - `Dialog` is the only modal: one scrim, a head with an optional lead control (the Back button on a phone), icon,
   title, controls and ×, Escape, focus in and back out, `#root` inert while open. `FormDialog` and `ConfirmDialog`
   build on it, and the inspector's bottom sheet at 920 px and below (`.modal.inspector-sheet`). A note in place is
-  a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
+  a `Notice` (tones error, success, warn, info, hint); a passing word is a toast. A `Notice` with an action keeps its
+  words and the action in `.notice-body`: the action stays on the words' row while they keep 14em beside it, else it
+  drops under the words at their left edge, and a long button wraps its own words; the icon and the dismissal keep the
+  first row, the dismissal at its end. The display checks hold the words to 10em beside an action (REM-84).
 - **Settings** (`.settings-dialog`, `features/settings/SettingsDialog.tsx`) is two panes at a desk, up to 1000 px
   wide: `.settings-side` holds `.settings-find`, the search field (a combobox over `.settings-results`, whose
   `.settings-hit` rows name the setting and where it sits), and `.settings-nav`, the five groups — Interface (this
@@ -404,7 +407,8 @@ that stands out.
 - An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
   (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
   with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers
-  **Wake**. Nothing wakes it again by itself.
+  **Wake** (centred over the pane, as wide as its words up to 12 px short of each edge). Nothing wakes it again by
+  itself.
 
 - Reuse a rule before writing one.
 

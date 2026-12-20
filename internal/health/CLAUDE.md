@@ -183,9 +183,13 @@
   reattached, in those rows too (`terminalWrapFind`, the core's paint
   keeping the wrap, Core 15); every screen checked for a sideways scroll, a
   menu, popover, dialog, toast or drawer past the screen's edge, text
-  squeezed to nothing, content under the rail or the header, a selected
-  control (`.tab.on`, `.split-pane.on`, the selected lens) outside its
-  scroll container's visible area, its
+  squeezed to nothing, a notice with an action keeping its words at 10em
+  or the whole row with its action inside it and its dismissal at the end
+  of the first row (REM-84; the phones' `notice-wrap-320` and
+  `notice-wrap-390` draw the retired-model notice with the larger text,
+  and every pass draws `wake-notice`), content under the rail or the
+  header, a selected control (`.tab.on`, `.split-pane.on`, the selected
+  lens) outside its scroll container's visible area, its
   landmarks and no console error, screenshotted, a line each with its
   time; a phone's passes also open REM-44's width group after the chat
   screens — 320×568, 375×812, 390×844, 430×932 and one rotation, the

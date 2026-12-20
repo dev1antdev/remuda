@@ -1935,6 +1935,33 @@ input[type="checkbox"]:hover:not(:checked) {
   opacity: 0.7;
 }
 
+/* a notice with an action: the words and the action share a row while the words keep 14em, else the action drops
+   under the words at their left edge; a long button wraps its own words; the icon and the dismissal keep their row */
+.notice-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: inherit;
+  gap: inherit;
+}
+
+.notice-body > .notice-text {
+  flex: 1 1 14em;
+}
+
+.notice-body .btn {
+  height: auto;
+  min-height: var(--ctl);
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.notice-body .btn.sm {
+  min-height: var(--ctl-sm);
+}
+
 .empty,
 .placeholder,
 .chat-empty {
@@ -8707,11 +8734,6 @@ button.usage-row:hover {
   border-width: 0 0 1px;
   border-radius: 0;
   background: var(--bg-elev);
-}
-
-.viewer-bar > span {
-  flex: 1;
-  min-width: 0;
 }
 
 .viewer-bar b {
@@ -16941,10 +16963,15 @@ button.pr-line:hover {
 .pane-body > .wake-notice {
   position: absolute;
   top: 10px;
-  left: 50%;
+  left: 12px;
+  right: 12px;
   z-index: 3;
-  max-width: calc(100% - 24px);
-  transform: translateX(-50%);
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.pane-body > .wake-notice .notice-text {
+  flex-basis: auto;
 }
 
 .sharing-veil p {
@@ -17216,10 +17243,6 @@ button.pr-line:hover {
   }
 
   /* the error's buttons take a line of their own under Jira's words */
-  .tasks-notice {
-    flex-wrap: wrap;
-  }
-
   .jira-notice-actions {
     flex: 1 1 100%;
   }

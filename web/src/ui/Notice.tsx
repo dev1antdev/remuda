@@ -15,11 +15,18 @@ export function Notice({ tone = "info", icon, children, action, onDismiss, class
   onDismiss?: () => void;
   className?: string;
 }) {
+  const text = <span className="notice-text">{children}</span>;
   return (
     <div className={`notice ${tone}${className ? ` ${className}` : ""}`} role={tone === "error" ? "alert" : undefined}>
       {icon && <Icon name={icon} size={14} className="notice-icon" />}
-      <span className="notice-text">{children}</span>
-      {action}
+      {action ? (
+        <div className="notice-body">
+          {text}
+          {action}
+        </div>
+      ) : (
+        text
+      )}
       {onDismiss && (
         <Tip text={t("Dismiss")}>
           <button type="button" className="icon-btn sm" onClick={onDismiss} aria-label={t("Dismiss")}>
