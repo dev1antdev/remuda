@@ -295,7 +295,7 @@ const CHECKS = `(() => {
   };
   // what of a toast is really visible inside the scroll containers that clip it: the toasts stack caps its height
   // while the inspector's sheet is open
-  const clipped = (el) => {
+  const visibleBox = (el) => {
     const r = el.getBoundingClientRect();
     const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     for (let a = el.parentElement; a; a = a.parentElement) {
@@ -313,7 +313,7 @@ const CHECKS = `(() => {
   if (page.scrollWidth > W + 1) problems.push("the page scrolls sideways: " + page.scrollWidth + " px of " + W);
   for (const el of document.querySelectorAll(${JSON.stringify(OVERLAYS)})) {
     if (!shown(el)) continue;
-    const r = el.matches(".toast") ? clipped(el) : el.getBoundingClientRect();
+    const r = el.matches(".toast") ? visibleBox(el) : el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1)
       problems.push(name(el) + " runs off the screen: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + W + "×" + H);
   }
@@ -321,7 +321,7 @@ const CHECKS = `(() => {
   const closes = [...document.querySelectorAll(".modal-head > .icon-btn:last-child, .modal .footprint-close")].filter(shown);
   for (const toast of document.querySelectorAll(".toast")) {
     if (!shown(toast)) continue;
-    const toastBox = clipped(toast);
+    const toastBox = visibleBox(toast);
     for (const close of closes) {
       const closeBox = close.getBoundingClientRect();
       if (Math.min(toastBox.right, closeBox.right) > Math.max(toastBox.left, closeBox.left) && Math.min(toastBox.bottom, closeBox.bottom) > Math.max(toastBox.top, closeBox.top))
