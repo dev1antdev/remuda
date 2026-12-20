@@ -245,7 +245,11 @@ that stands out.
   the severity chip (`.review-opinion-sev`), the address when it is listed apart (`.review-note-where`), the text
   as a `<details>` (`.review-opinion-text`), ellipsized closed and wrapped whole open, the reviewer's name read
   only by a screen reader, then `.review-opinion-actions` — Add to my review and Dismiss — on the same row, wrapped
-  under the text when a screen is too narrow for both; a high comment starts open. A row
+  under the text when a screen is too narrow for both; a high comment starts open. The commits since the look are
+  one line each (`.review-commit`): the short hash, the subject (`.review-commit-subject`) and `.review-commit-meta`
+  — the reviewed tag and the time together; when the subject would get less than 12ch beside them, the meta wraps
+  under it as one, to the right, as a second opinion's actions do, and the subject never goes under 8ch. Only the
+  subject ends in an ellipsis; the hash, tag and time stay whole. A row
   chosen in the list wears `.on` and its head `aria-current`; a
   viewed row wears `.review-viewed-mark`. A narrow lens wears `.is-narrow` on the lens, whose own width is measured
   (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and

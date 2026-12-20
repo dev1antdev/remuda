@@ -4199,6 +4199,26 @@ async function changesFlow() {
     if (!ok) failed(`${what}: ${JSON.stringify(await lensState())}, wanted ${JSON.stringify(want)}`);
     await listHidden();
   };
+  // REM-80: the seen commit's row keeps its subject — a floor above zero it is not squeezed under, and hash, subject, tag and time inside the row
+  const seenRowProblem = async (box) => evaluate(`(() => {
+    const row = document.querySelector(${JSON.stringify(`${box} .review-commit.seen`)});
+    if (!row) return "no seen commit row";
+    const subject = row.querySelector(".review-commit-subject");
+    if (!subject) return "the seen row has no subject";
+    const floor = parseFloat(getComputedStyle(subject).minWidth);
+    if (!(floor > 0)) return "the subject has no floor";
+    const width = subject.getBoundingClientRect().width;
+    if (width < floor - 0.5) return "the subject is " + Math.round(width * 10) / 10 + " px wide, under its floor of " + floor + " px";
+    const edge = row.getBoundingClientRect();
+    for (const [name, selector] of [["hash", "code"], ["subject", ".review-commit-subject"], ["tag", ".review-tag"], ["time", ".review-commit-when"]]) {
+      const el = row.querySelector(selector);
+      if (!el) return "the seen row has no " + name;
+      const r = el.getBoundingClientRect();
+      if (r.left < edge.left - 1 || r.right > edge.right + 1)
+        return "the " + name + " lies outside the row: " + Math.round(r.left) + ".." + Math.round(r.right) + " in " + Math.round(edge.left) + ".." + Math.round(edge.right);
+    }
+    return "";
+  })()`);
 
   await palette("mode:review");
   if (!(await until(() => evaluate(`[...document.querySelectorAll('.queue-item')].some((i) => i.textContent.includes("app"))`), 75))) failed("the Review mode never listed the repository with its changes");
@@ -4245,6 +4265,10 @@ async function changesFlow() {
   git(appDir, "commit", "-q", "-am", "the reviewed note");
   await lookAgain();
   await settles({ files: 0, commits: 1, seen: 1 }, "a commit of work already reviewed");
+  await listShown();
+  const seenProblem = await seenRowProblem(await listBox());
+  check(seenProblem === "", `the seen commit's row: ${seenProblem}`);
+  await listHidden();
   say("changes flow: the queue, a look, Viewed, Mark reviewed, an edit after it, a commit, a commit of reviewed work");
 }
 

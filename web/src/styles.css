@@ -7149,8 +7149,9 @@ ul.pick-list {
 
 .review-commit {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-4) 10px;
   font-size: var(--fs-13);
   min-height: 24px;
 }
@@ -7178,11 +7179,21 @@ ul.pick-list {
 }
 
 .review-commit-subject {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12ch;
+  min-width: 8ch;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* the reviewed tag and the time as one: beside the subject while it keeps 12ch, else wrapped under it to the right,
+   as a second opinion's actions are */
+.review-commit-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .review-commit-when {
