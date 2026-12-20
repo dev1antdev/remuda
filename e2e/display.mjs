@@ -4716,13 +4716,59 @@ async function gitScreens() {
   await palette("lens:terminal");
 }
 
+// fitProbe reads what makes the page wider than a w px screen: the layout width, the document's scroll width and
+// the visual viewport's scale, and, holding the header to w px for the moment, the first header piece whose right
+// edge lies past the row and every piece's width — the header's own style restored whatever happens
+const fitProbe = (w) =>
+  evaluate(`(() => {
+    const label = (el) => {
+      const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+      const words = el.getAttribute("aria-label") || (el.innerText || "").trim().split("\\n")[0].slice(0, 30);
+      return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (words ? " «" + words + "»" : "");
+    };
+    const read = { inner: innerWidth, doc: document.documentElement.scrollWidth, scale: visualViewport ? visualViewport.scale : 1 };
+    const bar = document.querySelector(".topbar");
+    if (!bar) return { ...read, limit: 0, first: null, items: [] };
+    const kept = bar.style.cssText;
+    try {
+      bar.style.width = ${JSON.stringify(`${w}px`)};
+      bar.style.maxWidth = ${JSON.stringify(`${w}px`)};
+      const box = bar.getBoundingClientRect();
+      const limit = box.left + ${w} - parseFloat(getComputedStyle(bar).paddingRight);
+      const items = [];
+      let first = null;
+      for (const el of [...bar.children, ...bar.querySelectorAll(".lenses > *, .lens-switch > button")]) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 0.5) continue;
+        const item = { name: label(el), left: Math.round(r.left * 10) / 10, right: Math.round(r.right * 10) / 10, width: Math.round(r.width * 10) / 10 };
+        items.push(item);
+        if (!first && r.right > limit + 0.5) first = item;
+      }
+      return { ...read, limit: Math.round(limit * 10) / 10, first, items };
+    } finally {
+      bar.style.cssText = kept;
+    }
+  })()`);
+
 // fitCheck holds the page to the screen's own width: the layout viewport is the width asked for (not widened by content
 // and scaled to fit, which is how a phone browser hides a page that runs past the screen) and the page does not scroll
-// sideways
-async function fitCheck(w) {
+// sideways; a failure names the header piece that widened it (REM-72)
+async function fitCheck(w, label = "") {
   const fit = await evaluate("({ inner: innerWidth, scale: visualViewport.scale, doc: document.documentElement.scrollWidth })");
-  check(Math.abs(fit.inner - w) <= 1 && Math.abs(fit.scale - 1) < 0.01, `the page is ${fit.inner} px of layout at scale ${Math.round(fit.scale * 1000) / 1000} in a ${w} px screen: something runs past the screen`);
-  check(fit.doc <= fit.inner + 1, `the page scrolls sideways: ${fit.doc} px of ${w}`);
+  const widthOk = Math.abs(fit.inner - w) <= 1 && Math.abs(fit.scale - 1) < 0.01;
+  const docOk = fit.doc <= fit.inner + 1;
+  let detail = "";
+  if (!widthOk || !docOk) {
+    const probe = await fitProbe(w);
+    const parts = [];
+    if (probe.first) parts.push(`first past the row: ${probe.first.name} right ${probe.first.right} of ${probe.limit}`);
+    parts.push(`inner ${probe.inner}, scroll ${probe.doc}, scale ${Math.round(probe.scale * 1000) / 1000}`);
+    parts.push(`header: ${probe.items.slice(0, 12).map((item) => `${item.name}:${item.width}`).join(", ")}`);
+    detail = ("; " + parts.join("; ")).slice(0, 400);
+  }
+  const at = label ? ` (${label})` : "";
+  check(widthOk, `the page is ${fit.inner} px of layout at scale ${Math.round(fit.scale * 1000) / 1000} in a ${w} px screen: something runs past the screen${at}${detail}`);
+  check(docOk, `the page scrolls sideways: ${fit.doc} px of ${w}${at}${detail}`);
 }
 
 // ---- REM-50: the phone layout — two control rows above the content, the header's agent picker where the tab strip
@@ -5025,7 +5071,7 @@ const HEADER_PROBE = `(() => {
   const lens = [...document.querySelectorAll(".topbar .lens-switch > button")].map((button) => {
     const wordEl = button.querySelector(".lens-word");
     const word = rect(wordEl), btn = rect(button);
-    return { lens: button.dataset.lens, word: wordEl ? wordEl.textContent : button.textContent, whole: whole(wordEl), word, btn, spill: !!word && !!btn && (word.right > btn.right + 0.5 || word.left < btn.left - 0.5 || word.top < btn.top - 0.5 || word.bottom > btn.bottom + 0.5) };
+    return { lens: button.dataset.lens, text: wordEl ? wordEl.textContent : button.textContent, whole: whole(wordEl), word, btn, spill: !!word && !!btn && (word.right > btn.right + 0.5 || word.left < btn.left - 0.5 || word.top < btn.top - 0.5 || word.bottom > btn.bottom + 0.5) };
   });
   const pillEl = document.querySelector(".topbar .usage-pill");
   let pill = null;
@@ -5050,7 +5096,7 @@ const HEADER_PROBE = `(() => {
     name: { text: name ? name.textContent : "", box: rect(name), whole: whole(name), em: name ? parseFloat(getComputedStyle(name).fontSize) : 0, inside: inside(rect(name), box) && inside(rect(name), screen) },
     machine: machine ? { text: machine.textContent, box: rect(machine), whole: whole(machine), inside: inside(rect(machine), box) } : null,
     dot, dotMeets: { target: meets(dot, target), place: meets(dot, place) },
-    lens, pill,
+    lens, pill, inner: innerWidth,
   };
 })()`;
 const headerProbe = () => evaluate(HEADER_PROBE);
@@ -5110,30 +5156,188 @@ const menuProbe = () =>
     };
   })()`);
 
+// phoneAt emulates a phone's viewport at w × h — touch and all — and gives the page a moment to lay out
+const phoneAt = async (w, h = 568) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+  await sleep(350);
+};
+// openApp loads a phone screen by its query, waits for the agent picker and the screen's own wait, then lets it settle
+const openApp = async (query, wait) => {
+  await send("Page.navigate", { url: `${base}/?${query}` });
+  if (!(await until(() => present(".agent-picker"), 20))) throw new Error(`the phone header did not come up at ${query}`);
+  if (wait && !(await until(wait, 15))) throw new Error(`the screen at ${query} did not settle`);
+  await sleep(300);
+};
+// targets checks what a finger hits in the phone's header and composer: 44 px square controls and 24 px focusables
+const targets = async () => {
+  for (const p of await probeTargets(".topbar .burger, .topbar .bell, .tools-btn", 44, 44)) failed(p);
+  for (const p of await probeTargets(".agent-picker", "own", 44)) failed(p);
+  for (const p of await probeTargets(".lens-switch > button", "own", 44)) failed(p);
+  const focus = ".topbar button, .topbar a[href], .topbar [role=tab], .topbar input, .topbar textarea, .composer button, .composer a[href], .composer [role=tab], .composer input, .composer textarea";
+  for (const p of await probeTargets(focus, 24, 24)) failed(p);
+};
+// rowsOk checks the header takes at most two control rows above the content
+const rowsOk = async (label) => {
+  const rows = await controlRows();
+  check(rows.length <= 2, `${label}: the header has ${rows.length} control rows above the content, not at most two: ${JSON.stringify(rows)}`);
+};
+
+// REM-72 (QC-08): the phone header fits every screen — the lens row gives up its dead space before any word and never
+// widens the page. LENS_WORDS are the four lenses' own words in each language; fitHeader reads the header after a fit
+// check at w px: every lens button inside the screen and its word the language's own full word (Chat and Git always
+// whole, every word whole from 375 px), the pill's figure and its sign, at normal text "Claude Code" whole on the
+// picker, at most two control rows, the hit areas, and keyboard focus on each lens button wholly on screen
+const LENS_WORDS = { en: ["Chat", "Terminal", "Changes", "Git"], ru: ["Чат", "Терминал", "Изменения", "Git"] };
+const fitHeader = async (w, label, { normalText = false, twins = false, pct = "62%", marker } = {}) => {
+  const p = await headerProbe();
+  const words = LENS_WORDS[pass.lang];
+  check(p.lens.length === 4, `${label}: the header draws ${p.lens.length} lenses, not four`);
+  for (const [i, l] of p.lens.entries()) {
+    check(!!l.btn && l.btn.left >= -0.5 && l.btn.right <= p.inner + 0.5, `${label}: the ${l.lens} lens button is not inside the screen: ${JSON.stringify(l.btn)} of ${p.inner}`);
+    check(l.btn.width >= 23.5, `${label}: the ${l.lens} lens button is ${l.btn.width} px wide, under 24`);
+    check(!l.spill, `${label}: the ${l.lens} word spills out of its button: ${JSON.stringify({ word: l.text, wordBox: l.word, btn: l.btn })}`);
+    check(l.text === words[i], `${label}: the ${l.lens} lens reads ${JSON.stringify(l.text)}, not ${JSON.stringify(words[i])}`);
+    if (w >= 375 || l.lens === "chat" || l.lens === "git") check(l.whole, `${label}: the ${l.lens} lens word is cut: ${l.text}`);
+  }
+  check(!!p.pill, `${label}: the header draws no usage pill`);
+  check(p.pill?.ctx === pct, `${label}: the pill reads ${JSON.stringify(p.pill?.ctx)}, not ${JSON.stringify(pct)}`);
+  if (pct !== "—") check(!!p.pill?.pct && p.pill.pct.display !== "none" && p.pill.pct.box.width > 0, `${label}: the pill's per cent sign is ${JSON.stringify(p.pill?.pct)}`);
+  if (marker === "warn") check(!!p.pill?.mark && p.pill.mark.shown && /is-amber|is-red/.test(p.pill.mark.className), `${label}: the plan marker is ${JSON.stringify(p.pill?.mark)}, not shown amber`);
+  if (marker === "calm") check(!!p.pill?.mark && !p.pill.mark.shown, `${label}: the plan marker is ${JSON.stringify(p.pill?.mark)}, not hidden`);
+  if (normalText && !twins) {
+    check(p.agent.text === "Claude Code", `${label}: the picker's top line reads ${JSON.stringify(p.agent.text)}, not "Claude Code"`);
+    check(headerWordsWhole(p), `${label}: "Claude Code" is cut: ${JSON.stringify({ agent: p.agent, head: p.head, tail: p.tail })}`);
+  }
+  await rowsOk(label);
+  await targets();
+  const focus = await evaluate(`(() => {
+    const bad = [];
+    for (const button of document.querySelectorAll(".topbar .lens-switch > button:not(:disabled)")) {
+      button.focus();
+      const r = button.getBoundingClientRect();
+      if (document.activeElement === button && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5) continue;
+      bad.push(button.dataset.lens + " [" + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + "] focused=" + (document.activeElement === button));
+    }
+    document.activeElement?.blur?.();
+    return bad;
+  })()`);
+  for (const b of focus) failed(`${label}: the lens button does not take keyboard focus wholly on screen: ${b}`);
+};
+
+// phoneFitScreens runs first in every phone pass: the page as it came up, then fresh pages at every width, both text
+// sizes, the usage states and the twin long names, and one page resized and turned through the widths — each fit
+// checked and the header's own state read; the pass's look and viewport come back for the screens that follow
+async function phoneFitScreens() {
+  const savedText = pass.look["text.size"] ?? "normal";
+  const baseUsage = DRESS[paneA1]?.usage;
+  const chat = `machine=local&pane=${encodeURIComponent(paneA1)}&lens=chat`;
+  const sizes = ["normal", "larger"];
+  // the plan-offer toast is dressed on every phone page from the pass's start: it would cover the composer and the
+  // lens row while these screens press and measure, so it stays dismissed here and comes back for the screens after
+  const plansBefore = await evaluate(`localStorage.getItem("remuda.limits.offers.seen")`);
+  const quietOffers = async () => {
+    await setPref("limits.offers.seen", [PLAN_OFFER.id]);
+    await until(async () => !(await present('[data-toast^="plan-offer-"]')), 3);
+  };
+  const restoreOffers = async () => {
+    if (plansBefore === null) await evaluate(`(() => { localStorage.removeItem("remuda.limits.offers.seen"); dispatchEvent(new StorageEvent("storage", { key: "remuda.limits.offers.seen" })); })()`);
+    else await setPref("limits.offers.seen", JSON.parse(plansBefore));
+  };
+  const restore = async () => {
+    await restoreOffers();
+    calmLimits = false;
+    if (baseUsage === undefined) delete DRESS[paneA1].usage;
+    else DRESS[paneA1].usage = baseUsage;
+    dressTwinTabs = false;
+    await setPref("text.size", savedText);
+    await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+    await openApp(`machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal`, () => present(".pane-area .pane-body"));
+    await closeAll();
+  };
+  const usageStates = (calm) => {
+    const all = [
+      { name: "62", usage: baseUsage, pct: "62%" },
+      { name: "0", usage: baseUsage ? { ...baseUsage, context: 0 } : undefined, pct: "0%" },
+      { name: "100", usage: baseUsage ? { ...baseUsage, context: baseUsage.window } : undefined, pct: "100%" },
+      { name: "unknown", usage: undefined, pct: "—" },
+    ];
+    return calm ? all.filter((s) => s.name === "100") : all;
+  };
+  await screen("phone-fit", {
+    open: async () => {
+      await fitCheck(pass.width, "the pass as it came up");
+      await quietOffers();
+      for (const size of sizes) {
+        await setPref("text.size", size);
+        for (const [w, h] of [[320, 568], [375, 812], [384, 800], [385, 800], [390, 844], [430, 932], [568, 320], [844, 390]]) {
+          const label = `${size} text ${w}×${h}`;
+          await phoneAt(w, h);
+          await openApp(chat, () => present(".topbar .usage-pill"));
+          await fitCheck(w, label);
+          await fitHeader(w, label, { normalText: size === "normal" });
+        }
+      }
+      for (const size of sizes) {
+        await setPref("text.size", size);
+        for (const [w, h] of [[385, 800], [390, 844]]) {
+          for (const calm of [false, true]) {
+            calmLimits = calm;
+            for (const state of usageStates(calm)) {
+              if (state.usage === undefined) delete DRESS[paneA1].usage;
+              else DRESS[paneA1].usage = state.usage;
+              const label = `${size} text ${w}×${h} ${state.pct} ${calm ? "calm" : "warning"}`;
+              await phoneAt(w, h);
+              await openApp(chat, () => present(".topbar .usage-pill"));
+              await fitCheck(w, label);
+              await fitHeader(w, label, { normalText: size === "normal", pct: state.pct, marker: calm ? "calm" : "warn" });
+            }
+          }
+        }
+      }
+      calmLimits = false;
+      if (baseUsage === undefined) delete DRESS[paneA1].usage;
+      else DRESS[paneA1].usage = baseUsage;
+      dressTwinTabs = true;
+      await setPref("text.size", "larger");
+      const [one] = TWIN_TABS[pass.lang];
+      for (const [w, h] of [[320, 568], [385, 800], [390, 844]]) {
+        const label = `larger text twins ${w}×${h}`;
+        await phoneAt(w, h);
+        await openApp(chat, () => evaluate(`document.querySelector(".agent-picker .title-agent")?.textContent === ${JSON.stringify(one)} && !!document.querySelector(".lens-pane:not([hidden])")`));
+        await fitCheck(w, label);
+        await fitHeader(w, label, { twins: true });
+      }
+    },
+    expect: [".topbar .agent-picker", ".topbar .lens-switch"],
+    close: restore,
+  });
+  await screen("phone-fit-resize", {
+    open: async () => {
+      await quietOffers();
+      const steps = [[320, 568], [375, 812], [384, 800], [385, 800], [390, 844], [430, 932], [844, 390], [390, 844], [568, 320], [320, 568]];
+      for (const size of sizes) {
+        await setPref("text.size", size);
+        await phoneAt(320, 568);
+        await openApp(chat, () => present(".topbar .usage-pill"));
+        let before = "fresh";
+        for (const [i, [w, h]] of steps.entries()) {
+          if (i > 0) await phoneAt(w, h);
+          const label = `${size} text ${w}×${h} after ${before}`;
+          await fitCheck(w, label);
+          const git = await evaluate(`(() => { const b = document.querySelector('.topbar .lens-switch > button[data-lens="git"]')?.getBoundingClientRect(); return !!b && b.left >= -0.5 && b.right <= innerWidth + 0.5 && b.top >= -0.5 && b.bottom <= innerHeight + 0.5; })()`);
+          check(git, `${label}: the Git lens is not inside the screen`);
+          before = `${w}×${h}`;
+        }
+      }
+    },
+    expect: [".topbar .agent-picker", ".topbar .lens-switch"],
+    close: restore,
+  });
+}
+
 async function phoneHeaderScreens() {
   const savedText = pass.look["text.size"] ?? "normal";
   const baseUsage = DRESS[paneA1]?.usage;
-  const phoneAt = async (w, h = 568) => {
-    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
-    await sleep(350);
-  };
-  const openApp = async (query, wait) => {
-    await send("Page.navigate", { url: `${base}/?${query}` });
-    if (!(await until(() => present(".agent-picker"), 20))) throw new Error(`the phone header did not come up at ${query}`);
-    if (wait && !(await until(wait, 15))) throw new Error(`the screen at ${query} did not settle`);
-    await sleep(300);
-  };
-  const targets = async () => {
-    for (const p of await probeTargets(".topbar .burger, .topbar .bell, .tools-btn", 44, 44)) failed(p);
-    for (const p of await probeTargets(".agent-picker", "own", 44)) failed(p);
-    for (const p of await probeTargets(".lens-switch > button", "own", 44)) failed(p);
-    const focus = ".topbar button, .topbar a[href], .topbar [role=tab], .topbar input, .topbar textarea, .composer button, .composer a[href], .composer [role=tab], .composer input, .composer textarea";
-    for (const p of await probeTargets(focus, 24, 24)) failed(p);
-  };
-  const rowsOk = async (label) => {
-    const rows = await controlRows();
-    check(rows.length <= 2, `${label}: the header has ${rows.length} control rows above the content, not at most two: ${JSON.stringify(rows)}`);
-  };
 
   // at normal text, the default width of the app's first tab on screen: the agent's whole name on the top line, the
   // place under it, the pill reading 62 %, every lens word whole (AC-001, AC-002, AC-007, AC-008)
@@ -7424,6 +7628,7 @@ async function runPass() {
   if (Math.abs(chatSize - chatWant) > 0.1) failed(`the chat's text is ${chatSize} px, not ${chatWant}`);
   if ((await evaluate(`matchMedia("(pointer: coarse)").matches`)) !== pass.phone) failed(`the browser does not take itself for a ${pass.phone ? "phone" : "desk"}: (pointer: coarse) says otherwise`);
   where = pass.name;
+  if (pass.phone) await phoneFitScreens();
   await workspaceNavScreens();
   await motionScreens();
 

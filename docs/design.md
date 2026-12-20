@@ -200,11 +200,13 @@ that stands out.
   unseen) keeping Stop's room while the agent does not work, so the row breaks the same way whatever the mode, the
   screen read or the turn; the words are never cut. On a short touch screen (`pointer: coarse` and `max-height:
   500px`, the keyboard up or a phone on its side) the chat's notice and progress margins, the denied notice's
-  padding, the tools row's block padding and the composer's foot tighten. On 384 px and below the lens switch's
-  buttons take `--fs-meta` and tighter padding and the row reclaims its dead space (the badge's extra gap, the gaps
-  and the well's padding), so the usage pill and the four lenses fit the row in a long language at the larger text
-  size without the page widening and scaling itself out; a `.lens-word` that still lacks room ends in an ellipsis,
-  never Chat or Git, and no lens button is narrower than `--ctl-tap-min`.
+  padding, the tools row's block padding and the composer's foot tighten. On the compact layout the second header row
+  (`.lenses`) is never wider than the header: the pill keeps its width, the lens switch takes the rest and the four
+  lens buttons' 1 px padding makes the row's free space theirs, so the dead space (the badge's extra margin too) goes
+  before any word; Chat and Git stay whole and no lens button is narrower than `--ctl-tap-min`. On 384 px and below
+  the lens buttons also take `--fs-meta` and the well tightens, so the usage pill and the four lenses fit the row in a
+  long language at the larger text size without the page widening and scaling itself out; a `.lens-word` that still
+  lacks room ends in an ellipsis, never Chat or Git.
 - **The Changes lens** lays its file list beside the selected file's diff on any lens at least 720 px wide — the
   `.review-nav` column at a fixed 300 px with its own scroll, the `.review-detail` beside it scrolling on its own —
   and on a narrower lens shows one column only, the list behind the head's file picker (`Popover`, `.review-picker`,

@@ -48,12 +48,18 @@
   screen sharing), else the pane's vendor name or "terminal" — so the
   header names what the selected tab names, and the title is a flex line
   whose workspace name (`.title-name`, at least two letters' worth with an
-  ellipsis) gives way before them; on 384 px and below the lens switch's
-  buttons use `--fs-meta`, tighter padding and the row's dead space
-  reclaimed so the usage pill and the four lenses fit the second row at the
-  larger text size without the page widening; a `.lens-word` that still
-  lacks room ends in an ellipsis, never Chat or Git, and no lens button is
-  narrower than `--ctl-tap-min` (REM-44, REM-67).
+  ellipsis) gives way before them; on the compact layout the second row
+  (`.lenses`) is never wider than the header (`min-width: 0`, the pill
+  keeping its width and the lens switch taking the rest): the lens buttons'
+  padding is a pixel and their room is the row's free space, so the dead
+  space (and the badge's extra margin) goes before any word, no lens button
+  is narrower than `--ctl-tap-min`, and a `.lens-word` that still lacks room
+  ends in an ellipsis, never Chat or Git (which keep their width); on 384 px
+  and below the buttons also take `--fs-meta` and the well tightens
+  (REM-44, REM-67, REM-72). Every phone pass of the e2e display suite opens
+  with `phone-fit` and `phone-fit-resize` — the header held to the screen at
+  each named width, text size, usage state and turn — and a failed
+  `fitCheck` names the header piece that widens the page.
   **The lens switch** (`app/LensSwitch.tsx`: Chat, Terminal, Changes, Git)
   has one home at a time, chosen by `NARROW_QUERY` and `COMPACT_QUERY`:
   under 920 px and on the compact layout it stands in the header's
