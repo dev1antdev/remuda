@@ -23,8 +23,6 @@ describe("the Russian dictionary", () => {
   it("has the shell's and the pieces' words that were still English: the header's tooltips, the viewer bar, a code fence", () => {
     for (const key of [
       "Search every conversation on every machine (⌘K / Ctrl+K has it too)",
-      "{model}: context {used} of {window} ({pct}%) · {responses} · {cost} API-equivalent so far.",
-      "Click for the usage report.",
       "A subagent of",
       "A transcript from",
       "copy",

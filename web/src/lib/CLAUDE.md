@@ -122,7 +122,13 @@
   given two different Russian words in two area files (the later spread
   would win silently): one translation must fit every place the string is
   used, and a place that needs its own word gets it through `tc` (the
-  rail's, Broadcast's `pick|None`); the server's words — pushes,
+  Git lens's `git|…`, Broadcast's `pick|None`); `lib/i18n/keys.test.ts`
+  fails on a Russian entry no source reaches (a key the calls name, its
+  English quoted in the code, a `tc` context fed at runtime, or one of
+  the builders: `accentName`, `plural`, Hunk's above/below) and on a
+  `t`/`tn`/`tc` key with no Russian entry, but for its documented
+  `ENGLISH` allow-list (product, model and key names, a flag, a command,
+  git's Fetch/Pull/Push, "Language: English"); the server's words — pushes,
   the feed, the recap Markdown, the MCP answers — and the
   agents' own prompts stay English), `highlight.ts` (**the syntax
   highlighter**, dependency-free and tested: `tokenize(text, lang)` is one

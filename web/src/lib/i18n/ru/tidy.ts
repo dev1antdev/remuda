@@ -27,11 +27,5 @@ export const tidy: Dictionary = {
   "Leftover worktrees on {machine}…": "Оставшиеся worktree на {machine}…",
   "New workspace…": "Новое пространство…",
   "a worktree of its own: a new folder and branch, an agent in it": "свой worktree: новая папка и ветка, в ней агент",
-  "New workspace in {repo}": "Новое пространство в {repo}",
-  "A worktree of its own: a folder with its own branch beside {repo}, so the agents of different workspaces never touch each other's files. Closing the workspace removes it again once nothing in it is uncommitted.":
-    "Свой worktree: папка со своей веткой рядом с {repo}, чтобы агенты разных пространств не трогали файлы друг друга. При закрытии пространства он удаляется, если в нём нет незакоммиченных изменений.",
-  "Create workspace": "Создать пространство",
-  "Base (optional — a branch, tag or commit; the current HEAD by default)": "Основа (необязательно — ветка, тег или коммит; по умолчанию текущий HEAD)",
-  "Branch name is required": "Нужно имя ветки",
   "New workspace in {workspace}…": "Новое пространство в {workspace}…",
 };

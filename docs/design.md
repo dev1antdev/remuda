@@ -25,8 +25,9 @@ that stands out.
 - A confirm names what is lost or rewritten, and its button repeats the act ("Discard", "Commit anyway"), never "OK".
 - Sentence case everywhere. No exclamation marks, no emoji.
 - Every time through `lib/time.ts`, every count through `plural` / `tn`. Strings are English in `t()` / `tn()`; the
-  Russian lives in `lib/i18n/ru*.ts`, a counted word with its three forms. A rail label too long in a language gets a
-  short one through `tc("rail", …)`.
+  Russian lives in `lib/i18n/ru*.ts`, a counted word with its three forms. A label too long for its narrow place in a
+  language gets a short one through `tc(context, …)` (the Git lens's `git|…`, the timeline's `timeline|…`);
+  `lib/i18n/keys.test.ts` fails on a `t()` string with no Russian entry and on a Russian entry nothing uses.
 - A name of a machine, folder or path goes through the screen-sharing mode, which can swap it for a neutral one.
 
 ## Colour

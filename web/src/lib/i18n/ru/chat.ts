@@ -5,7 +5,6 @@ import type { Dictionary } from "../../i18n";
 
 export const chat: Dictionary = {
   ", every occurrence": ", каждое вхождение",
-  "1 question": "1 вопрос",
   "; a repeated call is one whose tool and input match an earlier call of this answer exactly, and a failed call that passed when run again unchanged counts as fixed on retry": "; повторный вызов — тот, чьи инструмент и ввод в точности совпадают с более ранним вызовом этого ответа; упавший вызов, прошедший при повторном запуске без изменений, считается исправленным повтором",
   "A new tab in this workspace, the agent started on this conversation": "Новая вкладка в этом пространстве, агент запущен на этом разговоре",
   "A new tab in {workspace}: {agent} starts there with {what} as its first prompt. This conversation stays as it is.": "Новая вкладка в {workspace}: {agent} стартует там, первым промптом — {what}. Этот разговор остаётся как есть.",
@@ -13,7 +12,6 @@ export const chat: Dictionary = {
   "Close the find bar": "Закрыть поиск",
   "Compact now": "Сжать сейчас",
   Compacted: "Сжато",
-  "Compacted ×{n}": "Сжато ×{n}",
   "Continue with another agent": "Продолжить с другим агентом",
   "Continue with another agent…": "Продолжить с другим агентом…",
   "Copy link to this turn": "Скопировать ссылку на этот ход",
@@ -25,12 +23,10 @@ export const chat: Dictionary = {
   "Several choices: Enter ticks one, then go down to Submit": "Можно выбрать несколько: Enter отмечает вариант, затем спуститесь к Submit",
   "Export as Markdown": "Экспорт в Markdown",
   "Exported from remuda on {date}": "Экспортировано из remuda {date}",
-  "Files the agent touched": "Файлы, которых касался агент",
   "Forward to another agent…": "Переслать другому агенту…",
   "Turn actions": "Действия с ходом",
   Find: "Найти",
   "Find {what}": "Найти {what}",
-  "Forward this to another agent": "Переслать другому агенту",
   "Forward to another agent": "Переслать другому агенту",
   "Forwarded to {agent} in {workspace}.": "Переслано {agent} в {workspace}.",
   "Hand over to {agent}": "Передать {agent}",

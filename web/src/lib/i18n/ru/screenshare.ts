@@ -31,7 +31,6 @@ export const screenshare: Dictionary = {
   "Show {machine} when sharing": "Не скрывать {machine} при показе экрана",
   "Hide {machine} when sharing": "Скрывать {machine} при показе экрана",
   "the machine and every folder on it, while the screen-sharing mode is on": "машину и все папки на ней, пока включён режим показа экрана",
-  "Show when sharing the screen": "Не скрывать при показе экрана",
   "Hide when sharing the screen": "Скрывать при показе экрана",
   "the folders and machines you marked, or everything, read as neutral names, their panes covered": "отмеченные папки и машины, или всё, под нейтральными именами, их панели закрыты",
   "screen-sharing mode: the folders and machines you marked read as neutral names": "режим показа экрана: отмеченные папки и машины под нейтральными именами",
