@@ -92,13 +92,29 @@ func (s *Service) OfferInstead(o Offer, from, at, dir, why string) bool {
 	return s.Offer(offer)
 }
 
+// offeredLocked is whether an offer stands for the schedule and episode already: under its key, or under the key a
+// release before gave it, whose episode was the window's legacy key; the caller holds mu.
+func (s *Service) offeredLocked(o Offer) bool {
+	if _, ok := s.kept.Offers[offerKey(o)]; ok {
+		return true
+	}
+	for _, episode := range legacyKeys(Window{Agent: o.From, Name: o.Window, ResetsAt: o.ResetsAt}) {
+		legacy := o
+		legacy.Episode = episode
+		if _, ok := s.kept.Offers[offerKey(legacy)]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Offer keeps an offer and pushes it, unless one stands already for the same schedule and episode; true when it was
 // made now.
 func (s *Service) Offer(o Offer) bool {
 	now := s.now()
 	key := offerKey(o)
 	s.mu.Lock()
-	if _, ok := s.kept.Offers[key]; ok || o.To == "" || !o.ResetsAt.After(now) {
+	if s.offeredLocked(o) || o.To == "" || !o.ResetsAt.After(now) {
 		s.mu.Unlock()
 		return false
 	}
