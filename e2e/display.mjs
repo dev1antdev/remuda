@@ -9629,4 +9629,8 @@ if (failures.length) {
   for (const failure of failures) console.error(`e2e display: FAIL ${failure}`);
   code = 1;
 } else say("every screen drawn and in its place");
+// the summary of a failing run is queued asynchronously: exit only once both streams have taken their last line,
+// or the tail of a long list is lost (REM-76)
+await new Promise((resolve) => process.stdout.write("", resolve));
+await new Promise((resolve) => process.stderr.write("", resolve));
 process.exit(code);
