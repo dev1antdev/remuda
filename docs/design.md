@@ -108,7 +108,8 @@ that stands out.
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
   `--z-dialog` < `--z-menu` < `--z-select`. Toasts sit on `--z-menu`, above every dialog, since a toast can rise
   from inside one; while the inspector's bottom sheet is open they stand above its highest reach, `--sheet-max`
-  (72dvh) plus `--sp-8`, and never cover it.
+  (72dvh) plus `--sp-8`, never cover it, and are capped to the room above (`calc(100dvh - var(--sheet-max) -
+  var(--sp-16))`), scrolling inside it when taller.
 - Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
   a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
   or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,

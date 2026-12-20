@@ -12729,9 +12729,15 @@ body:has(.status-bar) .toasts {
   min-height: 0;
   border-left: 0;
 }
-/* while the inspector's sheet is open the toasts stand above its highest reach, never over its head (REM-79) */
+/* while the inspector's sheet is open the toasts stand above its highest reach, never over its head; the room above
+   is theirs, and a taller stack scrolls inside it rather than leaving the screen (REM-79) */
 body:has(.modal.inspector-sheet) .toasts {
   bottom: calc(var(--sheet-max) + var(--sp-8));
+  max-height: calc(100dvh - var(--sheet-max) - var(--sp-16));
+  overflow-y: auto;
+}
+body:has(.modal.inspector-sheet) .toasts > .toast {
+  flex-shrink: 0;
 }
 
 /* ---- the review's two columns, the changed words, the keys ---- */
