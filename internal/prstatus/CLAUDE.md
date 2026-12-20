@@ -414,8 +414,16 @@
   project's own first — its first prompt filled from the project's
   template for an issue or a pull request and kept once edited, the start
   options, the setup's Run / Skip with the script on one line), the foot's
-  keys, Project settings…, Create worktree / Open worktree with ⌘↵ /
-  Ctrl+↵ once; `sources.ts` (`items`, `parseRef`, `jumpFor`, `prFor`,
+  keys, Project settings…, **Create more** (a `check-row`, off at every
+  opening, never a pref) and Create worktree / Open worktree with ⌘↵ /
+  Ctrl+↵ once; ticked, a background create (202) keeps the dialog open
+  with every field as it stood — the branch too — refreshes the roster,
+  toasts briefly (no branch, folder or machine named) and puts the focus
+  back on the branch (New tab) or the search (the other tabs) when it was
+  free or on Create; the branches it sent are kept per project for the
+  dialog's life and `planOf`'s `sent` refuses them in the note, so Create
+  never repeats one, while an `opened` answer ("Open worktree") still
+  closes the dialog as before; `sources.ts` (`items`, `parseRef`, `jumpFor`, `prFor`,
   `emptyWords`, `repositoriesOf`, `baseChoices`, `tilde`), `plan.ts`
   (`planOf`, `pickOf`, `fill`, `slug`, `badBranch`, `folderFor`,
   `createWords`) the pure parts, tested (`made.ts` is gone: the answer is

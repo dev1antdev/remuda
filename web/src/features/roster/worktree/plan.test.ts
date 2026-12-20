@@ -86,6 +86,13 @@ describe("the plan", () => {
     for (const bad of ["has space", "-x", "a..b", "x.lock", "end/", "a:b"]) expect(plan(bad, { kind: "new" }).action).toBe("error");
     expect(badBranch("dev/feat/198")).toBe(false);
   });
+  it("refuses a branch the dialog has just sent to be made", () => {
+    expect(planOf(src, "dev/x", "", { kind: "new" }, where, ["dev/x"])).toEqual({ action: "error", note: "dev/x was just sent to be made · name the next one" });
+    expect(planOf(src, "  dev/x ", "", { kind: "new" }, where, ["dev/x"]).action).toBe("error");
+    expect(planOf(src, "dev/y", "", { kind: "new" }, where, ["dev/x"]).action).toBe("new");
+    expect(planOf(src, "fix", "", { kind: "branch", branch: "fix" }, where, ["fix"]).action).toBe("error");
+    expect(planOf(src, "", "", { kind: "new" }, where, [""]).note).toBe("Name the branch.");
+  });
   it("puts a new worktree in the project's own location when it has one", () => {
     expect(folderFor(src, { ...where, location: "/Users/me/trees/" }, "dev/feat/198")).toBe("/Users/me/trees/dev-feat-198");
     expect(slug("Weird.Name_x+y")).toBe("weird-name-x-y");

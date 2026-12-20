@@ -175,7 +175,12 @@ export default function Overlays() {
           prompt={dialog.prompt}
           branch={dialog.branch}
           onClose={actions.closeDialog}
-          onMade={(made) => {
+          onMade={(made, stays) => {
+            if (stays) {
+              refresh();
+              actions.notify(t("The worktree is being made: its progress is in the sidebar."), { brief: true });
+              return;
+            }
             actions.closeDialog();
             refresh();
             if (!made.opened) return; // a background create shows its progress in the sidebar and takes no focus

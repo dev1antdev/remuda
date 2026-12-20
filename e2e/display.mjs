@@ -4086,6 +4086,7 @@ async function worktreeScreens() {
       if (!(await until(() => evaluate(`(() => { const note = document.querySelector('.new-worktree .nw-note'); return !!note && !note.classList.contains('is-error') && /\\/app\\/worktree-/.test(note.textContent); })()`), 8))) failed("the New tab's note does not say where the new branch's worktree goes");
       check(await present(".new-worktree .nw-base:not(.is-vacant) .sel"), "a new branch offers no base to start from");
       check(await present(".new-worktree .nw-confirm .start-summary"), "the confirmation bar has no summary");
+      check(await evaluate(`(() => { const box = document.querySelector(".new-worktree .nw-foot input[type=checkbox]"); return !!box && !box.checked; })()`), "the foot has no Create more box, or it opens ticked");
       await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 0 })`);
       if (!(await until(createInView, 2))) failed("Create is out of view at the top of the dialog");
       await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 1e6 })`);

@@ -20,7 +20,7 @@ import ProjectSettingsDialog from "../project/ProjectSettingsDialog";
 import { modelOf } from "../startOptions";
 import { agentLine } from "../summary";
 import { ConfirmBar } from "./ConfirmBar";
-import { createFrom, fetchLists, fetchOrigin, fetchSource, lookUp, type Found, type Made } from "./api";
+import { createFrom, fetchLists, fetchOrigin, fetchSource, lookUp, type Found, type Made, type NewWorktree } from "./api";
 import { Details, noteOf } from "./Details";
 import { createWords, fill, fromPR, pickOf, planOf, type Pick } from "./plan";
 import { SourceList, SourceTabs } from "./SourcePicker";
@@ -40,7 +40,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   title?: string;
   prompt?: string; // the first prompt the issues panel wrote for that issue, in place of the project's template
   branch?: string; // the branch a Jira issue asked for: the dialog opens on New with it filled
-  onMade: (made: Made) => void;
+  onMade: (made: Made, stays: boolean) => void; // stays: "Create more" kept the dialog open after a background create
   onClose: () => void;
 }) {
   const share = useSharing();
@@ -68,9 +68,13 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
+  const [sent, setSent] = useState<{ root: string; branch: string }[]>([]); // the branches this dialog sent to be made here
   const done = useRef(false);
   const alive = useRef(true);
   const shown = useCurrent();
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -78,6 +82,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
     };
   }, []);
   const field = useRef<HTMLInputElement>(null);
+  const branchField = useRef<HTMLInputElement>(null);
   const filled = useRef(""); // the first prompt as the template last filled it: an edit of the person's is kept
   const [rememberedAgent] = usePref("worktree.agent", "");
   const start = useStart(defaultAgent(agents, rememberedAgent || "claude"), askedBranch ? issuePrompt ?? "" : "");
@@ -87,7 +92,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
   const listOf = (q: string) => items(mode, q, src, allLists, answer.data?.home ?? "", (i) => issueBranch(i.number, i.title));
   const rows = listOf(query);
   const where = { home: answer.data?.home ?? "", root: answer.data?.root ?? "", location: settings.location ?? "" };
-  const plan = src ? planOf(src, branch, base, pick, where) : null;
+  const plan = src ? planOf(src, branch, base, pick, where, sent.filter((s) => s.root === root).map((s) => s.branch)) : null;
   const note = noteOf(plan, fromPR(pick, branch), looking, answer.loading);
   const setup = answer.data?.setup ? setupLine(src?.team?.script, settings.setup) : "";
   const setupShown = plan?.action === "open" ? "" : setup;
@@ -235,12 +240,25 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
     // the pane on screen is kept as the selection when nothing was asked for, so the background create never takes it
     actions.holdShown(shown);
     setBusy(true);
+    const extras = start.options();
+    writePref("worktree.agent", start.agent);
+    const request: NewWorktree = { machine: machine.id, workspace: repo.workspace, root, branch: branch.trim(), base, name: name.trim(), agent: start.agent, pick, setup: setupShown && run !== null ? (run ? "run" : "skip") : "", ...extras };
+    const keep = more; // what the box said at the press decides, not what it says when the answer comes
     try {
-      const extras = start.options();
-      writePref("worktree.agent", start.agent);
-      const made = await createFrom({ machine: machine.id, workspace: repo.workspace, root, branch: branch.trim(), base, name: name.trim(), agent: start.agent, pick, setup: setupShown && run !== null ? (run ? "run" : "skip") : "", ...extras });
+      const made = await createFrom(request);
       if (!alive.current) return; // closed meanwhile: the create goes on in the sidebar, and nothing here is touched
-      onMade(made);
+      const stays = keep && !made.opened;
+      if (stays) {
+        done.current = false;
+        setBusy(false);
+        setSent((list) => [...list, { root: request.root, branch: request.branch }]);
+        const active = document.activeElement;
+        const free = !active || active === document.body || !!active.closest(".nw-create"); // a field the person is in keeps the focus
+        queueMicrotask(() => {
+          if (free && alive.current) (modeRef.current === "new" ? branchField : field).current?.focus();
+        });
+      }
+      onMade(made, stays);
     } catch (e) {
       if (!alive.current) return;
       done.current = false;
@@ -303,6 +321,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
         <Details
           branch={branch}
           onBranch={typedBranch}
+          branchField={branchField}
           note={share.redact(note.note)}
           error={note.error}
           name={name}
@@ -332,6 +351,10 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
         <button type="button" className="linkish" disabled={!src} onClick={() => setEditing(true)}>
           {t("Project settings…")}
         </button>
+        <label className="check-row">
+          <input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} />
+          {t("Create more")}
+        </label>
         <button type="button" className="btn" onClick={onClose}>
           {t("Cancel")}
         </button>
