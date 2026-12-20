@@ -76,3 +76,16 @@
   `.inbox-machine` and `.agent-line-where` wear `--fg-dim`;
   `lib/contrast.test.ts` and the display e2e's `READABLE` probe hold them
   to 4.5:1.
+
+- **Selected agent line** (REM-73): `.ws-agent-line.on` is a grid of
+  two rows — the logo beside `.ws-agent-words` (held at two lines) and a
+  right column with the state mark above the pin's reserved place
+  (`visibility: hidden` until hover, focus-within or a coarse pointer; the
+  cache timer `.radar-cache` beside it), with `.agent-line-where` on a
+  third row when pinned. The selected line draws no `.ws-age` (`AgentLines`
+  leaves it out; the tooltip and `stateWords` still say how long), so hover,
+  focus and poll updates move neither title nor row. A title too long for
+  two lines shows whole under `:focus-visible` (`-webkit-line-clamp: none`),
+  its screen-sharing mask standing; the full text stays in the row for a
+  reader. Checked by `sidebarReadChecks`, `sidebar-selected-long` and
+  `sidebar-steady` in `e2e/display.mjs`.

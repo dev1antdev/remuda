@@ -432,6 +432,12 @@ that stands out.
   words — with the `.ws-tail` at the right first for the unreviewed-files `.ws-badge`, the context `.radar-ctx` while
   it is half full, the note, the plug and the pull request. An open folder head draws no counts; folded, its
   `.head-summary` says who needs you, who works and who finished.
+- A selected agent line (`.ws-agent-line.on`) is a grid of two rows: its logo beside the title held at two lines
+  (`.ws-agent-words`), a right column with the state mark above the pin's reserved place (the pin stays unseen until
+  hover, focus or a coarse pointer, so its arrival moves nothing; an idle agent's cache timer sits beside it), and a
+  pinned line's workspace and machine (`.agent-line-where`) on a row of its own below. The selected line draws no age
+  — its tooltip and state words say how long — so hover, focus and poll updates move neither title nor row; with
+  keyboard focus (`:focus-visible`) a title longer than two lines shows whole, screen-sharing masks standing.
 - An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
   (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
   beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that

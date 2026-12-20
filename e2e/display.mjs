@@ -637,6 +637,10 @@ let dressFleet = false;
 // dressCounters raises the repository's and its worktree's unreviewed counts and the repository's upstream distance,
 // for the screen proving a poll that changes counters moves nothing else
 let dressCounters = false;
+// dressLongTitle gives the selected agent a title past two lines, for the selected line's clamp, its focus reveal, its
+// masked words while the screen is shared and its saved narrower width
+let dressLongTitle = false;
+const LONG_TITLE = "Draw every screen of the page at two widths in both languages and run the whole test suite before the release";
 // dressNoReview deletes every workspace's review while the Review place's empty state runs
 let dressNoReview = false;
 // dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
@@ -1457,6 +1461,9 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       if (session.id === tree.id) session.ports = portsOfTree();
       for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
         Object.assign(pane, DRESS[pane.id] ?? {});
+        if (dressLongTitle && pane.id === paneA1) pane.title = LONG_TITLE;
+        // the selected working agent has run a quarter of an hour longer, so a poll changes its age as it counts
+        if (dressCounters && pane.id === paneA1) pane.radar = { ...pane.radar, since: now - 125 * 60e3 };
         // notes' shell keeps the line of an agent an idle sleep put to sleep: its logo, title, age, moon and unread dot
         if (dressAsleep && session.id === notes?.id && !pane.agent) pane.asleep = { agent: "claude", title: "Fix the flaky tests", at: iso(now - 25 * 60e3), unseen: true };
       }
@@ -7464,6 +7471,9 @@ async function runPass() {
       const askStyle = ask ? getComputedStyle(ask) : null;
       const selWords = document.querySelector(".ws-agent-line.on .ws-agent-words");
       const selStyle = selWords ? getComputedStyle(selWords) : null;
+      const selLine = document.querySelector(".ws-agent-line.on");
+      const selPin = selLine?.querySelector(":scope > .agent-pin");
+      const selShape = selLine?.querySelector(":scope > .agent-shape, :scope > .needs-pill");
       const head = ${folderHead("app")};
       const age = document.querySelector(".ws-item .ws-agent-line .ws-age");
       const machineLabel = document.querySelector(".machine-label")?.textContent ?? "";
@@ -7484,6 +7494,8 @@ async function runPass() {
         selLines: selStyle ? Math.round(selWords.clientHeight / parseFloat(selStyle.lineHeight)) : 0,
         selSize: selStyle?.fontSize ?? "",
         wantSize: wordSize,
+        selAge: !!selLine?.querySelector(".ws-age"),
+        selInside: !!selLine && !!selPin && !!selShape && box(selPin).left >= box(selLine).left - 0.5 && box(selPin).right <= box(selLine).right + 0.5 && box(selShape).left >= box(selLine).left - 0.5 && box(selShape).right <= box(selLine).right + 0.5 && box(selPin).top >= box(selShape).bottom - 1,
         lineAge: !!line?.querySelector(".ws-age"),
         lineBadge: !!line?.querySelector(".ws-badge"),
         lineCtx: !!line?.querySelector(".radar-ctx"),
@@ -7510,6 +7522,9 @@ async function runPass() {
     if (!pass.phone || (pass.look["text.size"] ?? "normal") !== "larger") check(read.selClip <= 1, `${label}: the selected agent's title is clipped (${read.selClip} px)`);
     else check(read.selLines >= 1 && read.selLines <= 2, `${label}: the selected agent's title takes ${read.selLines} lines, not its two-line budget`);
     check(read.selSize === read.wantSize && read.selSize !== "", `${label}: the selected agent's title is ${read.selSize}, not ${read.wantSize}`);
+    check(!read.selAge, `${label}: the selected agent's line still draws its age`);
+    check(read.selInside, `${label}: the selected agent's state mark or pin leaves its line`);
+    check(read.selLines >= 1 && read.selLines <= 2, `${label}: the selected agent's title takes ${read.selLines} lines, not its two-line budget`);
     check(!read.lineAge && !read.lineBadge && !read.lineCtx, `${label}: the card's first line still shows an age, a fresh badge or a context chip`);
     check(read.fresh === "4" && read.freshFirst, `${label}: the fresh badge is not first in the second line's tail (${JSON.stringify([read.fresh, read.freshFirst])})`);
     check(read.subInk === read.ageInk && read.subInk !== "", `${label}: the card's metadata ink is ${read.subInk}, not the agent line's age ${read.ageInk}`);
@@ -7551,6 +7566,45 @@ async function runPass() {
       await sidebarOpen();
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
       await sidebarReadChecks("sidebar-agents");
+      // REM-73: the selected line keeps its pin's place unseen, so the pointer resting on it moves neither its title
+      // nor the row; keyboard focus lifts the two-line hold with the whole title in view
+      if (!pass.phone) {
+        const measured = () =>
+          evaluate(`(() => {
+            const line = document.querySelector(".ws-agent-line.on");
+            const words = line?.querySelector(".ws-agent-words");
+            const pin = line?.querySelector(":scope > .agent-pin");
+            const style = words ? getComputedStyle(words) : null;
+            const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.top * 10) / 10, Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; };
+            return {
+              line: box(line),
+              words: box(words),
+              pin: pin ? getComputedStyle(pin).visibility : "",
+              on: line?.matches(":focus-visible") ?? false,
+              clamp: style ? (style.getPropertyValue("-webkit-line-clamp") || style.getPropertyValue("line-clamp")) : "",
+              display: style?.display ?? "",
+              clip: words ? words.scrollHeight - words.clientHeight : 99,
+            };
+          })()`);
+        const rest = await measured();
+        check(rest.pin === "hidden", `the selected line shows its pin at rest (${rest.pin})`);
+        const line = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.on")`, "agent-line-on");
+        await hover(line);
+        await sleep(150);
+        const over = await measured();
+        check(over.pin === "visible", "hovering the selected line does not show its pin");
+        check(JSON.stringify(over.words) === JSON.stringify(rest.words) && JSON.stringify(over.line) === JSON.stringify(rest.line), `hovering the selected line moves its title or row (${JSON.stringify([rest, over])})`);
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+        await sleep(150);
+        await key("Tab", "Tab");
+        await evaluate(`document.querySelector(".ws-agent-line.on")?.focus()`);
+        await sleep(100);
+        const focused = await measured();
+        check(focused.on, "the selected line does not take keyboard focus");
+        check(focused.clamp === "none" && focused.display === "block" && focused.clip <= 1, `the selected line's title stays clamped in keyboard focus (${JSON.stringify(focused)})`);
+        await evaluate(`document.activeElement?.blur?.()`);
+        await sleep(100);
+      }
       const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
       check(
         await evaluate(`(() => { const row = [...document.querySelectorAll(".needs-you .inbox-row")].find((el) => el.querySelector(".inbox-ask")?.textContent.includes("go build ./...")); const label = row?.getAttribute("aria-label") ?? ""; return row?.querySelector(".inbox-reason")?.textContent === ${JSON.stringify(permission)} && label.includes(${JSON.stringify(permission)}) && label.includes("Codex"); })()`),
@@ -7641,6 +7695,88 @@ async function runPass() {
       },
     });
   }
+  // REM-73: a selected title past two lines holds its two lines at rest — the whole text stays in the row for a
+  // reader, the tooltip and the keyboard, which focus shows in full — and stays masked while the screen is shared; a
+  // saved narrower width keeps the line inside the sidebar, and its state mark and pin stay in their column
+  await screen("sidebar-selected-long", {
+    open: async () => {
+      dressLongTitle = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) failed("the page did not load for the long selected title");
+      await sidebarOpen();
+      if (!(await until(() => evaluate(`document.querySelector(".ws-agent-line.on .ws-agent-words")?.textContent === ${JSON.stringify(LONG_TITLE)}`), 15))) failed("the long fixture title is not on the selected line");
+      const read = () =>
+        evaluate(`(() => {
+          const line = document.querySelector(".ws-agent-line.on");
+          const words = line?.querySelector(".ws-agent-words");
+          const shape = line?.querySelector(":scope > .agent-shape, :scope > .needs-pill");
+          const pin = line?.querySelector(":scope > .agent-pin");
+          const style = words ? getComputedStyle(words) : null;
+          const r = (el) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left * 10) / 10, Math.round(b.top * 10) / 10, Math.round(b.right * 10) / 10, Math.round(b.bottom * 10) / 10] : null; };
+          return {
+            text: words?.textContent ?? "",
+            lines: style ? Math.round(words.clientHeight / parseFloat(style.lineHeight)) : 0,
+            clipY: words ? words.scrollHeight - words.clientHeight : 99,
+            words: r(words),
+            line: r(line),
+            shape: r(shape),
+            pin: r(pin),
+            sidebar: r(document.querySelector(".sidebar")),
+            overflow: line ? line.scrollWidth - line.clientWidth : 99,
+            title: line?.getAttribute("title") ?? "",
+            clamp: style ? (style.getPropertyValue("-webkit-line-clamp") || style.getPropertyValue("line-clamp")) : "",
+            on: line?.matches(":focus-visible") ?? false,
+          };
+        })()`);
+      const rest = await read();
+      check(rest.text === LONG_TITLE && rest.title.includes(LONG_TITLE), `the selected line does not hold its whole title for the reader and tooltip (${JSON.stringify(rest)})`);
+      check(rest.clamp === "2" && rest.lines === 2 && rest.clipY > 1, `the long title is not held at two clamped lines (${JSON.stringify(rest)})`);
+      check(rest.overflow <= 1 && !!rest.words && !!rest.line && !!rest.sidebar && rest.words[2] <= rest.line[2] + 0.5 && rest.line[2] <= rest.sidebar[2] + 0.5, `the long selected title leaves its line or the sidebar (${JSON.stringify(rest)})`);
+      check(!!rest.shape && !!rest.pin && rest.shape[2] <= rest.line[2] + 0.5 && rest.pin[2] <= rest.line[2] + 0.5 && rest.pin[0] >= rest.line[0] && rest.pin[1] >= rest.shape[3] - 1, `the long title pushes the state mark or pin out of their column (${JSON.stringify(rest)})`);
+      if (!pass.phone) {
+        await key("Tab", "Tab");
+        await evaluate(`document.querySelector(".ws-agent-line.on")?.focus()`);
+        await sleep(100);
+        const focused = await read();
+        check(focused.on && focused.clamp === "none" && focused.clipY <= 1 && focused.lines > 2, `keyboard focus does not show the long title whole (${JSON.stringify(focused)})`);
+        await evaluate(`document.activeElement?.blur?.()`);
+        await sleep(100);
+      }
+      await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
+      if (!(await until(() => evaluate(`document.querySelector(".ws-agent-line.on .ws-agent-words")?.textContent === "Claude Code"`), 4))) failed("sharing the screen does not mask the selected title");
+      const masked = await read();
+      check(!masked.title.includes(LONG_TITLE) && masked.title.includes("Claude Code"), `the masked selected line's tooltip still names the title (${JSON.stringify(masked)})`);
+      if (!pass.phone) {
+        await key("Tab", "Tab");
+        await evaluate(`document.querySelector(".ws-agent-line.on")?.focus()`);
+        await sleep(100);
+        check((await read()).text === "Claude Code", "keyboard focus shows the title through the sharing mask");
+        await evaluate(`document.activeElement?.blur?.()`);
+      }
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      if (!(await until(() => evaluate(`document.querySelector(".ws-agent-line.on .ws-agent-words")?.textContent === ${JSON.stringify(LONG_TITLE)}`), 4))) failed("turning sharing off does not bring the selected title back");
+      if (!pass.phone) {
+        await setPref("panel.sidebar", 260);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 260`), 3))) failed("the saved 260 px width is not applied");
+        await sleep(150);
+        const narrow = await read();
+        check(narrow.lines >= 1 && narrow.lines <= 2 && narrow.overflow <= 1 && !!narrow.line && !!narrow.sidebar && narrow.line[2] <= narrow.sidebar[2] + 0.5, `at a saved 260 px width the long selected line does not fit (${JSON.stringify(narrow)})`);
+        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
+        await sleep(150);
+        const back = await read();
+        check(back.lines === 2 && back.overflow <= 1, `back at 304 px the long selected line is not held at two lines (${JSON.stringify(back)})`);
+      }
+    },
+    expect: [".ws-agent-line.on", ".ws-agent-line.on .agent-shape"],
+    close: async () => {
+      dressLongTitle = false;
+      await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
+    },
+  });
   // REM-69: counters changing during a poll move nothing — the waiting row, the selected line and the card's name keep
   // their places, the folded folder and subagents stay folded, and the Needs-you count stays the same
   await screen("sidebar-steady", {
@@ -7658,6 +7794,7 @@ async function runPass() {
           return {
             row: box(document.querySelector(".needs-you .inbox-row")),
             line: box(document.querySelector(".ws-agent-line.on")),
+            words: box(document.querySelector(".ws-agent-line.on .ws-agent-words")),
             name: name ? [Math.round(name.clientWidth * 10) / 10, Math.round(name.scrollWidth * 10) / 10] : null,
             subFold: fold?.getAttribute("aria-expanded") ?? null,
             notes: ${folderHead("notes")}?.getAttribute("aria-expanded") ?? null,
@@ -7665,7 +7802,7 @@ async function runPass() {
           };
         })()`);
       const before = await snap();
-      check(before.row && before.line && before.name && before.subFold === "false" && before.notes === "false" && before.count === "1", `the steady sidebar starts wrong: ${JSON.stringify(before)}`);
+      check(before.row && before.line && before.words && before.name && before.subFold === "false" && before.notes === "false" && before.count === "1", `the steady sidebar starts wrong: ${JSON.stringify(before)}`);
       dressCounters = true;
       await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
       if (!(await until(() => evaluate(`(${firstCardOf("app")})?.querySelector(".ws-tail .ws-badge")?.textContent?.trim() === "12"`), 20))) failed("a poll with the counters raised never showed the new fresh count");
@@ -7673,6 +7810,7 @@ async function runPass() {
       const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);
       check(near(before.row, after.row), `the waiting row moved during a poll: ${JSON.stringify([before.row, after.row])}`);
       check(near(before.line, after.line), `the selected agent's line moved during a poll: ${JSON.stringify([before.line, after.line])}`);
+      check(near(before.words, after.words), `the selected agent's title moved during a poll: ${JSON.stringify([before.words, after.words])}`);
       check(near(before.name, after.name), `the card's name moved during a poll: ${JSON.stringify([before.name, after.name])}`);
       check(after.subFold === "false", "a poll expanded the folded subagents");
       check(after.notes === "false", "a poll expanded the folded folder");
