@@ -3332,10 +3332,15 @@ async function changesScreens() {
         close: async () => {},
       });
     }
-    // the phone pass goes back to its own size and file, as the screens after these expect
-    await resizeTo(pass.width, pass.height);
-    await pick("src/app.go");
-    if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go was not back on the detail after the phone sizes");
+    // the phone pass goes back to its own size and file, as the screens after these expect; a pick that cannot happen
+    // is recorded and the pass goes on — the rest of the screens and the flows after the passes still run (REM-76)
+    try {
+      await resizeTo(pass.width, pass.height);
+      await pick("src/app.go");
+      if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go was not back on the detail after the phone sizes");
+    } catch (error) {
+      failed(error.message);
+    }
   }
   await screen("changes-viewed", {
     open: async () => {
