@@ -3228,9 +3228,20 @@ body.is-resizing iframe {
   background: var(--bg-hover);
 }
 
+/* the selected line is a grid: its title takes both rows of the middle column, the state mark stands above the pin's
+   reserved place in the right column, the cache timer beside the pin, and a pinned line's place on a row of its own */
 .ws-agent-line.on {
   position: relative;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto auto;
+  grid-template-areas:
+    "logo words . shape"
+    "logo words cache pin"
+    "logo where where where";
+  align-items: start;
+  column-gap: 7px;
+  row-gap: 0;
   background: var(--bg-input);
   box-shadow: var(--shadow-sm);
 }
@@ -3267,6 +3278,56 @@ body.is-resizing iframe {
   line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+/* a selected title too long for two lines is shown whole while the line has keyboard focus (its masking stands) */
+.ws-agent-line.on:focus-visible .ws-agent-words {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+.ws-agent-line.on > .radar-logo,
+.ws-agent-line.on > .radar-mark {
+  grid-area: logo;
+  margin-top: calc(0.725em - 7px);
+}
+
+.ws-agent-line.on > .ws-agent-words {
+  grid-area: words;
+}
+
+.ws-agent-line.on > .agent-line-where {
+  grid-area: where;
+}
+
+.ws-agent-line.on > .radar-cache {
+  grid-area: cache;
+  margin-left: 0;
+  align-self: center;
+  justify-self: end;
+}
+
+.ws-agent-line.on > .agent-shape,
+.ws-agent-line.on > .needs-pill {
+  grid-area: shape;
+  justify-self: end;
+}
+
+/* the pin keeps its place on the selected line unseen, so its arrival under the pointer moves nothing */
+.ws-agent-line.on > .agent-pin {
+  display: inline-grid;
+  grid-area: pin;
+  justify-self: end;
+  align-self: end;
+  margin: 0 -2px -2px 0;
+  visibility: hidden;
+}
+
+.ws-agent-line.on:hover > .agent-pin,
+.ws-agent-line.on:focus-within > .agent-pin {
+  visibility: visible;
 }
 
 /* an agent at rest is drawn muted, as Orca draws an idle one */
@@ -9550,6 +9611,10 @@ button.usage-row:hover {
     visibility: visible;
     width: var(--ctl-sm);
     height: var(--ctl-sm);
+  }
+
+  .ws-agent-line.on > .agent-pin {
+    visibility: visible;
   }
 
   .ws-agent-line:hover .ws-age,

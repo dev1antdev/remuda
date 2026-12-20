@@ -131,8 +131,9 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   Under the sidebar's head, **Find an agent** opens the command palette: with nothing typed it starts with your
   pinned agents and what you ran from it lately, then every agent, the commands for the workspace on screen and the
   rest; typing searches everything as before. Under
-  the pointer an agent's age gives way to a pin (always there on a phone):
-  pinned agents stand in their own group at the top, on every device, and
+  the pointer an agent's age gives way to a pin (always there on a phone). A selected agent's line holds its title on
+  two lines with its state mark above the pin's reserved place and its age in the tooltip, and keyboard focus shows a
+  longer title whole: pinned agents stand in their own group at the top, on every device, and
   stay pinned through a sleep, a restart or a reboot that brings them back
   in the same pane. A
   folded folder or machine still says "2 need you · 1 working", so

@@ -71,10 +71,11 @@ export function AgentLine({ row: r, machine: m, prefs, step, now, selectedPane, 
   const why = p.radar?.alert || (p.agent && stoppedOnLimit(p) ? t("stopped on its plan limit") : "");
   const tip = asleep ? asleepLineTip(asleep.agent, label, asleep.at, !!asleep.unseen) : [`${p.agent || t("shell")} · ${why || state}`, label, words !== label ? words : "", where ?? ""].filter(Boolean).join("\n");
   const open = () => onSelect(m.id, p.id);
+  const on = selectedPane === p.id;
   return (
     <>
       <div
-        className={`ws-agent-line ${asleep ? "is-asleep shape-asleep" : `is-${p.agent ? d : "shell"} shape-${shape}`}${selectedPane === p.id ? " on" : ""}${pinned ? " is-pinned" : ""}`}
+        className={`ws-agent-line ${asleep ? "is-asleep shape-asleep" : `is-${p.agent ? d : "shell"} shape-${shape}`}${on ? " on" : ""}${pinned ? " is-pinned" : ""}`}
         role="button"
         tabIndex={0}
         onClick={open}
@@ -85,7 +86,7 @@ export function AgentLine({ row: r, machine: m, prefs, step, now, selectedPane, 
         <span className="ws-agent-words">{label}</span>
         {where && <span className="agent-line-where">{where}</span>}
         {prefs.cacheCountdown && p.agent && <CacheMark pane={p} now={now} />}
-        <span className="ws-age">{asleep ? shortAge(Date.parse(asleep.at), now) : p.agent ? shortAge(since(r), now) : ""}</span>
+        {!on && <span className="ws-age">{asleep ? shortAge(Date.parse(asleep.at), now) : p.agent ? shortAge(since(r), now) : ""}</span>}
         {onPin && kind && <PinButton pinned={pinned} onPin={() => onPin(key)} />}
         {kind && <AgentShape shape={shape} step={step} compact={compact} unseen={asleep?.unseen} />}
       </div>
