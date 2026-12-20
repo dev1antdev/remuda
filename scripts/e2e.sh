@@ -11,6 +11,9 @@
 # port nothing answers on, so the Code mode never reaches the person's own),
 # E2E_BIN (built when unset), E2E_CORE (remuda-core), CHROME_BIN (found when unset), E2E_OUT (screenshots,
 # <tmp>/shots when unset), E2E_KEEP, E2E_SMOKE_ONLY (the smoke alone).
+# E2E_DEVICES=<IP>:<port> (a literal address, like 192.168.1.9:7432) runs the device fixture instead — a proxy on
+# that address serving this run's dressed remuda to a phone for a person's manual check (e2e/devices.mjs); smoke,
+# display and Chrome do not run, and Ctrl-C ends it.
 # It logs the Chrome build and, where fontconfig is there, the fonts that Roboto, sans-serif and monospace resolve to.
 set -eu
 
@@ -29,15 +32,17 @@ case $core in /*) ;; *) core=$PWD/$core ;; esac
 command -v node >/dev/null 2>&1 || fail "no node on PATH"
 command -v curl >/dev/null 2>&1 || fail "no curl on PATH"
 chrome=${CHROME_BIN:-}
-if [ -z "$chrome" ]; then
-  for candidate in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" google-chrome google-chrome-stable chromium chromium-browser; do
-    if command -v "$candidate" >/dev/null 2>&1; then chrome=$candidate; break; fi
-  done
-fi
-[ -n "$chrome" ] || fail "no Chrome found: set CHROME_BIN"
-say "chrome: $("$chrome" --version 2>/dev/null || echo unknown)"
-if command -v fc-match >/dev/null 2>&1; then
-  say "fonts: Roboto → $(fc-match -f '%{family}' Roboto), sans-serif → $(fc-match -f '%{family}' sans-serif), monospace → $(fc-match -f '%{family}' monospace)"
+if [ -z "${E2E_DEVICES:-}" ]; then
+  if [ -z "$chrome" ]; then
+    for candidate in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" google-chrome google-chrome-stable chromium chromium-browser; do
+      if command -v "$candidate" >/dev/null 2>&1; then chrome=$candidate; break; fi
+    done
+  fi
+  [ -n "$chrome" ] || fail "no Chrome found: set CHROME_BIN"
+  say "chrome: $("$chrome" --version 2>/dev/null || echo unknown)"
+  if command -v fc-match >/dev/null 2>&1; then
+    say "fonts: Roboto → $(fc-match -f '%{family}' Roboto), sans-serif → $(fc-match -f '%{family}' sans-serif), monospace → $(fc-match -f '%{family}' monospace)"
+  fi
 fi
 
 if [ -z "${E2E_BIN:-}" ]; then
@@ -123,6 +128,12 @@ while ! curl -sf "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; do
   sleep 0.5
 done
 token=$(HOME=$home REMUDA_STATE_DIR=$tmp/state "$bin" -print-token)
+
+if [ -n "${E2E_DEVICES:-}" ]; then
+  say "the device fixture: a proxy on http://$E2E_DEVICES (Ctrl-C ends the run)"
+  E2E_URL="http://127.0.0.1:$port" E2E_TOKEN=$token E2E_TMP=$tmp E2E_DEVICES=$E2E_DEVICES node "$root/e2e/devices.mjs"
+  exit 0
+fi
 
 # The Jira of the run's own: a server-flavoured site on this machine, so the Jira mode has a list to read and the
 # person's own site is never reached. The smoke runs before the display checks, so it is set up before both.
