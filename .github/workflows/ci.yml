@@ -11,6 +11,12 @@ on:
     branches: [main, release]
   pull_request:
   workflow_dispatch:
+    inputs:
+      passes:
+        description: "display passes to run (E2E_DISPLAY_PASSES), e.g. phone-ru or desk-ru,phone-ru; empty runs the plain set"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -180,6 +186,8 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
       - name: make e2e
+        env:
+          E2E_DISPLAY_PASSES: ${{ inputs.passes }}
         run: E2E_OUT="$RUNNER_TEMP/e2e-shots" make e2e
       - uses: actions/upload-artifact@v7
         # the display checks' screenshots are worth a look after a green run too

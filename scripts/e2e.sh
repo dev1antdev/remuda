@@ -11,6 +11,7 @@
 # port nothing answers on, so the Code mode never reaches the person's own),
 # E2E_BIN (built when unset), E2E_CORE (remuda-core), CHROME_BIN (found when unset), E2E_OUT (screenshots,
 # <tmp>/shots when unset), E2E_KEEP, E2E_SMOKE_ONLY (the smoke alone).
+# It logs the Chrome build and, where fontconfig is there, the fonts that Roboto, sans-serif and monospace resolve to.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,6 +35,10 @@ if [ -z "$chrome" ]; then
   done
 fi
 [ -n "$chrome" ] || fail "no Chrome found: set CHROME_BIN"
+say "chrome: $("$chrome" --version 2>/dev/null || echo unknown)"
+if command -v fc-match >/dev/null 2>&1; then
+  say "fonts: Roboto → $(fc-match -f '%{family}' Roboto), sans-serif → $(fc-match -f '%{family}' sans-serif), monospace → $(fc-match -f '%{family}' monospace)"
+fi
 
 if [ -z "${E2E_BIN:-}" ]; then
   say "building bin/remuda"

@@ -7,8 +7,9 @@
 // metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, and so does every text node of
 // the source column — a diff's, a file viewer's or a code fence's, changed words included, strictly, no sideways
 // scroll, every menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content
-// clear of the rail and the header, its landmarks there, no console error. Every failure is collected and named by
-// pass, screen and element; any one fails the run.
+// clear of the rail and the header, its landmarks there, no console error. Every phone screen is also held to its
+// screen's own width, at scale 1 and unpanned, and a tap is never sent into a zoomed or panned viewport. Every failure
+// is collected and named by pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -41,11 +42,17 @@ const REFERENCE_PASSES = [
   { name: "ref-desk", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "graphite" } },
   { name: "ref-phone", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "latte" } },
 ];
-// E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those
-// a desk pass runs before a phone one, as in ALL_PASSES
-const PASSES = process.env.E2E_DISPLAY_PASSES
-  ? [...ALL_PASSES, ...REFERENCE_PASSES].filter((p) => process.env.E2E_DISPLAY_PASSES.split(",").includes(p.name)).sort((a, b) => Number(a.phone) - Number(b.phone))
+// E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those; unset, blank or only commas and spaces runs the plain five.
+// An unknown name fails the run before a page is driven, so a typo never runs no pass and reports green.
+// A desk pass runs before a phone one, as in ALL_PASSES.
+const ALL_KNOWN_PASSES = [...ALL_PASSES, ...REFERENCE_PASSES];
+const askedPasses = (process.env.E2E_DISPLAY_PASSES ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+const unknownPasses = askedPasses.filter((name) => !ALL_KNOWN_PASSES.some((p) => p.name === name));
+if (unknownPasses.length) throw new Error(`E2E_DISPLAY_PASSES names no pass: ${unknownPasses.join(", ")} (known: ${ALL_KNOWN_PASSES.map((p) => p.name).join(", ")})`);
+const PASSES = askedPasses.length
+  ? ALL_KNOWN_PASSES.filter((p) => askedPasses.includes(p.name)).sort((a, b) => Number(a.phone) - Number(b.phone))
   : ALL_PASSES;
+if (!PASSES.length) throw new Error("E2E_DISPLAY_PASSES selected no pass");
 const OVERLAYS = ".menu, .popover, .row-menu, .modal, .toast, .sel-pop, .float-term, .palette, .fv, .tip-card";
 const CONTENT = ".pane-area, .tasks-main, .code-mode, .queue, .float-term, .status-bar";
 
@@ -127,9 +134,13 @@ socket.onmessage = (message) => {
   if (msg.method === "Runtime.exceptionThrown") consoleErrors.push(msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text ?? "exception");
   if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") consoleErrors.push(msg.params.args.map((arg) => arg.value ?? arg.description).join(" "));
 };
+// emulatedWidth is the screen width the last Emulation.setDeviceMetricsOverride asked the browser for: the phone
+// screens are held to it, whatever a scenario resized the page to before (REM-76)
+let emulatedWidth = 0;
 // send is one DevTools call; one the browser never answers fails the screen it belongs to instead of holding the run
-const send = (method, params = {}) =>
-  new Promise((resolve, reject) => {
+const send = (method, params = {}) => {
+  if (method === "Emulation.setDeviceMetricsOverride") emulatedWidth = params.width;
+  return new Promise((resolve, reject) => {
     const id = ++nextId;
     const timer = setTimeout(() => {
       waiting.delete(id);
@@ -141,6 +152,7 @@ const send = (method, params = {}) =>
     });
     socket.send(JSON.stringify({ id, method, params }));
   });
+};
 const evaluate = async (expression) => {
   const reply = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   if (reply.result?.exceptionDetails) throw new Error(`in the page: ${reply.result.exceptionDetails.text} ${reply.result.exceptionDetails.exception?.description ?? ""}`);
@@ -153,9 +165,15 @@ const centre = (selector) =>
 
 let pass = PASSES[0];
 
-// press puts the pointer on a point the way the pass's device does: a mouse at a desk, a finger on a phone
+// press puts the pointer on a point the way the pass's device does: a mouse at a desk, a finger on a phone.
+// A phone whose viewport is zoomed or panned would take the tap somewhere else: it is recorded and never sent
 async function press([x, y]) {
   if (pass.phone) {
+    const [problem] = await viewportProblems();
+    if (problem) {
+      failed(`a tap at (${Math.round(x)}, ${Math.round(y)}) was not made: ${problem}`);
+      return;
+    }
     await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     return;
@@ -526,6 +544,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
     for (const selector of expect) if (!(await until(() => present(selector), 6))) failed(`${selector} is not on the screen`);
     await sleep(settle);
     for (const problem of await evaluate(CHECKS)) failed(problem);
+    if (pass.phone) for (const problem of await viewportProblems()) failed(problem);
     for (const problem of await evaluate(READABLE)) failed(problem);
     for (const problem of (await evaluate(CODE)).problems) failed(problem);
     const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
@@ -4749,6 +4768,16 @@ const fitProbe = (w) =>
       bar.style.cssText = kept;
     }
   })()`);
+
+// viewportProblems holds a phone screen to its screen's own width: the layout viewport is that width (a mobile page
+// wider than the screen widens innerWidth and is then scaled down to fit, which is how a phone browser hides a page
+// that runs past the screen), at scale 1 and unpanned — a resize after such a zoom keeps the old scale (REM-76)
+async function viewportProblems() {
+  const v = await evaluate("({ inner: innerWidth, scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })");
+  if (v.inner <= emulatedWidth + 1 && Math.abs(v.scale - 1) < 0.01 && v.left <= 1 && v.top <= 1) return [];
+  const scale = Math.round(v.scale * 1000) / 1000;
+  return [`the layout is ${v.inner} px wide for a ${emulatedWidth} px screen at scale ${scale}, panned by (${Math.round(v.left)}, ${Math.round(v.top)}): something runs past the screen`];
+}
 
 // fitCheck holds the page to the screen's own width: the layout viewport is the width asked for (not widened by content
 // and scaled to fit, which is how a phone browser hides a page that runs past the screen) and the page does not scroll
