@@ -2364,6 +2364,7 @@ body.is-resizing iframe {
 
 .sidebar {
   width: var(--sidebar-w, 304px);
+  container: sidebar / inline-size;
   flex-shrink: 0;
   border-right: 1px solid var(--line);
   background: var(--bg-raised);
@@ -2407,6 +2408,9 @@ body.is-resizing iframe {
 
 .sidebar-find-words {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: left;
   color: var(--fg-dim);
 }
@@ -2501,6 +2505,7 @@ body.is-resizing iframe {
 .machine-toggle {
   flex: 1;
   min-width: 0;
+  overflow: hidden; /* a head too narrow for its words clips its own tail rather than covering the buttons beside it */
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3487,6 +3492,11 @@ body.is-resizing iframe {
   padding: 0 5px;
 }
 
+/* the chip's words and its count: a full sidebar shows the words, a narrow one the count alone */
+.needs-chip-count {
+  display: none;
+}
+
 /* a folded head's line after Orca: "2 need you", then a spinner and "1 working", then the finished; where the head is too
    narrow for all three the last ones wrap out of sight whole, never cut mid-word, and the name keeps a few letters */
 .head-summary {
@@ -4043,6 +4053,42 @@ body.is-resizing iframe {
   margin-left: 9px;
   padding-left: 5px;
   border-left: 1px solid var(--line);
+}
+
+/* the narrow sidebar (REM-74: its content box under 280 px, the 200 px saved width among them): secondary things give way
+   to the menus, the hover card and the card's details that already hold them, a folded head's needs chip shows its count
+   alone, and the buttons and urgent marks stay whole */
+@container sidebar (max-width: 279px) {
+  .sidebar-find-key,
+  .machine-head .machine-new,
+  .machine-grip,
+  .needs-chip-words,
+  .needs-you .inbox-head,
+  .ws-sub .jira-chip,
+  .ws-ports,
+  .ws-pr-more,
+  .ws-sub .primary-tag,
+  .ws-agent-line .radar-cache {
+    display: none;
+  }
+
+  .needs-chip-count {
+    display: inline;
+  }
+
+  .machine-toggle,
+  .ws-folder-head {
+    gap: var(--sp-4);
+  }
+
+  .ws-folder.folded .ws-folder-name,
+  .machine.folded .machine-label {
+    min-width: 2em;
+  }
+
+  .agent-line-where {
+    min-width: 0;
+  }
 }
 
 /* a connected machine with no workspace yet says so, and how to make one */
@@ -16932,6 +16978,13 @@ button.pr-line:hover {
   content: "·";
   margin-right: 6px;
   color: var(--fg-faint);
+}
+
+/* the separator goes with the hidden jira chip in a narrow sidebar (REM-74; beside the rule above, which it must follow) */
+@container sidebar (max-width: 279px) {
+  .ws-sub .jira-chip + .ws-words::before {
+    content: none;
+  }
 }
 
 .jira-hint {

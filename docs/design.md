@@ -125,7 +125,16 @@ that stands out.
   and the cockpit's other settings live inside Settings, not as places of their own. At 920 px and below it lies along
   the bottom.
 - **The sidebar** defaults to 304 px; a width the person saved is kept. Under its head, the `.sidebar-find` button
-  opens the command palette ("Find an agent"), showing its shortcut where there is a mouse.
+  opens the command palette ("Find an agent"), showing its shortcut where there is a mouse. It is a container of its
+  own (`sidebar`): a content box under 280 px draws the narrow form (REM-74), where secondary things step aside to
+  the disclosures that already hold them — the shortcut hint, the machine's + button (`.machine-new`; the sidebar
+  head's + menu has it), the drag grip (Move up and Move down stay in the machine's ⋯), a folded head's need words
+  beside the count (`.needs-chip-words` → `.needs-chip-count`, the words kept in `.sr-only` and the chip's title),
+  the Needs-you row's command head, the card's issue chip (`.jira-chip`), its live ports, its extra requests
+  (`.ws-pr-more`) and its primary tag, the cache chip on an agent line, and the pinned line's minimum — while the
+  pull request, the note, the fresh count, the context chip, the urgent marks and every button stay whole. The
+  machine's toggle cuts its own tail rather than covering the buttons beside it; the find button's words may shrink
+  to an ellipsis. A platform with a wider scrollbar enters the narrow form a little sooner.
 - **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search]`;
   the selected tab names the agent. The branch sits in `.title-branch` (a `/`, `git-branch` and the name, dim,
   giving way before the project) and is absent while screen sharing hides the folder or outside a checkout. Under

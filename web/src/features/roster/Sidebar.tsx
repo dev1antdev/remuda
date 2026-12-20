@@ -196,7 +196,7 @@ export default function Sidebar() {
               )}
               <HealthButton machine={m} latest={latest} serverVersion={serverVersion} viewOnly={viewOnly} />
               {!viewOnly && <Tip text={t("New workspace on {machine}", { machine: share.machineLabel(m) })}>
-                <button type="button" className="icon-btn" aria-label={t("New workspace on {machine}", { machine: share.machineLabel(m) })} disabled={m.state !== "connected"} onClick={() => actions.openDialog({ kind: "workspace", machineId: m.id })}>
+                <button type="button" className="icon-btn machine-new" aria-label={t("New workspace on {machine}", { machine: share.machineLabel(m) })} disabled={m.state !== "connected"} onClick={() => actions.openDialog({ kind: "workspace", machineId: m.id })}>
                   <Icon name="plus" size={14} />
                 </button>
               </Tip>}
