@@ -413,10 +413,15 @@
   agent — "None · just a terminal" or one, pref `worktree.agent`, the
   project's own first — its first prompt filled from the project's
   template for an issue or a pull request and kept once edited, the start
-  options, the setup's Run / Skip with the script on one line), the foot's
-  keys, Project settings…, **Create more** (a `check-row`, off at every
-  opening, never a pref) and Create worktree / Open worktree with ⌘↵ /
-  Ctrl+↵ once; ticked, a background create (202) keeps the dialog open
+  options, the setup's Run / Skip with the script on one line), the head's
+  **Project settings…** (`icon-btn`, disabled until the repository read
+  answers), the foot's keys, **Create more** (a `check-row`, off at every
+  opening, never a pref), Cancel and Create worktree / Open worktree with
+  ⌘↵ / Ctrl+↵ once; on a phone the foot is two rows at most (*Create more*
+  and Cancel, then Create across the foot without the shortcut cap) and the
+  sticky `.nw-confirm` reports its height as `--nw-confirm-h` on
+  `.new-worktree`, whose `scroll-padding-bottom` is that height plus
+  `--sp-8` (REM-82); ticked, a background create (202) keeps the dialog open
   with every field as it stood — the branch too — refreshes the roster,
   toasts briefly (no branch, folder or machine named) and puts the focus
   back on the branch (New tab) or the search (the other tabs) when it was

@@ -4245,6 +4245,13 @@ async function worktreeScreens() {
       if (!(await until(createInView, 2))) failed("Create is out of view at the top of the dialog");
       await evaluate(`document.querySelector(".new-worktree")?.scrollTo({ top: 1e6 })`);
       if (!(await until(createInView, 2))) failed("Create is out of view at the bottom of the dialog");
+      // Project settings… is an icon button in the head, not a foot link; it opens the project settings and Esc returns
+      check(await evaluate(`(() => { const b = document.querySelector(".new-worktree .modal-head .nw-settings"); return !!b && (b.getAttribute("aria-label") ?? "") !== "" && !document.querySelector(".new-worktree .nw-foot .linkish"); })()`), "the head has no Project settings button with an aria-label, or the foot still holds a link");
+      if (!(await until(() => evaluate(`!!document.querySelector(".new-worktree .modal-head .nw-settings:not(:disabled)")`), 8))) failed("the head's Project settings button never became enabled");
+      await tap(".new-worktree .modal-head .nw-settings");
+      if (!(await until(() => present(".repo-settings .rs-section"), 8))) failed("the head's Project settings button did not open the project settings");
+      await key("Escape", "Escape");
+      if (!(await until(() => evaluate(`!document.querySelector(".repo-settings") && !!document.querySelector(".new-worktree .nw-confirm")`), 4))) failed("Escape did not return from the project settings to the New worktree dialog");
       // REM-84: the retired-model notice and its Use button
       if (!(await until(() => present(".new-worktree .retired-notice .notice-body > .btn"), 4))) failed("the New worktree dialog shows no retired-model notice with its Use button");
       if (!pass.phone) {
@@ -4306,6 +4313,81 @@ async function worktreeScreens() {
     },
     expect: [".new-worktree .start-summary", ".new-worktree .start-options-fold"],
   });
+  // keyboard reach on a phone with the largest text (REM-82): the dialog reserves its bar's measured height, Tab to
+  // the Options toggle and to the Workspace name field leaves each wholly above the bar, and the foot is two rows
+  if (pass.phone)
+    for (const [w, h] of [[320, 568], [375, 812], [390, 844]])
+      await screen(`worktree-keyboard-${w}`, {
+        open: async () => {
+          await setPref("text.size", "larger");
+          await phoneAt(w, h);
+          await openDialog();
+          await tab("new");
+          const toggle = ".new-worktree .start-options-toggle";
+          if (!(await until(() => present(toggle), 4))) throw new Error("the Options toggle is not in the dialog");
+          const pad = await evaluate(`(() => { const d = document.querySelector(".new-worktree"), bar = d?.querySelector(".nw-confirm"); return d && bar ? { pad: parseFloat(getComputedStyle(d).scrollPaddingBottom), bar: bar.offsetHeight } : null; })()`);
+          check(!!pad && Math.abs(pad.pad - (pad.bar + 8)) <= 1.5, `the dialog reserves ${pad?.pad} px under its bar, not the bar's ${pad?.bar} px + 8`);
+          const focusIs = (selector) => evaluate(`!!document.activeElement?.matches(${JSON.stringify(selector)})`);
+          const reach = async (what) => {
+            const at = await evaluate(`(() => {
+              const el = document.activeElement, bar = document.querySelector(".new-worktree .nw-confirm"), box = document.querySelector(".new-worktree");
+              if (!el || !bar || !box) return { ok: false, why: "no focus, bar or dialog" };
+              const r = el.getBoundingClientRect(), br = bar.getBoundingClientRect(), dr = box.getBoundingClientRect();
+              return { ok: r.bottom <= br.top + 0.5 && r.top >= dr.top + box.clientTop - 0.5, el: [r.top, r.bottom].map(Math.round), bar: Math.round(br.top), box: Math.round(dr.top + box.clientTop), what: el.className || el.tagName };
+            })()`);
+            if (!at?.ok) failed(`${what} is not wholly visible above the confirm bar: ${JSON.stringify(at)}`);
+          };
+          await evaluate(`document.querySelector(".new-worktree .nw-details input.mono")?.focus()`);
+          let found = false;
+          for (let i = 0; i < 10 && !found; i++) {
+            await key("Tab", "Tab");
+            await sleep(80);
+            found = await focusIs(toggle);
+          }
+          if (!found) failed("Tab never reached the Options toggle");
+          else {
+            await reach("the Options toggle");
+            if ((await evaluate(`document.querySelector(${JSON.stringify(toggle)})?.getAttribute("aria-expanded")`)) !== "true") {
+              await activate();
+              if (!(await until(() => present(".new-worktree .start-options-fold input"), 4))) failed("the Options fold did not open from the keyboard");
+            }
+            const name = ".new-worktree .start-options-fold input";
+            found = false;
+            for (let i = 0; i < 4 && !found; i++) {
+              await key("Tab", "Tab");
+              await sleep(80);
+              found = await focusIs(name);
+            }
+            if (!found) failed("Tab never reached the Workspace name field");
+            else await reach("the Workspace name field");
+          }
+          const foot = await evaluate(`(() => {
+            const el = document.querySelector(".new-worktree .nw-foot"); if (!el) return null;
+            const rows = [];
+            for (const k of el.children) {
+              const r = k.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0 || getComputedStyle(k).display === "none") continue;
+              const row = rows.find((x) => Math.abs((x.top + x.bottom) / 2 - (r.top + r.bottom) / 2) <= 2);
+              if (row) row.items.push(k); else rows.push({ top: r.top, bottom: r.bottom, items: [k] });
+            }
+            const create = el.querySelector(".nw-create"), check = el.querySelector(".check-row"), cancel = el.querySelector(":scope > button.btn:not(.nw-create)"), cap = create?.querySelector("kbd");
+            return {
+              rows: rows.length,
+              first: !!rows[0]?.items.includes(check) && !!rows[0]?.items.includes(cancel),
+              createAlone: rows.length > 0 && rows[rows.length - 1].items.length === 1 && rows[rows.length - 1].items[0] === create,
+              width: create ? [Math.round(create.getBoundingClientRect().width), el.clientWidth] : null,
+              cap: cap ? getComputedStyle(cap).display : "none",
+            };
+          })()`);
+          check(!!foot && foot.rows <= 2 && foot.first && foot.createAlone && foot.cap === "none" && !!foot.width && Math.abs(foot.width[0] - foot.width[1]) <= 1, `the phone foot is not two rows — Create more and Cancel above, Create alone across the foot, no shortcut cap: ${JSON.stringify(foot)}`);
+        },
+        expect: [".new-worktree .start-options-fold", ".new-worktree .nw-confirm .nw-create"],
+        close: async () => {
+          await closeAll();
+          await setPref("text.size", pass.look["text.size"] ?? "normal");
+          await phoneAt(pass.width, pass.height);
+        },
+      });
   await screen("worktree-invalid", {
     open: async () => {
       await openDialog();

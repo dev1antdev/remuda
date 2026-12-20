@@ -18716,7 +18716,8 @@ button.pr-line:hover {
 }
 
 .new-worktree {
-  scroll-padding-bottom: calc(var(--sp-48) * 5);
+  --nw-confirm-h: calc(var(--sp-48) * 5); /* ConfirmBar writes the bar's measured height over this */
+  scroll-padding-bottom: calc(var(--nw-confirm-h) + var(--sp-8));
 }
 
 .start-summary {
@@ -18809,6 +18810,19 @@ button.pr-line:hover {
 
 @media (max-width: 600px) {
   .nw-keys {
+    display: none;
+  }
+
+  /* row 1: Create more at the left, Cancel at the right; row 2: Create across the foot, its shortcut cap unseen */
+  .nw-foot .check-row {
+    margin-inline-end: auto;
+  }
+
+  .nw-foot .nw-create {
+    flex-basis: 100%;
+  }
+
+  .nw-create kbd {
     display: none;
   }
 

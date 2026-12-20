@@ -10,7 +10,7 @@ import { actions } from "@/app/store";
 import { usePref, writePref } from "@/lib/prefs";
 import { useQuery } from "@/lib/query";
 import { errMsg } from "@/lib/text";
-import { Dialog, Icon, Notice, Select } from "@/ui";
+import { Dialog, Icon, Notice, Select, Tip } from "@/ui";
 import { t } from "@/lib/i18n";
 import type { AgentKind, Machine, Session } from "../api";
 import { useSharing } from "../useSharing";
@@ -302,6 +302,13 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
       className="new-worktree"
       title={t("New worktree")}
       icon="git-branch"
+      controls={
+        <Tip text={t("Project settings…")}>
+          <button type="button" className="icon-btn nw-settings" aria-label={t("Project settings…")} disabled={!src} onClick={() => setEditing(true)}>
+            <Icon name="sliders" size={16} />
+          </button>
+        </Tip>
+      }
       onClose={onClose}
       onSubmit={(e) => {
         e.preventDefault();
@@ -348,9 +355,6 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
       </div>
       <ConfirmBar summary={summary} redact={share.redact} error={trouble?.at === "create" ? trouble.text : ""}>
         <span className="nw-keys">{mode === "new" ? t("↵ create · esc close") : t("↑↓ choose · ↵ create · esc close")}</span>
-        <button type="button" className="linkish" disabled={!src} onClick={() => setEditing(true)}>
-          {t("Project settings…")}
-        </button>
         <label className="check-row">
           <input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} />
           {t("Create more")}
