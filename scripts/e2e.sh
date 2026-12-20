@@ -14,6 +14,7 @@
 # E2E_DEVICES=<IP>:<port> (a literal address, like 192.168.1.9:7432) runs the device fixture instead — a proxy on
 # that address serving this run's dressed remuda to a phone for a person's manual check (e2e/devices.mjs); smoke,
 # display and Chrome do not run, and Ctrl-C ends it.
+# It logs the Chrome build and, where fontconfig is there, the fonts that Roboto, sans-serif and monospace resolve to.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -38,6 +39,10 @@ if [ -z "${E2E_DEVICES:-}" ]; then
     done
   fi
   [ -n "$chrome" ] || fail "no Chrome found: set CHROME_BIN"
+  say "chrome: $("$chrome" --version 2>/dev/null || echo unknown)"
+  if command -v fc-match >/dev/null 2>&1; then
+    say "fonts: Roboto → $(fc-match -f '%{family}' Roboto), sans-serif → $(fc-match -f '%{family}' sans-serif), monospace → $(fc-match -f '%{family}' monospace)"
+  fi
 fi
 
 if [ -z "${E2E_BIN:-}" ]; then

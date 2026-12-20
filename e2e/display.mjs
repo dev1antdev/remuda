@@ -7,8 +7,9 @@
 // metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, and so does every text node of
 // the source column — a diff's, a file viewer's or a code fence's, changed words included, strictly, no sideways
 // scroll, every menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content
-// clear of the rail and the header, its landmarks there, no console error. Every failure is collected and named by
-// pass, screen and element; any one fails the run.
+// clear of the rail and the header, its landmarks there, no console error. Every phone screen is also held to its
+// screen's own width, at scale 1 and unpanned, and a tap is never sent into a zoomed or panned viewport. Every failure
+// is collected and named by pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -41,11 +42,17 @@ const REFERENCE_PASSES = [
   { name: "ref-desk", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "graphite" } },
   { name: "ref-phone", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "latte" } },
 ];
-// E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those
-// a desk pass runs before a phone one, as in ALL_PASSES
-const PASSES = process.env.E2E_DISPLAY_PASSES
-  ? [...ALL_PASSES, ...REFERENCE_PASSES].filter((p) => process.env.E2E_DISPLAY_PASSES.split(",").includes(p.name)).sort((a, b) => Number(a.phone) - Number(b.phone))
+// E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those; unset, blank or only commas and spaces runs the plain five.
+// An unknown name fails the run before a page is driven, so a typo never runs no pass and reports green.
+// A desk pass runs before a phone one, as in ALL_PASSES.
+const ALL_KNOWN_PASSES = [...ALL_PASSES, ...REFERENCE_PASSES];
+const askedPasses = (process.env.E2E_DISPLAY_PASSES ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+const unknownPasses = askedPasses.filter((name) => !ALL_KNOWN_PASSES.some((p) => p.name === name));
+if (unknownPasses.length) throw new Error(`E2E_DISPLAY_PASSES names no pass: ${unknownPasses.join(", ")} (known: ${ALL_KNOWN_PASSES.map((p) => p.name).join(", ")})`);
+const PASSES = askedPasses.length
+  ? ALL_KNOWN_PASSES.filter((p) => askedPasses.includes(p.name)).sort((a, b) => Number(a.phone) - Number(b.phone))
   : ALL_PASSES;
+if (!PASSES.length) throw new Error("E2E_DISPLAY_PASSES selected no pass");
 const OVERLAYS = ".menu, .popover, .row-menu, .modal, .toast, .sel-pop, .float-term, .palette, .fv, .tip-card";
 const CONTENT = ".pane-area, .tasks-main, .code-mode, .queue, .float-term, .status-bar";
 
@@ -127,9 +134,13 @@ socket.onmessage = (message) => {
   if (msg.method === "Runtime.exceptionThrown") consoleErrors.push(msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text ?? "exception");
   if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") consoleErrors.push(msg.params.args.map((arg) => arg.value ?? arg.description).join(" "));
 };
+// emulatedWidth is the screen width the last Emulation.setDeviceMetricsOverride asked the browser for: the phone
+// screens are held to it, whatever a scenario resized the page to before (REM-76)
+let emulatedWidth = 0;
 // send is one DevTools call; one the browser never answers fails the screen it belongs to instead of holding the run
-const send = (method, params = {}) =>
-  new Promise((resolve, reject) => {
+const send = (method, params = {}) => {
+  if (method === "Emulation.setDeviceMetricsOverride") emulatedWidth = params.width;
+  return new Promise((resolve, reject) => {
     const id = ++nextId;
     const timer = setTimeout(() => {
       waiting.delete(id);
@@ -141,6 +152,7 @@ const send = (method, params = {}) =>
     });
     socket.send(JSON.stringify({ id, method, params }));
   });
+};
 const evaluate = async (expression) => {
   const reply = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   if (reply.result?.exceptionDetails) throw new Error(`in the page: ${reply.result.exceptionDetails.text} ${reply.result.exceptionDetails.exception?.description ?? ""}`);
@@ -153,9 +165,15 @@ const centre = (selector) =>
 
 let pass = PASSES[0];
 
-// press puts the pointer on a point the way the pass's device does: a mouse at a desk, a finger on a phone
+// press puts the pointer on a point the way the pass's device does: a mouse at a desk, a finger on a phone.
+// A phone whose viewport is zoomed or panned would take the tap somewhere else: it is recorded and never sent
 async function press([x, y]) {
   if (pass.phone) {
+    const [problem] = await viewportProblems();
+    if (problem) {
+      failed(`a tap at (${Math.round(x)}, ${Math.round(y)}) was not made: ${problem}`);
+      return;
+    }
     await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     return;
@@ -526,6 +544,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
     for (const selector of expect) if (!(await until(() => present(selector), 6))) failed(`${selector} is not on the screen`);
     await sleep(settle);
     for (const problem of await evaluate(CHECKS)) failed(problem);
+    if (pass.phone) for (const problem of await viewportProblems()) failed(problem);
     for (const problem of await evaluate(READABLE)) failed(problem);
     for (const problem of (await evaluate(CODE)).problems) failed(problem);
     const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 60 });
@@ -3202,6 +3221,15 @@ async function changesScreens() {
           await pick("src/app.go");
           if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
           if (w === 320) check(!(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") ?? true`)), "the 320 × 568 lens wears is-short");
+          if (w === 320) {
+            // REM-76: the draft bar's verdict buttons wrap inside the bar's width at 320 px, whole on the screen
+            const verdicts = await evaluate(`(() => {
+              const buttons = [...document.querySelectorAll(${JSON.stringify(`${LENS} .review-draft-bar .review-verdicts .btn`)})];
+              return { count: buttons.length, inside: buttons.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -0.5 && r.right <= innerWidth + 0.5; }), whole: buttons.every((b) => b.scrollWidth <= b.clientWidth + 1) };
+            })()`);
+            check(verdicts.count === 2 && verdicts.inside, "at 320 px the draft bar's verdict buttons run past the screen");
+            check(verdicts.count === 2 && verdicts.whole, "at 320 px a verdict button cuts its words");
+          }
           await pairShown(`first-${w}`);
           await secretShown(`first-${w}`);
           check(await focusOutside(), "the pick put the focus in the detail");
@@ -3313,10 +3341,15 @@ async function changesScreens() {
         close: async () => {},
       });
     }
-    // the phone pass goes back to its own size and file, as the screens after these expect
-    await resizeTo(pass.width, pass.height);
-    await pick("src/app.go");
-    if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go was not back on the detail after the phone sizes");
+    // the phone pass goes back to its own size and file, as the screens after these expect; a pick that cannot happen
+    // is recorded and the pass goes on — the rest of the screens and the flows after the passes still run (REM-76)
+    try {
+      await resizeTo(pass.width, pass.height);
+      await pick("src/app.go");
+      if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go was not back on the detail after the phone sizes");
+    } catch (error) {
+      failed(error.message);
+    }
   }
   await screen("changes-viewed", {
     open: async () => {
@@ -4751,6 +4784,16 @@ const fitProbe = (w) =>
     }
   })()`);
 
+// viewportProblems holds a phone screen to its screen's own width: the layout viewport is that width (a mobile page
+// wider than the screen widens innerWidth and is then scaled down to fit, which is how a phone browser hides a page
+// that runs past the screen), at scale 1 and unpanned — a resize after such a zoom keeps the old scale (REM-76)
+async function viewportProblems() {
+  const v = await evaluate("({ inner: innerWidth, scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })");
+  if (v.inner <= emulatedWidth + 1 && Math.abs(v.scale - 1) < 0.01 && v.left <= 1 && v.top <= 1) return [];
+  const scale = Math.round(v.scale * 1000) / 1000;
+  return [`the layout is ${v.inner} px wide for a ${emulatedWidth} px screen at scale ${scale}, panned by (${Math.round(v.left)}, ${Math.round(v.top)}): something runs past the screen`];
+}
+
 // fitCheck holds the page to the screen's own width: the layout viewport is the width asked for (not widened by content
 // and scaled to fit, which is how a phone browser hides a page that runs past the screen) and the page does not scroll
 // sideways; a failure names the header piece that widened it (REM-72)
@@ -5671,7 +5714,25 @@ const CHAT_LAYOUT = (follow, working) => `(() => {
     }
   }
   for (const list of pane.querySelectorAll(".chat-denied-list")) if (shown(list) && list.scrollWidth > list.clientWidth + 1) problems.push("the denied calls run sideways: " + list.scrollWidth + " px in " + list.clientWidth);
-  const boxes = [...pane.querySelectorAll(".chat-denied button, .composer button, .composer textarea, .composer [role=button]")].filter((el) => shown(el) && el.getAttribute("aria-hidden") !== "true").map((el) => [el, el.getBoundingClientRect()]);
+  // only the part of a box its own scrollers and the pane leave showing counts: content scrolled out of its box
+  // lies over nothing, and is reached by scrolling that box (REM-76)
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") {
+        const q = a.getBoundingClientRect();
+        left = Math.max(left, q.left + a.clientLeft);
+        top = Math.max(top, q.top + a.clientTop);
+        right = Math.min(right, q.left + a.clientLeft + a.clientWidth);
+        bottom = Math.min(bottom, q.top + a.clientTop + a.clientHeight);
+      }
+      if (a === pane) break;
+    }
+    return right > left && bottom > top ? { left, top, right, bottom } : null;
+  };
+  const boxes = [...pane.querySelectorAll(".chat-denied button, .composer button, .composer textarea, .composer [role=button]")].filter((el) => shown(el) && el.getAttribute("aria-hidden") !== "true").map((el) => [el, visible(el)]).filter(([, box]) => box);
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++) {
       const [w, h] = over(boxes[i][1], boxes[j][1]);
@@ -5912,6 +5973,29 @@ async function phoneChatScreens() {
         check(!!details && details.height <= details.cap, `the denied details are ${Math.round(details?.height ?? 0)} px tall, above 30 % of ${h}`);
         check(!!details && details.overflowY === "auto", "the denied details do not scroll inside themselves");
         check(!!details && details.calls === 2 && details.reason !== "" && details.terminal !== "", "the denied details lack the reason, the two calls or the terminal link");
+        // REM-76: the terminal link reaches the screen by scrolling the details: its box inside their visible part,
+        // on the screen, and the point at its centre hits the link; the details are put back at their start
+        const reach = await evaluate(`(() => {
+          const more = document.querySelector(${JSON.stringify(`${pane} .chat-denied-more`)});
+          const link = more?.querySelector(".linkish");
+          if (!more || !link) return { ok: false, why: "the details or their terminal link are gone" };
+          const start = more.scrollTop;
+          more.scrollTop = more.scrollHeight;
+          const r = link.getBoundingClientRect();
+          const q = more.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const read = {
+            inDetails: r.top >= q.top - 1 && r.bottom <= q.top + more.clientHeight + 1 && r.left >= q.left - 1 && r.right <= q.left + more.clientWidth + 1,
+            inScreen: r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1,
+            hit: !!hit && (hit === link || link.contains(hit)),
+            moved: more.scrollHeight <= more.clientHeight || more.scrollTop > start,
+            rect: [r.left, r.top, r.right, r.bottom].map(Math.round),
+            details: [q.left, q.top, Math.round(more.scrollTop), more.clientHeight],
+          };
+          more.scrollTop = start;
+          return { ok: read.inDetails && read.inScreen && read.hit && read.moved, ...read };
+        })()`);
+        check(reach.ok, `the details' terminal link is not reachable by scrolling them: ${JSON.stringify(reach)}`);
       },
       expect: [`${pane} .chat-denied-reason`, `${pane} .chat-denied .chat-denied-call`, `${pane} .chat-denied-more .linkish`],
       close: async () => {
@@ -9555,4 +9639,8 @@ if (failures.length) {
   for (const failure of failures) console.error(`e2e display: FAIL ${failure}`);
   code = 1;
 } else say("every screen drawn and in its place");
+// the summary of a failing run is queued asynchronously: exit only once both streams have taken their last line,
+// or the tail of a long list is lost (REM-76)
+await new Promise((resolve) => process.stdout.write("", resolve));
+await new Promise((resolve) => process.stderr.write("", resolve));
 process.exit(code);
