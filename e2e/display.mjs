@@ -12,8 +12,9 @@
 // panned viewport. Every failure is collected and named by pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fakePullRequests, prScreens } from "./fake-pr.mjs";
+import { agentDress, buildRepository, CHANGED, deniedCalls, dressMachine, dressSession, git, gitEnv, goLines, opinionReply, promptsTurns, PROMPTS_SESSION, questionReply, secretsReport, seedWorkspaces, shuffledKey, TWIN_TABS } from "./fixture.mjs";
 
 const base = process.env.E2E_URL;
 const cdp = process.env.E2E_CDP;
@@ -638,74 +639,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
 
 // ---- the workspaces and the dressed roster ----
 
-// git is the fixtures' own: no global config, so a person's commit.gpgSign, hooks or template never reaches a test
-// commit, and no prompt can stop it
-const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-c", "user.email=e2e@remuda.invalid", "-c", "user.name=e2e", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
-    { cwd, stdio: "pipe", env: gitEnv },
-  );
-const appDir = `${tmp}/display/app`;
-const notesDir = `${tmp}/display/notes`;
-mkdirSync(appDir, { recursive: true });
-mkdirSync(notesDir, { recursive: true });
-git(appDir, "init", "-q", "-b", "main");
-// the repository holds work of every kind for the Changes lens: a file edited in two places far apart, a staged
-// edit, a deleted file and a new one
-const goLines = (greeting, answer) =>
-  [
-    "package main",
-    "",
-    'import "fmt"',
-    "",
-    "func main() {",
-    `\tfmt.Println("${greeting}")`,
-    ...Array.from({ length: 40 }, (_, i) => `\t// step ${i + 1} of the long walk`),
-    "}",
-    "",
-    "func answer() int {",
-    `\treturn ${answer}`,
-    "}",
-    "",
-  ].join("\n");
-mkdirSync(`${appDir}/src`, { recursive: true });
-mkdirSync(`${appDir}/docs`, { recursive: true });
-writeFileSync(`${appDir}/README.md`, "# app\n");
-writeFileSync(`${appDir}/src/app.go`, goLines("hello", 41));
-writeFileSync(`${appDir}/docs/notes.md`, "# Notes\n\nThe first note.\n");
-writeFileSync(`${appDir}/old.txt`, "an old file\n");
-// for the project tree: a folder git ignores, a link, a file whose icon has a light theme's own
-writeFileSync(`${appDir}/.gitignore`, "build/\n");
-writeFileSync(`${appDir}/app.toml`, 'name = "app"\n');
-symlinkSync("README.md", `${appDir}/latest.md`);
-// Claude Code's own approvals committed by mistake, one of them carrying a token: the lens head warns of it. The token
-// is made here, its letters in another order, so no secret sits in this file
-const shuffledKey = (n) => Array.from({ length: n }, (_, i) => "Zq8vK2mWp4Lr7Tb9Xs3Nd6Hc1JyQe5Gu0"[(i * 7 + 3) % 33]).join("");
-mkdirSync(`${appDir}/.claude`, { recursive: true });
-writeFileSync(`${appDir}/.claude/settings.local.json`, `${JSON.stringify({ permissions: { allow: ["Bash(npm test)", `Bash(curl -H 'Authorization: Bearer ${shuffledKey(40)}' https://deploy.internal)`] } }, null, 2)}\n`);
-git(appDir, "add", "-A");
-git(appDir, "add", "-f", ".claude/settings.local.json"); // past an excludes file that ignores it, as Claude Code sets one up
-git(appDir, "commit", "-q", "-m", "init");
-// a tag on the first commit, a bare origin it went to, and a second commit not pushed yet: the Git lens draws two
-// commits, labels and a line changed with its words marked; the Changes lens has its "not on origin/main" and its scope
-// against the base
-git(appDir, "tag", "v0.1.0");
-const originDir = `${tmp}/display/origin.git`;
-git(`${tmp}/display`, "init", "-q", "--bare", originDir);
-git(appDir, "remote", "add", "origin", originDir);
-git(appDir, "push", "-q", "-u", "origin", "main");
-writeFileSync(`${appDir}/README.md`, "# the app\n");
-git(appDir, "commit", "-q", "-am", "docs: name the app");
-writeFileSync(`${appDir}/src/app.go`, goLines("hello, world", 42));
-writeFileSync(`${appDir}/docs/notes.md`, "# Notes\n\nThe first note.\nA second note, staged.\n");
-git(appDir, "add", "docs/notes.md");
-git(appDir, "rm", "-q", "old.txt");
-writeFileSync(`${appDir}/src/new.ts`, ['export const fresh = "a new file";', "// " + "the long line that scrolls sideways inside its diff instead of widening the page ".repeat(3).trim()].join("\n") + "\n");
-mkdirSync(`${appDir}/build`, { recursive: true });
-writeFileSync(`${appDir}/build/out.txt`, "built\n");
-const CHANGED = ["docs/notes.md", "old.txt", "src/app.go", "src/new.ts"];
+const { appDir, notesDir } = buildRepository(`${tmp}/display`);
 // the "dev server" an agent would start in the repository, for the previews: python3's http.server on a free port
 const freePort = () =>
   new Promise((resolve) => {
@@ -755,13 +689,8 @@ const SCENE_LAYOUT = { agent: 0, root: { type: "split", direction: "right", rati
 // seed makes the workspaces the screens draw — the repository with two tabs and a linked worktree, a plain folder —
 // a task, a Jira site nobody answers at, and the agents the browser's roster will wear
 async function seed() {
-  app = await api("POST", "/api/sessions", { machine: "local", dir: appDir, name: "app", agent: "shell" });
-  made.push(app.id);
-  await api("POST", "/api/tabs", { machine: "local", workspace: app.id, name: "", agent: "shell" });
-  tree = await api("POST", "/api/worktrees", { machine: "local", workspace: app.id, branch: "feature-x", base: "main", name: "feature-x", agent: "shell" });
-  made.push(tree.id);
-  notes = await api("POST", "/api/sessions", { machine: "local", dir: notesDir, name: "notes", agent: "shell" });
-  made.push(notes.id);
+  const seeded = await seedWorkspaces({ api, until, appDir, notesDir, made });
+  ({ app, tree, notes, paneA1, paneA2, paneB, paneN } = seeded);
   await api("PUT", "/api/jira", { site: jiraSite, account: "", token: "e2e" }).catch((error) => failed(`a Jira site: ${error.message}`));
   // the person's own triggers, one everywhere and one on the repository's folder, for the triggers dialog; a regex
   // herdr could not read is refused before it reaches a machine's stream
@@ -797,51 +726,15 @@ async function seed() {
   await api("PUT", "/api/backups", { machine: "local", at: "03:30", keep: 3 });
   const taken = await api("POST", "/api/backups/run");
   if (!taken.path?.startsWith(`${tmp}/`) || !existsSync(taken.path) || !(taken.size > 0) || !(taken.files > 0)) failed(`a backup now answered ${JSON.stringify(taken)}`);
-  const ready = await until(async () => {
-    const list = await sessions();
-    const a = list.find((s) => s.id === app.id);
-    const b = list.find((s) => s.id === tree.id);
-    const n = list.find((s) => s.id === notes.id);
-    return a?.tabs.length >= 2 && b && n?.tabs[0]?.panes[0] ? { a, b, n } : null;
-  }, 20);
-  if (!ready) throw new Error("the seeded workspaces did not reach the roster");
   // the repository's checkout keeps a note, through the real route: the roster carries it to the card and its hover card
-  const kept = await api("PUT", "/api/notes", { machine: "local", dir: ready.a.dir, text: NOTE_TEXT });
+  const kept = await api("PUT", "/api/notes", { machine: "local", dir: seeded.listed.app.dir, text: NOTE_TEXT });
   if (kept.text !== NOTE_TEXT) failed(`the note was kept as ${JSON.stringify(kept)}`);
-  paneA1 = ready.a.tabs[0].panes[0].id;
-  paneN = ready.n.tabs[0].panes[0].id;
-  paneA2 = ready.a.tabs[1].panes[0].id;
-  paneB = ready.b.tabs[0].panes[0].id;
   paneTree = paneB;
-  DRESS = {
-    [paneA1]: {
-      agent: "claude",
-      status: "run",
-      title: "Draw every screen of the page at two widths",
-      radar: { state: "working", since: now - 3 * 60e3, last_active: now },
-      // three subagents at work, the two oldest by name: the sidebar's tree under the agent's line
-      subagents: { working: 3, session: "0c7a6c1e-2a43-4c1a-9a5e-3c1f0b6f8a11", list: [{ id: "agent-a1", description: "explore · cart service", doing: "Read · service.go" }, { id: "agent-a2", description: "test-runner", doing: "Bash · go test ./..." }] },
-      usage: { model: "claude-opus-4-5", name: "Opus 4.5", context: 124000, window: 200000, cost: 4.2, turns: 12, tokens: { input: 1200, output: 3400, cache_read: 98000, cache_write: 2100 } },
-      pr: { url: "https://github.com/example/app/pull/15", label: "PR #15", status: { title: "Draw every screen at two widths", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "REVIEW_REQUIRED", checks: { total: 3, pass: 2, fail: 1, pending: 0, skipped: 0 }, at: iso(now) } },
-    },
-    // the card speaks for the agent asking, whose request is ready to merge and closes an issue; the other's is counted beside it
-    [paneA2]: {
-      agent: "codex",
-      status: "input",
-      title: "Check the build",
-      radar: { state: "blocked", since: now - 60e3, last_active: now - 60e3 },
-      pr: { url: "https://github.com/example/app/pull/16", label: "PR #16", status: { title: "Draw the card's badges", state: "OPEN", draft: false, mergeable: "MERGEABLE", merge_state: "CLEAN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, closes: [{ number: 9, url: "https://github.com/example/app/issues/9", repo: "example/app" }], at: iso(now - 4 * 60e3) } },
-    },
-    [paneB]: {
-      agent: "claude",
-      status: "done",
-      title: "Rename the flag everywhere it is read",
-      radar: { state: "done", last_active: now - 10 * 60e3 },
-      usage: { model: "claude-opus-5-5", name: "Opus 5.5", context: 418000, window: 1000000, cost: 6.1, turns: 40, tokens: { input: 900, output: 21000, cache_read: 380000, cache_write: 38000, cache_write_1h: 38000 }, updated: now - 10 * 60e3, cache_at: now - 11 * 60e3, cache_ttl: 3600 },
-      said: "The flag is renamed in all twelve places, the tests pass and the release notes say so.",
-      pr: { url: "https://github.com/example/app/pull/14", label: "PR #14", status: { title: "Rename the flag", state: "MERGED", draft: false, mergeable: "UNKNOWN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: iso(now - 30 * 60e3) } },
-    },
-  };
+  DRESS = agentDress({ paneA1, paneA2, paneB, now });
+  DRESS[paneA1].pr = { url: "https://github.com/example/app/pull/15", label: "PR #15", status: { title: "Draw every screen at two widths", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "REVIEW_REQUIRED", checks: { total: 3, pass: 2, fail: 1, pending: 0, skipped: 0 }, at: iso(now) } };
+  // the card speaks for the agent asking, whose request is ready to merge and closes an issue; the other's is counted beside it
+  DRESS[paneA2].pr = { url: "https://github.com/example/app/pull/16", label: "PR #16", status: { title: "Draw the card's badges", state: "OPEN", draft: false, mergeable: "MERGEABLE", merge_state: "CLEAN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, closes: [{ number: 9, url: "https://github.com/example/app/issues/9", repo: "example/app" }], at: iso(now - 4 * 60e3) } };
+  DRESS[paneB].pr = { url: "https://github.com/example/app/pull/14", label: "PR #14", status: { title: "Rename the flag", state: "MERGED", draft: false, mergeable: "UNKNOWN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: iso(now - 30 * 60e3) } };
   say(`seeded: app ${app.id} (two tabs), its worktree ${tree.id}, notes ${notes.id}`);
 }
 // SERVER_HOST is the host of a remuda serving the page only, as rp-orange's vitals read it: a Raspberry Pi 4, warm, its
@@ -878,41 +771,13 @@ let fakeOpinionState = null;
 // opinionReads counts the page's reads of the second opinion answered so far, for the check that a poll leaves the
 // open note, its focus and the detail's scroll where they were
 let opinionReads = 0;
-const freshOpinion = () => ({
-  machine: "local",
-  dir: appDir,
-  agent: "codex",
-  tab: "w1:t9",
-  pane: "w1:p9",
-  asked: iso(now),
-  answered: iso(now),
-  state: "done",
-  summary: "Two real problems in src/app.go.",
-  close: true,
-  comments: [
-    { id: 1, path: "src/app.go", line: 6, severity: "high", text: "the greeting is printed twice when -quiet is set" },
-    { id: 2, path: "src/app.go", line: 50, severity: "low", text: "answer() changed without a test" },
-    { id: 3, path: "src/app.go", line: 30, text: "this step comment is stale" },
-    { id: 4, path: "README.md", line: 1, text: "the README says nothing of the change" },
-  ],
-});
 async function fakeOpinion({ requestId, request }) {
   const url = new URL(request.url);
   const sent = request.postData ? JSON.parse(request.postData) : {};
   const ours = (url.searchParams.get("dir") ?? sent.dir ?? "").replace(/\/+$/, "").endsWith("/display/app");
-  let code = 200;
-  let body = { opinion: null };
-  if (request.method === "POST" && !url.pathname.endsWith("/dismiss")) [code, body] = [400, { error: "the e2e asks no agent" }];
-  else if (ours) {
-    fakeOpinionState ??= freshOpinion();
-    if (request.method === "POST") {
-      const ids = sent.ids ?? [];
-      fakeOpinionState = { ...fakeOpinionState, comments: fakeOpinionState.comments.map((c) => (ids.length === 0 || ids.includes(c.id) ? { ...c, dismissed: true } : c)) };
-    }
-    body = request.method === "DELETE" ? { ok: true } : { opinion: fakeOpinionState };
-    if (request.method === "DELETE") fakeOpinionState = null;
-  }
-  await send("Fetch.fulfillRequest", { requestId, responseCode: code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+  const reply = opinionReply(fakeOpinionState, { method: request.method, dismiss: url.pathname.endsWith("/dismiss"), ours, ids: sent.ids ?? [], appDir, now, refusal: "the e2e asks no agent" });
+  fakeOpinionState = reply.kept;
+  await send("Fetch.fulfillRequest", { requestId, responseCode: reply.code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(reply.body)).toString("base64") });
   if (request.method === "GET") opinionReads++;
 }
 
@@ -1132,15 +997,7 @@ async function fakeSecrets({ requestId, request }) {
     await send("Fetch.continueRequest", { requestId });
     return;
   }
-  const body = {
-    findings: [
-      { file: "src/app.go", line: 6, rule: "github-token", excerpt: 'fmt.Println("ghp_••••••••a1B2")' },
-      { file: "certs/release.p12", line: 0, rule: "key-file", excerpt: "release.p12" },
-    ],
-    skipped: [{ path: "assets/logo.png", why: "binary" }],
-    files: 4,
-    at: iso(now),
-  };
+  const body = secretsReport(now);
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
@@ -1268,43 +1125,7 @@ const UNDO_CHAT = [
   { role: "assistant", ts: iso(now - 11 * 60e3), ids: ["e2e-undo-answer"], parts: [{ type: "text", text: "Drew them, and committed the screens." }], took: 150 },
 ];
 let undoChat = false;
-// PROMPTS_CHAT is the dressed pane's conversation for the chat's own screens: an answer whose calls make one card — a
-// read, an edit with its change, a test that failed and passed again — then a turn under way, a message the person sent
-// while it worked inside it, its last call still running; the question route says what Claude Code's spinner says
-const PROMPTS_SESSION = "0e2e0000-7777-4000-8000-0000000000aa";
-const PROMPTS_CHAT = [
-  { role: "user", ts: iso(now - 14 * 60e3), ids: ["e2e-p1"], parts: [{ type: "text", text: "Draw the **prompts list** beside the chat, newest first." }] },
-  {
-    role: "assistant",
-    ts: iso(now - 14 * 60e3 + 3e3),
-    ids: ["e2e-p1a"],
-    took: 252,
-    tokens: 38000,
-    output: 9100,
-    cost: 0.42,
-    parts: [
-      { type: "text", text: "I'll start with the cards." },
-      { type: "tool", tool_name: "Read", tool_id: "toolu_e2e_p1", at: iso(now - 14 * 60e3 + 4e3), took: 0.2, input: { file_path: `${appDir}/src/app.go` }, output: "package main" },
-      { type: "tool", tool_name: "Edit", tool_id: "toolu_e2e_p2", at: iso(now - 14 * 60e3 + 9e3), took: 0.4, input: { file_path: `${appDir}/src/app.go`, old_string: 'fmt.Println("hello")', new_string: 'fmt.Println("hello, prompts")' }, output: "The file was updated." },
-      { type: "thinking", text: "The test should cover the newest-first order." },
-      { type: "tool", tool_name: "Bash", tool_id: "toolu_e2e_p3", at: iso(now - 13 * 60e3), took: 3.1, input: { command: "go test ./..." }, output: "--- FAIL: TestPrompts", is_error: true },
-      { type: "tool", tool_name: "Bash", tool_id: "toolu_e2e_p4", at: iso(now - 12 * 60e3), took: 2.7, input: { command: "go test ./..." }, output: "ok" },
-      { type: "text", text: "Drew the list and its sheet on a phone. The tests pass now; the card opens in place and the log jumps to its turn." },
-    ],
-  },
-  { role: "user", ts: iso(now - 6 * 60e3), ids: ["e2e-p2"], parts: [{ type: "text", text: "Now show the spinner's progress over the composer." }] },
-  {
-    role: "assistant",
-    ts: iso(now - 6 * 60e3 + 2e3),
-    ids: ["e2e-p2a", "e2e-p2m"],
-    output: 2100,
-    parts: [
-      { type: "tool", tool_name: "Read", tool_id: "toolu_e2e_p5", at: iso(now - 5 * 60e3), took: 0.1, input: { file_path: `${appDir}/README.md` }, output: "# app" },
-      { type: "queued", text: "Show it on the **sidebar card** too.", at: iso(now - 4 * 60e3) },
-      { type: "tool", tool_name: "Bash", tool_id: "toolu_e2e_p6", at: iso(now - 20e3), input: { command: "npm test -- progress" } },
-    ],
-  },
-];
+const PROMPTS_CHAT = promptsTurns({ appDir, now });
 let promptsChat = false;
 // REM-44: the phone width screens name the app's tabs with long names and read a permission mode whose words are the
 // longest of the language — ru «принимать правки», en "bypass permissions"
@@ -1314,12 +1135,7 @@ const LONG_TABS = {
 };
 let dressBudget = false; // a budget covering every folder, for the usage summary's budget row
 let dressLongTabs = false;
-// REM-67: two long tab names that share a beginning and differ only at their ending, for the phone header's picker; the
-// word of each that differs is TWIN_DIFF's, whole-word case-sensitive
-const TWIN_TABS = {
-  en: ["Draw every screen of the page at two widths", "Draw every screen of the page at three widths"],
-  ru: ["Нарисовать каждый экран страницы в двух ширинах", "Нарисовать каждый экран страницы в трёх ширинах"],
-};
+// REM-67: the twin tabs are TWIN_TABS's; the word of each that differs is TWIN_DIFF's, whole-word case-sensitive
 const TWIN_DIFF = { en: ["two", "three"], ru: ["двух", "трёх"] };
 let dressTwinTabs = false;
 // calmLimits keeps every dressed plan window under 80 %, so the usage pill wears no marker while the usage states run
@@ -1405,9 +1221,6 @@ async function fakeUndo({ requestId, request }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
-// ASKED is what the dressed Codex asks on its screen, which the sidebar's "Needs you" quotes
-const ASKED = "Bash command\ngo build ./...\nbuild the app\nDo you want to proceed?";
-
 // fakeQuestion answers a read of a pane's dialog: while the chat's own screens are up the dressed pane's screen shows
 // Claude Code's spinner; else the asking pane's dialog, none for the rest; an answer is passed on
 async function fakeQuestion({ requestId, request }) {
@@ -1416,10 +1229,7 @@ async function fakeQuestion({ requestId, request }) {
     return;
   }
   const pane = new URL(request.url).searchParams.get("pane");
-  const answer =
-    promptsChat && pane === paneA1
-      ? { question: null, mode: fakeMode, progress: { verb: "Refactoring", seconds: 134, tokens: 6800 } }
-      : { question: DRESS[pane]?.status === "input" ? { text: ASKED, options: [{ label: "Yes" }, { label: "No" }] } : null };
+  const answer = questionReply(pane, { dress: DRESS, progressPane: promptsChat ? paneA1 : null, mode: fakeMode });
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
 }
 
@@ -1516,37 +1326,18 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   for (const machine of roster.machines ?? []) {
     if (machine.id !== "local") continue;
     if (dressGone) machine.sessions = (machine.sessions ?? []).filter((s) => !(s.tabs ?? []).some((tab) => (tab.panes ?? []).some((pane) => pane.id === dressGone)));
-    // Claude Code's sign-in there ends in a day and a half at the latest, so it may end at any time: a red concern with a shell to sign in again from;
-    // its settings keep fast mode on Opus 4.8 as the default, so every dialog that starts Claude Code on its default model says it goes on 30 Nov
-    const health = machine.health ?? { at: iso(now), disk_free_gb: 120, disk_used_pct: 30, load1: 0.4 };
-    // and it runs on a battery more than half full, which the ⓘ says
-    machine.health = { ...health, claude: health.claude || "2.1.322", claude_model: "claude-opus-4-8", claude_fast: true, claude_login: { expires: iso(now + 36 * 3600e3), at: iso(now) }, battery: { percent: 64, discharging: true } };
-    // Claude's 5 hours run out at this pace fifty minutes before they reset; its week lasts
-    machine.limits = {
-      wrapped: true,
-      windows: [
-        { agent: "claude", name: "5h", used: calmLimits ? 38 : 62, resets_at: iso(now + 2 * 3600e3), at: iso(now), forecast: { runs_out_at: iso(now + 70 * 60e3), pace: 32.6 } },
-        { agent: "claude", name: "week", used: calmLimits ? 54 : 86, resets_at: iso(now + 3 * 86400e3), at: iso(now), forecast: { lasts: true, pace: 0.2 } },
-        { agent: "codex", name: "week", used: 31, resets_at: iso(now + 5 * 86400e3), at: iso(now) },
-      ],
-    };
+    dressMachine(machine, { now, calm: calmLimits });
     for (const session of machine.sessions ?? []) {
-      if (session.id === app.id || session.id === tree.id) session.icon = { emoji: "🦊" }; // the icon is the folder's, the worktree's too
-      if (session.id === app.id) session.branch ??= "main"; // the repository's own checkout, named in the header and the status bar
-      if (session.id === tree.id) session.branch ??= "feature-x"; // the branch the issues panel finds linked to issue #41
-      if (session.id === notes?.id) session.asleep = { at: iso(now - 40 * 60e3), agents: 2 }; // put to sleep: its card dims, its menu offers Wake
+      if (dressLongTabs && session.id === app.id) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
+      dressSession(session, { app, tree, notes, appDir, now, dress: DRESS, twinLang: dressTwinTabs ? pass.lang : null });
       if (session.id === app.id) {
-        if (dressLongTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
-        if (dressTwinTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: TWIN_TABS[pass.lang][i] });
         session.jira = [{ key: "APP-12", summary: "Draw every screen", status: "In Review", category: "indeterminate", url: "https://example.atlassian.net/browse/APP-12" }];
-        session.sync = { ahead: 2, behind: 1 }; // the selected card says how far it stands from its upstream
         // the ports its checkout serves, as the status bar's reading puts them on the roster: a plug on the card, a section of its hover card
         session.ports = [
           { port: 3000, process: "node", pid: 4121, address: "localhost:3000" },
           { port: 5432, process: "postgres", pid: 812, address: "localhost:5432" },
         ];
       }
-      dressCollisions(session);
       if (dressCounters) {
         if (session.id === app.id) {
           session.review = { ...(session.review ?? { changed: 0, fresh: 0 }), changed: 12, fresh: 12 };
@@ -1557,7 +1348,6 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       if (session.id === app.id) session.ports = portsOfApp(); // the status bar counts them, the sidebar card draws them
       if (session.id === tree.id) session.ports = portsOfTree();
       for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
-        Object.assign(pane, DRESS[pane.id] ?? {});
         if (dressLongTitle && pane.id === paneA1) pane.title = LONG_TITLE;
         // the selected working agent has run a quarter of an hour longer, so a poll changes its age as it counts
         if (dressCounters && pane.id === paneA1) pane.radar = { ...pane.radar, since: now - 125 * 60e3 };
@@ -1785,30 +1575,6 @@ async function sleepScreens() {
   });
 }
 
-// dressCollisions has the repository and its worktree change the same lines of src/app.go, and the repository the same
-// file as a clone on a machine not on the sidebar; each with a risk the Review mode's queue sorts and draws
-function dressCollisions(session) {
-  const peer = (other, name) => ({ machine: "local", workspace: other.id, name, dir: other.id === app.id ? appDir : `${appDir}-feature-x` });
-  const files = [{ path: "src/app.go", lines: true, from: 6, to: 12 }, { path: "README.md", lines: false }];
-  if (session.id === app.id) {
-    session.collisions = [
-      { with: peer(tree, "feature-x"), files, lines: true, first: true, why: "pr", main: "main" },
-      { with: { machine: "gog", workspace: "w9", name: "api", dir: "/srv/app" }, files: [{ path: "go.mod", lines: false }], lines: false, first: false, why: "smaller", main: "origin/main" },
-    ];
-    const reasons = [
-      { kind: "checks", points: 20, count: 1 },
-      { kind: "collision", points: 20, same: true, with: "feature-x" },
-      { kind: "migration", points: 15, count: 1, paths: ["db/migrations/0042_users.sql"] },
-      { kind: "untested", points: 5, count: 1, paths: ["src/app.go"] },
-    ];
-    session.review = { ...(session.review ?? { changed: 4, fresh: 4 }), risk: { score: 60, level: "high", reasons } };
-  }
-  if (session.id === tree.id) {
-    session.collisions = [{ with: peer(app, "app"), files, lines: true, first: false, why: "pr", main: "main" }];
-    session.review = { ...(session.review ?? { changed: 2, fresh: 2 }), risk: { score: 20, level: "medium", reasons: [{ kind: "collision", points: 20, same: true, with: "app" }] } };
-  }
-}
-
 // fakeWake answers the page's wake of a dressed asleep agent with a job that failed, so the waking panel shows why
 // and both its buttons; nothing of the person's or the core's is woken
 async function fakeWake({ requestId }) {
@@ -1825,11 +1591,7 @@ async function fakeWakeJob({ requestId }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(job)).toString("base64") });
 }
 
-// DENIED is what the dressed Claude Code pane's conversation was denied without asking, for the chat lens's notice
-const DENIED = [
-  { tool: "Bash", what: "npm install --save-dev vitest", at: iso(now - 20 * 60e3), tool_id: "toolu_e2e_1" },
-  { tool: "Write", what: `${tmp}/display/app/src/new-screen.tsx`, at: iso(now - 18 * 60e3), tool_id: "toolu_e2e_2" },
-];
+const DENIED = deniedCalls({ appDir, now });
 
 // dressChat adds DENIED to the lens's answer for the dressed agent pane (a tail, last=N, carries none)
 async function dressChat({ requestId, request, responseStatusCode, responseHeaders = [] }) {
