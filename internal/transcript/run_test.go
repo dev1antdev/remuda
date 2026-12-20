@@ -462,12 +462,12 @@ func TestReaderClockOffset(t *testing.T) {
 		t.Fatalf("scripts = %v", scripts)
 	}
 	secs := time.Unix(1797500000, 0)
-	now := before.Add(after.Sub(before) / 2)
-	if lo > secs.Sub(now) || hi < secs.Sub(now) {
-		t.Fatalf("bounds lo=%v hi=%v do not hold the offset at now", lo, hi)
+	if lo < secs.Sub(after) || lo > secs.Sub(before) {
+		t.Fatalf("lo=%v outside [%v, %v]", lo, secs.Sub(after), secs.Sub(before))
 	}
-	if hi-lo > time.Second+after.Sub(before) {
-		t.Fatalf("bounds lo=%v hi=%v are wider than the read", lo, hi)
+	end := secs.Add(time.Second)
+	if hi < end.Sub(after) || hi > end.Sub(before) {
+		t.Fatalf("hi=%v outside [%v, %v]", hi, end.Sub(after), end.Sub(before))
 	}
 	bad := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) { return "noon\n", nil }}
 	if _, _, err := NewReader(bad).ClockOffset(); err == nil {
