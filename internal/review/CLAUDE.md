@@ -244,7 +244,9 @@
   and shows git's words. The split wears `.primary` only while it can commit
   (`commitFilled`: commit mode, no `whyNotCommit` reason, not held by the secret check's findings — an agent at work
   holds it as a quiet `.btn` with its reason in the hint). `SinceCommits.tsx` heads the commits since the
-  look; `OutgoingCommits.tsx` is "Committed — not on origin/feature", each
+  look: each row its short hash, subject and `.review-commit-meta` (the reviewed tag and the time), the meta
+  wrapping under the subject as one when the subject would get under 12ch; `OutgoingCommits.tsx` is
+  "Committed — not on origin/feature", each
   commit's subject, "author · 3h ago", short hash, a click opening its
   files (`ReadCommit`) and each file its diff in the commit; the head's
   sub line says "N to pull" (`pullWords`). **The selected file's notes** (`OpinionNote.tsx`,
