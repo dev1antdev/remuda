@@ -106,7 +106,9 @@ that stands out.
   (dialogs, the composer, a message bubble).
 - Depth: `--shadow-sm` (a filled button), `--shadow-md` (anything floating), `--shadow-lg` (dialogs, drawers);
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
-  `--z-dialog` < `--z-menu` < `--z-select`.
+  `--z-dialog` < `--z-menu` < `--z-select`. Toasts sit on `--z-menu`, above every dialog, since a toast can rise
+  from inside one; while the inspector's bottom sheet is open they stand above its highest reach, `--sheet-max`
+  (72dvh) plus `--sp-8`, and never cover it.
 - Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
   a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
   or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,
@@ -197,7 +199,8 @@ that stands out.
   (`panel.rail`) stay after reload. Its tabs (`.footprint-tabs [data-tab]`) are Agent, Project and Prompts, Prompts
   disabled while the chat is off screen; its head carries the × (`.footprint-close`), and its Prompts body
   `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is mounted: the
-  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press from the
+  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max` tall,
+  opened only at a press from the
   View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing mode — and closed again when it cannot
   show. Its tab and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
