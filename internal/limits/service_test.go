@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -575,5 +576,161 @@ func TestAC017NoMachineIsReadTwiceWithinFiveMinutes(t *testing.T) {
 	case <-answered:
 	case <-time.After(2 * time.Second):
 		t.Fatal("not read after five minutes")
+	}
+}
+
+// TestAC012EveryReadThatLandsAnnouncesTheRoster: every read whose answer decodes announces the roster, even when the
+// numbers are the same as the read before; a script failure or an undecodable answer announces nothing.
+func TestAC012EveryReadThatLandsAnnouncesTheRoster(t *testing.T) {
+	now := testNow
+	var changed atomic.Int32
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Changed = func() { changed.Add(1) }
+	answer := func() string {
+		return jsonReading(
+			[]Window{{Agent: "claude", Name: "5h", Used: 40, ResetsAt: now.Add(2 * time.Hour), At: now}},
+			[]Account{{Agent: "claude", Plan: "team", Spend: &Spend{Used: 1, Limit: 10, Percent: 10, Currency: "USD"}, At: now}},
+		)
+	}
+	text := answer()
+	host := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) { return text, nil }}
+	s.Read(host, "GOG")
+	if got := changed.Load(); got != 1 {
+		t.Fatalf("the first read announced %d times, want 1", got)
+	}
+	now = now.Add(5 * time.Minute)
+	text = answer()
+	s.Read(host, "GOG")
+	if got := changed.Load(); got != 2 {
+		t.Fatalf("the same numbers five minutes on announced %d times, want 2", got)
+	}
+	if r := s.Of("gog"); len(r.Accounts) != 1 || !r.Accounts[0].At.Equal(now) {
+		t.Fatalf("reading: %+v", r)
+	}
+	host.Answer = func(string) (string, error) { return "", errors.New("ssh: dead") }
+	s.Read(host, "GOG")
+	if got := changed.Load(); got != 2 {
+		t.Fatalf("a failed script announced %d times, want 2", got)
+	}
+	host.Answer = func(string) (string, error) { return "{not json", nil }
+	s.Read(host, "GOG")
+	if got := changed.Load(); got != 2 {
+		t.Fatalf("an unreadable answer announced %d times, want 2", got)
+	}
+}
+
+// TestAC013AReadBegunBeforeForgetWritesNothing: a read whose script was started before the machine was forgotten keeps
+// nothing, warns nobody and announces nothing; the machine read again afterwards is kept and warns as usual.
+func TestAC013AReadBegunBeforeForgetWritesNothing(t *testing.T) {
+	now := testNow
+	var got pushes
+	var changed atomic.Int32
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	blocked := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		close(entered)
+		<-release
+		return jsonReading(
+			[]Window{{Agent: "claude", Name: "5h", Used: 100, ResetsAt: now.Add(time.Hour), At: now}},
+			[]Account{{Agent: "claude", Plan: "team", Spend: &Spend{Used: 1, Limit: 10, Percent: 10, Currency: "USD"}, At: now}},
+		), nil
+	}}
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Notify = got.notify
+	s.Changed = func() { changed.Add(1) }
+	go func() {
+		s.Read(blocked, "GOG")
+		close(done)
+	}()
+	<-entered
+	s.Forget("gog")
+	close(release)
+	<-done
+	if r := s.Of("gog"); len(r.Windows) != 0 || len(r.Accounts) != 0 {
+		t.Fatalf("the forgotten machine's reading came back: %+v", r)
+	}
+	if titles := got.titles(); len(titles) != 0 {
+		t.Fatalf("a forgotten machine warned: %v", titles)
+	}
+	if n := changed.Load(); n != 0 {
+		t.Fatalf("a forgotten machine announced %d times", n)
+	}
+	s.mu.Lock()
+	_, keptReading := s.readings["gog"]
+	_, keptSweep := s.sweeps["gog"]
+	paces, alerted := len(s.paces), len(s.kept.Alerted)
+	s.mu.Unlock()
+	if keptReading || keptSweep || paces != 0 || alerted != 0 {
+		t.Fatalf("kept: reading %v, sweep %v, %d pace keys, %d warnings", keptReading, keptSweep, paces, alerted)
+	}
+
+	again := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		return jsonReading([]Window{{Agent: "claude", Name: "5h", Used: 100, ResetsAt: now.Add(time.Hour), At: now}}, nil), nil
+	}}
+	s.Read(again, "GOG")
+	if r := s.Of("gog"); len(r.Windows) != 1 || r.Windows[0].Used != 100 {
+		t.Fatalf("the machine read again: %+v", r)
+	}
+	if titles := got.titles(); len(titles) != 1 || titles[0] != "Claude's 5-hour limit reached" {
+		t.Fatalf("the machine read again warned: %v", titles)
+	}
+	if n := changed.Load(); n != 1 {
+		t.Fatalf("the machine read again announced %d times, want 1", n)
+	}
+}
+
+// TestAC014AForgetWhileARefreshRunsLeavesAReaddedMachineAlone: an old sweep's end does not clear the busy mark of a
+// machine re-added under the same id, its reading is never kept, and the new machine's own read lands.
+func TestAC014AForgetWhileARefreshRunsLeavesAReaddedMachineAlone(t *testing.T) {
+	now := testNow
+	enteredFirst, releaseFirst := make(chan struct{}), make(chan struct{})
+	enteredSecond, releaseSecond := make(chan struct{}), make(chan struct{})
+	first := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		close(enteredFirst)
+		<-releaseFirst
+		return jsonReading([]Window{{Agent: "claude", Name: "5h", Used: 30, ResetsAt: now.Add(time.Hour), At: now}}, nil), nil
+	}}
+	second := &shell.Fake{Name: "gog", Remote: true, Answer: func(string) (string, error) {
+		close(enteredSecond)
+		<-releaseSecond
+		return jsonReading([]Window{{Agent: "claude", Name: "5h", Used: 50, ResetsAt: now.Add(time.Hour), At: now}}, nil), nil
+	}}
+	s := New(t.TempDir())
+	s.now = func() time.Time { return now }
+	s.Refresh(first, "GOG")
+	<-enteredFirst
+	s.Forget("gog")
+	s.Refresh(second, "GOG")
+	select {
+	case <-enteredSecond:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the re-added machine was not read")
+	}
+	close(releaseFirst)
+	time.Sleep(100 * time.Millisecond)
+	s.mu.Lock()
+	busy := s.sweeps["gog"].busy
+	_, keptReading := s.readings["gog"]
+	s.mu.Unlock()
+	if !busy || keptReading {
+		t.Fatalf("after the old read ended: busy %v, reading kept %v", busy, keptReading)
+	}
+	close(releaseSecond)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		busy = s.sweeps["gog"].busy
+		s.mu.Unlock()
+		if !busy {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the re-added machine's sweep never finished")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if r := s.Of("gog"); len(r.Windows) != 1 || r.Windows[0].Used != 50 {
+		t.Fatalf("the re-added machine's reading: %+v", r.Windows)
 	}
 }
