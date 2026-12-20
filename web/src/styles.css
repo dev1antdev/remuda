@@ -7547,8 +7547,6 @@ ul.pick-list {
 
 .review-verdicts {
   display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
 }
@@ -10525,6 +10523,22 @@ body:has(.status-bar) .toasts {
 
   .lens-switch > button {
     font-size: var(--fs-meta);
+  }
+
+  /* the Changes foot keeps its two verdict buttons on one row at the narrowest phone: the bar gives up its outer
+     padding and the buttons their inner padding and icon gap, so the diff keeps its room for the first pair (REM-76) */
+  .review-draft-bar {
+    padding-left: var(--sp-8);
+    padding-right: var(--sp-8);
+  }
+
+  .review-verdicts {
+    gap: var(--sp-4);
+  }
+
+  .review-verdicts .btn {
+    padding: 0 var(--sp-8);
+    gap: var(--sp-4);
   }
 }
 
