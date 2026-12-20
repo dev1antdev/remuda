@@ -82,10 +82,9 @@
   `{trouble}` with a 200, for the panel to say with what to run), `POST
   /api/issues/{number}/comment|close|reopen|assign {machine, repo, id, body,
   reason, comment, me}`. The page: `features/issues/` — panel `issues`
-  (`?panel=issues`; the palette's "GitHub issues…" and a repository
-  folder's ⋯ "Issues…", which opens it on that folder through store field
-  `issuesAt`; never for a viewer: no menus, no such palette row, the
-  Overlays' guard) → `IssuesPanel.tsx`: the breadcrumb "GitHub · <machine>
+  (`?panel=issues`; the palette's "GitHub issues…" opens it, following the
+  pane on screen or the repository picked; never for a viewer: no such
+  palette row, the Overlays' guard) → `IssuesPanel.tsx`: the breadcrumb "GitHub · <machine>
   · owner/repo" as the title, Read again and Open on GitHub beside the
   close; `RepoPicker.tsx` (a Popover: Follow the pane, Recent — pref
   `issues.recent`, any machine — and the machine's checkouts, a filter

@@ -8,7 +8,6 @@ export const issues: Dictionary = {
   "GitHub issues…": "Issues GitHub…",
   "the repository's issues, read and written with gh as you": "issues репозитория, через gh от вашего имени",
   "Issues…": "Issues…",
-  "its GitHub issues, read and written with gh as you": "его issues на GitHub, через gh от вашего имени",
   "Reopened #{n}": "#{n} открыт снова",
   "Closed {ref} as completed": "{ref} закрыт как выполненный",
   "Closed {ref} as not planned": "{ref} закрыт как не запланированный",

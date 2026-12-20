@@ -55,7 +55,9 @@
   tested: a linked worktree when the main checkout has no workspace, none
   outside git), outside git New workspace in this folder… (the New
   workspace dialog on that machine with the folder filled in: dialog kind
-  `workspace` with `dir`) — Folder icon…, Hide when sharing the screen and Open in
+  `workspace` with `dir`) — Issues… (in a repository: its Jira projects'
+  open issues in the Jira mode, `issuesRow`; Settings › Jira while no site
+  is set), Folder icon…, Hide when sharing the screen and Open in
   the editor; a card's ⋯ (`workspaceMenuItems`) has its own rows — a tab,
   the renames, the pull request, fork, restart, move, the mutes, close —
   and its folder's after them, so the flat order reaches them too. While

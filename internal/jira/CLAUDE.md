@@ -53,7 +53,9 @@
   branch is named after the issue (`branchNamesIssue`), else after it;
   the key never cut, the status before it,
   `features/jira/jira.ts` (tested: `issueTone`, `issueWords`,
-  `issueTitle`, `branchNamesIssue`, `keyOf`), `features/jira/JiraSection.tsx`
+  `issueTitle`, `branchNamesIssue`, `keyOf`, `folderProjects` — the
+  projects of the issues in a folder's workspaces' `session.jira` whose
+  key the workspace's branch names, each once, sorted), `features/jira/JiraSection.tsx`
   in Settings (site, account, token, Save that tests, Test, Remove), and
   the mode: `JiraMode.tsx` (the JQL kept as `jira.jql` and its draft, the
   search and its debounce, the list's states over `useQuery(…, { keep:
@@ -64,8 +66,11 @@
   the line, Esc undoes, Reset returns to the default list), `JiraList.tsx`
   (two-line rows — key chip and summary, then status, assignee or
   "unassigned", type — and `JiraSkeleton` on the first read),
-  `filter.ts` (tested: `DEFAULT_JQL`, `isCustom`, `scopeName`,
-  `emptyWords`, `startReason`, `listState`), `JiraDetail.tsx` (the
+  `filter.ts` (tested: `DEFAULT_JQL`, `JQL_PREF`, `projectJql`,
+  `projectsOfJql`, `isCustom`, `scopeName` — "My open issues",
+  "Custom JQL", or "Project REM" / "Projects OPS, REM" for a JQL exactly
+  as `projectJql` writes it —, `emptyWords`, `startReason`, `listState`),
+  `JiraDetail.tsx` (the
   description through `ui/Markdown`, Open in Jira and Close in its head,
   the sticky foot: Start in, the reason Start agent cannot run as visible
   text, Start agent, and a "Send to an agent…" menu for work or for
@@ -75,4 +80,10 @@
   the New worktree dialog accepts, `rememberedPlace` under `jira.start`
   per site and project — nothing preselected when the saved one is gone),
   `api.ts`. The mode is mounted as `<Jira key={site}>`, so a site changed
-  in Settings drops every read and the open issue with it.
+  in Settings drops every read and the open issue with it. A repository
+  folder's ⋯ **Issues…** (and the same row under a workspace card's ⋯
+  folder rows, `issuesRow` in `features/roster/WorkspaceMenu.tsx`, with
+  the roster's `jiraSite` passed down from `Sidebar`) writes the folder's
+  projects' JQL — `projectJql(folderProjects(...))` — into `jira.jql`,
+  closes the drawer and opens the mode; with no project found it clears
+  the pref, and with no site set it opens Settings › Jira instead.

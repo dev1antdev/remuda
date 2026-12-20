@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCurrent } from "@/app/current";
-import { actions, app } from "@/app/store";
+import { actions } from "@/app/store";
 import { useRoster } from "@/features/roster/useRoster";
 import { openUrl } from "@/lib/host";
 import { usePref } from "@/lib/prefs";
@@ -30,12 +30,11 @@ type PlacedList = Placed<Answer<List>>;
 export default function IssuesPanel({ onClose }: { onClose: () => void }) {
   const { machines } = useRoster();
   const current = useCurrent();
-  const asked = app.use((s) => s.issuesAt);
   const [picked, setPicked] = usePref<Picked>(PICKED_KEY, null);
   const [recent, setRecent] = usePref<Recent[]>(RECENT_KEY, []);
-  // where the panel looks: the folder it was opened on, else the repository picked, else the pane on screen
-  const follow = asked ?? (current ? { machineId: current.machine.id, dir: current.session.dir ?? current.pane.cwd } : null);
-  const choice = asked ? null : picked;
+  // where the panel looks: the repository picked, else the pane on screen
+  const follow = current ? { machineId: current.machine.id, dir: current.session.dir ?? current.pane.cwd } : null;
+  const choice = picked;
   const machineId = choice?.machine ?? follow?.machineId ?? machines.find((m) => m.state === "connected")?.id ?? "local";
   const machine = machines.find((m) => m.id === machineId);
   const machineLabel = (id: string) => machines.find((m) => m.id === id)?.label ?? id;
@@ -82,7 +81,6 @@ export default function IssuesPanel({ onClose }: { onClose: () => void }) {
   };
 
   const pick = (next: Picked) => {
-    if (asked) actions.openIssues(null);
     setPicked(next);
     if (next) setRecent(remember(recent, next));
   };

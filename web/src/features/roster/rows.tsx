@@ -38,6 +38,7 @@ export type RowProps = {
   now: number;
   onSelect: (machineId: string, paneId: string) => void;
   editable?: boolean; // the folders' and the workspaces' menus: none for a viewer
+  jiraSite?: string; // the person's Jira site, when set: a folder's Issues… opens its issues there
   folded: Record<string, boolean>; // folders and sections folded shut, by "machine|folder:<path>" and "machine|section:<key>"
   onFold: (key: string) => void;
   onIcon?: (m: Machine, folder: Folder) => void; // none for a viewer: the icon is the person's to change
@@ -132,7 +133,7 @@ function FolderView({ machine: m, folder, ...rest }: RowProps & { folder: Folder
           </span>
         )}
         {rest.editable && folder.path && (
-          <RowMenu className="ws-folder-menu" what={t("Folder actions")} items={() => folderMenuItems(m, folder, { name, masked: hidden })} />
+          <RowMenu className="ws-folder-menu" what={t("Folder actions")} items={() => folderMenuItems(m, folder, { name, masked: hidden }, rest.jiraSite)} />
         )}
       </div>
       {!isFolded && (
@@ -182,7 +183,7 @@ function SectionView({ machine: m, section, ...rest }: RowProps & { section: Sec
 }
 
 // WorkspaceView is one workspace: the two-line card that opens its agent, and under it a line per agent
-function WorkspaceView({ machine: m, item, group, primary, compact, current, prefs, step, now, onSelect, editable, share, ...lines }: RowProps & { item: WorkspaceItem; group?: string; primary?: boolean; compact?: boolean }) {
+function WorkspaceView({ machine: m, item, group, primary, compact, current, prefs, step, now, onSelect, editable, jiraSite, share, ...lines }: RowProps & { item: WorkspaceItem; group?: string; primary?: boolean; compact?: boolean }) {
   const s = item.session;
   const lead = item.lead;
   const pane = lead?.pane;
@@ -226,7 +227,7 @@ function WorkspaceView({ machine: m, item, group, primary, compact, current, pre
           {!hidden && <CollisionMark machineId={m.id} session={s} className="ws-collide" compact />}
           <MutedMark session={s} />
           {item.rows.length === 0 && <span className="ws-age">{shortAge(since(lead), now)}</span>}
-          {editable && <RowMenu className="ws-menu-btn" what={t("Workspace actions")} items={() => workspaceMenuItems(m, s, { name: hidden ? share.folderName(m.id, folderOf(s), s.name) : "", masked: hidden })} />}
+          {editable && <RowMenu className="ws-menu-btn" what={t("Workspace actions")} items={() => workspaceMenuItems(m, s, { name: hidden ? share.folderName(m.id, folderOf(s), s.name) : "", masked: hidden }, jiraSite)} />}
         </span>
         <span className="ws-sub">
           {branch && !branchNamesIssue(branch, s.jira?.[0]) && (

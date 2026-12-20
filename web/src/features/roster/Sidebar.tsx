@@ -42,7 +42,7 @@ const ORDERS: { order: RadarOrder; label: () => string }[] = [
 ];
 
 export default function Sidebar() {
-  const { machines, latest, viewOnly, server } = useRoster();
+  const { machines, latest, viewOnly, server, jiraSite } = useRoster();
   const scenes = useScenes(!viewOnly);
   const serverVersion = __REMUDA_VERSION__ === "dev" ? undefined : __REMUDA_VERSION__;
   const located = useCurrent();
@@ -230,6 +230,7 @@ export default function Sidebar() {
                 now={now}
                 onSelect={actions.selectPane}
                 editable={!viewOnly}
+                jiraSite={jiraSite}
                 onIcon={viewOnly ? undefined : onIcon}
                 share={share}
                 folded={wsFolded}

@@ -302,7 +302,8 @@ that stands out.
 - **The Jira mode's** head puts the search first (`JiraHead.tsx`): `.jira-search` shares `.issue-search`'s rule (a
   field of the design system's own with its icon, its clear button keeping its room while the search is empty), then
   the Filter button (`.jira-filter-btn`: `.on` and `aria-expanded` while its disclosure is open, the scope in words —
-  "My open issues" or "Custom JQL" — and `.jira-filter-dot` for a custom JQL, never colour alone) and Refresh. The
+  "My open issues", "Custom JQL", or "Project REM" / "Projects OPS, REM" for a folder's projects — and `.jira-filter-dot`
+  for a custom JQL, never colour alone) and Refresh. The
   JQL field (`.jira-filter`, a `.jira-jql` textarea) sits under the head while open, with Reset only for a custom
   JQL; a failed read is one error `Notice` whose actions (`.jira-notice-actions`) are Retry, and Edit filter and
   Reset filter for a custom JQL — never an empty state under it. A row is two lines: `.jira-row-main` (the key chip
