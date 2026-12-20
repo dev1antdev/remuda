@@ -5704,7 +5704,25 @@ const CHAT_LAYOUT = (follow, working) => `(() => {
     }
   }
   for (const list of pane.querySelectorAll(".chat-denied-list")) if (shown(list) && list.scrollWidth > list.clientWidth + 1) problems.push("the denied calls run sideways: " + list.scrollWidth + " px in " + list.clientWidth);
-  const boxes = [...pane.querySelectorAll(".chat-denied button, .composer button, .composer textarea, .composer [role=button]")].filter((el) => shown(el) && el.getAttribute("aria-hidden") !== "true").map((el) => [el, el.getBoundingClientRect()]);
+  // only the part of a box its own scrollers and the pane leave showing counts: content scrolled out of its box
+  // lies over nothing, and is reached by scrolling that box (REM-76)
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") {
+        const q = a.getBoundingClientRect();
+        left = Math.max(left, q.left + a.clientLeft);
+        top = Math.max(top, q.top + a.clientTop);
+        right = Math.min(right, q.left + a.clientLeft + a.clientWidth);
+        bottom = Math.min(bottom, q.top + a.clientTop + a.clientHeight);
+      }
+      if (a === pane) break;
+    }
+    return right > left && bottom > top ? { left, top, right, bottom } : null;
+  };
+  const boxes = [...pane.querySelectorAll(".chat-denied button, .composer button, .composer textarea, .composer [role=button]")].filter((el) => shown(el) && el.getAttribute("aria-hidden") !== "true").map((el) => [el, visible(el)]).filter(([, box]) => box);
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++) {
       const [w, h] = over(boxes[i][1], boxes[j][1]);
@@ -5945,6 +5963,29 @@ async function phoneChatScreens() {
         check(!!details && details.height <= details.cap, `the denied details are ${Math.round(details?.height ?? 0)} px tall, above 30 % of ${h}`);
         check(!!details && details.overflowY === "auto", "the denied details do not scroll inside themselves");
         check(!!details && details.calls === 2 && details.reason !== "" && details.terminal !== "", "the denied details lack the reason, the two calls or the terminal link");
+        // REM-76: the terminal link reaches the screen by scrolling the details: its box inside their visible part,
+        // on the screen, and the point at its centre hits the link; the details are put back at their start
+        const reach = await evaluate(`(() => {
+          const more = document.querySelector(${JSON.stringify(`${pane} .chat-denied-more`)});
+          const link = more?.querySelector(".linkish");
+          if (!more || !link) return { ok: false, why: "the details or their terminal link are gone" };
+          const start = more.scrollTop;
+          more.scrollTop = more.scrollHeight;
+          const r = link.getBoundingClientRect();
+          const q = more.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const read = {
+            inDetails: r.top >= q.top - 1 && r.bottom <= q.top + more.clientHeight + 1 && r.left >= q.left - 1 && r.right <= q.left + more.clientWidth + 1,
+            inScreen: r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1,
+            hit: !!hit && (hit === link || link.contains(hit)),
+            moved: more.scrollHeight <= more.clientHeight || more.scrollTop > start,
+            rect: [r.left, r.top, r.right, r.bottom].map(Math.round),
+            details: [q.left, q.top, Math.round(more.scrollTop), more.clientHeight],
+          };
+          more.scrollTop = start;
+          return { ok: read.inDetails && read.inScreen && read.hit && read.moved, ...read };
+        })()`);
+        check(reach.ok, `the details' terminal link is not reachable by scrolling them: ${JSON.stringify(reach)}`);
       },
       expect: [`${pane} .chat-denied-reason`, `${pane} .chat-denied .chat-denied-call`, `${pane} .chat-denied-more .linkish`],
       close: async () => {
