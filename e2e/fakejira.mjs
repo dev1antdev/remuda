@@ -2,9 +2,11 @@
 // it over /rest/api/2) answering the GETs the Jira mode makes, with a personal access token "e2e". The person's own site
 // is never reached. It answers key and text searches, a "down" site and an invalid project, and logs every request
 // that is not a GET ("WRITE <method> <path>") so the run can fail on one. Nothing is written.
+// It listens on E2E_JIRA_PORT, or a free port the OS picks when that is unset or 0, and names the port it took in
+// its log line "fake jira on http://127.0.0.1:<port>" — scripts/e2e.sh reads the port from that line.
 import { createServer } from "node:http";
 
-const port = Number(process.env.E2E_JIRA_PORT || 7441);
+const port = Number(process.env.E2E_JIRA_PORT || 0);
 const token = "e2e";
 
 const description = "h2. Context\n\nremuda keeps its own task list, and the person keeps their tasks in Jira.\n\n* read the list\n* open one issue";
@@ -76,4 +78,4 @@ const server = createServer((req, res) => {
   send(404, { errorMessages: [`nothing at ${path}`] });
 });
 
-server.listen(port, "127.0.0.1", () => console.log(`fake jira on http://127.0.0.1:${port}`));
+server.listen(port, "127.0.0.1", () => console.log(`fake jira on http://127.0.0.1:${server.address().port}`));
