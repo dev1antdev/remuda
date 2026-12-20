@@ -18,8 +18,10 @@ export function SinceCommits({ commits, total }: { commits: ReviewCommit[]; tota
           <div key={commit.sha} className={`review-commit${commit.seen ? " seen" : ""}`} title={commit.seen ? t("A commit of work you already reviewed") : undefined}>
             <code>{commit.sha}</code>
             <span className="review-commit-subject">{commit.subject}</span>
-            {commit.seen && <span className="review-tag">{t("reviewed")}</span>}
-            <span className="review-commit-when">{ago(commit.when * 1000)}</span>
+            <span className="review-commit-meta">
+              {commit.seen && <span className="review-tag">{t("reviewed")}</span>}
+              <span className="review-commit-when">{ago(commit.when * 1000)}</span>
+            </span>
           </div>
         ))}
       </div>

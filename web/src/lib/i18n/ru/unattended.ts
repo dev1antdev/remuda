@@ -11,8 +11,6 @@ export const unattended: Dictionary = {
     "Claude Code отказывает в любом вызове, который ждал бы вашего разрешения, и продолжает остальную работу; отклонённое перечисляется, когда он ответит. В обычном режиме каждая правка сначала спрашивает разрешения, поэтому, чтобы агент мог менять файлы, добавьте в дополнительные аргументы --permission-mode acceptEdits или auto либо правила allow в его настройки.",
   "{n} calls denied": ["{n} вызов отклонён", "{n} вызова отклонены", "{n} вызовов отклонено"],
   " · denies instead of asking": " · отказывает вместо вопроса",
-  "It covers the Claude Code agents the queue starts and every stage of the pipeline; an agent you start yourself from a task asks as usual.":
-    "Это касается агентов Claude Code, которых запускает очередь, и каждого этапа конвейера; агент, которого вы запускаете из задачи сами, спрашивает как обычно.",
   "A review only reads: whatever Claude Code would ask your permission for is denied, and it goes on to its answer instead of waiting in its tab.":
     "Ревью только читает: во всём, на что Claude Code спросил бы вашего разрешения, будет отказано, и он перейдёт к ответу, а не будет ждать в своём табе.",
   "Open in the terminal": "Открыть в терминале",

@@ -36,7 +36,6 @@ export const server: Dictionary = {
   "This remuda serves the page only: add a machine its agents run on — the + beside Machines, any SSH host with remuda-core.":
     "Этот remuda только отдаёт страницу: добавьте машину, на которой работают агенты, — «+» рядом с «Машины», любой SSH-хост с remuda-core.",
   Server: "Сервер",
-  "The machine this remuda serves the page from: its load, memory, temperature and throttling": "Машина, с которой этот remuda отдаёт страницу: нагрузка, память, температура и троттлинг",
   "Server · {name}": "Сервер · {name}",
   "This remuda serves the page only: the machine it runs on is none of the cockpit's, its agents run on the machines in the sidebar.":
     "Этот remuda только отдаёт страницу: машина, на которой он работает, не входит в кабину, агенты работают на машинах из боковой панели.",

@@ -6,14 +6,15 @@
 // row's id, a click, a key), screenshotted, and checked: the words of the header, notices, code paths, badges,
 // metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, and so does every text node of
 // the source column — a diff's, a file viewer's or a code fence's, changed words included, strictly, no sideways
-// scroll, every menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content
-// clear of the rail and the header, its landmarks there, no console error. Every phone screen is also held to its
-// screen's own width, at scale 1 and unpanned, and a tap is never sent into a zoomed or panned viewport. Every failure
-// is collected and named by pass, screen and element; any one fails the run.
+// scroll, every menu, popover, dialog, toast and drawer inside the screen, no toast over a dialog's close, no text
+// squeezed to nothing, the content clear of the rail and the header, its landmarks there, no console error. Every
+// phone screen is also held to its own width, at scale 1 and unpanned, and a tap is never sent into a zoomed or
+// panned viewport. Every failure is collected and named by pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fakePullRequests, prScreens } from "./fake-pr.mjs";
+import { agentDress, buildRepository, CHANGED, deniedCalls, dressMachine, dressSession, git, gitEnv, goLines, opinionReply, promptsTurns, PROMPTS_SESSION, questionReply, secretsReport, seedWorkspaces, shuffledKey, TWIN_TABS } from "./fixture.mjs";
 
 const base = process.env.E2E_URL;
 const cdp = process.env.E2E_CDP;
@@ -293,13 +294,40 @@ const CHECKS = `(() => {
     const label = el.getAttribute("aria-label") || (el.innerText || "").trim().split("\\n")[0].slice(0, 40);
     return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (label ? " «" + label + "»" : "");
   };
+  // what of a toast is really visible inside the scroll containers that clip it: the toasts stack caps its height
+  // while the inspector's sheet is open
+  const visibleBox = (el) => {
+    const r = el.getBoundingClientRect();
+    const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+      const b = a.getBoundingClientRect();
+      box.left = Math.max(box.left, b.left);
+      box.top = Math.max(box.top, b.top);
+      box.right = Math.min(box.right, b.right);
+      box.bottom = Math.min(box.bottom, b.bottom);
+    }
+    return box;
+  };
   const page = document.documentElement;
   if (page.scrollWidth > W + 1) problems.push("the page scrolls sideways: " + page.scrollWidth + " px of " + W);
   for (const el of document.querySelectorAll(${JSON.stringify(OVERLAYS)})) {
     if (!shown(el)) continue;
-    const r = el.getBoundingClientRect();
+    const r = el.matches(".toast") ? visibleBox(el) : el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1)
       problems.push(name(el) + " runs off the screen: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + W + "×" + H);
+  }
+  // a toast never lies over a dialog's own close control: the Dialog's × and the inspector sheet's (REM-79)
+  const closes = [...document.querySelectorAll(".modal-head > .icon-btn:last-child, .modal .footprint-close")].filter(shown);
+  for (const toast of document.querySelectorAll(".toast")) {
+    if (!shown(toast)) continue;
+    const toastBox = visibleBox(toast);
+    for (const close of closes) {
+      const closeBox = close.getBoundingClientRect();
+      if (Math.min(toastBox.right, closeBox.right) > Math.max(toastBox.left, closeBox.left) && Math.min(toastBox.bottom, closeBox.bottom) > Math.max(toastBox.top, closeBox.top))
+        problems.push(name(toast) + " lies over " + name(close) + ", a dialog's close");
+    }
   }
   const rail = document.querySelector(".rail");
   const top = document.querySelector(".topbar");
@@ -369,6 +397,31 @@ const CHECKS = `(() => {
     }
     if (r.left < l - 1 || r.top < t - 1 || r.right > rr + 1 || r.bottom > bb + 1)
       problems.push(name(el) + " is selected but outside its visible region: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + [l, t, rr, bb].map(Math.round).join(","));
+  }
+  // a notice with an action (REM-84): its words keep 10em or the whole row, its action lies inside it, and its
+  // dismissal stays at the end of the first row
+  for (const body of document.querySelectorAll(".notice > .notice-body")) {
+    if (!shown(body)) continue;
+    const notice = body.parentElement;
+    const br = body.getBoundingClientRect();
+    const text = body.querySelector(":scope > .notice-text");
+    if (text && shown(text)) {
+      const tr = text.getBoundingClientRect();
+      const floor = Math.min(10 * parseFloat(getComputedStyle(text).fontSize), br.width) - 1;
+      if (tr.width < floor) problems.push(name(notice) + " squeezes its words to " + Math.round(tr.width) + " px beside its action");
+    }
+    for (const child of body.children) {
+      if (child === text || !shown(child)) continue;
+      const r = child.getBoundingClientRect();
+      if (r.left < br.left - 1 || r.right > br.right + 1)
+        problems.push(name(child) + " runs past its notice: " + [r.left, r.right].map(Math.round).join(",") + " in " + [br.left, br.right].map(Math.round).join(","));
+    }
+    const dismiss = notice.querySelector(":scope > .notice-body ~ .icon-btn");
+    if (dismiss && shown(dismiss)) {
+      const d = dismiss.getBoundingClientRect();
+      const top = br.top + Math.max(0, (br.height - d.height) / 2) + 1;
+      if (d.left < br.right || d.top > top) problems.push(name(notice) + "'s dismissal is not at the end of its first row");
+    }
   }
   return problems;
 })()`;
@@ -586,74 +639,7 @@ async function screen(name, { open, expect = [], close = closeAll, settle = 350 
 
 // ---- the workspaces and the dressed roster ----
 
-// git is the fixtures' own: no global config, so a person's commit.gpgSign, hooks or template never reaches a test
-// commit, and no prompt can stop it
-const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-c", "user.email=e2e@remuda.invalid", "-c", "user.name=e2e", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
-    { cwd, stdio: "pipe", env: gitEnv },
-  );
-const appDir = `${tmp}/display/app`;
-const notesDir = `${tmp}/display/notes`;
-mkdirSync(appDir, { recursive: true });
-mkdirSync(notesDir, { recursive: true });
-git(appDir, "init", "-q", "-b", "main");
-// the repository holds work of every kind for the Changes lens: a file edited in two places far apart, a staged
-// edit, a deleted file and a new one
-const goLines = (greeting, answer) =>
-  [
-    "package main",
-    "",
-    'import "fmt"',
-    "",
-    "func main() {",
-    `\tfmt.Println("${greeting}")`,
-    ...Array.from({ length: 40 }, (_, i) => `\t// step ${i + 1} of the long walk`),
-    "}",
-    "",
-    "func answer() int {",
-    `\treturn ${answer}`,
-    "}",
-    "",
-  ].join("\n");
-mkdirSync(`${appDir}/src`, { recursive: true });
-mkdirSync(`${appDir}/docs`, { recursive: true });
-writeFileSync(`${appDir}/README.md`, "# app\n");
-writeFileSync(`${appDir}/src/app.go`, goLines("hello", 41));
-writeFileSync(`${appDir}/docs/notes.md`, "# Notes\n\nThe first note.\n");
-writeFileSync(`${appDir}/old.txt`, "an old file\n");
-// for the project tree: a folder git ignores, a link, a file whose icon has a light theme's own
-writeFileSync(`${appDir}/.gitignore`, "build/\n");
-writeFileSync(`${appDir}/app.toml`, 'name = "app"\n');
-symlinkSync("README.md", `${appDir}/latest.md`);
-// Claude Code's own approvals committed by mistake, one of them carrying a token: the lens head warns of it. The token
-// is made here, its letters in another order, so no secret sits in this file
-const shuffledKey = (n) => Array.from({ length: n }, (_, i) => "Zq8vK2mWp4Lr7Tb9Xs3Nd6Hc1JyQe5Gu0"[(i * 7 + 3) % 33]).join("");
-mkdirSync(`${appDir}/.claude`, { recursive: true });
-writeFileSync(`${appDir}/.claude/settings.local.json`, `${JSON.stringify({ permissions: { allow: ["Bash(npm test)", `Bash(curl -H 'Authorization: Bearer ${shuffledKey(40)}' https://deploy.internal)`] } }, null, 2)}\n`);
-git(appDir, "add", "-A");
-git(appDir, "add", "-f", ".claude/settings.local.json"); // past an excludes file that ignores it, as Claude Code sets one up
-git(appDir, "commit", "-q", "-m", "init");
-// a tag on the first commit, a bare origin it went to, and a second commit not pushed yet: the Git lens draws two
-// commits, labels and a line changed with its words marked; the Changes lens has its "not on origin/main" and its scope
-// against the base
-git(appDir, "tag", "v0.1.0");
-const originDir = `${tmp}/display/origin.git`;
-git(`${tmp}/display`, "init", "-q", "--bare", originDir);
-git(appDir, "remote", "add", "origin", originDir);
-git(appDir, "push", "-q", "-u", "origin", "main");
-writeFileSync(`${appDir}/README.md`, "# the app\n");
-git(appDir, "commit", "-q", "-am", "docs: name the app");
-writeFileSync(`${appDir}/src/app.go`, goLines("hello, world", 42));
-writeFileSync(`${appDir}/docs/notes.md`, "# Notes\n\nThe first note.\nA second note, staged.\n");
-git(appDir, "add", "docs/notes.md");
-git(appDir, "rm", "-q", "old.txt");
-writeFileSync(`${appDir}/src/new.ts`, ['export const fresh = "a new file";', "// " + "the long line that scrolls sideways inside its diff instead of widening the page ".repeat(3).trim()].join("\n") + "\n");
-mkdirSync(`${appDir}/build`, { recursive: true });
-writeFileSync(`${appDir}/build/out.txt`, "built\n");
-const CHANGED = ["docs/notes.md", "old.txt", "src/app.go", "src/new.ts"];
+const { appDir, notesDir } = buildRepository(`${tmp}/display`);
 // the "dev server" an agent would start in the repository, for the previews: python3's http.server on a free port
 const freePort = () =>
   new Promise((resolve) => {
@@ -703,13 +689,8 @@ const SCENE_LAYOUT = { agent: 0, root: { type: "split", direction: "right", rati
 // seed makes the workspaces the screens draw — the repository with two tabs and a linked worktree, a plain folder —
 // a task, a Jira site nobody answers at, and the agents the browser's roster will wear
 async function seed() {
-  app = await api("POST", "/api/sessions", { machine: "local", dir: appDir, name: "app", agent: "shell" });
-  made.push(app.id);
-  await api("POST", "/api/tabs", { machine: "local", workspace: app.id, name: "", agent: "shell" });
-  tree = await api("POST", "/api/worktrees", { machine: "local", workspace: app.id, branch: "feature-x", base: "main", name: "feature-x", agent: "shell" });
-  made.push(tree.id);
-  notes = await api("POST", "/api/sessions", { machine: "local", dir: notesDir, name: "notes", agent: "shell" });
-  made.push(notes.id);
+  const seeded = await seedWorkspaces({ api, until, appDir, notesDir, made });
+  ({ app, tree, notes, paneA1, paneA2, paneB, paneN } = seeded);
   await api("PUT", "/api/jira", { site: jiraSite, account: "", token: "e2e" }).catch((error) => failed(`a Jira site: ${error.message}`));
   // the person's own triggers, one everywhere and one on the repository's folder, for the triggers dialog; a regex
   // herdr could not read is refused before it reaches a machine's stream
@@ -745,51 +726,15 @@ async function seed() {
   await api("PUT", "/api/backups", { machine: "local", at: "03:30", keep: 3 });
   const taken = await api("POST", "/api/backups/run");
   if (!taken.path?.startsWith(`${tmp}/`) || !existsSync(taken.path) || !(taken.size > 0) || !(taken.files > 0)) failed(`a backup now answered ${JSON.stringify(taken)}`);
-  const ready = await until(async () => {
-    const list = await sessions();
-    const a = list.find((s) => s.id === app.id);
-    const b = list.find((s) => s.id === tree.id);
-    const n = list.find((s) => s.id === notes.id);
-    return a?.tabs.length >= 2 && b && n?.tabs[0]?.panes[0] ? { a, b, n } : null;
-  }, 20);
-  if (!ready) throw new Error("the seeded workspaces did not reach the roster");
   // the repository's checkout keeps a note, through the real route: the roster carries it to the card and its hover card
-  const kept = await api("PUT", "/api/notes", { machine: "local", dir: ready.a.dir, text: NOTE_TEXT });
+  const kept = await api("PUT", "/api/notes", { machine: "local", dir: seeded.listed.app.dir, text: NOTE_TEXT });
   if (kept.text !== NOTE_TEXT) failed(`the note was kept as ${JSON.stringify(kept)}`);
-  paneA1 = ready.a.tabs[0].panes[0].id;
-  paneN = ready.n.tabs[0].panes[0].id;
-  paneA2 = ready.a.tabs[1].panes[0].id;
-  paneB = ready.b.tabs[0].panes[0].id;
   paneTree = paneB;
-  DRESS = {
-    [paneA1]: {
-      agent: "claude",
-      status: "run",
-      title: "Draw every screen of the page at two widths",
-      radar: { state: "working", since: now - 3 * 60e3, last_active: now },
-      // three subagents at work, the two oldest by name: the sidebar's tree under the agent's line
-      subagents: { working: 3, session: "0c7a6c1e-2a43-4c1a-9a5e-3c1f0b6f8a11", list: [{ id: "agent-a1", description: "explore · cart service", doing: "Read · service.go" }, { id: "agent-a2", description: "test-runner", doing: "Bash · go test ./..." }] },
-      usage: { model: "claude-opus-4-5", name: "Opus 4.5", context: 124000, window: 200000, cost: 4.2, turns: 12, tokens: { input: 1200, output: 3400, cache_read: 98000, cache_write: 2100 } },
-      pr: { url: "https://github.com/example/app/pull/15", label: "PR #15", status: { title: "Draw every screen at two widths", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "REVIEW_REQUIRED", checks: { total: 3, pass: 2, fail: 1, pending: 0, skipped: 0 }, at: iso(now) } },
-    },
-    // the card speaks for the agent asking, whose request is ready to merge and closes an issue; the other's is counted beside it
-    [paneA2]: {
-      agent: "codex",
-      status: "input",
-      title: "Check the build",
-      radar: { state: "blocked", since: now - 60e3, last_active: now - 60e3 },
-      pr: { url: "https://github.com/example/app/pull/16", label: "PR #16", status: { title: "Draw the card's badges", state: "OPEN", draft: false, mergeable: "MERGEABLE", merge_state: "CLEAN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, closes: [{ number: 9, url: "https://github.com/example/app/issues/9", repo: "example/app" }], at: iso(now - 4 * 60e3) } },
-    },
-    [paneB]: {
-      agent: "claude",
-      status: "done",
-      title: "Rename the flag everywhere it is read",
-      radar: { state: "done", last_active: now - 10 * 60e3 },
-      usage: { model: "claude-opus-5-5", name: "Opus 5.5", context: 418000, window: 1000000, cost: 6.1, turns: 40, tokens: { input: 900, output: 21000, cache_read: 380000, cache_write: 38000, cache_write_1h: 38000 }, updated: now - 10 * 60e3, cache_at: now - 11 * 60e3, cache_ttl: 3600 },
-      said: "The flag is renamed in all twelve places, the tests pass and the release notes say so.",
-      pr: { url: "https://github.com/example/app/pull/14", label: "PR #14", status: { title: "Rename the flag", state: "MERGED", draft: false, mergeable: "UNKNOWN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: iso(now - 30 * 60e3) } },
-    },
-  };
+  DRESS = agentDress({ paneA1, paneA2, paneB, now });
+  DRESS[paneA1].pr = { url: "https://github.com/example/app/pull/15", label: "PR #15", status: { title: "Draw every screen at two widths", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "REVIEW_REQUIRED", checks: { total: 3, pass: 2, fail: 1, pending: 0, skipped: 0 }, at: iso(now) } };
+  // the card speaks for the agent asking, whose request is ready to merge and closes an issue; the other's is counted beside it
+  DRESS[paneA2].pr = { url: "https://github.com/example/app/pull/16", label: "PR #16", status: { title: "Draw the card's badges", state: "OPEN", draft: false, mergeable: "MERGEABLE", merge_state: "CLEAN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, closes: [{ number: 9, url: "https://github.com/example/app/issues/9", repo: "example/app" }], at: iso(now - 4 * 60e3) } };
+  DRESS[paneB].pr = { url: "https://github.com/example/app/pull/14", label: "PR #14", status: { title: "Rename the flag", state: "MERGED", draft: false, mergeable: "UNKNOWN", review: "APPROVED", checks: { total: 2, pass: 2, fail: 0, pending: 0, skipped: 0 }, at: iso(now - 30 * 60e3) } };
   say(`seeded: app ${app.id} (two tabs), its worktree ${tree.id}, notes ${notes.id}`);
 }
 // SERVER_HOST is the host of a remuda serving the page only, as rp-orange's vitals read it: a Raspberry Pi 4, warm, its
@@ -826,41 +771,13 @@ let fakeOpinionState = null;
 // opinionReads counts the page's reads of the second opinion answered so far, for the check that a poll leaves the
 // open note, its focus and the detail's scroll where they were
 let opinionReads = 0;
-const freshOpinion = () => ({
-  machine: "local",
-  dir: appDir,
-  agent: "codex",
-  tab: "w1:t9",
-  pane: "w1:p9",
-  asked: iso(now),
-  answered: iso(now),
-  state: "done",
-  summary: "Two real problems in src/app.go.",
-  close: true,
-  comments: [
-    { id: 1, path: "src/app.go", line: 6, severity: "high", text: "the greeting is printed twice when -quiet is set" },
-    { id: 2, path: "src/app.go", line: 50, severity: "low", text: "answer() changed without a test" },
-    { id: 3, path: "src/app.go", line: 30, text: "this step comment is stale" },
-    { id: 4, path: "README.md", line: 1, text: "the README says nothing of the change" },
-  ],
-});
 async function fakeOpinion({ requestId, request }) {
   const url = new URL(request.url);
   const sent = request.postData ? JSON.parse(request.postData) : {};
   const ours = (url.searchParams.get("dir") ?? sent.dir ?? "").replace(/\/+$/, "").endsWith("/display/app");
-  let code = 200;
-  let body = { opinion: null };
-  if (request.method === "POST" && !url.pathname.endsWith("/dismiss")) [code, body] = [400, { error: "the e2e asks no agent" }];
-  else if (ours) {
-    fakeOpinionState ??= freshOpinion();
-    if (request.method === "POST") {
-      const ids = sent.ids ?? [];
-      fakeOpinionState = { ...fakeOpinionState, comments: fakeOpinionState.comments.map((c) => (ids.length === 0 || ids.includes(c.id) ? { ...c, dismissed: true } : c)) };
-    }
-    body = request.method === "DELETE" ? { ok: true } : { opinion: fakeOpinionState };
-    if (request.method === "DELETE") fakeOpinionState = null;
-  }
-  await send("Fetch.fulfillRequest", { requestId, responseCode: code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+  const reply = opinionReply(fakeOpinionState, { method: request.method, dismiss: url.pathname.endsWith("/dismiss"), ours, ids: sent.ids ?? [], appDir, now, refusal: "the e2e asks no agent" });
+  fakeOpinionState = reply.kept;
+  await send("Fetch.fulfillRequest", { requestId, responseCode: reply.code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(reply.body)).toString("base64") });
   if (request.method === "GET") opinionReads++;
 }
 
@@ -1080,15 +997,7 @@ async function fakeSecrets({ requestId, request }) {
     await send("Fetch.continueRequest", { requestId });
     return;
   }
-  const body = {
-    findings: [
-      { file: "src/app.go", line: 6, rule: "github-token", excerpt: 'fmt.Println("ghp_••••••••a1B2")' },
-      { file: "certs/release.p12", line: 0, rule: "key-file", excerpt: "release.p12" },
-    ],
-    skipped: [{ path: "assets/logo.png", why: "binary" }],
-    files: 4,
-    at: iso(now),
-  };
+  const body = secretsReport(now);
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
@@ -1216,43 +1125,7 @@ const UNDO_CHAT = [
   { role: "assistant", ts: iso(now - 11 * 60e3), ids: ["e2e-undo-answer"], parts: [{ type: "text", text: "Drew them, and committed the screens." }], took: 150 },
 ];
 let undoChat = false;
-// PROMPTS_CHAT is the dressed pane's conversation for the chat's own screens: an answer whose calls make one card — a
-// read, an edit with its change, a test that failed and passed again — then a turn under way, a message the person sent
-// while it worked inside it, its last call still running; the question route says what Claude Code's spinner says
-const PROMPTS_SESSION = "0e2e0000-7777-4000-8000-0000000000aa";
-const PROMPTS_CHAT = [
-  { role: "user", ts: iso(now - 14 * 60e3), ids: ["e2e-p1"], parts: [{ type: "text", text: "Draw the **prompts list** beside the chat, newest first." }] },
-  {
-    role: "assistant",
-    ts: iso(now - 14 * 60e3 + 3e3),
-    ids: ["e2e-p1a"],
-    took: 252,
-    tokens: 38000,
-    output: 9100,
-    cost: 0.42,
-    parts: [
-      { type: "text", text: "I'll start with the cards." },
-      { type: "tool", tool_name: "Read", tool_id: "toolu_e2e_p1", at: iso(now - 14 * 60e3 + 4e3), took: 0.2, input: { file_path: `${appDir}/src/app.go` }, output: "package main" },
-      { type: "tool", tool_name: "Edit", tool_id: "toolu_e2e_p2", at: iso(now - 14 * 60e3 + 9e3), took: 0.4, input: { file_path: `${appDir}/src/app.go`, old_string: 'fmt.Println("hello")', new_string: 'fmt.Println("hello, prompts")' }, output: "The file was updated." },
-      { type: "thinking", text: "The test should cover the newest-first order." },
-      { type: "tool", tool_name: "Bash", tool_id: "toolu_e2e_p3", at: iso(now - 13 * 60e3), took: 3.1, input: { command: "go test ./..." }, output: "--- FAIL: TestPrompts", is_error: true },
-      { type: "tool", tool_name: "Bash", tool_id: "toolu_e2e_p4", at: iso(now - 12 * 60e3), took: 2.7, input: { command: "go test ./..." }, output: "ok" },
-      { type: "text", text: "Drew the list and its sheet on a phone. The tests pass now; the card opens in place and the log jumps to its turn." },
-    ],
-  },
-  { role: "user", ts: iso(now - 6 * 60e3), ids: ["e2e-p2"], parts: [{ type: "text", text: "Now show the spinner's progress over the composer." }] },
-  {
-    role: "assistant",
-    ts: iso(now - 6 * 60e3 + 2e3),
-    ids: ["e2e-p2a", "e2e-p2m"],
-    output: 2100,
-    parts: [
-      { type: "tool", tool_name: "Read", tool_id: "toolu_e2e_p5", at: iso(now - 5 * 60e3), took: 0.1, input: { file_path: `${appDir}/README.md` }, output: "# app" },
-      { type: "queued", text: "Show it on the **sidebar card** too.", at: iso(now - 4 * 60e3) },
-      { type: "tool", tool_name: "Bash", tool_id: "toolu_e2e_p6", at: iso(now - 20e3), input: { command: "npm test -- progress" } },
-    ],
-  },
-];
+const PROMPTS_CHAT = promptsTurns({ appDir, now });
 let promptsChat = false;
 // REM-44: the phone width screens name the app's tabs with long names and read a permission mode whose words are the
 // longest of the language — ru «принимать правки», en "bypass permissions"
@@ -1262,12 +1135,7 @@ const LONG_TABS = {
 };
 let dressBudget = false; // a budget covering every folder, for the usage summary's budget row
 let dressLongTabs = false;
-// REM-67: two long tab names that share a beginning and differ only at their ending, for the phone header's picker; the
-// word of each that differs is TWIN_DIFF's, whole-word case-sensitive
-const TWIN_TABS = {
-  en: ["Draw every screen of the page at two widths", "Draw every screen of the page at three widths"],
-  ru: ["Нарисовать каждый экран страницы в двух ширинах", "Нарисовать каждый экран страницы в трёх ширинах"],
-};
+// REM-67: the twin tabs are TWIN_TABS's; the word of each that differs is TWIN_DIFF's, whole-word case-sensitive
 const TWIN_DIFF = { en: ["two", "three"], ru: ["двух", "трёх"] };
 let dressTwinTabs = false;
 // calmLimits keeps every dressed plan window under 80 %, so the usage pill wears no marker while the usage states run
@@ -1353,9 +1221,6 @@ async function fakeUndo({ requestId, request }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
-// ASKED is what the dressed Codex asks on its screen, which the sidebar's "Needs you" quotes
-const ASKED = "Bash command\ngo build ./...\nbuild the app\nDo you want to proceed?";
-
 // fakeQuestion answers a read of a pane's dialog: while the chat's own screens are up the dressed pane's screen shows
 // Claude Code's spinner; else the asking pane's dialog, none for the rest; an answer is passed on
 async function fakeQuestion({ requestId, request }) {
@@ -1364,10 +1229,7 @@ async function fakeQuestion({ requestId, request }) {
     return;
   }
   const pane = new URL(request.url).searchParams.get("pane");
-  const answer =
-    promptsChat && pane === paneA1
-      ? { question: null, mode: fakeMode, progress: { verb: "Refactoring", seconds: 134, tokens: 6800 } }
-      : { question: DRESS[pane]?.status === "input" ? { text: ASKED, options: [{ label: "Yes" }, { label: "No" }] } : null };
+  const answer = questionReply(pane, { dress: DRESS, progressPane: promptsChat ? paneA1 : null, mode: fakeMode });
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
 }
 
@@ -1464,37 +1326,18 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   for (const machine of roster.machines ?? []) {
     if (machine.id !== "local") continue;
     if (dressGone) machine.sessions = (machine.sessions ?? []).filter((s) => !(s.tabs ?? []).some((tab) => (tab.panes ?? []).some((pane) => pane.id === dressGone)));
-    // Claude Code's sign-in there ends in a day and a half at the latest, so it may end at any time: a red concern with a shell to sign in again from;
-    // its settings keep fast mode on Opus 4.8 as the default, so every dialog that starts Claude Code on its default model says it goes on 30 Nov
-    const health = machine.health ?? { at: iso(now), disk_free_gb: 120, disk_used_pct: 30, load1: 0.4 };
-    // and it runs on a battery more than half full, which the ⓘ says
-    machine.health = { ...health, claude: health.claude || "2.1.322", claude_model: "claude-opus-4-8", claude_fast: true, claude_login: { expires: iso(now + 36 * 3600e3), at: iso(now) }, battery: { percent: 64, discharging: true } };
-    // Claude's 5 hours run out at this pace fifty minutes before they reset; its week lasts
-    machine.limits = {
-      wrapped: true,
-      windows: [
-        { agent: "claude", name: "5h", used: calmLimits ? 38 : 62, resets_at: iso(now + 2 * 3600e3), at: iso(now), forecast: { runs_out_at: iso(now + 70 * 60e3), pace: 32.6 } },
-        { agent: "claude", name: "week", used: calmLimits ? 54 : 86, resets_at: iso(now + 3 * 86400e3), at: iso(now), forecast: { lasts: true, pace: 0.2 } },
-        { agent: "codex", name: "week", used: 31, resets_at: iso(now + 5 * 86400e3), at: iso(now) },
-      ],
-    };
+    dressMachine(machine, { now, calm: calmLimits });
     for (const session of machine.sessions ?? []) {
-      if (session.id === app.id || session.id === tree.id) session.icon = { emoji: "🦊" }; // the icon is the folder's, the worktree's too
-      if (session.id === app.id) session.branch ??= "main"; // the repository's own checkout, named in the header and the status bar
-      if (session.id === tree.id) session.branch ??= "feature-x"; // the branch the issues panel finds linked to issue #41
-      if (session.id === notes?.id) session.asleep = { at: iso(now - 40 * 60e3), agents: 2 }; // put to sleep: its card dims, its menu offers Wake
+      if (dressLongTabs && session.id === app.id) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
+      dressSession(session, { app, tree, notes, appDir, now, dress: DRESS, twinLang: dressTwinTabs ? pass.lang : null });
       if (session.id === app.id) {
-        if (dressLongTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: LONG_TABS[pass.lang][i] });
-        if (dressTwinTabs) for (const [i, tab] of (session.tabs ?? []).slice(0, 2).entries()) Object.assign(tab, { named: true, label: TWIN_TABS[pass.lang][i] });
         session.jira = [{ key: "APP-12", summary: "Draw every screen", status: "In Review", category: "indeterminate", url: "https://example.atlassian.net/browse/APP-12" }];
-        session.sync = { ahead: 2, behind: 1 }; // the selected card says how far it stands from its upstream
         // the ports its checkout serves, as the status bar's reading puts them on the roster: a plug on the card, a section of its hover card
         session.ports = [
           { port: 3000, process: "node", pid: 4121, address: "localhost:3000" },
           { port: 5432, process: "postgres", pid: 812, address: "localhost:5432" },
         ];
       }
-      dressCollisions(session);
       if (dressCounters) {
         if (session.id === app.id) {
           session.review = { ...(session.review ?? { changed: 0, fresh: 0 }), changed: 12, fresh: 12 };
@@ -1505,7 +1348,6 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       if (session.id === app.id) session.ports = portsOfApp(); // the status bar counts them, the sidebar card draws them
       if (session.id === tree.id) session.ports = portsOfTree();
       for (const tab of session.tabs ?? []) for (const pane of tab.panes ?? []) {
-        Object.assign(pane, DRESS[pane.id] ?? {});
         if (dressLongTitle && pane.id === paneA1) pane.title = LONG_TITLE;
         // the selected working agent has run a quarter of an hour longer, so a poll changes its age as it counts
         if (dressCounters && pane.id === paneA1) pane.radar = { ...pane.radar, since: now - 125 * 60e3 };
@@ -1692,30 +1534,45 @@ async function sleepScreens() {
       await sleep(300);
     },
   });
-}
-
-// dressCollisions has the repository and its worktree change the same lines of src/app.go, and the repository the same
-// file as a clone on a machine not on the sidebar; each with a risk the Review mode's queue sorts and draws
-function dressCollisions(session) {
-  const peer = (other, name) => ({ machine: "local", workspace: other.id, name, dir: other.id === app.id ? appDir : `${appDir}-feature-x` });
-  const files = [{ path: "src/app.go", lines: true, from: 6, to: 12 }, { path: "README.md", lines: false }];
-  if (session.id === app.id) {
-    session.collisions = [
-      { with: peer(tree, "feature-x"), files, lines: true, first: true, why: "pr", main: "main" },
-      { with: { machine: "gog", workspace: "w9", name: "api", dir: "/srv/app" }, files: [{ path: "go.mod", lines: false }], lines: false, first: false, why: "smaller", main: "origin/main" },
-    ];
-    const reasons = [
-      { kind: "checks", points: 20, count: 1 },
-      { kind: "collision", points: 20, same: true, with: "feature-x" },
-      { kind: "migration", points: 15, count: 1, paths: ["db/migrations/0042_users.sql"] },
-      { kind: "untested", points: 5, count: 1, paths: ["src/app.go"] },
-    ];
-    session.review = { ...(session.review ?? { changed: 4, fresh: 4 }), risk: { score: 60, level: "high", reasons } };
-  }
-  if (session.id === tree.id) {
-    session.collisions = [{ with: peer(app, "app"), files, lines: true, first: false, why: "pr", main: "main" }];
-    session.review = { ...(session.review ?? { changed: 2, fresh: 2 }), risk: { score: 20, level: "medium", reasons: [{ kind: "collision", points: 20, same: true, with: "app" }] } };
-  }
+  // REM-84: the wake notice over an opened shell is centred, up to 12 px short of each edge of its block, and Wake
+  // stays on the words' row on a desk, dropping under the words on a phone whose failed wake's words need the room
+  await screen("wake-notice", {
+    open: async () => {
+      dressAsleep = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneN)}&lens=terminal` });
+      if (!(await until(() => present(".wake-panel .wake-actions .btn.primary"), 10))) return failed("opening an asleep pane drew no failed waking panel for the shell notice");
+      await tap(".wake-panel .wake-actions .btn:not(.primary)");
+      if (!(await until(() => present(".pane-body > .wake-notice .notice-body > .btn"), 6))) throw new Error("Open its shell drew no wake notice over the terminal");
+      const r = await evaluate(`(() => {
+        const n = document.querySelector(".pane-body > .wake-notice");
+        const body = n?.querySelector(":scope > .notice-body");
+        const text = body?.querySelector(":scope > .notice-text");
+        const btn = body?.querySelector(":scope > .btn");
+        const cb = n?.offsetParent;
+        if (!n || !body || !text || !btn || !cb) return null;
+        const N = n.getBoundingClientRect(), T = text.getBoundingClientRect(), U = btn.getBoundingClientRect(), C = cb.getBoundingClientRect();
+        return { notice: [N.left, N.right, N.width], block: [C.left + cb.clientLeft, C.left + cb.clientLeft + cb.clientWidth, cb.clientWidth], text: [T.left, T.top, T.bottom], btn: [U.left, U.top] };
+      })()`);
+      if (!r) return failed("the wake notice could not be measured");
+      const [nl, nr, nw] = r.notice;
+      const [cl, cr, cw] = r.block;
+      check(nl >= cl + 11 && nr <= cr - 11, `the wake notice does not lie 11 px inside its block: ${JSON.stringify(r)}`);
+      check(Math.abs(nl - cl - (cr - nr)) <= 1.5, `the wake notice is not centred in its block: ${JSON.stringify(r)}`);
+      if (!pass.phone) check(Math.abs(r.btn[1] - r.text[1]) <= 1, `at a desk the wake notice's Wake button left its words' row: ${JSON.stringify(r)}`);
+      if (pass.phone) {
+        check(nw >= cw - 24 - 1, `at a phone the wake notice is narrower than its block less 24 px: ${JSON.stringify(r)}`);
+        check(r.btn[1] >= r.text[2] - 1, `at a phone the wake notice's Wake button is not under its words: ${JSON.stringify(r)}`);
+        check(Math.abs(r.btn[0] - r.text[0]) <= 1, `at a phone the wake notice's Wake button does not start at the words' left edge: ${JSON.stringify(r)}`);
+      }
+    },
+    expect: [".pane-body > .wake-notice"],
+    close: async () => {
+      await closeAll();
+      dressAsleep = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await sleep(300);
+    },
+  });
 }
 
 // fakeWake answers the page's wake of a dressed asleep agent with a job that failed, so the waking panel shows why
@@ -1734,11 +1591,7 @@ async function fakeWakeJob({ requestId }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(job)).toString("base64") });
 }
 
-// DENIED is what the dressed Claude Code pane's conversation was denied without asking, for the chat lens's notice
-const DENIED = [
-  { tool: "Bash", what: "npm install --save-dev vitest", at: iso(now - 20 * 60e3), tool_id: "toolu_e2e_1" },
-  { tool: "Write", what: `${tmp}/display/app/src/new-screen.tsx`, at: iso(now - 18 * 60e3), tool_id: "toolu_e2e_2" },
-];
+const DENIED = deniedCalls({ appDir, now });
 
 // dressChat adds DENIED to the lens's answer for the dressed agent pane (a tail, last=N, carries none)
 async function dressChat({ requestId, request, responseStatusCode, responseHeaders = [] }) {
@@ -4199,6 +4052,26 @@ async function changesFlow() {
     if (!ok) failed(`${what}: ${JSON.stringify(await lensState())}, wanted ${JSON.stringify(want)}`);
     await listHidden();
   };
+  // REM-80: the seen commit's row keeps its subject — a floor above zero it is not squeezed under, and hash, subject, tag and time inside the row
+  const seenRowProblem = async (box) => evaluate(`(() => {
+    const row = document.querySelector(${JSON.stringify(`${box} .review-commit.seen`)});
+    if (!row) return "no seen commit row";
+    const subject = row.querySelector(".review-commit-subject");
+    if (!subject) return "the seen row has no subject";
+    const floor = parseFloat(getComputedStyle(subject).minWidth);
+    if (!(floor > 0)) return "the subject has no floor";
+    const width = subject.getBoundingClientRect().width;
+    if (width < floor - 0.5) return "the subject is " + Math.round(width * 10) / 10 + " px wide, under its floor of " + floor + " px";
+    const edge = row.getBoundingClientRect();
+    for (const [name, selector] of [["hash", "code"], ["subject", ".review-commit-subject"], ["tag", ".review-tag"], ["time", ".review-commit-when"]]) {
+      const el = row.querySelector(selector);
+      if (!el) return "the seen row has no " + name;
+      const r = el.getBoundingClientRect();
+      if (r.left < edge.left - 1 || r.right > edge.right + 1)
+        return "the " + name + " lies outside the row: " + Math.round(r.left) + ".." + Math.round(r.right) + " in " + Math.round(edge.left) + ".." + Math.round(edge.right);
+    }
+    return "";
+  })()`);
 
   await palette("mode:review");
   if (!(await until(() => evaluate(`[...document.querySelectorAll('.queue-item')].some((i) => i.textContent.includes("app"))`), 75))) failed("the Review mode never listed the repository with its changes");
@@ -4245,6 +4118,10 @@ async function changesFlow() {
   git(appDir, "commit", "-q", "-am", "the reviewed note");
   await lookAgain();
   await settles({ files: 0, commits: 1, seen: 1 }, "a commit of work already reviewed");
+  await listShown();
+  const seenProblem = await seenRowProblem(await listBox());
+  check(seenProblem === "", `the seen commit's row: ${seenProblem}`);
+  await listHidden();
   say("changes flow: the queue, a look, Viewed, Mark reviewed, an edit after it, a commit, a commit of reviewed work");
 }
 
@@ -4375,6 +4252,12 @@ async function worktreeScreens() {
       if (!(await until(() => present(".repo-settings .rs-section"), 8))) failed("the head's Project settings button did not open the project settings");
       await key("Escape", "Escape");
       if (!(await until(() => evaluate(`!document.querySelector(".repo-settings") && !!document.querySelector(".new-worktree .nw-confirm")`), 4))) failed("Escape did not return from the project settings to the New worktree dialog");
+      // REM-84: the retired-model notice and its Use button
+      if (!(await until(() => present(".new-worktree .retired-notice .notice-body > .btn"), 4))) failed("the New worktree dialog shows no retired-model notice with its Use button");
+      if (!pass.phone) {
+        const deskTops = await evaluate(`(() => { const body = document.querySelector(".new-worktree .retired-notice .notice-body"); const t = body?.querySelector(":scope > .notice-text")?.getBoundingClientRect(); const b = body?.querySelector(":scope > .btn")?.getBoundingClientRect(); return t && b ? [t.top, b.top] : null; })()`);
+        check(!!deskTops && Math.abs(deskTops[0] - deskTops[1]) <= 1, `at a desk the retired-model notice's Use button left its words' row (${JSON.stringify(deskTops)})`);
+      }
     },
     expect: [".new-worktree .nw-details .nw-note", ".new-worktree .nw-confirm .start-summary"],
   });
@@ -4431,9 +4314,7 @@ async function worktreeScreens() {
     expect: [".new-worktree .start-summary", ".new-worktree .start-options-fold"],
   });
   // keyboard reach on a phone with the largest text (REM-82): the dialog reserves its bar's measured height, Tab to
-  // the Options toggle and to the Workspace name field leaves each wholly above the bar, and the foot is two rows.
-  // The agent is None · just a terminal: the retired-model notice the default agent shows squeezes its own words on a
-  // narrow phone already, which is not this check's business
+  // the Options toggle and to the Workspace name field leaves each wholly above the bar, and the foot is two rows
   if (pass.phone)
     for (const [w, h] of [[320, 568], [375, 812], [390, 844]])
       await screen(`worktree-keyboard-${w}`, {
@@ -4442,10 +4323,6 @@ async function worktreeScreens() {
           await phoneAt(w, h);
           await openDialog();
           await tab("new");
-          await tap(".new-worktree .nw-details .sel");
-          if (!(await until(() => present(".sel-pop .sel-opt"), 3))) throw new Error("the Agent choice did not open");
-          await evaluate(`[...document.querySelectorAll(".sel-pop .sel-opt")].find((o) => o.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "просто терминал" : "just a terminal")}))?.click()`);
-          if (!(await until(() => evaluate(`!document.querySelector(".new-worktree .retired-notice") && !document.querySelector(".new-worktree .nw-details textarea")`), 4))) failed("choosing None · just a terminal did not leave the agent's fields");
           const toggle = ".new-worktree .start-options-toggle";
           if (!(await until(() => present(toggle), 4))) throw new Error("the Options toggle is not in the dialog");
           const pad = await evaluate(`(() => { const d = document.querySelector(".new-worktree"), bar = d?.querySelector(".nw-confirm"); return d && bar ? { pad: parseFloat(getComputedStyle(d).scrollPaddingBottom), bar: bar.offsetHeight } : null; })()`);
@@ -4599,6 +4476,43 @@ async function worktreeScreens() {
       await until(() => present(".pane-area .pane-body"), 15);
     },
   });
+}
+
+// noticeWrapScreens: REM-84 — on a phone, with the largest text, the retired-model notice in the New worktree dialog
+// reads in full lines, its Use button whole under the words at their left edge, at 320 and 390 px
+async function noticeWrapScreens() {
+  const savedText = pass.look["text.size"] ?? "normal";
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    await screen(`notice-wrap-${w}`, {
+      open: async () => {
+        await setPref("text.size", "larger");
+        await phoneAt(w, h);
+        await palette("worktree");
+        if (!(await until(() => present(".new-worktree .retired-notice .notice-body > .btn"), 6))) throw new Error("the New worktree dialog shows no retired-model notice with its Use button");
+        const r = await evaluate(`(() => {
+          const body = document.querySelector(".new-worktree .retired-notice .notice-body");
+          const text = body?.querySelector(":scope > .notice-text");
+          const btn = body?.querySelector(":scope > .btn");
+          if (!body || !text || !btn) return null;
+          const B = body.getBoundingClientRect(), T = text.getBoundingClientRect(), U = btn.getBoundingClientRect();
+          return { body: [B.left, B.right], text: [T.left, T.right, T.top, T.bottom], btn: [U.left, U.right, U.top] };
+        })()`);
+        if (!r) return failed("the retired-model notice has no words and button to measure");
+        check(Math.abs(r.text[0] - r.body[0]) <= 1 && Math.abs(r.text[1] - r.body[1]) <= 1, `at ${w} px the retired-model notice's words do not span the notice: ${JSON.stringify(r)}`);
+        check(r.btn[2] >= r.text[3] - 1, `at ${w} px the retired-model notice's Use button is not under its words: ${JSON.stringify(r)}`);
+        check(Math.abs(r.btn[0] - r.text[0]) <= 1, `at ${w} px the retired-model notice's Use button does not start at the words' left edge: ${JSON.stringify(r)}`);
+        check(r.btn[1] <= r.body[1] + 1, `at ${w} px the retired-model notice's Use button runs past the notice: ${JSON.stringify(r)}`);
+        await fitCheck(w, "notice-wrap");
+      },
+      expect: [".new-worktree .retired-notice"],
+      close: async () => {
+        await closeAll();
+        await setPref("text.size", savedText);
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+        await sleep(350);
+      },
+    });
+  }
 }
 
 // creatingScreens: the background worktree creations on the sidebar — the stub row of one being checked out and the row
@@ -7089,14 +7003,6 @@ async function inspectorDeskScreens() {
 // opens the inspector's sheet at a press, on an agent pane; Esc and the × give the focus back; nothing is saved and a
 // reload, a resize or the sharing veil never reopen it
 async function inspectorNarrowScreens() {
-  // a phone's plan-offer toast spans the width over the short sheet's head: dismissed here and armed again afterwards
-  // for the plan-offer-toast screen that follows
-  const offer = '[data-toast^="plan-offer-"]';
-  const rearmOffer = pass.phone && (await present(offer));
-  if (rearmOffer) {
-    await evaluate(`document.querySelector('${offer} .icon-btn')?.click()`);
-    if (!(await until(async () => !(await present(offer)), 4))) failed("the plan-offer toast did not dismiss");
-  }
   // a tooltip (opened by the focus a menu hands back, or the pointer left where a row was) takes Esc first, and a
   // sheet still rising moves under a tap: both let go before the sheet's keys and tabs
   const settle = async () => {
@@ -7204,6 +7110,8 @@ async function inspectorNarrowScreens() {
       await sleep(300);
       check((await count(".pane-body > .footprint")) === 0, "under 920 px the sheet also mounted the desk inspector");
       check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Project tab");
+      check(await present('[data-toast^="plan-offer-"]'), "the plan-offer toast is not up beside the sheet, so the sheet's screen proves nothing about toasts");
+      check(await evaluate(`(() => { const sheet = document.querySelector(".modal.inspector-sheet")?.getBoundingClientRect(); const stack = document.querySelector(".toasts")?.getBoundingClientRect(); return !!sheet && [...document.querySelectorAll(".toast")].every((toast) => Math.min(toast.getBoundingClientRect().bottom, stack ? stack.bottom : Infinity) <= sheet.top + 0.5); })()`), "a toast lies over the inspector's sheet");
     },
     expect: [".modal.inspector-sheet .footprint-tabs"],
     close: async () => {
@@ -7212,7 +7120,6 @@ async function inspectorNarrowScreens() {
       if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sheet's × did not close it");
     },
   });
-  if (rearmOffer) await setPref("limits.offers.seen", []); // the plan-offer-toast screen that follows sees it again
 }
 
 async function workspaceNavScreens() {
@@ -8932,6 +8839,7 @@ async function runPass() {
     expect: [".modal"],
   });
   await worktreeScreens();
+  if (pass.phone) await noticeWrapScreens();
   await creatingScreens();
   await screen("machine-menu", {
     open: async () => {
@@ -9660,6 +9568,14 @@ async function runPass() {
     },
     expect: [".schedules-overview", ".schedules-overview .bad"],
     close: async () => {
+      await tap(await mark(`document.querySelector('.settings-dialog .schedules-list .schedule .icon-btn.danger')`, "schedule-delete"));
+      if (await until(() => present(".confirm-text"), 3)) {
+        const want = pass.lang === "ru" ? "Удалить автоматизацию «Morning check»?" : "Delete the automation “Morning check”?";
+        const got = await evaluate(`document.querySelector(".confirm-text")?.textContent ?? ""`);
+        check(got === want, `the automation's delete confirm says ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+        await tap(await mark(`[...document.querySelectorAll('.modal')].pop()?.querySelector('.modal-actions .btn:not(.danger)')`, "confirm-cancel"));
+        if (!(await until(async () => !(await present(".confirm-text")), 3))) failed("Cancel did not close the automation's confirm");
+      } else failed("Delete offers no confirm");
       await closeAll();
       dressSchedules = false;
     },

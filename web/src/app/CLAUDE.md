@@ -207,7 +207,9 @@
   stays, a saved Prompts becomes Agent) and closes it on any tab; every Prompts switch (View › Prompts, the timeline's
   button, the palette `prompts` / `prompts-viewer`) opens it on Prompts and closes it when Prompts is shown; the
   palette's `rail` closes it on the files or opens it on them. A screen 920 px and below mounts no desk inspector at
-  all: the same area is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press by
+  all: the same area is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max`
+  tall, the toasts standing above that height while it is open (capped to the room above and scrolling inside it
+  when taller) so none covers its head (REM-79), opened only at a press by
   the Files… row of the View menu or the compact ⋯ (`usePageRows`), on an agent pane only, and `PaneArea`'s effect
   closes it (`sheetHolds`) when a resize past 920 px, a shell or empty pane or the sharing veil means it can no longer
   show — nothing reopens it. The prompts list itself is drawn by the `Chat` that owns the conversation through a portal

@@ -4,19 +4,11 @@
 import type { Dictionary } from "../../i18n";
 
 export const audit3webpanels: Dictionary = {
-  "The queue needs a machine and a repository, or switch it off": "Очереди нужны машина и репозиторий — или выключите её",
-  "The queue needs a column marked Queued, or switch it off": "Очереди нужна колонка «В очереди» — или выключите её",
-  "Stage {n} needs a prompt": "Этапу {n} нужен промпт",
   "{what} {version} is out ({have} here)": "Вышел {what} {version} (здесь {have})",
   "code-server {version} is what remuda installs now ({have} here)": "remuda теперь ставит code-server {version} (здесь {have})",
   Deploy: "Развернуть",
   Restart: "Перезапустить",
   Update: "Обновить",
-  "{n} moved": ["перемещено: {n}", "перемещено: {n}", "перемещено: {n}"],
-  "{n} labelled": ["с меткой: {n}", "с меткой: {n}", "с меткой: {n}"],
-  "{n} marked done": ["отмечено готовым: {n}", "отмечено готовым: {n}", "отмечено готовым: {n}"],
-  "{n} deleted": ["удалено: {n}", "удалено: {n}", "удалено: {n}"],
-  "Clear the selection (Esc)": "Снять выделение (Esc)",
   "asking — would refuse": "спрашивает — откажется",
   sent: "отправлено",
   "Pick a recipe": "Выберите рецепт",

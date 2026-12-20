@@ -53,8 +53,6 @@ export const fleet: Dictionary = {
   on: "вкл.",
   yes: "да",
   no: "нет",
-  current: "актуальны",
-  outdated: "устарели",
   missing: "нет",
   local: "локальный",
   "Claude Code's default": "по умолчанию Claude Code",

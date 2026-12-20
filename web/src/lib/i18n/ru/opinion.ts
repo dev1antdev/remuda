@@ -28,7 +28,6 @@ export const opinion: Dictionary = {
   "Add all": "Добавить все",
   "Dismiss all": "Отклонить все",
   "On files this list does not show:": "По файлам, которых нет в этом списке:",
-  "Another agent reviews this without changing anything; its comments appear under the lines": "Другой агент посмотрит изменения, ничего не меняя; его комментарии появятся под строками",
   "{agent} did not start: {error}": "{agent} не запустился: {error}",
   "{agent} is reviewing in a new tab; its comments appear here when it answers.": "{agent} смотрит изменения в новом табе; комментарии появятся здесь, когда он ответит.",
   "{comments} from {agent}'s second opinion": "{comments} из второго мнения {agent}",

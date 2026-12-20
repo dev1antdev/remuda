@@ -154,7 +154,9 @@
   a Jira site nobody answers at, and the browser's copy of the roster
   dressed with agents (CDP's `Fetch` on `/api/roster`: a Claude Code at
   work with a PR, a Codex asking, a finished one, plan limits, a folder
-  icon — nothing changes on the server); five passes, 1440×900 and
+  icon — nothing changes on the server) — the repository, the workspaces
+  and the dressing live in `e2e/fixture.mjs`, shared with the device
+  fixture (`e2e/devices.mjs`); five passes, 1440×900 and
   390×844 (touch), in English and Russian (`E2E_DISPLAY_PASSES` picks
   some), each in a theme other than Catppuccin's set through its pref
   before the load and checked on the root (the desks Nord, Tokyo
@@ -183,9 +185,13 @@
   reattached, in those rows too (`terminalWrapFind`, the core's paint
   keeping the wrap, Core 15); every screen checked for a sideways scroll, a
   menu, popover, dialog, toast or drawer past the screen's edge, text
-  squeezed to nothing, content under the rail or the header, a selected
-  control (`.tab.on`, `.split-pane.on`, the selected lens) outside its
-  scroll container's visible area, its
+  squeezed to nothing, a notice with an action keeping its words at 10em
+  or the whole row with its action inside it and its dismissal at the end
+  of the first row (REM-84; the phones' `notice-wrap-320` and
+  `notice-wrap-390` draw the retired-model notice with the larger text,
+  and every pass draws `wake-notice`), content under the rail or the
+  header, a selected control (`.tab.on`, `.split-pane.on`, the selected
+  lens) outside its scroll container's visible area, its
   landmarks and no console error, screenshotted, a line each with its
   time; a phone's passes also open REM-44's width group after the chat
   screens — 320×568, 375×812, 390×844, 430×932 and one rotation, the
@@ -199,8 +205,16 @@
   subagents fold, pin and menus 24×24 on the phone `sidebar-agents`
   screen; every failure named by pass, screen and element, any one fails
   the run. The e2e remuda gets `-code-port` 7439, so the Code mode
-  never reaches the person's own code-server; `E2E_SMOKE_ONLY` runs the
-  smoke alone. The temp folder stays on a failure, with the screenshots
+  never reaches the person's own code-server; the run's remuda, Chrome
+  DevTools and fake Jira get free ports the OS picks unless `E2E_PORT`,
+  `E2E_CDP_PORT` or `E2E_JIRA_PORT` pins one (printed as they start), and
+  a pinned port already taken, or the code port something answers on,
+  fails the run before anything starts, naming the port. Each server is
+  checked to be the run's own before it is used — remuda by the run's
+  token, Chrome by its `DevTools listening` line naming 127.0.0.1, the
+  fake Jira by its log line naming the port it bound — so two runs at
+  once never reach each other's. `E2E_SMOKE_ONLY` runs the smoke alone.
+  The temp folder stays on a failure, with the screenshots
   (an artifact in CI, kept after a green run too). The run is on a
   **throwaway remuda-core** (`E2E_CORE`, else `remuda-core` on PATH, linked as
   `remuda-core` first on the run's PATH, so the core served, remuda's

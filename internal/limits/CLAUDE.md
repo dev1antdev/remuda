@@ -35,7 +35,11 @@
   none (`TestReadHereLeaksNoCredential`). `Service` (`internal/app` wires
   it): every `events.Snapshot` asks `Refresh` (at most every `Every` 5 min
   per machine, never two at once, nor before a 429's wait the sweep keeps
-  as `until`). `Read` runs the machine's script — `script.PATH`, then the
+  as `until`). Every read that lands announces the roster (`Changed`): its
+  `at` is the page's "read N min ago". A machine removed (`Forget`) moves
+  its generation: a read begun before writes, warns and announces nothing,
+  and its sweep's end leaves a re-added machine's sweep alone. `Read` runs
+  the machine's script — `script.PATH`, then the
   version guard `script.Remuda` and `<bin> limits`, else the legacy
   sources marked `legacy\n` (an older remuda there: the newest
   `rate_limits` line of Codex's rollouts of the last 8 days in
@@ -50,10 +54,15 @@
   reset since (a machine away keeps its reading); `warn` pushes through
   `push.Notify` (kind `limits`, a tap opens the Usage panel, the webhooks'
   kind `limits`) at 80 % and at the limit once per window — keyed by the
-  machine, agent, window, scope and reset minute (`alertKey`), so each
-  machine's own account warns; scoped windows warn too, a spend limit does
-  not — kept in `limits.json` across restarts and dropped once the window
-  resets. **`remuda statusline`** (`statusline.go`, `RunStatusline`): as
+  machine, agent, window, scope and reset minute, rounded to the nearest
+  (`alertKey`: a provider's reset a fraction of a second either side of the
+  minute is one window), so each machine's own account warns; scoped
+  windows warn too, a spend limit does not — kept in `limits.json` across
+  restarts and dropped a minute past its reset (`keyExpired`). A key of
+  v0.27.0 and before (`agent|name|minute`, one for the fleet) still counts
+  for an unscoped window within the minute either side (`legacyKeys`), on
+  every machine, until it goes. **`remuda statusline`**
+  (`statusline.go`, `RunStatusline`): as
   Claude Code's status line, it keeps the limits Claude Code hands it
   (`claude-limits.json`, written only when they moved, at most a minute
   stale), then runs the person's own status line with `StatuslineTimeout`
@@ -75,7 +84,9 @@
   the machine and the window's own key, once by the moment the agent
   reported it, a reading closer than a six-hundredth of the window to the
   one before taking its place, at most 200, kept in
-  `limits-pace.json`, written at most every 10 minutes once they moved); `Forecast` is
+  `limits-pace.json`, written at most every 10 minutes once they moved); a
+  machine whose own key has no readings yet takes a legacy key's
+  (`legacyPaceLocked`), the legacy key going at its reset; `Forecast` is
   the slope of a least-squares line through the readings of the last
   fifth of the window (an hour of the 5 hours, a day and a third of the
   week), projected from the newest to 100 % — `Outlook{runs_out_at |
@@ -100,7 +111,9 @@
   way) and its own windows hold nothing, then `Holding` must hold the agent,
   and `ModelFor` gives a recipe's model for the folder (or any folder), else
   its default; `HeldWhy(machine, agent)` is the hold in words, for a
-  schedule's `Hold`. `Offer` keeps the offer in `limits.json` and pushes
+  schedule's `Hold`. `Offer` keeps the offer in `limits.json` (an offer
+  kept under a legacy episode, from v0.27.0 or before, stands:
+  `offeredLocked`) and pushes
   `OfferPush` (kind `limits`, panel usage, one button `push.ActionOffer`
   "Run on Codex", `Payload.Offer` its id); `RunOffer` claims it (one run at a
   time, `ErrOfferRunning`), runs it through `Run` (the app's closure,

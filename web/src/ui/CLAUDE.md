@@ -120,7 +120,11 @@
   the palette opened to where the palette would have given it
   (`dialogFocus.ts`, tested) — `#root` inert while open, `as="form"` + `onSubmit`,
   sizes sm/md/lg), `FormDialog`, `ConfirmDialog`, `Notice` (tones
-  error/success/warn/info/hint, optional icon, action and dismiss),
+  error/success/warn/info/hint, optional icon, action and dismiss;
+  with an action the words and the action share `.notice-body`, which
+  drops the action under the words when they would get narrower than
+  14em and lets a long button wrap its own words; without one the
+  notice is unchanged),
   `Toasts`, `useTimedNotice`, `useDismiss` (popovers), `useSubmit`,
   `useDebounced`, `StatusDot`, `Logo`, `brand.ts`, `Markdown`, and
   `Empty` (`ui/Empty.tsx`, `.empty-state`: what a place says while it has

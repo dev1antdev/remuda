@@ -4,8 +4,6 @@ import type { Dictionary } from "../../i18n";
 
 export const repos: Dictionary = {
   Repositories: "Репозитории",
-  Repos: "Репо",
-  "Every repository on every machine at a glance: what is not pushed or not pulled; fetch, pull and push": "Все репозитории на всех машинах разом: что не запушено и что не подтянуто; fetch, pull и push",
   "every repository on every machine: not pushed, not pulled; fetch, pull, push": "все репозитории на всех машинах: не запушено, не подтянуто; fetch, pull, push",
   "Every repository your workspaces stand on, on every machine, and those in a folder you scan. A row's menu fetches, pulls (a fast-forward, never a merge) and pushes (never forced); nothing waits for a login.":
     "Все репозитории, на которых стоят ваши пространства, на всех машинах, и те, что лежат в папке, которую вы сканируете. Меню строки делает fetch, pull (только fast-forward, никогда merge) и push (никогда принудительно); ничто не ждёт входа в аккаунт.",
@@ -111,4 +109,7 @@ export const repos: Dictionary = {
     "Сделать push {name} с {n} находками? Попавший на remote секрет придётся отзывать, а не просто удалять.",
     "Сделать push {name} с {n} находками? Попавший на remote секрет придётся отзывать, а не просто удалять.",
   ],
+  "{branch} tracks {upstream}, a branch of another name: a push would rewrite that one, so nothing was pushed. Push it from a terminal with the name you mean.":
+    "{branch} следит за {upstream}, веткой с другим именем: push переписал бы её, поэтому ничего не отправлено. Сделайте push из терминала с нужным именем.",
+  " · read stopped early: {why}": " · чтение прервано: {why}",
 };

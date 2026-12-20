@@ -25,8 +25,9 @@ that stands out.
 - A confirm names what is lost or rewritten, and its button repeats the act ("Discard", "Commit anyway"), never "OK".
 - Sentence case everywhere. No exclamation marks, no emoji.
 - Every time through `lib/time.ts`, every count through `plural` / `tn`. Strings are English in `t()` / `tn()`; the
-  Russian lives in `lib/i18n/ru*.ts`, a counted word with its three forms. A rail label too long in a language gets a
-  short one through `tc("rail", …)`.
+  Russian lives in `lib/i18n/ru*.ts`, a counted word with its three forms. A label too long for its narrow place in a
+  language gets a short one through `tc(context, …)` (the Git lens's `git|…`, the timeline's `timeline|…`);
+  `lib/i18n/keys.test.ts` fails on a `t()` string with no Russian entry and on a Russian entry nothing uses.
 - A name of a machine, folder or path goes through the screen-sharing mode, which can swap it for a neutral one.
 
 ## Colour
@@ -106,7 +107,10 @@ that stands out.
   (dialogs, the composer, a message bubble).
 - Depth: `--shadow-sm` (a filled button), `--shadow-md` (anything floating), `--shadow-lg` (dialogs, drawers);
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
-  `--z-dialog` < `--z-menu` < `--z-select`.
+  `--z-dialog` < `--z-menu` < `--z-select`. Toasts sit on `--z-menu`, above every dialog, since a toast can rise
+  from inside one; while the inspector's bottom sheet is open they stand above its highest reach, `--sheet-max`
+  (72dvh) plus `--sp-8`, never cover it, and are capped to the room above (`calc(100dvh - var(--sheet-max) -
+  var(--sp-16))`), scrolling inside it when taller.
 - Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
   a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
   or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,
@@ -197,7 +201,8 @@ that stands out.
   (`panel.rail`) stay after reload. Its tabs (`.footprint-tabs [data-tab]`) are Agent, Project and Prompts, Prompts
   disabled while the chat is off screen; its head carries the × (`.footprint-close`), and its Prompts body
   `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is mounted: the
-  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`) opened only at a press from the
+  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max` tall,
+  opened only at a press from the
   View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing mode — and closed again when it cannot
   show. Its tab and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
@@ -245,7 +250,11 @@ that stands out.
   the severity chip (`.review-opinion-sev`), the address when it is listed apart (`.review-note-where`), the text
   as a `<details>` (`.review-opinion-text`), ellipsized closed and wrapped whole open, the reviewer's name read
   only by a screen reader, then `.review-opinion-actions` — Add to my review and Dismiss — on the same row, wrapped
-  under the text when a screen is too narrow for both; a high comment starts open. A row
+  under the text when a screen is too narrow for both; a high comment starts open. The commits since the look are
+  one line each (`.review-commit`): the short hash, the subject (`.review-commit-subject`) and `.review-commit-meta`
+  — the reviewed tag and the time together; when the subject would get less than 12ch beside them, the meta wraps
+  under it as one, to the right, as a second opinion's actions do, and the subject never goes under 8ch. Only the
+  subject ends in an ellipsis; the hash, tag and time stay whole. A row
   chosen in the list wears `.on` and its head `aria-current`; a
   viewed row wears `.review-viewed-mark`. A narrow lens wears `.is-narrow` on the lens, whose own width is measured
   (not the window's): there the file head gives its room to the path, the Viewed toggle and the buttons (the side and
@@ -354,7 +363,10 @@ that stands out.
 - `Dialog` is the only modal: one scrim, a head with an optional lead control (the Back button on a phone), icon,
   title, controls and ×, Escape, focus in and back out, `#root` inert while open. `FormDialog` and `ConfirmDialog`
   build on it, and the inspector's bottom sheet at 920 px and below (`.modal.inspector-sheet`). A note in place is
-  a `Notice` (tones error, success, warn, info, hint); a passing word is a toast.
+  a `Notice` (tones error, success, warn, info, hint); a passing word is a toast. A `Notice` with an action keeps its
+  words and the action in `.notice-body`: the action stays on the words' row while they keep 14em beside it, else it
+  drops under the words at their left edge, and a long button wraps its own words; the icon and the dismissal keep the
+  first row, the dismissal at its end. The display checks hold the words to 10em beside an action (REM-84).
 - **Settings** (`.settings-dialog`, `features/settings/SettingsDialog.tsx`) is two panes at a desk, up to 1000 px
   wide: `.settings-side` holds `.settings-find`, the search field (a combobox over `.settings-results`, whose
   `.settings-hit` rows name the setting and where it sits), and `.settings-nav`, the five groups — Interface (this
@@ -399,7 +411,8 @@ that stands out.
 - An agent put to sleep by itself has a bare shell left in its pane: opening that pane shows the **waking panel**
   (`.wake-panel`, covering the pane body over a read-only terminal) that says it is waking, or why the wake failed
   with **Wake again** and **Open its shell**; after Open its shell a `.wake-notice` over the live terminal offers
-  **Wake**. Nothing wakes it again by itself.
+  **Wake** (centred over the pane, as wide as its words up to 12 px short of each edge). Nothing wakes it again by
+  itself.
 
 - Reuse a rule before writing one.
 

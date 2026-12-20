@@ -28,11 +28,11 @@ describe("t", () => {
 describe("tc", () => {
   it("takes the language's word for the narrow place, else the usual one, else the English", () => {
     setLang("ru");
-    expect(tc("rail", "Activity")).toBe("События");
-    expect(t("Activity")).toBe("Активность");
+    expect(tc("pick", "None")).toBe("Никого");
+    expect(t("None")).toBe("Нет");
     expect(tc("rail", "Usage")).toBe(t("Usage"));
     setLang("en");
-    expect(tc("rail", "Activity")).toBe("Activity");
+    expect(tc("pick", "None")).toBe("None");
   });
 });
 

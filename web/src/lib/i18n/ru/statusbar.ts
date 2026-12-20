@@ -21,8 +21,6 @@ export const statusbar: Dictionary = {
   Used: "Израсходовано",
   Remaining: "Осталось",
   "no plan limits read": "лимиты плана не прочитаны",
-  "No plan limits read yet: Codex reports its own after its next answer, Claude Code's through its status line once remuda reads it.":
-    "Лимиты плана ещё не прочитаны: Codex сообщит свои после следующего ответа, Claude Code — через свою строку состояния, когда remuda начнёт её читать.",
   "{agent}'s plan limits: open the Usage panel": "Лимиты плана {agent}: открыть панель «Расходы»",
   "5h": "5ч",
   wk: "нед",
@@ -45,7 +43,6 @@ export const statusbar: Dictionary = {
   "The tick: {time} % of the time is left. You have {left} % left: {verdict}.": "Отметка: осталось {time} % времени. У вас осталось {left} %: {verdict}.",
   "last reading {ago}": "последнее чтение {ago}",
   "read {ago}": "прочитано {ago}",
-  "Read on {machine}. A click opens the Usage panel.": "Прочитано на {machine}. Щелчок открывает панель «Расходы».",
   "On {machine}. A click opens the Usage panel.": "На {machine}. Щелчок открывает панель «Расходы».",
   "remuda reads the plan limits of Claude Code, Codex and OpenCode Go on this machine every 5 minutes; none read here yet.":
     "remuda читает лимиты плана Claude Code, Codex и OpenCode Go на этой машине каждые 5 минут; здесь пока ничего не прочитано.",

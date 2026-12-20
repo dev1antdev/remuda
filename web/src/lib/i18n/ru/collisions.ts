@@ -50,6 +50,7 @@ export const collisions: Dictionary = {
   "Lines {from}–{to} of {main} also change in {peer}.": "Строки {from}–{to} в {main} тоже меняются у {peer}.",
   "{peer} changes the same lines of this file.": "{peer} меняет те же строки этого файла.",
   "{peer} changes this file too; their bases differ.": "{peer} тоже меняет этот файл; их основы различаются.",
+  "{path} (their bases differ)": "{path} (их основы различаются)",
   "{peer} changes this file too, on other lines.": "{peer} тоже меняет этот файл, но другие строки.",
   "{n} collisions": ["{n} пересечение", "{n} пересечения", "{n} пересечений"],
 };

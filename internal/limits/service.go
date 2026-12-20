@@ -76,17 +76,18 @@ type Service struct {
 	// ModelFor is a recipe's model for the agent on that folder, "" for its default
 	ModelFor func(agent, machine, dir string) string
 
-	mu        sync.Mutex
-	readings  map[string]Reading
-	sweeps    map[string]sweep
-	hits      map[string]Hit
-	checking  map[string]bool
-	seeded    map[string]bool
-	offering  map[string]bool // the offers being run now, by id
-	paces     map[string][]Sample
-	paceAt    time.Time // when the readings were last written
-	paceMoved bool      // the readings moved since
-	kept      kept
+	mu         sync.Mutex
+	readings   map[string]Reading
+	sweeps     map[string]sweep
+	generation map[string]uint64 // a machine's Forgets so far: a read begun before the latest one writes nothing
+	hits       map[string]Hit
+	checking   map[string]bool
+	seeded     map[string]bool
+	offering   map[string]bool // the offers being run now, by id
+	paces      map[string][]Sample
+	paceAt     time.Time // when the readings were last written
+	paceMoved  bool      // the readings moved since
+	kept       kept
 }
 
 type sweep struct {
@@ -106,7 +107,7 @@ type kept struct {
 
 // New loads the warnings and bookings kept in dir.
 func New(dir string) *Service {
-	s := &Service{dir: dir, now: time.Now, readings: map[string]Reading{}, sweeps: map[string]sweep{}, hits: map[string]Hit{}, checking: map[string]bool{}, seeded: map[string]bool{}, offering: map[string]bool{}, paces: map[string][]Sample{}}
+	s := &Service{dir: dir, now: time.Now, readings: map[string]Reading{}, sweeps: map[string]sweep{}, generation: map[string]uint64{}, hits: map[string]Hit{}, checking: map[string]bool{}, seeded: map[string]bool{}, offering: map[string]bool{}, paces: map[string][]Sample{}}
 	if err := state.LoadJSON(dir, stateFile, &s.kept); err != nil {
 		log.Printf("%s is unreadable (%v): no limit warning is remembered as given, no booking kept", stateFile, err)
 		s.kept = kept{}
@@ -178,7 +179,7 @@ func (s *Service) PaneOf(machine, pane string) *PaneLimit {
 }
 
 // Refresh reads a machine's limits in the background, at most every Every, never two at once, and not before a
-// provider's asked wait has passed.
+// provider's asked wait has passed; a read begun before the machine is forgotten leaves the memory as it was.
 func (s *Service) Refresh(host shell.Host, label string) {
 	s.mu.Lock()
 	now := s.now()
@@ -188,16 +189,19 @@ func (s *Service) Refresh(host shell.Host, label string) {
 		return
 	}
 	s.sweeps[host.ID()] = sweep{at: now, until: sw.until, busy: true}
+	generation := s.generation[host.ID()]
 	s.mu.Unlock()
 	go func() {
 		defer func() {
 			s.mu.Lock()
-			sw := s.sweeps[host.ID()]
-			sw.busy = false
-			s.sweeps[host.ID()] = sw
+			if s.generation[host.ID()] == generation {
+				sw := s.sweeps[host.ID()]
+				sw.busy = false
+				s.sweeps[host.ID()] = sw
+			}
 			s.mu.Unlock()
 		}()
-		s.Read(host, label)
+		s.read(host, label, generation)
 	}()
 }
 
@@ -211,6 +215,14 @@ func (s *Service) script(host shell.Host) string {
 
 // Read reads a machine's limits now, keeps them for the machine, and warns of a window that crossed 80 % or its limit.
 func (s *Service) Read(host shell.Host, label string) {
+	s.mu.Lock()
+	generation := s.generation[host.ID()]
+	s.mu.Unlock()
+	s.read(host, label, generation)
+}
+
+// read is Read for a read begun at the machine's generation: once Forget moved it, nothing is written, warned or announced.
+func (s *Service) read(host shell.Host, label string, generation uint64) {
 	out, err := shell.Text(host, s.script(host), 45*time.Second)
 	if err != nil {
 		return
@@ -221,6 +233,10 @@ func (s *Service) Read(host shell.Host, label string) {
 		return
 	}
 	s.mu.Lock()
+	if s.generation[host.ID()] != generation {
+		s.mu.Unlock()
+		return
+	}
 	prev := s.readings[host.ID()]
 	kept := carryOver(prev, reading, now)
 	var backoff time.Duration
@@ -238,14 +254,11 @@ func (s *Service) Read(host shell.Host, label string) {
 		sw.until = now.Add(backoff)
 	}
 	s.sweeps[host.ID()] = sw
-	moved := fmt.Sprint(prev) != fmt.Sprint(kept)
 	s.readings[host.ID()] = kept
 	s.notePaceLocked(host.ID(), kept, now)
 	s.mu.Unlock()
 	s.warn(host.ID(), label, s.Of(host.ID()))
-	if moved {
-		s.changed()
-	}
+	s.changed()
 }
 
 // decodeReading reads the script's answer: the legacy sources marked by legacyMarker, else our own JSON.
@@ -320,23 +333,24 @@ func (s *Service) warn(machine, label string, r Reading) {
 	var due []push.Payload
 	s.mu.Lock()
 	for key := range s.kept.Alerted {
-		if resets, ok := keyResets(key); ok && !resets.After(now) {
+		if keyExpired(key, now) {
 			delete(s.kept.Alerted, key)
 		}
 	}
 	for key := range s.kept.Foreseen {
-		if resets, ok := keyResets(key); ok && !resets.After(now) {
+		if keyExpired(key, now) {
 			delete(s.kept.Foreseen, key)
 		}
 	}
 	for _, w := range r.Windows {
 		level := Level(w.Used)
 		key := alertKey(machine, w)
-		if level < 100 && forecastEarly(w) >= ForecastAhead && !s.kept.Foreseen[key] {
+		given, foreseen := s.givenLocked(key, w)
+		if level < 100 && forecastEarly(w) >= ForecastAhead && !foreseen {
 			s.kept.Foreseen[key] = true
 			due = append(due, ForecastWarning(w, machine, label, now))
 		}
-		if level == 0 || s.kept.Alerted[key] >= level {
+		if level == 0 || given >= level {
 			continue
 		}
 		s.kept.Alerted[key] = level
@@ -351,6 +365,17 @@ func (s *Service) warn(machine, label string, r Reading) {
 	}
 }
 
+// givenLocked is the warning level already pushed for the window on the machine and whether its forecast was:
+// under its own key, or under a legacy key, which spoke for every machine; the caller holds mu.
+func (s *Service) givenLocked(key string, w Window) (level int, foreseen bool) {
+	level, foreseen = s.kept.Alerted[key], s.kept.Foreseen[key]
+	for _, legacy := range legacyKeys(w) {
+		level = max(level, s.kept.Alerted[legacy])
+		foreseen = foreseen || s.kept.Foreseen[legacy]
+	}
+	return level, foreseen
+}
+
 // Level is the warning a window's use earns: 100 at the limit, 80 from 80 %, else 0.
 func Level(used float64) int {
 	switch {
@@ -363,9 +388,36 @@ func Level(used float64) int {
 }
 
 // alertKey is a window's place on the machine: the machine, the agent, the window, the scope, and the reset minute
-// (the last field, which keyResets reads back).
+// (the last field, which keyResets reads back), rounded to the nearest.
 func alertKey(machine string, w Window) string {
-	return fmt.Sprintf("%s|%s|%s|%s|%d", machine, w.Agent, w.Name, w.Scope, w.ResetsAt.Unix()/60)
+	return fmt.Sprintf("%s|%s|%s|%s|%d", machine, w.Agent, w.Name, w.Scope, resetMinute(w.ResetsAt))
+}
+
+// resetMinute is the minute a window resets, rounded to the nearest: a provider's reset a fraction of a second
+// either side of the minute is the same window.
+func resetMinute(t time.Time) int64 {
+	return t.Round(time.Minute).Unix() / 60
+}
+
+// keyExpired is whether the window a key names has reset, a minute after the key's minute, so a window whose real
+// reset falls after its rounded minute keeps its key while it is open.
+func keyExpired(key string, now time.Time) bool {
+	resets, ok := keyResets(key)
+	return ok && !resets.Add(time.Minute).After(now)
+}
+
+// legacyKeys are the keys a release before v0.28 gave an unscoped window — agent|name|minute, one for the whole
+// fleet, the minute truncated from another source — for the minute either side of the window's; none for a scoped one.
+func legacyKeys(w Window) []string {
+	if w.Scope != "" {
+		return nil
+	}
+	m := resetMinute(w.ResetsAt)
+	return []string{
+		fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, m-1),
+		fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, m),
+		fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, m+1),
+	}
 }
 
 // keyResets is when the window a warning key names resets, read off the key's last field
@@ -575,10 +627,12 @@ func (s *Service) say(b Booking) {
 	s.notify(push.Payload{Machine: b.Machine, Pane: b.Pane, Kind: "limits", Title: "Continued " + place.Workspace + " after the limit reset", Body: "Sent «" + b.Text + "», as booked."})
 }
 
-// Forget drops a removed machine: its reading, its agents' hits and their bookings.
+// Forget drops a removed machine: its reading, its agents' hits and their bookings, and moves its generation so a
+// read begun before writes nothing.
 func (s *Service) Forget(machine string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.generation[machine]++
 	delete(s.readings, machine)
 	delete(s.sweeps, machine)
 	prefix := machine + "|"

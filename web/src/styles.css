@@ -139,6 +139,9 @@
   --z-menu: 40;
   --z-select: 60;
 
+  /* the inspector's bottom sheet: its highest reach, which the toasts stand above while it is open */
+  --sheet-max: 72dvh;
+
   /* motion — a press, a hover or a floating surface, a disclosure or a dialog, a drawer or a toast (docs/design.md) */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --press: 90ms;
@@ -1930,6 +1933,33 @@ input[type="checkbox"]:hover:not(:checked) {
 .notice .icon-btn {
   color: inherit;
   opacity: 0.7;
+}
+
+/* a notice with an action: the words and the action share a row while the words keep 14em, else the action drops
+   under the words at their left edge; a long button wraps its own words; the icon and the dismissal keep their row */
+.notice-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: inherit;
+  gap: inherit;
+}
+
+.notice-body > .notice-text {
+  flex: 1 1 14em;
+}
+
+.notice-body .btn {
+  height: auto;
+  min-height: var(--ctl);
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.notice-body .btn.sm {
+  min-height: var(--ctl-sm);
 }
 
 .empty,
@@ -7149,8 +7179,9 @@ ul.pick-list {
 
 .review-commit {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-4) 10px;
   font-size: var(--fs-13);
   min-height: 24px;
 }
@@ -7178,11 +7209,21 @@ ul.pick-list {
 }
 
 .review-commit-subject {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12ch;
+  min-width: 8ch;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* the reviewed tag and the time as one: beside the subject while it keeps 12ch, else wrapped under it to the right,
+   as a second opinion's actions are */
+.review-commit-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .review-commit-when {
@@ -8693,11 +8734,6 @@ button.usage-row:hover {
   border-width: 0 0 1px;
   border-radius: 0;
   background: var(--bg-elev);
-}
-
-.viewer-bar > span {
-  flex: 1;
-  min-width: 0;
 }
 
 .viewer-bar b {
@@ -12709,7 +12745,7 @@ body:has(.status-bar) .toasts {
   right: 0;
   bottom: 0;
   width: auto;
-  max-height: 72dvh;
+  max-height: var(--sheet-max);
   margin: 0;
   padding: 0 0 env(safe-area-inset-bottom);
   gap: 0;
@@ -12725,6 +12761,16 @@ body:has(.status-bar) .toasts {
   width: auto;
   min-height: 0;
   border-left: 0;
+}
+/* while the inspector's sheet is open the toasts stand above its highest reach, never over its head; the room above
+   is theirs, and a taller stack scrolls inside it rather than leaving the screen (REM-79) */
+body:has(.modal.inspector-sheet) .toasts {
+  bottom: calc(var(--sheet-max) + var(--sp-8));
+  max-height: calc(100dvh - var(--sheet-max) - var(--sp-16));
+  overflow-y: auto;
+}
+body:has(.modal.inspector-sheet) .toasts > .toast {
+  flex-shrink: 0;
 }
 
 /* ---- the review's two columns, the changed words, the keys ---- */
@@ -16917,10 +16963,15 @@ button.pr-line:hover {
 .pane-body > .wake-notice {
   position: absolute;
   top: 10px;
-  left: 50%;
+  left: 12px;
+  right: 12px;
   z-index: 3;
-  max-width: calc(100% - 24px);
-  transform: translateX(-50%);
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.pane-body > .wake-notice .notice-text {
+  flex-basis: auto;
 }
 
 .sharing-veil p {
@@ -17192,10 +17243,6 @@ button.pr-line:hover {
   }
 
   /* the error's buttons take a line of their own under Jira's words */
-  .tasks-notice {
-    flex-wrap: wrap;
-  }
-
   .jira-notice-actions {
     flex: 1 1 100%;
   }
