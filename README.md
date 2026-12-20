@@ -437,7 +437,11 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   task's detail each have a draggable edge: pull it to the width you
   like and it stays that way on this device; Tab to the edge and use
   ← → (⇧ for bigger steps), ↵ or a double-click for the usual width;
-  "Reset the panels' widths" in the palette puts them all back.
+  "Reset the panels' widths" in the palette puts them all back. A
+  sidebar narrower than its usual room draws a compact form — the
+  shortcut hint, the machine's +, the issue chip, live ports and extra
+  requests step aside to the menus and the card's details — and nothing
+  runs off its edge, down to its 200 px minimum.
 - **A floating terminal** — Ctrl+` (from a terminal too), Shell on the
   rail or "Floating terminal" in the palette opens a shell over whatever
   is on screen, on the machine of the pane you are on (a Select switches

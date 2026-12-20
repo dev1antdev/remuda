@@ -7839,6 +7839,77 @@ async function runPass() {
       await sleep(150);
     }
   };
+  // sidebarFits (REM-74) reads the sidebar as the person sees it and names what breaks its box: when it runs sideways,
+  // which element is painted past it; a control whose box leaves the sidebar or whose centre the pointer cannot reach
+  // (something shown over it; the scroll's sticky foot aside); and a focused control whose ring would be cut at the edge
+  const sidebarFits = async (label) =>
+    evaluate(`(() => {
+      const label = ${JSON.stringify(label)};
+      const problems = [];
+      const S = document.querySelector(".sidebar");
+      if (!S) return [label + ": there is no sidebar"];
+      const name = (el) => {
+        const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+        const words = el.getAttribute("aria-label") || (el.innerText || "").trim().split("\\n")[0].slice(0, 40);
+        return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (words ? " «" + words + "»" : "");
+      };
+      const shown = (el) => {
+        if (!el || !el.isConnected || el.closest(".sr-only, [hidden], [inert]")) return false;
+        const s = getComputedStyle(el);
+        if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const box = S.getBoundingClientRect();
+      const L = box.left + S.clientLeft, R = L + S.clientWidth;
+      const T = box.top + S.clientTop, B = T + S.clientHeight;
+      const foot = S.querySelector(":scope > .sidebar-foot");
+      const F = foot && shown(foot) ? foot.getBoundingClientRect().top : B;
+      const sideways = S.scrollWidth - S.clientWidth;
+      if (sideways > 1) {
+        const out = [...S.querySelectorAll("*")].filter((el) => {
+          if (!shown(el) || el.getBoundingClientRect().right <= R + 0.5) return false;
+          for (let a = el.parentElement; a && a !== S; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return false;
+          return true;
+        });
+        const outer = out.filter((el) => !out.some((o) => o !== el && o.contains(el)));
+        problems.push(label + ": the sidebar runs sideways by " + sideways + " px, past " + (outer.slice(0, 3).map(name).join(", ") || "nothing found"));
+      }
+      for (const el of S.querySelectorAll('button, [role="button"], a[href]')) {
+        if (!shown(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.left < L - 0.5 || r.right > R + 0.5) {
+          problems.push(label + ": " + name(el) + " stands outside the sidebar (" + Math.round(r.left - L) + " to " + Math.round(r.right - L) + " px of " + Math.round(S.clientWidth) + ")");
+          continue;
+        }
+        const inFoot = !!el.closest(".sidebar-foot");
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        if (cy < T || cy >= (inFoot ? B : F)) continue;
+        const hit = document.elementFromPoint(cx, cy);
+        // a tooltip its trigger opens on hover or focus floats above the page; it is not layout
+        if (hit?.closest(".tip, [data-radix-popper-content-wrapper]")) continue;
+        if (!hit || (hit !== el && !el.contains(hit))) problems.push(label + ": " + name(el) + " is covered at its centre by " + (hit ? name(hit) : "nothing"));
+      }
+      const active = document.activeElement;
+      if (active && active !== S && S.contains(active) && shown(active)) {
+        const r = active.getBoundingClientRect();
+        if (r.left - 3 < L - 0.5 || r.right + 3 > R + 0.5) problems.push(label + ": the focus ring of " + name(active) + " is cut at the sidebar's edge (" + Math.round(r.left - 3 - L) + " to " + Math.round(r.right + 3 - L) + " px of " + Math.round(S.clientWidth) + ")");
+      }
+      return problems;
+    })()`);
+  // narrowClose puts the sidebar back as the screens after it expect: the 304 px width, the machine open, the folders
+  // open, the counters as the fixtures dress them, the pointer in the corner and nothing focused
+  const narrowClose = async () => {
+    await evaluate(`document.activeElement?.blur?.()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pass.width - 5, y: pass.height - 5 });
+    await sleep(150);
+    dressCounters = false;
+    await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+    await setPref("collapsed", {});
+    await setPref("wsFolded", {});
+    if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
+    if (!(await until(() => present(".ws-item"), 3))) failed("opening the machine again does not bring its cards back");
+  };
   await screen("sidebar", {
     open: async () => {
       await sidebarOpen();
@@ -7945,9 +8016,9 @@ async function runPass() {
       },
     });
     // REM-69: at the narrowest saved width (200 px) the command wraps within two lines, the reason stays whole and
-    // the sidebar does not run sideways (the machines are folded so the screen checks the Needs-you row alone: a
-    // card's second-line metadata is squeezed at this width by the existing give-way rules, REM-69's own scope aside);
-    // giving the width back puts it at 304 px
+    // the sidebar does not run sideways; REM-74: the folded machine's head shows the needs count alone, the row hides
+    // its command's head, and no control of the narrow sidebar is outside its box; giving the width back puts it at
+    // 304 px
     await screen("sidebar-agents-narrow", {
       open: async () => {
         await sidebarOpen();
@@ -7975,6 +8046,25 @@ async function runPass() {
         check(read.present && read.lines >= 1 && read.lines <= 2 && read.clipY <= 1, `at 200 px the command wraps past two lines or is clipped (${JSON.stringify(read)})`);
         check(read.reason === (pass.lang === "ru" ? "Разрешение" : "Permission") && read.reasonClipX <= 1, `at 200 px the row's reason is not whole (${JSON.stringify(read)})`);
         check(read.overflow <= 1, `at 200 px the sidebar runs sideways by ${read.overflow} px`);
+        for (const p of await sidebarFits("at 200 px, the machine folded")) failed(p);
+        // the folded machine's needs chip shows the count alone; the words stay its title and a reader's text
+        const needsWords = pass.lang === "ru" ? "1 ждёт вас" : "1 needs you";
+        const chip = await evaluate(`(() => {
+          const chip = document.querySelector(".machine-head .needs-chip");
+          const words = chip?.querySelector(".needs-chip-words");
+          const count = chip?.querySelector(".needs-chip-count");
+          return {
+            present: !!chip,
+            words: words ? getComputedStyle(words).display : "",
+            count: count ? getComputedStyle(count).display : "",
+            countText: count?.textContent?.trim() ?? "",
+            title: chip?.getAttribute("title") ?? "",
+            sr: chip?.querySelector(".sr-only")?.textContent?.trim() ?? "",
+          };
+        })()`);
+        check(chip.present && chip.words === "none" && chip.count !== "none" && chip.countText === "1", `at 200 px the folded machine's needs chip does not show the count alone (${JSON.stringify(chip)})`);
+        check(chip.title === needsWords && chip.sr === needsWords, `at 200 px the folded machine's needs chip does not carry its words (${JSON.stringify(chip)})`);
+        check(await evaluate(`[...document.querySelectorAll(".needs-you .inbox-head")].every((el) => getComputedStyle(el).display === "none")`), "at 200 px the Needs-you row still shows its command's head");
       },
       expect: [".needs-you .inbox-ask.is-command"],
       close: async () => {
@@ -7982,6 +8072,144 @@ async function runPass() {
         await setPref("collapsed", {});
         if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
         if (!(await until(() => present(".ws-item"), 3))) failed("opening the machine again does not bring its cards back");
+      },
+    });
+    // REM-74: at 200 px with the machine open every control stays inside the sidebar, whole and reachable — everything
+    // open, the app folder folded and open again, the pointer on a card and on an agent line, the card's and the
+    // folder's ⋯, the machine's ⋯ and the card's PR focused, and after a poll raised the counters; the narrow
+    // presentation hides the shortcut hint, the machine's +, the issue chip, the ports, the extra requests and the
+    // primary tag, their places taken by the menus and the card's details
+    await screen("sidebar-narrow-open", {
+      open: async () => {
+        await sidebarOpen();
+        await setPref("panel.sidebar", 200);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 3))) failed("the saved 200 px width is not applied");
+        check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display === "none"`), "at 200 px the find button still shows its shortcut hint");
+        check(await evaluate(`getComputedStyle(document.querySelector(".machine-head .machine-new")).display === "none"`), "at 200 px the machine head still shows its + button");
+        const card = await evaluate(`(() => {
+          const c = ${firstCardOf("app")};
+          const sub = c?.querySelector(".ws-sub");
+          const sb = sub?.getBoundingClientRect();
+          const shown = (el) => !!el && getComputedStyle(el).display !== "none";
+          const hidden = (sel) => [...(c?.querySelectorAll(sel) ?? [])].every((el) => getComputedStyle(el).display === "none");
+          const inside = (sel) => { const el = c?.querySelector(sel); return shown(el) && !!sb && el.getBoundingClientRect().right <= sb.right + 0.5; };
+          const orphans = [...document.querySelectorAll(".sidebar .ws-sub .jira-chip + .ws-words")].filter((el) => shown(el) && getComputedStyle(el, "::before").content !== "none").length;
+          return { jira: hidden(".jira-chip"), ports: hidden(".ws-ports"), more: hidden(".ws-pr-more"), primary: hidden(".primary-tag"), pr: inside(".ws-tail .ws-pr"), note: inside(".ws-tail .ws-note"), orphans };
+        })()`);
+        check(card.jira && card.ports && card.more && card.primary, `at 200 px the card keeps its issue chip, its ports, its extra requests or its primary tag: ${JSON.stringify(card)}`);
+        check(card.pr && card.note, `at 200 px the card's pull request or note is not whole inside its line: ${JSON.stringify(card)}`);
+        check(card.orphans === 0, "a hidden issue chip leaves its separator before the card's words");
+        for (const p of await sidebarFits("at 200 px, everything open")) failed(p);
+        // the app folder folded: its head's needs chip shows the count alone, the words kept for a reader
+        await tap(await mark(folderHead("app"), "app-folder-head"));
+        if (!(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3))) failed("at 200 px folding the app folder shows no needs chip");
+        check(
+          await evaluate(`(() => { const h = ${folderHead("app")}; const words = h?.querySelector(".needs-chip-words"); const count = h?.querySelector(".needs-chip-count"); return !!words && getComputedStyle(words).display === "none" && !!count && getComputedStyle(count).display !== "none" && count.textContent.trim() === "1"; })()`),
+          "at 200 px the folded app folder's needs chip does not show the count alone",
+        );
+        for (const p of await sidebarFits("at 200 px, the app folder folded")) failed(p);
+        await tap('[data-e2e="app-folder-head"]');
+        if (!(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3))) failed("opening the app folder again leaves its summary or loses its cards");
+        // the pointer on the card and on an agent line: the ⋯ and the pin come out and the sidebar still fits
+        const main = await mark(`${firstCardOf("app")}?.querySelector(".ws-main")`, "narrow-card-main");
+        await hover(main);
+        await sleep(150);
+        check(await evaluate(`getComputedStyle(document.querySelector('[data-e2e="narrow-card-main"] .ws-menu-btn')).visibility === "visible"`), "at 200 px hovering the card does not show its ⋯ button");
+        for (const p of await sidebarFits("at 200 px, the pointer on a card")) failed(p);
+        const line = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line")`, "narrow-agent-line");
+        await hover(line);
+        await sleep(150);
+        check(await evaluate(`(() => { const pin = document.querySelector('[data-e2e="narrow-agent-line"] .agent-pin'); return !!pin && getComputedStyle(pin).display !== "none" && getComputedStyle(pin).visibility !== "hidden"; })()`), "at 200 px hovering an agent line does not show its pin");
+        for (const p of await sidebarFits("at 200 px, the pointer on an agent line")) failed(p);
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pass.width - 5, y: pass.height - 5 });
+        await sleep(150);
+        // each ⋯ and the card's PR focused: the ring stays inside the sidebar (a control the row shows only under the
+        // pointer or focus is reached from its own row: a visibility: hidden button takes no focus)
+        for (const [expr, what, reveal] of [
+          [`${firstCardOf("app")}?.querySelector(".ws-menu-btn")`, "the card's ⋯", `${firstCardOf("app")}?.querySelector(".ws-main")`],
+          [`document.querySelector(".machine-head [data-machine-menu]")`, "the machine's ⋯", ""],
+          [`${folderHead("app")}?.querySelector(".ws-folder-menu")`, "the folder's ⋯", folderHead("app")],
+          [`${firstCardOf("app")}?.querySelector(".ws-pr")`, "the card's pull request", ""],
+        ]) {
+          const got = await evaluate(`(() => { const el = ${expr}; if (!el) return false; ${reveal ? `const row = ${reveal}; if (row) { row.focus({ focusVisible: true }); if (document.activeElement !== row) return false; }` : ""} el.focus({ focusVisible: true }); return document.activeElement === el; })()`);
+          check(got, `at 200 px ${what} cannot take the focus`);
+          await sleep(100);
+          for (const p of await sidebarFits(`at 200 px, ${what} focused`)) failed(p);
+        }
+        await evaluate(`document.activeElement?.blur?.()`);
+        // after a poll has raised the counters nothing runs sideways
+        dressCounters = true;
+        await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+        if (!(await until(() => evaluate(`(${firstCardOf("app")})?.querySelector(".ws-tail .ws-badge")?.textContent?.trim() === "12"`), 20))) failed("a poll with the counters raised never showed the new fresh count");
+        for (const p of await sidebarFits("at 200 px, after a poll")) failed(p);
+      },
+      expect: [".ws-tail .ws-pr", ".needs-you .inbox-row"],
+      close: narrowClose,
+    });
+    // REM-74: the saved 200 px width survives a reload and the narrow sidebar still fits
+    await screen("sidebar-narrow-reload", {
+      open: async () => {
+        await setPref("panel.sidebar", 200);
+        await send("Page.navigate", { url: await evaluate("location.href") });
+        if (!(await until(() => present(".topbar"), 15))) failed("the page did not come back after a reload");
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 5))) failed("the saved 200 px width is not applied after a reload");
+        if (!(await until(() => evaluate(`!!document.querySelector(".sidebar .needs-you .inbox-row") && !!document.querySelector(".sidebar .ws-item")`), 15))) failed("the roster did not come back after a reload");
+        await sidebarOpen();
+        await sleep(200);
+        for (const p of await sidebarFits("at 200 px after a reload")) failed(p);
+      },
+      expect: [".needs-you .inbox-row"],
+      close: narrowClose,
+    });
+    // REM-74: an intermediate saved width (248 px) is still the narrow presentation and fits
+    await screen("sidebar-narrow-248", {
+      open: async () => {
+        await sidebarOpen();
+        await setPref("panel.sidebar", 248);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 248`), 3))) failed("the saved 248 px width is not applied");
+        check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display === "none"`), "at 248 px the find button still shows its shortcut hint");
+        for (const p of await sidebarFits("at 248 px")) failed(p);
+      },
+      expect: [".needs-you .inbox-row"],
+      close: narrowClose,
+    });
+    // REM-74: at the default 304 px the full presentation returns — the hint, the machine's + and the chip's words
+    await screen("sidebar-narrow-304", {
+      open: async () => {
+        await sidebarOpen();
+        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("the default 304 px width is not applied");
+        check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display !== "none"`), "at 304 px the find button hides its shortcut hint");
+        check(await evaluate(`getComputedStyle(document.querySelector(".machine-head .machine-new")).display !== "none"`), "at 304 px the machine head hides its + button");
+        await tap(await mark(folderHead("app"), "app-folder-head"));
+        if (!(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3))) failed("at 304 px folding the app folder shows no needs chip");
+        check(
+          await evaluate(`(() => { const h = ${folderHead("app")}; const words = h?.querySelector(".needs-chip-words"); const count = h?.querySelector(".needs-chip-count"); return !!words && getComputedStyle(words).display !== "none" && !!count && getComputedStyle(count).display === "none"; })()`),
+          "at 304 px the folded app folder's needs chip does not show its words",
+        );
+        await tap('[data-e2e="app-folder-head"]');
+        if (!(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3))) failed("opening the app folder again leaves its summary or loses its cards");
+        for (const p of await sidebarFits("at 304 px")) failed(p);
+      },
+      expect: [".needs-you .inbox-row"],
+      close: narrowClose,
+    });
+  } else {
+    // REM-74: in the drawer of a 320 px phone the sidebar's content box is narrower than 280 px — the narrow
+    // presentation is on and nothing in the drawer stands outside it or is covered
+    await screen("sidebar-drawer-320", {
+      open: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        await sidebarOpen();
+        check(await evaluate(`getComputedStyle(document.querySelector(".machine-head .machine-new")).display === "none"`), "in a 320 px phone's drawer the machine head still shows its + button");
+        for (const p of await sidebarFits("in a 320 px phone's drawer")) failed(p);
+      },
+      expect: [".sidebar.open .machine-head"],
+      close: async () => {
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
+        await sleep(300);
+        await closeAll();
       },
     });
   }

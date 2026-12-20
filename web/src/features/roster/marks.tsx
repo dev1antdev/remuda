@@ -53,12 +53,23 @@ export function MutedMark({ session }: { session: Session }) {
   );
 }
 
-// HeadSummary is a folded folder's or machine's line after Orca: how many need you, as a chip, then how many work
-// beside a spinner, then how many finished; quiet when nothing stirs
+// HeadSummary is a folded folder's or machine's line after Orca: how many need you, as a chip (in a narrow sidebar the
+// count alone, the words kept for a reader), then how many work beside a spinner, then how many finished; quiet when
+// nothing stirs
 export function HeadSummary({ tally, step }: { tally: Tally; step: number }) {
   return (
     <span className="head-summary">
-      {tally.needs > 0 && <span className="needs-chip">{needWords(tally.needs)}</span>}
+      {tally.needs > 0 && (
+        <span className="needs-chip" title={needWords(tally.needs)}>
+          <span className="needs-chip-words" aria-hidden="true">
+            {needWords(tally.needs)}
+          </span>
+          <span className="needs-chip-count" aria-hidden="true">
+            {tally.needs}
+          </span>
+          <span className="sr-only">{needWords(tally.needs)}</span>
+        </span>
+      )}
       {tally.working > 0 && (
         <span className="head-working" title={workingWords(tally.working)}>
           <span className="agent-shape is-working">{markOf("working", step)}</span>

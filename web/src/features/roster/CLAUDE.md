@@ -89,3 +89,31 @@
   its screen-sharing mask standing; the full text stays in the row for a
   reader. Checked by `sidebarReadChecks`, `sidebar-selected-long` and
   `sidebar-steady` in `e2e/display.mjs`.
+
+
+- **The narrow sidebar** (REM-74): `.sidebar` is a named container
+  (`sidebar`, its content box) and under 280 px — the 200 px saved width,
+  and the 320 px phone's drawer — the `@container sidebar (max-width:
+  279px)` blocks hide the secondary things for the disclosures that
+  already hold them: `.sidebar-find-key`, `.machine-head .machine-new`
+  (the sidebar head's + menu has "New workspace on …"), `.machine-grip`
+  (Move up/down in the machine's ⋯), `.needs-chip-words` (the chip's
+  `.needs-chip-count` alone), `.needs-you .inbox-head`, `.ws-sub
+  .jira-chip` (and its "·" before `.ws-words` — a second narrow block
+  right after that separator rule at the end of the stylesheet, since a
+  container query adds no specificity), `.ws-ports`, `.ws-pr-more`,
+  `.ws-sub .primary-tag`, `.ws-agent-line .radar-cache`; the two heads'
+  gaps are `--sp-4`, a folded name's least width 2em and
+  `.agent-line-where`'s 0. `HeadSummary`'s needs chip draws the words and
+  the count `aria-hidden` (one of them hidden by the presentation) and
+  the words again in `.sr-only`, with the words in its `title`, so a
+  reader always hears "1 needs you". At every width `.machine-toggle`
+  clips its own tail (`overflow: hidden`) rather than covering ⚠, + and
+  ⋯, and `.sidebar-find-words` may ellipsize. The PR, note, fresh
+  count, context chip, urgent marks and every button stay whole. Held by
+  the display e2e (`e2e/display.mjs`): `sidebarFits` (sideways overflow
+  and what caused it, controls outside the box or covered at their
+  centre, a focused control's ring cut at the edge) in
+  `sidebar-agents-narrow`, `sidebar-narrow-open` (200 px, everything
+  open, the folder folded, hover, focus, a poll), `sidebar-narrow-reload`,
+  `sidebar-narrow-248`, `sidebar-narrow-304` and `sidebar-drawer-320`.
