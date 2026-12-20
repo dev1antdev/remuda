@@ -168,7 +168,7 @@ export const panels: Dictionary = {
   "{out} out · {in} in": "{out} на выходе · {in} на входе",
   "What the agents' transcripts say they cost, at Claude Code's own API prices — on a subscription a measure of where the work went, not a bill. Each machine reads its own history.":
     "Сколько стоила работа агентов по их транскриптам, по ценам API самого Claude Code — при подписке это мера того, куда ушла работа, а не счёт. Каждая машина читает свою историю.",
-  "Delete the schedule “{label}”?": "Удалить расписание «{label}»?",
+  "Delete the automation “{label}”?": "Удалить автоматизацию «{label}»?",
   "One column (s)": "Одна колонка (s)",
   "Two columns, the old file on the left (s)": "Две колонки, старый файл слева (s)",
   "One column or two": "Одна колонка или две",

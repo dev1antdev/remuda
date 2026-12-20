@@ -9572,6 +9572,14 @@ async function runPass() {
     },
     expect: [".schedules-overview", ".schedules-overview .bad"],
     close: async () => {
+      await tap(await mark(`document.querySelector('.settings-dialog .schedules-list .schedule .icon-btn.danger')`, "schedule-delete"));
+      if (await until(() => present(".confirm-text"), 3)) {
+        const want = pass.lang === "ru" ? "Удалить автоматизацию «Morning check»?" : "Delete the automation “Morning check”?";
+        const got = await evaluate(`document.querySelector(".confirm-text")?.textContent ?? ""`);
+        check(got === want, `the automation's delete confirm says ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+        await tap(await mark(`[...document.querySelectorAll('.modal')].pop()?.querySelector('.modal-actions .btn:not(.danger)')`, "confirm-cancel"));
+        if (!(await until(async () => !(await present(".confirm-text")), 3))) failed("Cancel did not close the automation's confirm");
+      } else failed("Delete offers no confirm");
       await closeAll();
       dressSchedules = false;
     },

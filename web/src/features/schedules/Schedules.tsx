@@ -177,7 +177,7 @@ export default function Schedules({ machines, onClose, ask, embedded = false }: 
                     type="button"
                     className="icon-btn danger"
                     aria-label={t("Delete")}
-                    onClick={() => ask(t("Delete the schedule “{label}”?", { label: s.label }), t("Delete"), () => void deleteSchedule(s.id ?? "").then(reload, fail))}
+                    onClick={() => ask(t("Delete the automation “{label}”?", { label: s.label }), t("Delete"), () => void deleteSchedule(s.id ?? "").then(reload, fail))}
                   >
                     <Icon name="trash" size={14} />
                   </button>
