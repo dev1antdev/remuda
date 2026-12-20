@@ -1,5 +1,6 @@
 // revealSetting scrolls Settings' pane to the row whose own label reads `label`, marks it for a moment and gives it
-// the focus. A section that is still loading gets 3 s — any change in the pane tries again — and then gives up.
+// the focus. A section that is still loading gets 3 s — any change in the pane tries again — and then gives up. The
+// cleanup takes back the `tabindex` it lent a row that could not take the focus.
 
 const ROW = ".settings-row, .settings-sub, label, button, h3, h4";
 const MARK_MS = 1600;
@@ -7,6 +8,7 @@ const WAIT_MS = 3000;
 
 export function revealSetting(pane: HTMLElement, label: string): () => void {
   let marked: HTMLElement | null = null;
+  let lent: HTMLElement | null = null;
   let markTimer: ReturnType<typeof setTimeout> | undefined;
   let waitTimer: ReturnType<typeof setTimeout> | undefined;
   let observer: MutationObserver | undefined;
@@ -34,7 +36,10 @@ export function revealSetting(pane: HTMLElement, label: string): () => void {
     settle();
     if (!row.isConnected) return;
     row.scrollIntoView({ block: "center" });
-    if (!row.matches("button, input, select, textarea, [tabindex]")) row.tabIndex = -1;
+    if (!row.matches("button, input, select, textarea, [tabindex]")) {
+      row.tabIndex = -1;
+      lent = row;
+    }
     row.focus({ preventScroll: true });
     row.classList.add("is-found");
     marked = row;
@@ -61,5 +66,7 @@ export function revealSetting(pane: HTMLElement, label: string): () => void {
     clearTimeout(markTimer);
     if (marked) marked.classList.remove("is-found");
     marked = null;
+    lent?.removeAttribute("tabindex");
+    lent = null;
   };
 }

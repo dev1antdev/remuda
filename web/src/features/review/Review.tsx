@@ -108,8 +108,9 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   const files = useMemo(() => review?.files ?? [], [review]);
   const commits = review?.commits ?? [];
   const lastLook = review?.baseline ? new Date(review.baseline.at) : null;
+  const looked = !!review?.baseline;
   const groups = useMemo(() => rowsOf(files), [files]);
-  const layouts = useMemo(() => layoutGroups(groups, { tree, closed, looked: !!lastLook, unfolded }), [groups, tree, closed, lastLook, unfolded]);
+  const layouts = useMemo(() => layoutGroups(groups, { tree, closed, looked, unfolded }), [groups, tree, closed, looked, unfolded]);
   const candidates = useMemo(() => (scope === "base" ? baseOrder(base, tree, closed) : visibleKeys(layouts)), [scope, base, tree, closed, layouts]);
   const listed = useMemo(() => files.map((file) => file.path), [files]);
   const machine = roster.machines.find((candidate) => candidate.id === machineId);
@@ -158,7 +159,7 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
     if (!row) return;
     setScope("uncommitted");
     setPicking(false);
-    if (lastLook && !row.file.fresh) setUnfolded((shown) => new Set([...shown, row.group]));
+    if (looked && !row.file.fresh) setUnfolded((shown) => new Set([...shown, row.group]));
     keys.reveal(row.key, finding.line);
   };
 
@@ -169,7 +170,7 @@ export default function Review({ machineId, paneId, dir, agent, onSeen, active =
   const columns = split && !narrow; // a narrow lens is always one column
   const path = shown ? (shown.kind === "work" ? shown.row.file.path : shown.kind === "base" ? shown.file.path : shown.path) : "";
   const lastLookText = lastLookWords(review ?? null, lastLook);
-  const emptyText = emptyWords(scope, files.length, commits.length, !!lastLook, base?.files.length ?? 0);
+  const emptyText = emptyWords(scope, files.length, commits.length, looked, base?.files.length ?? 0);
   const progress = files.length > 0 ? { viewed: view.viewed, total: view.total } : null;
   const select = (key: string) => {
     setChosen(key);
