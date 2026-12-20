@@ -70,7 +70,10 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   branch instead*), and a plan that opens a checkout already there asks
   nothing about setup.
   **Create carries out in the background**: the dialog closes once the
-  request is checked, and the sidebar shows the progress — a row in the
+  request is checked — unless **Create more** is ticked at its foot (off
+  each time it opens): then it stays open with every field as it was,
+  ready for the next worktree, and the branch just sent is refused until
+  you change it — and the sidebar shows the progress — a row in the
   repository's folder while the fetch and the checkout run, then on the
   workspace's own card the files `.worktreeinclude` names, the setup
   script (to its end, whether it runs in the terminal or in a Setup tab)

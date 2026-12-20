@@ -81,11 +81,13 @@ export function folderFor(src: Source, where: Where, branch: string): string {
   return where.location ? `${where.location.replace(/[\\/]+$/, "")}${sep}${name}` : `${where.root}${sep}${src.name}${sep}${name}`;
 }
 
-// planOf is what Create will do with the branch as typed, from the pick and the base
-export function planOf(src: Source, branch: string, base: string, pick: Pick, where: Where): Plan {
+// planOf is what Create will do with the branch as typed, from the pick and the base; a branch the dialog has just
+// sent to be made (sent, of this project) is refused
+export function planOf(src: Source, branch: string, base: string, pick: Pick, where: Where, sent: readonly string[] = []): Plan {
   const b = branch.trim();
   if (!b) return { action: "error", note: t("Name the branch.") };
   if (badBranch(b)) return { action: "error", note: t("“{branch}” isn't a valid branch name.", { branch: b }) };
+  if (sent.includes(b)) return { action: "error", note: t("{branch} was just sent to be made · name the next one", { branch: b }) };
   const open = src.checkouts.find((c) => c.branch === b);
   if (open) return { action: "open", path: open.path, note: t("Already checked out at {path} · opens it", { path: tilde(open.path, where.home) }) };
   const local = (name: string) => src.local.some((x) => x.name === name);

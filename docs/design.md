@@ -322,7 +322,9 @@ that stands out.
   The dialog's own Options fold (`.start-options-fold`) holds the non-default fields — the worktree's Workspace name
   and the New workspace dialog's Name, the model, extra arguments and prompt — and its collapsed
   `.start-options-toggle` names what is set ("Options · name, model"). Each dialog keeps an error beside its field as
-  `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky.
+  `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky. The New worktree foot also
+  holds the `.check-row` *Create more* (off at every opening): ticked, a background create leaves the dialog open
+  with its fields as they stand and the note refuses the branch just sent until it is changed.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help): the sidebar's machine with no workspaces and a server with no machine (small, with the
   one action that opens the dialog), the pane area before the roster answers or while offline, the Review place

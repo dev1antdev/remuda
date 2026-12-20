@@ -2,6 +2,7 @@
 // with it, the workspace's name, the agent with its first prompt (a template's for an issue or a pull request), and the
 // setup script's Run or Skip.
 
+import type { RefObject } from "react";
 import type { Recipe } from "@/features/recipes/api";
 import { Icon, Logo, Select } from "@/ui";
 import { t } from "@/lib/i18n";
@@ -10,9 +11,10 @@ import { StartOptionsFields } from "../dialogs";
 import type { Draft } from "../startOptions";
 import type { Plan } from "./plan";
 
-export function Details({ branch, onBranch, note, error, name, onName, namePlaceholder, agents, agent, onAgent, draft, onDraft, onRecipe, machine, setup, run, onRun, setupError }: {
+export function Details({ branch, onBranch, branchField, note, error, name, onName, namePlaceholder, agents, agent, onAgent, draft, onDraft, onRecipe, machine, setup, run, onRun, setupError }: {
   branch: string;
   onBranch: (b: string) => void;
+  branchField?: RefObject<HTMLInputElement | null>;
   note: string;
   error: boolean;
   name: string;
@@ -36,7 +38,7 @@ export function Details({ branch, onBranch, note, error, name, onName, namePlace
       <div className="nw-details-head">{t("Details")}</div>
       <label>
         {t("Branch")}
-        <input className="mono" value={branch} spellCheck={false} autoComplete="off" onChange={(e) => onBranch(e.target.value)} />
+        <input ref={branchField} className="mono" value={branch} spellCheck={false} autoComplete="off" onChange={(e) => onBranch(e.target.value)} />
         <span className={`nw-note${error ? " is-error" : ""}`} aria-live="polite">
           {note || " "}
         </span>

@@ -44,6 +44,7 @@ export const worktrees: Dictionary = {
   "Project settings…": "Настройки проекта…",
   "Create worktree": "Создать worktree",
   "Open worktree": "Открыть worktree",
+  "Create more": "Создать ещё",
   // the live note
   "Name the branch.": "Назовите ветку.",
   "“{branch}” isn't a valid branch name.": "«{branch}» не годится в имя ветки.",
@@ -55,8 +56,10 @@ export const worktrees: Dictionary = {
   "Fetches {branch} from origin, then tracks it": "{branch} заберётся с origin, и ветка будет за ней следить",
   "New branch from {from} · {folder}": "Новая ветка от {from} · {folder}",
   "From PR #{n} · ": "Из PR #{n} · ",
+  "{branch} was just sent to be made · name the next one": "{branch} уже отправлена на создание · назовите следующую",
   // after a create
   "Its workspace was open already: it is in front now.": "Его пространство уже было открыто — теперь оно впереди.",
+  "The worktree is being made: its progress is in the sidebar.": "Worktree создаётся — ход виден в сайдбаре.",
   // a worktree being made in the background, in the sidebar
   "waiting for another worktree of this repository": "ждёт другой worktree этого репозитория",
   "fetching from origin…": "забираю с origin…",
