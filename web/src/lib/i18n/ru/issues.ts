@@ -65,9 +65,6 @@ export const issues: Dictionary = {
   "Copy link": "Скопировать ссылку",
   "Copy reference": "Скопировать ссылку вида owner/repo#N",
   "Copy number and title": "Скопировать номер и заголовок",
-  "New task from this issue…": "Задача из этого issue…",
-  "into your Tasks, the issue named in it": "в ваши задачи, со ссылкой на issue",
-  "Copy, a task, GitHub": "Скопировать, задача, GitHub",
   bot: "бот",
   "Closed as completed": "Закрыт как выполненный",
   "Closed as not planned": "Закрыт как не запланированный",
@@ -136,4 +133,5 @@ export const issues: Dictionary = {
   "{n} hours ago": ["{n} час назад", "{n} часа назад", "{n} часов назад"],
   "{n} months ago": ["{n} месяц назад", "{n} месяца назад", "{n} месяцев назад"],
   "{n} years ago": ["{n} год назад", "{n} года назад", "{n} лет назад"],
+  "Copy, or open on GitHub": "Скопировать или открыть на GitHub",
 };

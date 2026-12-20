@@ -42,8 +42,6 @@ export const stagecommit: Dictionary = {
   "added incoming": "добавлен во входящих",
   "in conflict": "в конфликте",
 
-  "A list or a tree": "Списком или деревом",
-  "Files as a list": "Файлы списком",
   "Files as a tree of folders": "Файлы деревом папок",
   Uncommitted: "Незакоммиченное",
   "vs base": "против основы",
@@ -112,4 +110,6 @@ export const stagecommit: Dictionary = {
   "Conflict: binary file, no text diff.": "Конфликт: двоичный файл, текстового диффа нет.",
   "No conflict markers left. Stage the file to mark it resolved.": "Маркеров конфликта не осталось. Добавьте файл в индекс, чтобы отметить конфликт решённым.",
   "The file is longer than the lens reads: open it to see the rest.": "Файл длиннее, чем читает линза: откройте его, чтобы увидеть остальное.",
+  "The change is longer than the viewer reads: the rest is on the machine.": "Изменение длиннее, чем читает просмотрщик: остальное — на машине.",
+  "The change is longer than the lens reads: open the file to see the rest.": "Изменение длиннее, чем читает линза: откройте файл, чтобы увидеть остальное.",
 };

@@ -33,7 +33,7 @@ export const quote: Dictionary = {
     "Заметка всё ещё в очереди; копия в поле ввода — ваша: можете оставить или удалить",
   "The queue could not be reached: the note may still be queued as well":
     "Очередь недоступна: заметка, возможно, тоже всё ещё в очереди",
-  "{n} note kept on this device is too long to share": [
+  "{n} notes kept on this device are too long to share": [
     "{n} заметка на этом устройстве слишком длинная, чтобы попасть в общую очередь",
     "{n} заметки на этом устройстве слишком длинные, чтобы попасть в общую очередь",
     "{n} заметок на этом устройстве слишком длинные, чтобы попасть в общую очередь",

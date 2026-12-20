@@ -12,6 +12,7 @@ export const ribbon: Dictionary = {
   "The last year": "Последний год",
   "What tones a day": "Чем окрашен день",
   Responses: "Ответы",
+  Spend: "Расходы",
   "A square a day for the last year; the arrow keys walk the days": "Квадрат на каждый день последнего года; стрелки проходят по дням",
   "heat|Less": "Меньше",
   "heat|More": "Больше",

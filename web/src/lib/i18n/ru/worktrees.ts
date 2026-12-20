@@ -72,8 +72,6 @@ export const worktrees: Dictionary = {
   "worktree-action|Retry": "Повторить",
   "worktree-action|Dismiss": "Убрать",
   "new worktree": "новый worktree",
-  "The setup script runs first in the new worktree; the agent starts once it is done.": "Сначала в новом worktree идёт скрипт подготовки; агент запустится, когда он закончит.",
-  "The setup script runs in the workspace's Setup tab.": "Скрипт подготовки идёт на вкладке Setup пространства.",
   // the remove dialog
   "Remove worktree": "Удалить worktree",
   "Checking for unsaved work…": "Проверяю несохранённую работу…",
@@ -89,6 +87,11 @@ export const worktrees: Dictionary = {
     "{n} коммит в {branch} нет ни на одном remote и ни в одной другой ветке: с веткой он пропадёт.",
     "{n} коммита в {branch} нет ни на одном remote и ни в одной другой ветке: с веткой они пропадут.",
     "{n} коммитов в {branch} нет ни на одном remote и ни в одной другой ветке: с веткой они пропадут.",
+  ],
+  "{n} commits on a detached HEAD are on no branch, tag or remote: removing the worktree loses them.": [
+    "{n} коммит на отсоединённом HEAD нет ни в одной ветке, теге или remote: с удалением worktree он пропадёт.",
+    "{n} коммита на отсоединённом HEAD нет ни в одной ветке, теге или remote: с удалением worktree они пропадут.",
+    "{n} коммитов на отсоединённом HEAD нет ни в одной ветке, теге или remote: с удалением worktree они пропадут.",
   ],
   "Submodule {name} has commits that aren't pushed anywhere: they will be lost.": "В сабмодуле {name} есть коммиты, которые никуда не отправлены: они пропадут.",
   "This worktree has submodules: whatever only they hold goes with it.": "В этом worktree есть сабмодули: всё, что есть только в них, удалится вместе с ним.",

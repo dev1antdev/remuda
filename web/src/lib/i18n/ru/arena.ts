@@ -37,6 +37,4 @@ export const arena: Dictionary = {
   "Arena: one prompt to several agents…": "Арена: один промпт нескольким агентам…",
   "each in a worktree of its own, their work side by side, the best kept": "каждому свой worktree, работа рядом, лучшая остаётся",
   "the lanes of every arena: how each agent stands, its changes, keep the best": "дорожки каждой арены: состояние агентов, их изменения, выбор лучшего",
-  "The same prompt to several agents at once, each in a worktree of its own, to keep the best": "Тот же промпт сразу нескольким агентам, каждому в своём worktree, чтобы оставить лучшего",
-  "Arena…": "Арена…",
 };
