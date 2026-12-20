@@ -35,7 +35,11 @@
   none (`TestReadHereLeaksNoCredential`). `Service` (`internal/app` wires
   it): every `events.Snapshot` asks `Refresh` (at most every `Every` 5 min
   per machine, never two at once, nor before a 429's wait the sweep keeps
-  as `until`). `Read` runs the machine's script — `script.PATH`, then the
+  as `until`). Every read that lands announces the roster (`Changed`): its
+  `at` is the page's "read N min ago". A machine removed (`Forget`) moves
+  its generation: a read begun before writes, warns and announces nothing,
+  and its sweep's end leaves a re-added machine's sweep alone. `Read` runs
+  the machine's script — `script.PATH`, then the
   version guard `script.Remuda` and `<bin> limits`, else the legacy
   sources marked `legacy\n` (an older remuda there: the newest
   `rate_limits` line of Codex's rollouts of the last 8 days in
