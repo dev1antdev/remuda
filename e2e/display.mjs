@@ -3221,6 +3221,15 @@ async function changesScreens() {
           await pick("src/app.go");
           if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks");
           if (w === 320) check(!(await evaluate(`document.querySelector(${JSON.stringify(LENS)})?.classList.contains("is-short") ?? true`)), "the 320 × 568 lens wears is-short");
+          if (w === 320) {
+            // REM-76: the draft bar's verdict buttons wrap inside the bar's width at 320 px, whole on the screen
+            const verdicts = await evaluate(`(() => {
+              const buttons = [...document.querySelectorAll(${JSON.stringify(`${LENS} .review-draft-bar .review-verdicts .btn`)})];
+              return { count: buttons.length, inside: buttons.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -0.5 && r.right <= innerWidth + 0.5; }), whole: buttons.every((b) => b.scrollWidth <= b.clientWidth + 1) };
+            })()`);
+            check(verdicts.count === 2 && verdicts.inside, "at 320 px the draft bar's verdict buttons run past the screen");
+            check(verdicts.count === 2 && verdicts.whole, "at 320 px a verdict button cuts its words");
+          }
           await pairShown(`first-${w}`);
           await secretShown(`first-${w}`);
           check(await focusOutside(), "the pick put the focus in the detail");

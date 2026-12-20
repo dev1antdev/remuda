@@ -7547,6 +7547,8 @@ ul.pick-list {
 
 .review-verdicts {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
 }

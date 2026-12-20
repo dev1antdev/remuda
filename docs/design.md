@@ -225,7 +225,8 @@ that stands out.
   (`.review-risk-panel`) closed until asked for; on a narrow lens the collisions and the second opinion share one
   line (the second opinion short as the reviewer's name and its count) and the strip is capped so it scrolls inside
   itself before it takes the diff's room. The foot (`.review-draft-bar`) is a sibling under the split, never an
-  overlay: the `.review-progress` count first, then the draft's bar. The selected file's head (`.review-detail-head`)
+  overlay: the `.review-progress` count first, then the draft's bar; the `.review-verdicts` buttons give way to
+  the bar's width, wrapping one under the other on a narrow phone at the largest text, never past the screen. The selected file's head (`.review-detail-head`)
   names its side and holds the Viewed toggle, the viewer and Code buttons. Above its diff stands one line per
   collision on the file (`.review-file-collision`: `.review-file-collision-row` holding `.review-file-collision-line`
   naming the base's line or range, the base and the peer, and `.review-file-collision-why`, a `.linkish` disclosure
