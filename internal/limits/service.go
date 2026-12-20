@@ -333,23 +333,24 @@ func (s *Service) warn(machine, label string, r Reading) {
 	var due []push.Payload
 	s.mu.Lock()
 	for key := range s.kept.Alerted {
-		if resets, ok := keyResets(key); ok && !resets.After(now) {
+		if keyExpired(key, now) {
 			delete(s.kept.Alerted, key)
 		}
 	}
 	for key := range s.kept.Foreseen {
-		if resets, ok := keyResets(key); ok && !resets.After(now) {
+		if keyExpired(key, now) {
 			delete(s.kept.Foreseen, key)
 		}
 	}
 	for _, w := range r.Windows {
 		level := Level(w.Used)
 		key := alertKey(machine, w)
-		if level < 100 && forecastEarly(w) >= ForecastAhead && !s.kept.Foreseen[key] {
+		given, foreseen := s.givenLocked(key, w)
+		if level < 100 && forecastEarly(w) >= ForecastAhead && !foreseen {
 			s.kept.Foreseen[key] = true
 			due = append(due, ForecastWarning(w, machine, label, now))
 		}
-		if level == 0 || s.kept.Alerted[key] >= level {
+		if level == 0 || given >= level {
 			continue
 		}
 		s.kept.Alerted[key] = level
@@ -364,6 +365,17 @@ func (s *Service) warn(machine, label string, r Reading) {
 	}
 }
 
+// givenLocked is the warning level already pushed for the window on the machine and whether its forecast was:
+// under its own key, or under a legacy key, which spoke for every machine; the caller holds mu.
+func (s *Service) givenLocked(key string, w Window) (level int, foreseen bool) {
+	level, foreseen = s.kept.Alerted[key], s.kept.Foreseen[key]
+	for _, legacy := range legacyKeys(w) {
+		level = max(level, s.kept.Alerted[legacy])
+		foreseen = foreseen || s.kept.Foreseen[legacy]
+	}
+	return level, foreseen
+}
+
 // Level is the warning a window's use earns: 100 at the limit, 80 from 80 %, else 0.
 func Level(used float64) int {
 	switch {
@@ -376,9 +388,36 @@ func Level(used float64) int {
 }
 
 // alertKey is a window's place on the machine: the machine, the agent, the window, the scope, and the reset minute
-// (the last field, which keyResets reads back).
+// (the last field, which keyResets reads back), rounded to the nearest.
 func alertKey(machine string, w Window) string {
-	return fmt.Sprintf("%s|%s|%s|%s|%d", machine, w.Agent, w.Name, w.Scope, w.ResetsAt.Unix()/60)
+	return fmt.Sprintf("%s|%s|%s|%s|%d", machine, w.Agent, w.Name, w.Scope, resetMinute(w.ResetsAt))
+}
+
+// resetMinute is the minute a window resets, rounded to the nearest: a provider's reset a fraction of a second
+// either side of the minute is the same window.
+func resetMinute(t time.Time) int64 {
+	return t.Round(time.Minute).Unix() / 60
+}
+
+// keyExpired is whether the window a key names has reset, a minute after the key's minute, so a window whose real
+// reset falls after its rounded minute keeps its key while it is open.
+func keyExpired(key string, now time.Time) bool {
+	resets, ok := keyResets(key)
+	return ok && !resets.Add(time.Minute).After(now)
+}
+
+// legacyKeys are the keys a release before v0.28 gave an unscoped window — agent|name|minute, one for the whole
+// fleet, the minute truncated from another source — for the minute either side of the window's; none for a scoped one.
+func legacyKeys(w Window) []string {
+	if w.Scope != "" {
+		return nil
+	}
+	m := resetMinute(w.ResetsAt)
+	return []string{
+		fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, m-1),
+		fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, m),
+		fmt.Sprintf("%s|%s|%d", w.Agent, w.Name, m+1),
+	}
 }
 
 // keyResets is when the window a warning key names resets, read off the key's last field
