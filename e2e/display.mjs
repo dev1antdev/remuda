@@ -148,8 +148,29 @@ const evaluate = async (expression) => {
 };
 const present = (selector) =>
   evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; }); return !!el; })()`);
-const centre = (selector) =>
-  evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }); if (!el) return null; el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+// centre answers the point a press at the selector lands on: the middle of the element after bringing it into view
+// nearest its scroll boxes, or, with scroll false, the middle of the part of it that already shows — never scrolling,
+// and null when nothing shows or another element takes the point
+const centre = (selector, scroll = true) =>
+  scroll
+    ? evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }); if (!el) return null; el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`)
+    : evaluate(`(() => {
+        const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        let left = Math.max(r.left, 0), top = Math.max(r.top, 0), right = Math.min(r.right, innerWidth), bottom = Math.min(r.bottom, innerHeight);
+        for (let a = el.parentElement; a; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+          const b = a.getBoundingClientRect();
+          left = Math.max(left, b.left + a.clientLeft); top = Math.max(top, b.top + a.clientTop);
+          right = Math.min(right, b.left + a.clientLeft + a.clientWidth); bottom = Math.min(bottom, b.top + a.clientTop + a.clientHeight);
+        }
+        if (right - left < 1 || bottom - top < 1) return null;
+        const x = (left + right) / 2, y = (top + bottom) / 2;
+        const hit = document.elementFromPoint(x, y);
+        return hit === el || (!!hit && el.contains(hit)) ? [x, y] : null;
+      })()`);
 
 let pass = PASSES[0];
 
@@ -173,13 +194,14 @@ async function hover(selector) {
 const underToast = (selector, [x, y]) =>
   evaluate(`(() => { const toast = document.elementFromPoint(${x}, ${y})?.closest(".toast"); return !!toast && ![...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => toast.contains(el)); })()`);
 // tap presses what the selector names. A toast over it is let go first: on a phone a write's toast lies over a lens's
-// lowest rows for its seconds and would take the press
-async function tap(selector) {
-  let at = await centre(selector);
+// lowest rows for its seconds and would take the press. With scroll false the press lands where the element already
+// stands, never scrolling it into view first (a measurement of what a press moves must not move it itself)
+async function tap(selector, { scroll = true } = {}) {
+  let at = await centre(selector, scroll);
   if (!at) throw new Error(`nothing to press at ${selector}`);
   if (await underToast(selector, at)) {
     await until(async () => !(await underToast(selector, at)), 8);
-    at = (await centre(selector)) ?? at;
+    at = (await centre(selector, scroll)) ?? at;
   }
   await press(at);
 }
@@ -778,6 +800,9 @@ const SERVER_HOST = {
 // comments to draw with no agent asked: on src/app.go's two changed lines, on a line its diff folds away, on a file the
 // lens does not list; a dismissal is kept until the next pass, any other folder has none, and asking is refused
 let fakeOpinionState = null;
+// opinionReads counts the page's reads of the second opinion answered so far, for the check that a poll leaves the
+// open note, its focus and the detail's scroll where they were
+let opinionReads = 0;
 const freshOpinion = () => ({
   machine: "local",
   dir: appDir,
@@ -813,6 +838,7 @@ async function fakeOpinion({ requestId, request }) {
     if (request.method === "DELETE") fakeOpinionState = null;
   }
   await send("Fetch.fulfillRequest", { requestId, responseCode: code, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+  if (request.method === "GET") opinionReads++;
 }
 
 // PLAN_OFFER is an agent schedule Claude's 5-hour window holds at 96 %, offered to run now on Codex
@@ -2928,8 +2954,166 @@ async function chatFocusScreens() {
   }
 }
 
+// REM-75: the selected file's low second-opinion note — the desk's changes-focus and the phone's changes-note-320x568
+// open and close it and measure the detail's own scroll; the harness never scrolls the note into view before a press
+const LOW_NOTE = `[...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((note) => note.classList.contains("sev-low"))`;
+const LOW_SUMMARY = `${LOW_NOTE}?.querySelector(".review-opinion-text > summary")`;
+// settle waits two animation frames: the layout and the paint after a toggle or a scroll have happened
+const settle = () => evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+const px = (n) => Math.round(n * 10) / 10;
+// noteState reads where the low note, its row and the detail stand: the detail's scroll and range, the note's open and
+// focus, whether the summary's text is cut, whether the note and its row sit whole inside the detail's client box,
+// how far the open summary runs past the detail's foot, and the page's own scroll
+const noteState = () =>
+  evaluate(`(() => {
+    const detail = document.querySelector('${LENS} .review-detail');
+    const note = ${LOW_NOTE};
+    const summary = ${LOW_SUMMARY};
+    if (!detail || !note || !summary) return null;
+    const dr = detail.getBoundingClientRect();
+    const viewTop = dr.top + detail.clientTop, viewBottom = viewTop + detail.clientHeight;
+    const sr = summary.getBoundingClientRect();
+    const row = note.parentElement?.querySelector(":scope > .fv-pair, :scope > .fv-line");
+    const rr = row?.getBoundingClientRect();
+    return {
+      size: innerWidth + "x" + innerHeight,
+      top: detail.scrollTop,
+      max: detail.scrollHeight - detail.clientHeight,
+      open: !!note.querySelector(".review-opinion-text")?.open,
+      focused: document.activeElement === summary,
+      cut: summary.scrollWidth > summary.clientWidth + 1,
+      anchorTop: rr ? rr.top - viewTop : null,
+      anchorIn: !!rr && rr.top >= viewTop - 0.5 && rr.bottom <= viewBottom + 0.5,
+      summaryIn: sr.top >= viewTop - 0.5 && sr.bottom <= viewBottom + 0.5,
+      summaryShown: sr.bottom > viewTop && sr.top < viewBottom,
+      overflow: Math.round((sr.bottom - viewBottom) * 10) / 10,
+      split: !!detail.querySelector(".review-diff.columns"),
+      page: document.scrollingElement.scrollTop,
+      file: document.querySelector('${LENS} .review-detail-path')?.textContent ?? "",
+    };
+  })()`);
+// noteCycles is the pass's recorded open-and-close cycles, written to display/note-cycles-<pass>.json for the trace
+const noteCycles = [];
+const recordCycle = (row) => {
+  noteCycles.push(row);
+  writeFileSync(`${out}/display/note-cycles-${pass.name}.json`, JSON.stringify(noteCycles.filter((r) => r.pass === pass.name), null, 2));
+};
+// bringNoteIntoView is the person scrolling the detail to the note: the cycle's base is read after it, and neither
+// press below ever scrolls the note itself
+const bringNoteIntoView = async () => {
+  const moved = await evaluate(`(() => { const s = ${LOW_SUMMARY}; if (!s) return false; s.scrollIntoView({ block: "nearest" }); return true; })()`);
+  if (!moved) failed("the low second-opinion note is not on the screen");
+  await settle();
+};
+// setLowNote opens or closes the low note as a person does: a press where the note stands, or Enter on its focused summary
+const setLowNote = async (open, input, label) => {
+  if ((await noteState())?.open === open) return;
+  if (input === "keyboard") {
+    const focused = await evaluate(`(() => { const s = ${LOW_SUMMARY}; if (!s) return false; s.focus({ preventScroll: true }); return document.activeElement === s; })()`);
+    if (!focused) failed(`the low note's summary could not take the focus (${label})`);
+    await activate();
+  } else {
+    await tap(await mark(LOW_SUMMARY, "low-note"), { scroll: false });
+  }
+  if (!(await until(async () => (await noteState())?.open === open, 3))) failed(`a ${input} press did not ${open ? "open" : "close"} the low note (${label})`);
+  await settle();
+};
+// noteCycle opens the low note and closes it again with the given input: the detail's scroll is read before, while open
+// and after; it stays within 1 px of the base, the note's row in view at its place, the file kept, the page still and,
+// at a desk, the focus on the summary
+const noteCycle = async (label, input) => {
+  if ((await noteState())?.open) await setLowNote(false, input, label);
+  await bringNoteIntoView();
+  const base = await noteState();
+  if (!base) return failed(`the low second-opinion note is not on the screen (${label})`);
+  await setLowNote(true, input, label);
+  const opened = await noteState();
+  await setLowNote(false, input, label);
+  const closed = await noteState();
+  const mode = base.split ? "two columns" : "one column";
+  const where = `(${label}, ${input}, ${mode})`;
+  recordCycle({ pass: pass.name, size: base.size, mode, input, label, base: px(base.top), opened: px(opened.top), closed: px(closed.top), max: px(closed.max), overflow: opened.overflow });
+  check(!opened.cut, `the opened low note cuts its text ${where}`);
+  check(Math.abs(opened.top - base.top) <= 1, `opening a second-opinion note moved the detail's scroll by ${px(opened.top - base.top)} px ${where}`);
+  check(Math.abs(closed.top - opened.top) <= 1, `closing a second-opinion note moved the detail's scroll by ${px(closed.top - opened.top)} px ${where}`);
+  check(Math.abs(closed.top - base.top) <= 1, `an open-and-close of a second-opinion note moved the detail's scroll by ${px(closed.top - base.top)} px ${where}`);
+  check(closed.anchorIn && Math.abs(closed.anchorTop - base.anchorTop) <= 1, `the note's row moved by ${px(closed.anchorTop - base.anchorTop)} px or left the view ${where}`);
+  check(/app\.go/.test(closed.file), `opening and closing a second-opinion note changed the selected file ${where}`);
+  check(await pageStill(), `the page scrolled during a second-opinion note's cycle ${where}`);
+  if (!pass.phone) check(closed.focused, `closing a second-opinion note took the focus off its summary ${where}`);
+};
+// noteAtEnd closes the open low note with the detail at the end of its scroll range: the view keeps the largest place
+// the shorter content allows — where it was, or the new end. At a desk the note is in view there and its row and the
+// note stay in view; on a short phone view the note may stand above the end of the file, and then what the person
+// sees there — the element in the middle of the detail's view — is the anchor that keeps its place, and the note is
+// closed from its summary's focus, without scrolling, since a press cannot reach what is off the view
+// the anchor wears its own attribute, never data-e2e: mark() clears every data-e2e before the close press
+const ANCHOR = "[data-note-anchor]";
+const anchorState = () =>
+  evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(ANCHOR)});
+    const detail = document.querySelector('${LENS} .review-detail');
+    if (!el || !detail) return null;
+    const dr = detail.getBoundingClientRect();
+    const viewTop = dr.top + detail.clientTop, viewBottom = viewTop + detail.clientHeight;
+    const r = el.getBoundingClientRect();
+    return { top: r.top - viewTop, in: r.bottom > viewTop && r.top < viewBottom };
+  })()`);
+const anchorAtView = async () => {
+  const tagged = await evaluate(`(() => {
+    document.querySelectorAll(${JSON.stringify(ANCHOR)}).forEach((e) => e.removeAttribute("data-note-anchor"));
+    const detail = document.querySelector('${LENS} .review-detail');
+    if (!detail) return false;
+    const dr = detail.getBoundingClientRect();
+    const left = dr.left + detail.clientLeft + detail.clientWidth / 2, viewTop = dr.top + detail.clientTop;
+    for (const part of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      const hit = document.elementFromPoint(left, viewTop + detail.clientHeight * part);
+      if (hit && detail.contains(hit)) {
+        hit.setAttribute("data-note-anchor", "note-end");
+        return true;
+      }
+    }
+    return false;
+  })()`);
+  return tagged ? anchorState() : null;
+};
+const noteAtEnd = async (label) => {
+  await bringNoteIntoView();
+  await setLowNote(true, "pointer", label);
+  await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); if (d) d.scrollTop = d.scrollHeight; return true; })()`);
+  await settle();
+  const before = await noteState();
+  if (!before) return failed(`the low second-opinion note is not on the screen (${label}, end of file)`);
+  const mode = before.split ? "two columns" : "one column";
+  const where = `(${label}, end of file, ${mode})`;
+  if (!before.summaryShown) {
+    if (!pass.phone) {
+      check(false, `at the end of the file the open low note is out of view ${where}`);
+      return;
+    }
+  }
+  const anchor = before.summaryShown ? null : await anchorAtView();
+  if (!before.summaryShown) check(!!anchor?.in, `nothing of the detail shows at its end to anchor the close ${where}`);
+  // a note off the view cannot be pressed: its summary takes the focus without scrolling and Enter closes it there
+  const input = before.summaryShown ? "pointer" : "keyboard";
+  await setLowNote(false, input, `${label}, end of file`);
+  const after = await noteState();
+  const want = Math.min(before.top, after.max);
+  recordCycle({ pass: pass.name, size: after.size, mode, input, label: "end of file", base: px(before.top), opened: px(before.top), closed: px(after.top), max: px(after.max), overflow: before.overflow, noteShown: before.summaryShown });
+  check(Math.abs(after.top - want) <= 1, `closing the low note at the end of the file left the detail at ${px(after.top)}, not ${px(want)} ${where}`);
+  check(await pageStill(), `the page scrolled while closing the low note at the end of the file ${where}`);
+  if (before.summaryShown) {
+    check(after.summaryIn && after.anchorIn, `closing the low note at the end of the file put it or its row out of view ${where}`);
+  } else {
+    const kept = await anchorState();
+    check(!!kept && !!anchor && kept.in && Math.abs(kept.top - anchor.top) <= 1, `closing the low note at the end of the file moved the code in view by ${kept && anchor ? px(kept.top - anchor.top) : "?"} px or out of view ${where}`);
+  }
+};
+
 // changesFocusScreens holds the Changes lens on src/app.go at the three desk sizes: the first rows of the hunks and
-// the settings warning in view, the one-line opinion and collision notes, the selected file kept while notes open,
+// the settings warning in view, the one-line opinion and collision notes, the selected file kept while notes open —
+// and the low note's open and close leaving the detail where the person put it: by pointer and keys, in both column
+// modes, at the file's end, across a poll, under reduced motion and after picking the file again —
 // a draft is added and the inspector opens, and the held commit button quiet
 async function changesFocusScreens() {
   for (const [w, h] of FOCUS_SIZES) {
@@ -3031,18 +3215,54 @@ async function changesFocusScreens() {
           failed("a second-opinion note draws no opening line (the page shows a whole card)");
           return;
         }
-        // the low note opens on a press, its whole text wrapping inside the note, and closes again
-        const lowSummary = `[...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((note) => note.classList.contains("sev-low"))?.querySelector("summary")`;
-        await tap(await mark(lowSummary, "low-note-open"));
-        if (!(await until(() => evaluate(`(() => { const note = [...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((n) => n.classList.contains("sev-low")); return note?.querySelector(".review-opinion-text")?.open === true; })()`), 3))) failed("a press on the low note's summary did not open it");
-        const opened = (await notes()).find((n) => n.sev.includes("sev-low"));
-        check(!!opened && opened.open && opened.scroll <= opened.client + 1, `the opened low note cuts its text: ${JSON.stringify(opened)}`);
-        check(await stillApp(), "opening a second-opinion note changed the selected file");
-        const scrollAtNote = await detailScroll();
-        await tap(await mark(lowSummary, "low-note-close"));
-        if (!(await until(() => evaluate(`(() => { const note = [...document.querySelectorAll('${LENS} .review-detail .review-diff .review-opinion')].find((n) => n.classList.contains("sev-low")); return note?.querySelector(".review-opinion-text")?.open === false; })()`), 3))) failed("a second press on the low note's summary did not close it");
-        check(await stillApp(), "closing a second-opinion note changed the selected file");
-        check(Math.abs((await detailScroll()) - scrollAtNote) <= 1, `closing a second-opinion note moved the detail's scroll by ${(await detailScroll()) - scrollAtNote} px`);
+        // REM-75: the low note opens and closes where it stands, its whole text wrapping inside the note, and the
+        // detail's scroll stays within 1 px of where the person had it — by pointer, again, and by Enter
+        await noteCycle("reference", "pointer");
+        await noteCycle("again", "pointer");
+        await noteCycle("keys", "keyboard");
+        await noteAtEnd("reference");
+        // the other column mode, when the lens is wide enough to offer it: the same cycles on the other tree
+        if (!(await narrowLens())) {
+          await menuChoice("columns");
+          check((await columns()) === (before === "two columns" ? 0 : 1), "the columns switch did not change the diff's mode for the note's cycles");
+          await sleep(250);
+          await noteCycle("reference", "pointer");
+          await noteCycle("again", "pointer");
+          await noteCycle("keys", "keyboard");
+          await noteAtEnd("reference");
+          await menuChoice("columns");
+          if (!(await until(async () => ((await columns()) === 1) === (before === "two columns"), 3))) failed("the columns switch did not restore the diff's mode after the note's cycles");
+          await sleep(250);
+        }
+        if (w === 1280) {
+          // a poll while the note is open neither remounts nor closes it and moves nothing; closing returns to the base
+          await bringNoteIntoView();
+          const base = await noteState();
+          await setLowNote(true, "pointer", "after a poll");
+          const held = await noteState();
+          await evaluate(`window.__lowSummary = ${LOW_SUMMARY}`);
+          const reads = opinionReads;
+          await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+          if (!(await until(() => opinionReads > reads, 6))) failed("the second opinion was not read again on visibilitychange");
+          await settle();
+          const polled = await noteState();
+          const mode = base.split ? "two columns" : "one column";
+          check(await evaluate(`window.__lowSummary === ${LOW_SUMMARY}`), "a poll remounted the low note");
+          check(!!polled && polled.open, `a poll closed the low note (after a poll, ${mode})`);
+          check(!!polled && Math.abs(polled.top - held.top) <= 1, `a poll moved the detail's scroll by ${px((polled?.top ?? 0) - held.top)} px (after a poll, ${mode})`);
+          await setLowNote(false, "pointer", "after a poll");
+          const closed = await noteState();
+          recordCycle({ pass: pass.name, size: held.size, mode, input: "pointer", label: "after a poll", base: px(base.top), opened: px(held.top), closed: px(closed.top), max: px(closed.max), overflow: held.overflow });
+          check(Math.abs(closed.top - base.top) <= 1, `closing the low note after a poll left the detail ${px(closed.top - base.top)} px from its base (after a poll, ${mode})`);
+        }
+        if (w === 1440) {
+          await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+          try {
+            await noteCycle("reduced motion", "pointer");
+          } finally {
+            await send("Emulation.setEmulatedMedia", { features: [] });
+          }
+        }
         // the collision note: one line above the diff, the landing order behind its disclosure
         const collision = await evaluate(`(() => {
           const note = document.querySelector('${LENS} .review-detail .review-file-collision');
@@ -3102,12 +3322,22 @@ async function changesFocusScreens() {
           await tap(".files-toggle");
           if (!(await until(async () => !(await present(".footprint")), 4))) failed("the Files button did not close the inspector again");
         }
+        // picking another file and coming back still settles src/app.go's first change into view
+        if (w === 1280) {
+          await pick("docs/notes.md");
+          if (!(await until(() => evaluate(`(document.querySelector('${LENS} .review-detail-path')?.textContent ?? "").includes("docs/notes.md")`), 6))) failed("docs/notes.md was not selected before picking src/app.go again");
+          await pick("src/app.go");
+          if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks after picking it again");
+          await pairShown("focus-repick");
+          check(await pageStill(), "the page scrolled after picking src/app.go again");
+        }
         // leave the detail at its top for the screen's shot: the collision note and the first pair together
         await evaluate(`(() => { const d = document.querySelector('${LENS} .review-detail'); if (d) d.scrollTop = 0; })()`);
         await sleep(150);
       },
       expect: [`${LENS} .review-detail .review-hunk`, `${LENS} .review-detail .review-opinion`, `${LENS} .review-detail .review-file-collision`],
       close: async () => {
+        await send("Emulation.setEmulatedMedia", { features: [] }).catch(() => {});
         await setDesktop(pass.width, pass.height);
       },
     });
@@ -3205,6 +3435,20 @@ async function changesScreens() {
         close: async () => {},
       });
     }
+    // REM-75: a touch cycle on the low second-opinion note at the narrowest phone, and its close at the file's end
+    await screen("changes-note-320x568", {
+      open: async () => {
+        await resizeTo(320, 568);
+        if (!(await evaluate(`(document.querySelector('${LENS} .review-detail-path')?.textContent ?? "").includes("src/app.go")`))) {
+          await pick("src/app.go");
+        }
+        if (!(await until(async () => (await count(`${LENS} .review-detail .review-hunk`)) >= 2, 6))) failed("src/app.go shows no two hunks on the phone");
+        await noteCycle("phone", "pointer");
+        await noteAtEnd("phone");
+      },
+      expect: [`${LENS} .review-detail .review-opinion`],
+      close: async () => {},
+    });
     // REM-66 AC-004/006: picked at 390 × 844, shrinking to 320 × 568 brings the pair in view; once the person scrolls
     // the detail, a resize leaves their scroll alone
     await screen("changes-first-resized", {
