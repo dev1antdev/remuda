@@ -13,7 +13,7 @@ import { useQuery } from "@/lib/query";
 import { Empty, Notice, PANELS, Resizer, useDebounced } from "@/ui";
 import { t as tr } from "@/lib/i18n";
 import { getJiraIssue, searchJira, type JiraFull } from "./api";
-import { emptyWords, isCustom, listState } from "./filter";
+import { emptyWords, isCustom, JQL_PREF, listState } from "./filter";
 import JiraDetail from "./JiraDetail";
 import JiraHead from "./JiraHead";
 import { JiraRow, JiraSkeleton } from "./JiraList";
@@ -25,7 +25,7 @@ export default function Jira({ site }: { site: string }) {
   const located = useCurrent();
   const currentPane = located ? { machineId: located.machine.id, paneId: located.pane.id } : null;
 
-  const [stored, setStored] = usePref<string>("jira.jql", "");
+  const [stored, setStored] = usePref<string>(JQL_PREF, "");
   const [draft, setDraft] = useState(stored);
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");

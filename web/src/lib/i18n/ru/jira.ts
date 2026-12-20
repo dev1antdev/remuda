@@ -73,4 +73,9 @@ export const jira: Dictionary = {
   "Send to agent": "Отправить агенту",
   "Sent “{task}” to {agent} in {workspace} on {machine}.": "«{task}» отправлена агенту {agent} в {workspace} на {machine}.",
   "Sent “{task}” to {agent} in {workspace}.": "«{task}» отправлена агенту {agent} в {workspace}.",
+  "set your Jira site in Settings first": "сначала задайте сайт Jira в настройках",
+  "your open Jira issues: no branch here names one": "ваши открытые тикеты Jira: ни одна ветка здесь не называет тикет",
+  "this project's open Jira issues": "открытые тикеты Jira этого проекта",
+  "open Jira issues of {projects}": "открытые тикеты Jira: {projects}",
+  "Projects {projects}": ["Проект {projects}", "Проекты {projects}", "Проекты {projects}"],
 };

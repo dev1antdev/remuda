@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_JQL, emptyWords, isCustom, listState, scopeName, startReason } from "./filter";
+import { DEFAULT_JQL, emptyWords, isCustom, JQL_PREF, listState, projectJql, projectsOfJql, scopeName, startReason } from "./filter";
 
 describe("a Jira filter", () => {
   it("is custom unless it is empty or the default", () => {
@@ -30,6 +30,40 @@ describe("a Jira filter", () => {
   it("says where words were searched and offers Reset only for a custom JQL", () => {
     expect(emptyWords("", "widgets")).toEqual({ title: "Nothing matches “widgets” in My open issues.", hint: "A key or an issue's link finds it whatever the filter.", reset: false });
     expect(emptyWords("project = REM", " widgets ")).toEqual({ title: "Nothing matches “widgets” in Custom JQL.", hint: "A key or an issue's link finds it whatever the filter.", reset: true });
+  });
+});
+
+describe("a folder's projects in the Jira filter", () => {
+  it("writes the open issues of one or several projects, and nothing for none", () => {
+    expect(JQL_PREF).toBe("jira.jql");
+    expect(projectJql([])).toBe("");
+    expect(projectJql(["REM"])).toBe('project = "REM" AND statusCategory != Done ORDER BY updated DESC');
+    expect(projectJql(["OPS", "REM"])).toBe('project in ("OPS", "REM") AND statusCategory != Done ORDER BY updated DESC');
+  });
+
+  it("reads back only the JQL it wrote", () => {
+    expect(projectsOfJql(projectJql(["REM"]))).toEqual(["REM"]);
+    expect(projectsOfJql(`  ${projectJql(["OPS", "REM"])}  `)).toEqual(["OPS", "REM"]);
+    for (const other of [
+      "",
+      DEFAULT_JQL,
+      "project = REM",
+      'project = "REM"',
+      'project in ("REM")',
+      'project = "REM" AND statusCategory != Done ORDER BY created DESC',
+      'project = "rem" AND statusCategory != Done ORDER BY updated DESC',
+      'PROJECT = "REM" AND statusCategory != Done ORDER BY updated DESC',
+      'project in ("REM", "ops") AND statusCategory != Done ORDER BY updated DESC',
+    ]) {
+      expect(projectsOfJql(other), other).toEqual([]);
+    }
+  });
+
+  it("names the folder's projects in the scope and treats the filter as custom", () => {
+    expect(scopeName(projectJql(["REM"]))).toBe("Project REM");
+    expect(scopeName(projectJql(["OPS", "REM"]))).toBe("Projects OPS, REM");
+    expect(isCustom(projectJql(["REM"]))).toBe(true);
+    expect(emptyWords(projectJql(["REM"]), "")).toEqual({ title: "No issues in Project REM.", hint: "Reset the filter to go back to your open issues.", reset: true });
   });
 });
 

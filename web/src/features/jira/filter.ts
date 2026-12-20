@@ -1,11 +1,36 @@
 // The Jira mode's filter and list state: what the list shows, what says so, and the words of its empty and error
 // states. Pure.
 
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 import { keyOf } from "./jira";
 
 // DEFAULT_JQL is the list shown until the person writes their own, as internal/jira's Compose has it
 export const DEFAULT_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC";
+
+// JQL_PREF is the per-device pref the Jira mode's filter is kept under
+export const JQL_PREF = "jira.jql";
+
+const PROJECT = /^[A-Z][A-Z0-9_]+$/;
+const ONE_PROJECT_JQL = /^project = "([A-Z][A-Z0-9_]+)" AND statusCategory != Done ORDER BY updated DESC$/;
+const SEVERAL_PROJECTS_JQL = /^project in \(("[A-Z][A-Z0-9_]+"(?:, "[A-Z][A-Z0-9_]+")+)\) AND statusCategory != Done ORDER BY updated DESC$/;
+
+// projectJql is the list of a folder's projects: their open issues, the latest first; "" (the default list) for none
+export function projectJql(projects: string[]): string {
+  const names = projects.filter((name) => PROJECT.test(name));
+  if (names.length === 0) return "";
+  const where = names.length === 1 ? `project = "${names[0]}"` : `project in (${names.map((name) => `"${name}"`).join(", ")})`;
+  return `${where} AND statusCategory != Done ORDER BY updated DESC`;
+}
+
+// projectsOfJql is the projects of a JQL exactly as projectJql writes it, [] for any other JQL
+export function projectsOfJql(jql: string): string[] {
+  const text = jql.trim();
+  const one = ONE_PROJECT_JQL.exec(text);
+  if (one) return [one[1]!];
+  const several = SEVERAL_PROJECTS_JQL.exec(text);
+  if (several) return [...several[1]!.matchAll(/"([A-Z][A-Z0-9_]+)"/g)].map((match) => match[1]!);
+  return [];
+}
 
 // isCustom says whether the person wrote the JQL in use, rather than the default one
 export const isCustom = (jql: string): boolean => {
@@ -14,7 +39,11 @@ export const isCustom = (jql: string): boolean => {
 };
 
 // scopeName is what the list is read with, in words: the filter button and the empty state say it
-export const scopeName = (jql: string): string => (isCustom(jql) ? t("Custom JQL") : t("My open issues"));
+export function scopeName(jql: string): string {
+  const projects = projectsOfJql(jql);
+  if (projects.length > 0) return tn(projects.length, "Project {projects}", "Projects {projects}", { projects: projects.join(", ") });
+  return isCustom(jql) ? t("Custom JQL") : t("My open issues");
+}
 
 // emptyWords are the title, hint and whether to offer Reset when the list came back empty
 export function emptyWords(jql: string, q: string): { title: string; hint: string; reset: boolean } {

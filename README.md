@@ -672,12 +672,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   that issue whatever the filter, words narrow the list to what matches
   them. The list is a **JQL** one, your open issues, the latest first,
   unless you write your own under **Filter** — the button names what the
-  list is read with ("My open issues" or "Custom JQL"), **Reset** returns
+  list is read with ("My open issues", "Custom JQL", or "Project REM" /
+  "Projects OPS, REM" for a folder's projects), **Reset** returns
   to the default, and a bad query shows Jira's own words beside Retry,
   Edit filter and Reset filter (words narrowing the query with `text ~`
   keep quotes and backslashes intact, and a sort by `"Story Points"`
   survives). The first 50 arrive, and a quiet line says when the site has
-  more. **The issue** opens beside the list: its summary, status, type,
+  more. **Issues…** in a repository folder's ⋯ (and in a workspace card's
+  ⋯, under its folder's rows) opens the Jira place on the open issues of
+  the projects the folder's branches are named after (`feature/REM-81` →
+  REM), the filter then reading "Project REM" until Reset; a folder none
+  of whose branches names an issue opens on your own open issues; with no
+  site set it opens Settings › Jira instead. **The issue** opens beside
+  the list: its summary, status, type,
   reporter, labels and its description as Markdown, with **Open in
   Jira** in its head. At its foot — kept in view over a long description
   — pick the repository a new agent starts in (remembered for the issue's
@@ -1416,8 +1423,8 @@ checkout — the refusal says who — nor when the branch moved since the
 graph was drawn; nothing here fetches, pulls or pushes, and nothing ever
 forces. A viewer link sees the graph and no menu.
 ## GitHub issues — the repository's issues in the cockpit
-**GitHub issues…** in the palette, or **Issues…** in a repository
-folder's ⋯ menu, opens a repository's issues the way GitHub lists them:
+**GitHub issues…** in the palette opens a repository's issues the way
+GitHub lists them:
 "GitHub · GOG · owner/repo" over a repository picker (the pane's own
 repository by default, the ones you picked lately, the machine's other
 checkouts), the **Open** and **Assigned to me** chips, a **Filters**

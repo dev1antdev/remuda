@@ -260,7 +260,7 @@ function useCommands(): (query: string) => Entry[] {
         here("sharing-machine", markedMachine(share.pref, current.machine.id) ? t("Show {machine} when sharing", { machine: share.machineLabel(current.machine) }) : t("Hide {machine} when sharing", { machine: share.machineLabel(current.machine) }), () => toggleSharingMachine(current.machine.id), { hint: t("the machine and every folder on it, while the screen-sharing mode is on"), icon: "eye-off", keywords: ["sharing", "screen", "hide", "machine", "privacy"] });
       }
       const typed = query.trim();
-      command("issues", t("GitHub issues…"), () => actions.openIssues(null), { hint: t("the repository's issues, read and written with gh as you"), icon: "circle-dot", keywords: ["github", "issues", "gh", "bug", "tracker", "triage"] });
+      command("issues", t("GitHub issues…"), () => actions.openIssues(), { hint: t("the repository's issues, read and written with gh as you"), icon: "circle-dot", keywords: ["github", "issues", "gh", "bug", "tracker", "triage"] });
       command("search", typed ? t("Search every conversation for “{typed}”", { typed }) : t("Search every conversation…"), () => actions.openSearch(typed), { hint: t("what you or an agent said, on every machine"), icon: "search", keywords: ["find", "transcript"], always: true });
       const shown = share.on ? commands.map((entry) => ({ ...entry, title: share.redact(entry.title), hint: entry.hint && share.redact(entry.hint) })) : commands;
       return [...panes, ...(viewOnly ? shown.filter((entry) => viewerCommand(entry.id)) : shown)];

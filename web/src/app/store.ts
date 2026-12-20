@@ -104,7 +104,6 @@ export type AppState = {
   split: boolean; // the chat beside the terminal, asked for by a per-device pref; shown only on a wide screen with a mouse (app/split.ts)
   float: { machineId: string } | null; // the floating terminal's drawer, open on that machine's scratch shell; null while hidden
   prAt: PRAt | null; // where the pull request panel looks, null for the pane on screen
-  issuesAt: { machineId: string; dir: string } | null; // the folder the issues panel was opened on (a folder's ⋯), else it follows the pane
   issueClosed: { machineId: string; repo: string; number: number; id: string; reason: "completed" | "not_planned" } | null; // an issue just closed from the page: a toast offers Reopen
 };
 
@@ -143,7 +142,6 @@ export const app = createStore<AppState>({
   split: readPref("split", false),
   float: null,
   prAt: null,
-  issuesAt: null,
   issueClosed: null,
 });
 
@@ -344,9 +342,9 @@ export const actions = {
   setClosedOffer(closedOffer: AppState["closedOffer"]) {
     app.set({ closedOffer });
   },
-  // openIssues opens the GitHub issues panel on a folder's repository, or following the pane on screen
-  openIssues(at: AppState["issuesAt"] = null) {
-    app.set({ panel: "issues", issuesAt: at });
+  // openIssues opens the GitHub issues panel on the repository picked, else following the pane on screen
+  openIssues() {
+    app.set({ panel: "issues" });
   },
   setIssueClosed(issueClosed: AppState["issueClosed"]) {
     app.set({ issueClosed });

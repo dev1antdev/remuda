@@ -1,10 +1,12 @@
-// The workspace's ⋯ menu and the folder's: a tab, a workspace in the same folder, a worktree, the renames, the folder's
-// icon and its screen-sharing mark, the pull request the agent named with what its state allows — its failed checks or
-// its review handed to the agent, a merged worktree removed — the agent forked, restarted on its session or moved to
-// another machine, put to sleep or woken, the mutes, close. Rows for `ui/Menu`, worked out when a menu opens.
+// The workspace's ⋯ menu and the folder's: a tab, a workspace in the same folder, a worktree, the folder's icon and
+// its screen-sharing mark, its Jira issues, the pull request the agent named with what its state allows — its failed
+// checks or its review handed to the agent, a merged worktree removed — the agent forked, restarted on its session or
+// moved to another machine, put to sleep or woken, the mutes, close. Rows for `ui/Menu`, worked out when a menu opens.
 
 import { act } from "@/app/act";
 import { actions } from "@/app/store";
+import { folderProjects } from "@/features/jira/jira";
+import { JQL_PREF, projectJql } from "@/features/jira/filter";
 import { offerReopen } from "@/features/reopen/offer";
 import { agentTitle, askRestart } from "@/features/updates/restartPane";
 import { canFork, forkLabel } from "@/features/chat/fork";
@@ -23,7 +25,7 @@ import { closeAsk, madeWorktree, tidyWords } from "./tidy";
 import { folderOf, repositoryOf, type Folder } from "./workspaces";
 import { markedFolder, sharingOf, SHARING_KEY, DEFAULT_SHARING } from "./sharing";
 import { toggleSharingFolder } from "./useSharing";
-import { readPref } from "@/lib/prefs";
+import { readPref, writePref } from "@/lib/prefs";
 import { onWindows } from "./system";
 import { basename } from "@/lib/text";
 import { t, tn } from "@/lib/i18n";
@@ -49,11 +51,36 @@ export function closeWorkspace(m: Machine, s: Session) {
 // menu then says no name of the person's own either
 export type Shown = { name: string; masked: boolean };
 
+// issuesRow is a repository folder's Issues…: its Jira projects' open issues in the Jira mode, the person's own open
+// issues when no branch there names one, Settings › Jira while no site is set
+function issuesRow(m: Machine, folder: string, shown: Shown, jiraSite?: string): MenuItem {
+  const row = { label: t("Issues…"), icon: "list" as const };
+  if (!jiraSite) {
+    return { ...row, hint: t("set your Jira site in Settings first"), onSelect: () => actions.openDialog({ kind: "settings", section: "jira" }) };
+  }
+  const projects = folderProjects(m.sessions.filter((s) => folderOf(s) === folder));
+  const hint =
+    projects.length === 0
+      ? t("your open Jira issues: no branch here names one")
+      : shown.masked
+        ? t("this project's open Jira issues")
+        : t("open Jira issues of {projects}", { projects: projects.join(", ") });
+  return {
+    ...row,
+    hint,
+    onSelect: () => {
+      writePref(JQL_PREF, projectJql(projects));
+      actions.closeDrawer();
+      actions.setMode("jira");
+    },
+  };
+}
+
 // folderRows are what a folder itself offers: a new workspace — in a repository a worktree of its own, a new folder and
 // branch, since a second workspace on the same checkout is what a tab already is; elsewhere one in the folder — its
 // icon (not while the screen-sharing mode hides it: the icon is not on screen then, and its dialog names the folder),
-// its screen-sharing mark, the editor on it
-function folderRows(m: Machine, folder: string, name: string, icon: Session["icon"], repository: Session | null, shown: Shown): MenuItem[] {
+// its screen-sharing mark, its Jira issues, the editor on it
+function folderRows(m: Machine, folder: string, name: string, icon: Session["icon"], repository: Session | null, shown: Shown, jiraSite?: string): MenuItem[] {
   const connected = m.state === "connected";
   const hidden = markedFolder(sharingOf(readPref(SHARING_KEY, DEFAULT_SHARING)), m.id, folder);
   const newWorkspace: MenuItem = repository
@@ -63,7 +90,7 @@ function folderRows(m: Machine, folder: string, name: string, icon: Session["ico
   return [
     newWorkspace,
     ...settings,
-    ...(repository ? [{ label: t("Issues…"), icon: "circle-dot" as const, hint: t("its GitHub issues, read and written with gh as you"), disabled: !connected, onSelect: () => actions.openIssues({ machineId: m.id, dir: folder }) }] : []),
+    ...(repository ? [issuesRow(m, folder, shown, jiraSite)] : []),
     ...(shown.masked ? [] : [{ label: t("Folder icon…"), icon: "folder" as const, onSelect: () => actions.openDialog({ kind: "folder-icon", machineId: m.id, folder, name, icon }) }]),
     { label: t("Hide when sharing the screen"), icon: "eye-off", checked: hidden, onSelect: () => toggleSharingFolder(m.id, folder) },
     ...(onWindows(m) ? [] : [{ label: t("Open in the editor"), icon: "code" as const, hint: t("the Code mode on this folder"), disabled: !connected, onSelect: () => actions.openInCode(m.id, folder, folder) }]), // a Windows PC has no code-server
@@ -71,13 +98,13 @@ function folderRows(m: Machine, folder: string, name: string, icon: Session["ico
 }
 
 // folderMenuItems is the folder line's ⋯
-export function folderMenuItems(m: Machine, folder: Folder, shown: Shown): MenuItem[] {
-  const rows = folderRows(m, folder.path, folder.name, folder.icon, repositoryOf(folder), shown);
+export function folderMenuItems(m: Machine, folder: Folder, shown: Shown, jiraSite?: string): MenuItem[] {
+  const rows = folderRows(m, folder.path, folder.name, folder.icon, repositoryOf(folder), shown, jiraSite);
   return [...rows.slice(0, 1), ...folderNoteRows(m, folder, shown.masked), ...rows.slice(1)];
 }
 
 // workspaceMenuItems is a workspace card's ⋯: its own rows, then its folder's
-export function workspaceMenuItems(m: Machine, session: Session, shown: Shown): MenuItem[] {
+export function workspaceMenuItems(m: Machine, session: Session, shown: Shown, jiraSite?: string): MenuItem[] {
   const connected = m.state === "connected";
   const tab = session.tabs.find((x) => x.id === session.active_tab_id) ?? session.tabs[0];
   const chat = tab?.panes.find((p) => p.agent);
@@ -91,7 +118,7 @@ export function workspaceMenuItems(m: Machine, session: Session, shown: Shown): 
   ];
   if (tab) rows.push({ label: t("Rename tab {tab}…", { tab: tab.named && !shown.masked ? `“${tab.label}”` : tab.number }), icon: "tag", onSelect: () => actions.openDialog({ kind: "rename", machineId: m.id, what: "tab", id: tab.id, label: tab.named ? tab.label : "" }) });
   rows.push(...cardNoteRows(m, session, shown.masked));
-  if (folder) rows.push({ sep: true }, ...folderRows(m, folder, basename(folder), session.icon, session.worktree || session.branch ? session : null, shown));
+  if (folder) rows.push({ sep: true }, ...folderRows(m, folder, basename(folder), session.icon, session.worktree || session.branch ? session : null, shown, jiraSite));
   if (pr) {
     rows.push({ sep: true }, { label: t("Open {pr}", { pr: pr.label }), icon: "external-link", hint: pr.status ? prWords(pr.status) : undefined, onSelect: () => openUrl(pr.url) });
     if (chat && !shown.masked) rows.push(...pipelineRow(m.id, chat.id, pr));
