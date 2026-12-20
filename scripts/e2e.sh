@@ -7,8 +7,11 @@
 # a socket and a state dir under one temp folder, which goes when the run
 # passes (E2E_KEEP=1 keeps it).
 #
-# Env: E2E_PORT (7431), E2E_CDP_PORT (9361), E2E_CODE_PORT (7439: a code-server
-# port nothing answers on, so the Code mode never reaches the person's own),
+# Env: E2E_PORT, E2E_CDP_PORT, E2E_JIRA_PORT pin a port; unset, the OS picks a free one and the run
+# prints it. E2E_CODE_PORT (7439: a code-server port nothing answers on, so the Code mode never reaches
+# the person's own). A pinned port already taken, or a code-server port something answers on, fails the
+# run before anything starts, naming the port; each server is checked to be the run's own (remuda by the
+# run's token, Chrome and the Jira by their own lines), so two runs at once never reach each other's.
 # E2E_BIN (built when unset), E2E_CORE (remuda-core), CHROME_BIN (found when unset), E2E_OUT (screenshots,
 # <tmp>/shots when unset), E2E_KEEP, E2E_SMOKE_ONLY (the smoke alone).
 # E2E_DEVICES=<IP>:<port> (a literal address, like 192.168.1.9:7432) runs the device fixture instead — a proxy on
@@ -18,14 +21,25 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-port=${E2E_PORT:-7431}
-cdp=${E2E_CDP_PORT:-9361}
+port=${E2E_PORT:-}
+cdp=${E2E_CDP_PORT:-0}
+jiraport=${E2E_JIRA_PORT:-0}
 codeport=${E2E_CODE_PORT:-7439}
 bin=${E2E_BIN:-$root/bin/remuda}
 core=${E2E_CORE:-remuda-core}
 
 say() { printf 'e2e: %s\n' "$1"; }
 fail() { say "FAIL: $1"; exit 1; }
+# taken is true when anything answers or listens on 127.0.0.1:$1: curl exits 7 only when nothing listens.
+taken() {
+  rc=0
+  curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 7 ]
+}
+# free_port asks the OS for an unused 127.0.0.1 port (the idiom of e2e/display.mjs:658).
+free_port() {
+  node -e 'const s = require("node:net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });'
+}
 
 core=$(command -v "$core") || fail "no remuda-core on PATH (E2E_CORE names one)"
 case $core in /*) ;; *) core=$PWD/$core ;; esac
@@ -43,6 +57,22 @@ if [ -z "${E2E_DEVICES:-}" ]; then
   if command -v fc-match >/dev/null 2>&1; then
     say "fonts: Roboto → $(fc-match -f '%{family}' Roboto), sans-serif → $(fc-match -f '%{family}' sans-serif), monospace → $(fc-match -f '%{family}' monospace)"
   fi
+fi
+
+# A pinned port that is already taken fails before the build and anything started: a stranger would answer for it.
+if [ -n "${E2E_PORT:-}" ] && taken "$E2E_PORT"; then
+  fail "port $E2E_PORT is taken (E2E_PORT) — unset E2E_PORT for a free one, or pin another"
+fi
+if [ -z "${E2E_DEVICES:-}" ]; then
+  if [ -n "${E2E_CDP_PORT:-}" ] && taken "$E2E_CDP_PORT"; then
+    fail "port $E2E_CDP_PORT is taken (E2E_CDP_PORT) — unset E2E_CDP_PORT for a free one, or pin another"
+  fi
+  if [ -n "${E2E_JIRA_PORT:-}" ] && taken "$E2E_JIRA_PORT"; then
+    fail "port $E2E_JIRA_PORT is taken (E2E_JIRA_PORT) — unset E2E_JIRA_PORT for a free one, or pin another"
+  fi
+fi
+if taken "$codeport"; then
+  fail "port $codeport answers (E2E_CODE_PORT, 7439 unless set) — the Code mode must reach nothing there: set E2E_CODE_PORT to a port nothing listens on"
 fi
 
 if [ -z "${E2E_BIN:-}" ]; then
@@ -118,16 +148,21 @@ while ! up; do
   sleep 0.5
 done
 
-say "starting remuda on 127.0.0.1:$port"
+[ -n "$port" ] || port=$(free_port)
+say "starting remuda on 127.0.0.1:$port (code-server port $codeport: nothing answers there)"
 HOME=$home REMUDA_STATE_DIR=$tmp/state "$bin" -addr "127.0.0.1:$port" -code-port "$codeport" -no-version-check >"$tmp/remuda.log" 2>&1 &
 rpid=$!
 i=0
 while ! curl -sf "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; do
   i=$((i + 1))
+  kill -0 "$rpid" 2>/dev/null || fail "remuda exited: $(cat "$tmp/remuda.log")"
   [ "$i" -lt 60 ] || fail "remuda did not answer: $(cat "$tmp/remuda.log")"
   sleep 0.5
 done
 token=$(HOME=$home REMUDA_STATE_DIR=$tmp/state "$bin" -print-token)
+# Only the remuda this run started accepts this run's token: another one answers 401 (not this remuda's /api/roster 200).
+roster=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "http://127.0.0.1:$port/api/roster" || true)
+[ "$roster" = 200 ] || fail "port $port answers for another remuda (/api/roster: $roster with this run's token) — unset E2E_PORT for a free one, or pin another"
 
 if [ -n "${E2E_DEVICES:-}" ]; then
   say "the device fixture: a proxy on http://$E2E_DEVICES (Ctrl-C ends the run)"
@@ -137,16 +172,18 @@ fi
 
 # The Jira of the run's own: a server-flavoured site on this machine, so the Jira mode has a list to read and the
 # person's own site is never reached. The smoke runs before the display checks, so it is set up before both.
-jiraport=${E2E_JIRA_PORT:-7441}
-say "starting a Jira of the run's own on 127.0.0.1:$jiraport"
+say "starting a Jira of the run's own"
 E2E_JIRA_PORT=$jiraport node "$root/e2e/fakejira.mjs" >"$tmp/jira.log" 2>&1 &
 jpid=$!
 i=0
-while ! curl -sf -o /dev/null -H 'Authorization: Bearer e2e' "http://127.0.0.1:$jiraport/rest/api/2/myself"; do
+while ! grep -q '^fake jira on http://127\.0\.0\.1:[0-9][0-9]*$' "$tmp/jira.log" 2>/dev/null; do
   i=$((i + 1))
+  kill -0 "$jpid" 2>/dev/null || fail "the Jira of the run exited: $(cat "$tmp/jira.log")"
   [ "$i" -lt 40 ] || fail "the Jira of the run did not answer: $(cat "$tmp/jira.log")"
   sleep 0.25
 done
+jiraport=$(sed -n 's|^fake jira on http://127\.0\.0\.1:\([0-9][0-9]*\)$|\1|p' "$tmp/jira.log" | head -n 1)
+say "a Jira of the run's own on 127.0.0.1:$jiraport"
 
 say "starting Chrome"
 sandbox=
@@ -155,8 +192,26 @@ sandbox=
   --remote-debugging-port="$cdp" --user-data-dir="$tmp/chrome" about:blank >"$tmp/chrome.log" 2>&1 &
 cpid=$!
 i=0
+while ! grep -q '^DevTools listening on ws://[^/]*/' "$tmp/chrome.log" 2>/dev/null; do
+  i=$((i + 1))
+  kill -0 "$cpid" 2>/dev/null || fail "Chrome exited: $(cat "$tmp/chrome.log")"
+  [ "$i" -lt 60 ] || fail "Chrome did not answer: $(cat "$tmp/chrome.log")"
+  sleep 0.5
+done
+# Chrome's own line names where it listens: when another Chrome holds the port it sits on [::1] instead of 127.0.0.1.
+address=$(sed -n 's|^DevTools listening on ws://\([^/]*\)/.*|\1|p' "$tmp/chrome.log" | head -n 1)
+cdplisten=
+case $address in 127.0.0.1:*) cdplisten=${address#127.0.0.1:} ;; esac
+case $cdplisten in ''|*[!0-9]*) cdplisten= ;; esac
+if [ -z "$cdplisten" ] || { [ -n "${E2E_CDP_PORT:-}" ] && [ "$E2E_CDP_PORT" != 0 ] && [ "$cdplisten" != "$E2E_CDP_PORT" ]; }; then
+  fail "Chrome is not listening on 127.0.0.1${E2E_CDP_PORT:+:$E2E_CDP_PORT} as this run started it (its line says '$address') — the CDP port is taken: unset E2E_CDP_PORT for a free one, or pin another"
+fi
+cdp=$cdplisten
+say "Chrome's DevTools on 127.0.0.1:$cdp"
+i=0
 while ! curl -sf "http://127.0.0.1:$cdp/json/version" >/dev/null 2>&1; do
   i=$((i + 1))
+  kill -0 "$cpid" 2>/dev/null || fail "Chrome exited: $(cat "$tmp/chrome.log")"
   [ "$i" -lt 60 ] || fail "Chrome did not answer: $(cat "$tmp/chrome.log")"
   sleep 0.5
 done

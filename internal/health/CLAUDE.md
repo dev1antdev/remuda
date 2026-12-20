@@ -203,8 +203,16 @@
   subagents fold, pin and menus 24×24 on the phone `sidebar-agents`
   screen; every failure named by pass, screen and element, any one fails
   the run. The e2e remuda gets `-code-port` 7439, so the Code mode
-  never reaches the person's own code-server; `E2E_SMOKE_ONLY` runs the
-  smoke alone. The temp folder stays on a failure, with the screenshots
+  never reaches the person's own code-server; the run's remuda, Chrome
+  DevTools and fake Jira get free ports the OS picks unless `E2E_PORT`,
+  `E2E_CDP_PORT` or `E2E_JIRA_PORT` pins one (printed as they start), and
+  a pinned port already taken, or the code port something answers on,
+  fails the run before anything starts, naming the port. Each server is
+  checked to be the run's own before it is used — remuda by the run's
+  token, Chrome by its `DevTools listening` line naming 127.0.0.1, the
+  fake Jira by its log line naming the port it bound — so two runs at
+  once never reach each other's. `E2E_SMOKE_ONLY` runs the smoke alone.
+  The temp folder stays on a failure, with the screenshots
   (an artifact in CI, kept after a green run too). The run is on a
   **throwaway remuda-core** (`E2E_CORE`, else `remuda-core` on PATH, linked as
   `remuda-core` first on the run's PATH, so the core served, remuda's
