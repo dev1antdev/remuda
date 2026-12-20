@@ -6,10 +6,10 @@
 // row's id, a click, a key), screenshotted, and checked: the words of the header, notices, code paths, badges,
 // metadata and links read at 4.5:1 (3:1 when large) on what is really behind them, and so does every text node of
 // the source column — a diff's, a file viewer's or a code fence's, changed words included, strictly, no sideways
-// scroll, every menu, popover, dialog, toast and drawer inside the screen, no text squeezed to nothing, the content
-// clear of the rail and the header, its landmarks there, no console error. Every phone screen is also held to its
-// screen's own width, at scale 1 and unpanned, and a tap is never sent into a zoomed or panned viewport. Every failure
-// is collected and named by pass, screen and element; any one fails the run.
+// scroll, every menu, popover, dialog, toast and drawer inside the screen, no toast over a dialog's close, no text
+// squeezed to nothing, the content clear of the rail and the header, its landmarks there, no console error. Every
+// phone screen is also held to its own width, at scale 1 and unpanned, and a tap is never sent into a zoomed or
+// panned viewport. Every failure is collected and named by pass, screen and element; any one fails the run.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -293,13 +293,40 @@ const CHECKS = `(() => {
     const label = el.getAttribute("aria-label") || (el.innerText || "").trim().split("\\n")[0].slice(0, 40);
     return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (label ? " «" + label + "»" : "");
   };
+  // what of a toast is really visible inside the scroll containers that clip it: the toasts stack caps its height
+  // while the inspector's sheet is open
+  const visibleBox = (el) => {
+    const r = el.getBoundingClientRect();
+    const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+      const b = a.getBoundingClientRect();
+      box.left = Math.max(box.left, b.left);
+      box.top = Math.max(box.top, b.top);
+      box.right = Math.min(box.right, b.right);
+      box.bottom = Math.min(box.bottom, b.bottom);
+    }
+    return box;
+  };
   const page = document.documentElement;
   if (page.scrollWidth > W + 1) problems.push("the page scrolls sideways: " + page.scrollWidth + " px of " + W);
   for (const el of document.querySelectorAll(${JSON.stringify(OVERLAYS)})) {
     if (!shown(el)) continue;
-    const r = el.getBoundingClientRect();
+    const r = el.matches(".toast") ? visibleBox(el) : el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1)
       problems.push(name(el) + " runs off the screen: " + [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") + " in " + W + "×" + H);
+  }
+  // a toast never lies over a dialog's own close control: the Dialog's × and the inspector sheet's (REM-79)
+  const closes = [...document.querySelectorAll(".modal-head > .icon-btn:last-child, .modal .footprint-close")].filter(shown);
+  for (const toast of document.querySelectorAll(".toast")) {
+    if (!shown(toast)) continue;
+    const toastBox = visibleBox(toast);
+    for (const close of closes) {
+      const closeBox = close.getBoundingClientRect();
+      if (Math.min(toastBox.right, closeBox.right) > Math.max(toastBox.left, closeBox.left) && Math.min(toastBox.bottom, closeBox.bottom) > Math.max(toastBox.top, closeBox.top))
+        problems.push(name(toast) + " lies over " + name(close) + ", a dialog's close");
+    }
   }
   const rail = document.querySelector(".rail");
   const top = document.querySelector(".topbar");
@@ -7025,14 +7052,6 @@ async function inspectorDeskScreens() {
 // opens the inspector's sheet at a press, on an agent pane; Esc and the × give the focus back; nothing is saved and a
 // reload, a resize or the sharing veil never reopen it
 async function inspectorNarrowScreens() {
-  // a phone's plan-offer toast spans the width over the short sheet's head: dismissed here and armed again afterwards
-  // for the plan-offer-toast screen that follows
-  const offer = '[data-toast^="plan-offer-"]';
-  const rearmOffer = pass.phone && (await present(offer));
-  if (rearmOffer) {
-    await evaluate(`document.querySelector('${offer} .icon-btn')?.click()`);
-    if (!(await until(async () => !(await present(offer)), 4))) failed("the plan-offer toast did not dismiss");
-  }
   // a tooltip (opened by the focus a menu hands back, or the pointer left where a row was) takes Esc first, and a
   // sheet still rising moves under a tap: both let go before the sheet's keys and tabs
   const settle = async () => {
@@ -7140,6 +7159,8 @@ async function inspectorNarrowScreens() {
       await sleep(300);
       check((await count(".pane-body > .footprint")) === 0, "under 920 px the sheet also mounted the desk inspector");
       check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Project tab");
+      check(await present('[data-toast^="plan-offer-"]'), "the plan-offer toast is not up beside the sheet, so the sheet's screen proves nothing about toasts");
+      check(await evaluate(`(() => { const sheet = document.querySelector(".modal.inspector-sheet")?.getBoundingClientRect(); const stack = document.querySelector(".toasts")?.getBoundingClientRect(); return !!sheet && [...document.querySelectorAll(".toast")].every((toast) => Math.min(toast.getBoundingClientRect().bottom, stack ? stack.bottom : Infinity) <= sheet.top + 0.5); })()`), "a toast lies over the inspector's sheet");
     },
     expect: [".modal.inspector-sheet .footprint-tabs"],
     close: async () => {
@@ -7148,7 +7169,6 @@ async function inspectorNarrowScreens() {
       if (!(await until(async () => !(await present(".modal.inspector-sheet")), 4))) failed("the sheet's × did not close it");
     },
   });
-  if (rearmOffer) await setPref("limits.offers.seen", []); // the plan-offer-toast screen that follows sees it again
 }
 
 async function workspaceNavScreens() {

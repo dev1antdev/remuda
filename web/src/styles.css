@@ -139,6 +139,9 @@
   --z-menu: 40;
   --z-select: 60;
 
+  /* the inspector's bottom sheet: its highest reach, which the toasts stand above while it is open */
+  --sheet-max: 72dvh;
+
   /* motion — a press, a hover or a floating surface, a disclosure or a dialog, a drawer or a toast (docs/design.md) */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --press: 90ms;
@@ -12720,7 +12723,7 @@ body:has(.status-bar) .toasts {
   right: 0;
   bottom: 0;
   width: auto;
-  max-height: 72dvh;
+  max-height: var(--sheet-max);
   margin: 0;
   padding: 0 0 env(safe-area-inset-bottom);
   gap: 0;
@@ -12736,6 +12739,16 @@ body:has(.status-bar) .toasts {
   width: auto;
   min-height: 0;
   border-left: 0;
+}
+/* while the inspector's sheet is open the toasts stand above its highest reach, never over its head; the room above
+   is theirs, and a taller stack scrolls inside it rather than leaving the screen (REM-79) */
+body:has(.modal.inspector-sheet) .toasts {
+  bottom: calc(var(--sheet-max) + var(--sp-8));
+  max-height: calc(100dvh - var(--sheet-max) - var(--sp-16));
+  overflow-y: auto;
+}
+body:has(.modal.inspector-sheet) .toasts > .toast {
+  flex-shrink: 0;
 }
 
 /* ---- the review's two columns, the changed words, the keys ---- */
