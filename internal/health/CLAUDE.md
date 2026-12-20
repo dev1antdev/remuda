@@ -154,7 +154,9 @@
   a Jira site nobody answers at, and the browser's copy of the roster
   dressed with agents (CDP's `Fetch` on `/api/roster`: a Claude Code at
   work with a PR, a Codex asking, a finished one, plan limits, a folder
-  icon — nothing changes on the server); five passes, 1440×900 and
+  icon — nothing changes on the server) — the repository, the workspaces
+  and the dressing live in `e2e/fixture.mjs`, shared with the device
+  fixture (`e2e/devices.mjs`); five passes, 1440×900 and
   390×844 (touch), in English and Russian (`E2E_DISPLAY_PASSES` picks
   some), each in a theme other than Catppuccin's set through its pref
   before the load and checked on the root (the desks Nord, Tokyo
