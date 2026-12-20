@@ -331,14 +331,18 @@ that stands out.
   for the folder (`budgetWords`, missing machines, Add a budget when not a viewer) and Cost ("≈ … API-equivalent",
   said to be an estimate, not a bill); the foot's button opens the usage report.
 - **Creation dialogs summarize before they act:** the New worktree dialog's `.nw-confirm` sticks to the foot of the
-  modal at every width: `.start-summary` (`.start-summary-row` pairs and `.start-summary-effects`, one line each)
+  modal at every width and reports its height as `--nw-confirm-h` on `.new-worktree` (a `ResizeObserver` in
+  `ConfirmBar`), whose `scroll-padding-bottom` is that height plus `--sp-8`, so a field scrolled or focused into
+  view stays above it: `.start-summary` (`.start-summary-row` pairs and `.start-summary-effects`, one line each)
   names Project, Branch with its action, Folder and Agent plus the effects the chosen options add, beside Create.
   The dialog's own Options fold (`.start-options-fold`) holds the non-default fields — the worktree's Workspace name
   and the New workspace dialog's Name, the model, extra arguments and prompt — and its collapsed
   `.start-options-toggle` names what is set ("Options · name, model"). Each dialog keeps an error beside its field as
-  `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky. The New worktree foot also
-  holds the `.check-row` *Create more* (off at every opening): ticked, a background create leaves the dialog open
-  with its fields as they stand and the note refuses the branch just sent until it is changed.
+  `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky. The New worktree head holds
+  *Project settings…* as an `icon-btn` with its `Tip` and `aria-label`. Its foot also holds the `.check-row` *Create
+  more* (off at every opening): ticked, a background create leaves the dialog open with its fields as they stand
+  and the note refuses the branch just sent until it is changed. On a phone (600 px and below) the foot is two rows
+  at most — *Create more* and Cancel on the first, Create across the foot on the second with its shortcut cap hidden.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help): the sidebar's machine with no workspaces and a server with no machine (small, with the
   one action that opens the dialog), the pane area before the roster answers or while offline, the Review place
