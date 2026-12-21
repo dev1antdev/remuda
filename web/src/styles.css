@@ -2834,7 +2834,7 @@ body.is-resizing iframe {
 .ws-tail {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--sp-8);
   flex-shrink: 0;
   margin-left: auto;
 }
@@ -2891,6 +2891,13 @@ body.is-resizing iframe {
   display: inline-grid;
   place-items: center;
   height: 16px;
+  color: var(--fg-faint);
+}
+
+/* the quiet facts (a note, a plug) step back from the count and the pull request, and come forward under the pointer */
+.ws-main:hover .ws-note,
+.ws-main:hover .ws-ports,
+.ws-note:focus-visible {
   color: var(--fg-dim);
 }
 

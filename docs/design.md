@@ -465,7 +465,9 @@ that stands out.
   only on a card with no agent lines under it; the second (`.ws-sub`, `--fg-dim`, also `.agent-line-where` and
   `.inbox-machine`) the metadata — branch, the primary tag, the distance from upstream, the Jira chip, the agent's
   words — with the `.ws-tail` at the right first for the unreviewed-files `.ws-badge`, the context `.radar-ctx` while
-  it is half full, the note, the plug and the pull request. An open folder head draws no counts; folded, its
+  it is half full, the note, the plug and the pull request, `--sp-8` apart; the count and the pull request lead, so
+  the note and the plug (`.ws-note`, `.ws-ports`) wear `--fg-faint` and come to `--fg-dim` under the pointer. An open
+  folder head draws no counts; folded, its
   `.head-summary` says who needs you, who works and who finished.
 - A selected agent line (`.ws-agent-line.on`) is a grid of two rows: its logo beside the title held at two lines
   (`.ws-agent-words`), a right column with the state mark above the pin's reserved place (the pin stays unseen until
