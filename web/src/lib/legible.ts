@@ -1,9 +1,9 @@
 // Legible colours, worked out once per theme and kept as a small stylesheet (app/theme.ts puts it on the page before
-// the first render): the readable inks of the fourteen accent slots and the dim text, the code inks of the syntax
+// the first render): the readable inks of the fourteen accent slots, the dim text and the faint text, the code inks of the syntax
 // colours, and the colours of the tinted code rows. A theme ink: when a status colour or the accent falls under
 // INK_FLOOR on its grounds (the page's base and raised surfaces, a field's well, a hover tint, its own soft fill) it
-// is moved toward black on a light theme and white on a dark one in twentieths, just enough; the dim text is moved
-// toward the theme's text the same way. A code ink is a syntax slot moved toward black or white until it reads at
+// is moved toward black on a light theme and white on a dark one in twentieths, just enough; the dim and the faint
+// text are moved toward the theme's text the same way. A code ink is a syntax slot moved toward black or white until it reads at
 // CODE_TARGET on every surface code sits on; a tinted code row's own ink, its tokens and the changed words' mark are
 // moved the same way on what is really behind them.
 
@@ -89,31 +89,40 @@ export function readable(fg: string, grounds: readonly (string | Channels)[], to
   return lifted;
 }
 
+// faintGrounds is what the faint text sits on: the base, the raised surface and a field's well (white on a light
+// theme, surface0 on a dark one). A hover tint is left out on purpose: the faint ink is the quietest text there is, and
+// held to a tint too it would read as loud as the dim one
+export function faintGrounds(flavor: Flavor): string[] {
+  const c = swatches(flavor);
+  return [c.base, c.mantle, themeOf(flavor) === "light" ? "#ffffff" : c.surface0];
+}
+
 // inkGrounds is what a colour of the theme sits on in styles.css: the base, the raised surface, a field's well (white
 // on a light theme, surface0 on a dark one), a hover tint of the ink over the first two, and with a slot its own soft
 // fill over the base and the raised surface
 export function inkGrounds(flavor: Flavor, slot?: Accent): string[] {
   const c = swatches(flavor);
-  const input = themeOf(flavor) === "light" ? "#ffffff" : c.surface0;
-  const grounds = [c.base, c.mantle, input, mix(c.text, c.base, HOVER), mix(c.text, c.mantle, HOVER)];
+  const grounds = [...faintGrounds(flavor), mix(c.text, c.base, HOVER), mix(c.text, c.mantle, HOVER)];
   if (slot) grounds.push(mix(c[slot], c.base, 0.18), mix(c[slot], c.mantle, 0.18));
   return grounds;
 }
 
-// inks are the readable ink of every accent slot and of the dim text for one theme: toward black on a light theme,
-// white on a dark one; the dim text moves toward the theme's own text
-export function inks(flavor: Flavor): Record<Accent | "subtext0", string> {
+// inks are the readable ink of every accent slot, of the dim text (subtext0) and of the faint text (overlay1) for one
+// theme: toward black on a light theme, white on a dark one; the dim and faint text move toward the theme's own text
+export function inks(flavor: Flavor): Record<Accent | "subtext0" | "overlay1", string> {
   const c = swatches(flavor);
-  const out = {} as Record<Accent | "subtext0", string>;
+  const out = {} as Record<Accent | "subtext0" | "overlay1", string>;
   for (const slot of ACCENTS) out[slot] = readable(c[slot], inkGrounds(flavor, slot), towardOf(flavor));
   out.subtext0 = readable(c.subtext0, inkGrounds(flavor), c.text);
+  out.overlay1 = readable(c.overlay1, faintGrounds(flavor), c.text);
   return out;
 }
 
-// inkRules is the theme's one rule of inks: --ctp-<slot>-ink for every accent slot and --ctp-subtext0-ink
+// inkRules is the theme's one rule of inks: --ctp-<slot>-ink for every accent slot, --ctp-subtext0-ink and
+// --ctp-overlay1-ink
 export function inkRules(flavor: Flavor): string {
   const all = inks(flavor);
-  const properties = [...ACCENTS, "subtext0" as const].map((slot) => `--ctp-${slot}-ink: ${all[slot]};`);
+  const properties = [...ACCENTS, "subtext0" as const, "overlay1" as const].map((slot) => `--ctp-${slot}-ink: ${all[slot]};`);
   return `:root[data-flavor="${flavor}"] { ${properties.join(" ")} }`;
 }
 

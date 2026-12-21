@@ -24,7 +24,7 @@
   /* ink */
   --fg: var(--ctp-text);
   --fg-dim: var(--ctp-subtext0-ink, var(--ctp-subtext0));
-  --fg-faint: var(--ctp-overlay1);
+  --fg-faint: var(--ctp-overlay1-ink, var(--ctp-overlay1));
 
   /* hairlines: the ink at a few percent, so a line is as quiet on a raised surface as on the base */
   --line: color-mix(in srgb, var(--ctp-text) 9%, transparent);

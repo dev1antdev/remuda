@@ -7,6 +7,7 @@ import {
   codeRules,
   codeSurfaces,
   INK_FLOOR,
+  faintGrounds,
   inkGrounds,
   inkRules,
   inks,
@@ -242,7 +243,7 @@ describe("the tinted code rows of a theme", () => {
 });
 
 describe("the readable inks of a theme", () => {
-  it("gives every accent slot and the dim text an ink at 4.5:1 on every ground it sits on, in every theme", () => {
+  it("gives every accent slot, the dim text and the faint text an ink at 4.5:1 on every ground it sits on, in every theme", () => {
     const short: string[] = [];
     for (const flavor of flavors) {
       const all = inks(flavor);
@@ -255,6 +256,10 @@ describe("the readable inks of a theme", () => {
         const ratio = contrast(all.subtext0, ground);
         if (ratio < INK_FLOOR) short.push(`${flavor} subtext0 on ${ground}: ${ratio.toFixed(2)}`);
       }
+      for (const ground of faintGrounds(flavor)) {
+        const ratio = contrast(all.overlay1, ground);
+        if (ratio < INK_FLOOR) short.push(`${flavor} overlay1 on ${ground}: ${ratio.toFixed(2)}`);
+      }
     }
     expect(short).toEqual([]);
   });
@@ -264,15 +269,15 @@ describe("the readable inks of a theme", () => {
       const c = swatches(flavor);
       const all = inks(flavor);
       const toward = themeOf(flavor) === "light" ? "#000000" : "#ffffff";
-      for (const slot of [...ACCENTS, "subtext0"] as const) {
+      for (const slot of [...ACCENTS, "subtext0", "overlay1"] as const) {
         expect(all[slot], `${flavor} ${slot}`).not.toMatch(/^#(000000|ffffff)$/);
         const original = c[slot];
         if (all[slot] === original) continue;
-        const target = slot === "subtext0" ? c.text : toward;
+        const target = slot === "subtext0" || slot === "overlay1" ? c.text : toward;
         const steps = Array.from({ length: 21 }, (_, step) => mix(target, original, step / 20));
         const at = steps.indexOf(all[slot]);
         expect(at, `${flavor} ${slot}: ${all[slot]} is a twentieth step from ${original}`).toBeGreaterThan(0);
-        const grounds = inkGrounds(flavor, slot === "subtext0" ? undefined : slot);
+        const grounds = slot === "overlay1" ? faintGrounds(flavor) : inkGrounds(flavor, slot === "subtext0" ? undefined : slot);
         expect(grounds.some((ground) => contrast(steps[at - 1]!, ground) < INK_FLOOR), `${flavor} ${slot}: a twentieth less of ${original} would have read`).toBe(true);
       }
     }
@@ -291,8 +296,8 @@ describe("the readable inks of a theme", () => {
 
   it("writes the theme's inks as one data-flavor rule, first in what the theme's style element carries", () => {
     const rule = inkRules("latte");
-    expect(rule).toMatch(/^:root\[data-flavor="latte"\] \{( --ctp-[a-z0-9]+-ink: #[0-9a-f]{6};){15} \}$/);
-    for (const slot of [...ACCENTS, "subtext0"]) expect(rule).toContain(`--ctp-${slot}-ink: ${inks("latte")[slot as Accent | "subtext0"]};`);
+    expect(rule).toMatch(/^:root\[data-flavor="latte"\] \{( --ctp-[a-z0-9]+-ink: #[0-9a-f]{6};){16} \}$/);
+    for (const slot of [...ACCENTS, "subtext0", "overlay1"]) expect(rule).toContain(`--ctp-${slot}-ink: ${inks("latte")[slot as Accent | "subtext0" | "overlay1"]};`);
     expect(legibleFor("latte").split("\n")[0]).toBe(rule);
   });
 });
