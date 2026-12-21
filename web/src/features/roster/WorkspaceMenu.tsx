@@ -6,7 +6,6 @@
 import { act } from "@/app/act";
 import { actions } from "@/app/store";
 import { folderProjects } from "@/features/jira/jira";
-import { JQL_PREF, projectJql } from "@/features/jira/filter";
 import { offerReopen } from "@/features/reopen/offer";
 import { agentTitle, askRestart } from "@/features/updates/restartPane";
 import { canFork, forkLabel } from "@/features/chat/fork";
@@ -25,7 +24,7 @@ import { closeAsk, madeWorktree, tidyWords } from "./tidy";
 import { folderOf, repositoryOf, type Folder } from "./workspaces";
 import { markedFolder, sharingOf, SHARING_KEY, DEFAULT_SHARING } from "./sharing";
 import { toggleSharingFolder } from "./useSharing";
-import { readPref, writePref } from "@/lib/prefs";
+import { readPref } from "@/lib/prefs";
 import { onWindows } from "./system";
 import { basename } from "@/lib/text";
 import { t, tn } from "@/lib/i18n";
@@ -51,8 +50,8 @@ export function closeWorkspace(m: Machine, s: Session) {
 // menu then says no name of the person's own either
 export type Shown = { name: string; masked: boolean };
 
-// issuesRow is a repository folder's Issues…: its Jira projects' open issues in the Jira mode, the person's own open
-// issues when no branch there names one, Settings › Jira while no site is set
+// issuesRow is a repository folder's Issues…: its Jira projects' open issues in the Jira mode for now, never in the
+// person's filter; the person's own filter when no branch there names one, Settings › Jira while no site is set
 function issuesRow(m: Machine, folder: string, shown: Shown, jiraSite?: string): MenuItem {
   const row = { label: t("Issues…"), icon: "list" as const };
   if (!jiraSite) {
@@ -61,7 +60,7 @@ function issuesRow(m: Machine, folder: string, shown: Shown, jiraSite?: string):
   const projects = folderProjects(m.sessions.filter((s) => folderOf(s) === folder));
   const hint =
     projects.length === 0
-      ? t("your open Jira issues: no branch here names one")
+      ? t("your own Jira filter: no branch here names one")
       : shown.masked
         ? t("this project's open Jira issues")
         : t("open Jira issues of {projects}", { projects: projects.join(", ") });
@@ -69,7 +68,7 @@ function issuesRow(m: Machine, folder: string, shown: Shown, jiraSite?: string):
     ...row,
     hint,
     onSelect: () => {
-      writePref(JQL_PREF, projectJql(projects));
+      actions.setJiraScope(projects.length > 0 ? { projects } : null);
       actions.closeDrawer();
       actions.setMode("jira");
     },

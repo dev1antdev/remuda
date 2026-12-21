@@ -11,6 +11,7 @@ import type { SearchHit } from "@/features/search/api";
 import type { SectionId } from "@/features/settings/sections";
 import type { TimelapseFound } from "@/features/terminal/timelapse/found";
 import type { BudgetStatus } from "@/features/usage/api";
+import type { JiraScope } from "@/features/jira/filter";
 import { keepNewest, type OnPageAlert } from "@/features/alerts/onpage";
 import { modeOf, readURL } from "./url";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, lensToOpen, openLensOf } from "./openLens";
@@ -104,6 +105,7 @@ export type AppState = {
   split: boolean; // the chat beside the terminal, asked for by a per-device pref; shown only on a wide screen with a mouse (app/split.ts)
   float: { machineId: string } | null; // the floating terminal's drawer, open on that machine's scratch shell; null while hidden
   prAt: PRAt | null; // where the pull request panel looks, null for the pane on screen
+  jiraScope: JiraScope | null; // a folder's projects the Jira mode lists until Reset, an applied filter or a reload (a folder's ⋯ Issues…); never saved
   issueClosed: { machineId: string; repo: string; number: number; id: string; reason: "completed" | "not_planned" } | null; // an issue just closed from the page: a toast offers Reopen
 };
 
@@ -142,6 +144,7 @@ export const app = createStore<AppState>({
   split: readPref("split", false),
   float: null,
   prAt: null,
+  jiraScope: null,
   issueClosed: null,
 });
 
@@ -345,6 +348,10 @@ export const actions = {
   // openIssues opens the GitHub issues panel on the repository picked, else following the pane on screen
   openIssues() {
     app.set({ panel: "issues" });
+  },
+  // setJiraScope lists a folder's projects in the Jira mode instead of the person's own filter; null goes back to it
+  setJiraScope(jiraScope: JiraScope | null) {
+    app.set({ jiraScope });
   },
   setIssueClosed(issueClosed: AppState["issueClosed"]) {
     app.set({ issueClosed });
