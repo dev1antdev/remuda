@@ -12,9 +12,11 @@
   reports the drawn size through `onFont` into `terminal.font` for the menu's hint. The
   terminal's View rows come under "For everyone watching" (fit, keep, minimum width) and
   "This view only" (whole lines, text size, selection, key bar); fit still resizes only
-  when the person picks it. The terminal takes the size of the viewer last active on the
-  machine (attached, typed, resized or focused), so **fit** there
-  claims it back whenever the xterm gets the focus (a resize sent again);
+  when the person picks it. The terminal takes the grid of the viewer last active on the
+  machine (attached without keep, typed, resized or focused); a keep viewer and
+  an observer never claim, and when a sizing viewer leaves the pane keeps its last
+  grid until another claims it (a resize or focus) — so **fit** there claims it
+  back whenever the xterm gets the focus (a resize sent again);
   the connect request says keep (`&keep=1`), a `keep_size` attach that
   types but never sizes the terminal, so the engine attaches again when the
   mode changes there (`core` on the engine's props), and a keep viewer's
