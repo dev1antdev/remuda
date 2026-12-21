@@ -49,8 +49,6 @@ describe("the look a diagram wears", () => {
     const config = mermaidConfig("latte", "blue", "Inter");
     expect(config.securityLevel).toBe("strict");
     expect(config.startOnLoad).toBe(false);
-    expect(config.htmlLabels).toBe(false);
-    expect(config.flowchart.htmlLabels).toBe(false);
     expect(config.themeVariables.darkMode).toBe(false);
     expect(config.themeVariables.background).toBe(FLAVORS.latte.base);
     expect(config.themeVariables.primaryTextColor).toBe(FLAVORS.latte.text);

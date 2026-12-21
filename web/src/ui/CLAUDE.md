@@ -51,7 +51,7 @@
   diagram is on screen (its own chunks; the main bundle grew by about
   7 KB, 3 KB gzipped), one drawing at a time (mermaid keeps one
   configuration), `securityLevel: "strict"`, labels as SVG text
-  (`htmlLabels: false`, so the answer parses as XML), the theme and
+  (mermaid 13 draws no HTML labels, so the answer parses as XML), the theme and
   accent read off the root's `data-flavor` / `data-accent` and drawn again
   when they change; **never innerHTML**: the SVG string is parsed by
   `DOMParser` as `image/svg+xml`, scripts, `on*` handlers and
