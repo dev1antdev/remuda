@@ -109,8 +109,8 @@ that stands out.
   `--inset-top` is the sheen on a filled button, `--inset-well` a recessed well. Layers climb `--z-drawer` <
   `--z-dialog` < `--z-menu` < `--z-select`. Toasts sit on `--z-menu`, above every dialog, since a toast can rise
   from inside one; while the inspector's bottom sheet is open they stand above its highest reach, `--sheet-max`
-  (72dvh) plus `--sp-8`, never cover it, and are capped to the room above (`calc(100dvh - var(--sheet-max) -
-  var(--sp-16))`), scrolling inside it when taller.
+  (72dvh) plus `--sp-8`, never cover it, and are capped to the room above, stopping below a phone's status bar
+  (`calc(100dvh - var(--sheet-max) - var(--sp-16) - env(safe-area-inset-top))`), scrolling inside it when taller.
 - Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
   a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
   or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,
@@ -350,7 +350,8 @@ that stands out.
   `.nw-note.is-error`; New workspace's summary is its last form row and is not sticky. The New worktree head holds
   *Project settings…* as an `icon-btn` with its `Tip` and `aria-label`. Its foot also holds the `.check-row` *Create
   more* (off at every opening): ticked, a background create leaves the dialog open with its fields as they stand
-  and the note refuses the branch just sent until it is changed. On a phone (600 px and below) the foot is two rows
+  but the Workspace name, which empties so the next worktree follows its branch, and the note refuses the branch just
+  sent until it is changed. On a phone (600 px and below) the foot is two rows
   at most — *Create more* and Cancel on the first, Create across the foot on the second with its shortcut cap hidden.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
   a button where they help): the sidebar's machine with no workspaces and a server with no machine (small, with the
