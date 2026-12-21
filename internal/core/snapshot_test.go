@@ -90,6 +90,8 @@ func TestTheAgentIsTheForegroundProcessOrWhatTheProgramReported(t *testing.T) {
 		{"through node", Terminal{Pid: 1, Foreground: &Foreground{Pid: 2, Name: "node", Argv: []string{"node", "/opt/bin/codex"}}}, "codex"},
 		{"windows", Terminal{Pid: 1, Foreground: &Foreground{Pid: 2, Name: `C:\Users\me\.local\bin\claude.exe`}}, "claude"},
 		{"reported", Terminal{Pid: 1, Foreground: &Foreground{Pid: 2, Name: "bun"}, Status: claudeStatus}, "claude"},
+		{"a dialog before its session", Terminal{Pid: 1, Foreground: &Foreground{Pid: 2, Name: "bun"}, Records: map[string]Status{"startup/trust": {State: "blocked", Kind: "permission", App: "codex"}}}, "codex"},
+		{"a child at work names nothing", Terminal{Pid: 1, Foreground: &Foreground{Pid: 2, Name: "bun"}, Records: map[string]Status{"sub": {State: "working", App: "codex"}}}, ""},
 		{"its shell back", Terminal{Pid: 1, Foreground: &Foreground{Pid: 1, Name: "zsh"}, Status: claudeStatus}, ""},
 		{"a shell", Terminal{Pid: 1, Foreground: &Foreground{Pid: 1, Name: "bash"}}, ""},
 		{"an app remuda does not know", Terminal{Status: &Status{State: "idle", App: "Aider"}}, "aider"},
@@ -106,6 +108,36 @@ func TestTheAgentIsTheForegroundProcessOrWhatTheProgramReported(t *testing.T) {
 	}
 	if got := statusOf(&Terminal{}); got != coreapi.StatusUnknown {
 		t.Errorf("no status reads %s", got)
+	}
+}
+
+// A blocked child record counts as the terminal's word only while its root has not reported; a child at work or in
+// error counts for nothing, and the first by key wins when several are blocked.
+func TestAChildRecordCountsOnlyWhenItAsksBeforeTheRootReports(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		term   Terminal
+		status string
+	}{
+		{"no record", Terminal{}, coreapi.StatusUnknown},
+		{"a blocked child, no root", Terminal{Records: map[string]Status{"startup/trust": {State: "blocked", Kind: "permission", App: "codex"}}}, coreapi.StatusBlocked},
+		{"a child at work, no root", Terminal{Records: map[string]Status{"sub": {State: "working"}}}, coreapi.StatusUnknown},
+		{"a child in error, no root", Terminal{Records: map[string]Status{"sub": {State: "error"}}}, coreapi.StatusUnknown},
+		{"a root beside a blocked child", Terminal{Status: &Status{State: "idle"}, Records: map[string]Status{"startup/update": {State: "blocked"}}}, coreapi.StatusIdle},
+		{"a root blocked", Terminal{Status: &Status{State: "blocked"}}, coreapi.StatusBlocked},
+	} {
+		if got := statusOf(&c.term); got != c.status {
+			t.Errorf("%s: status %s, want %s", c.name, got, c.status)
+		}
+	}
+	two := Terminal{Records: map[string]Status{
+		"startup/trust":  {State: "blocked", Kind: "permission", App: "codex"},
+		"startup/update": {State: "blocked", Kind: "question", App: "codex"},
+	}}
+	for range 25 {
+		if got := activeStatus(&two); got == nil || got.Kind != "permission" {
+			t.Fatalf("the first blocked child by key: %+v", got)
+		}
 	}
 }
 

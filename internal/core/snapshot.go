@@ -198,10 +198,11 @@ func agentOf(t *Terminal) string {
 			return ""
 		}
 	}
-	if t.Status == nil {
+	status := activeStatus(t)
+	if status == nil {
 		return ""
 	}
-	return appAgent(t.Status.App)
+	return appAgent(status.App)
 }
 
 // appAgent is the agent an OSC 7501 report names as its app, "" for none.
@@ -234,14 +235,35 @@ func programName(name string) string {
 	return strings.TrimSuffix(strings.ToLower(rpath.Style{Windows: strings.Contains(name, `\`)}.Base(name)), ".exe")
 }
 
-// statusOf is the program's own OSC 7501 word in herdr's: an error ends a turn as done does.
+// activeStatus is the program's word as remuda-core reads it (its status::active, REM-95): the root record, else,
+// before the root reports, a blocked child record — Codex reports its startup dialogs only so — the first by key, as
+// the core's ordered records give it; nil for none.
+func activeStatus(t *Terminal) *Status {
+	if t.Status != nil {
+		return t.Status
+	}
+	var first *Status
+	key := ""
+	for id, record := range t.Records {
+		if record.State != coreapi.StatusBlocked {
+			continue
+		}
+		if first == nil || id < key {
+			first, key = &record, id
+		}
+	}
+	return first
+}
+
+// statusOf is the active record's OSC 7501 word in herdr's: an error ends a turn as done does.
 func statusOf(t *Terminal) string {
-	if t.Status == nil {
+	status := activeStatus(t)
+	if status == nil {
 		return coreapi.StatusUnknown
 	}
-	switch t.Status.State {
+	switch status.State {
 	case coreapi.StatusWorking, coreapi.StatusBlocked, coreapi.StatusDone, coreapi.StatusIdle:
-		return t.Status.State
+		return status.State
 	case "error":
 		return coreapi.StatusDone
 	}

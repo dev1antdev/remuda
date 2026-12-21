@@ -2042,8 +2042,9 @@ unfolds what else to tell it: the model (Opus, Sonnet or Haiku for
 Claude Code, or any model id; an id for Codex, Gemini and Kimi Code),
 extra arguments as you would type them after the command
 (`--permission-mode plan`), and a first prompt, which remuda hands over
-once the agent is up — a trust question Claude Code asks for the folder
-is yours to answer first, and the prompt waits two minutes for it before
+once the agent is up — a trust question Claude Code or Codex asks for the
+folder (Codex's hooks and update questions too) is yours to answer first,
+and the prompt waits two minutes for it before
 giving up with a note in Activity. The model last used for each agent is
 remembered on the device. A new tab and a new worktree take the same
 options.

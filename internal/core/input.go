@@ -112,11 +112,12 @@ func commandLine(shell string, words []string) string {
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:=+-]+$`)
 
 // readyForPrompt says an agent has come up for a prompt: it reported a status since it took the terminal (the report
-// that named it counts), or, one running before the mirror looked, it has a status. An agent that reports none never
-// is: the core reads no dialog off the screen, and an Enter typed into one could approve it.
+// that named it counts), or, one running before the mirror looked, it has a status (a blocked child record counts).
+// An agent that reports none never is: the core reads no dialog off the screen, and an Enter typed into one could
+// approve it.
 func readyForPrompt(t *Terminal) bool {
 	if t.agentAt.IsZero() {
-		return t.Status != nil
+		return activeStatus(t) != nil
 	}
 	return !t.statusAt.IsZero() && !t.statusAt.Before(t.agentAt)
 }
@@ -219,7 +220,7 @@ func (a *Adapter) look(target string, front int, asMessage bool) (promptLook, er
 	if agentOf(&now) != agent {
 		return l, &coreapi.Error{Code: "agent_not_found", Message: "the agent in " + target + " has left"}
 	}
-	if now.Status == nil {
+	if activeStatus(&now) == nil {
 		return l, &coreapi.Error{Code: "agent_not_ready", Message: "the agent in " + target + " cleared its status, as one leaving does: nothing was sent"}
 	}
 	if now.Foreground == nil {
@@ -227,7 +228,7 @@ func (a *Adapter) look(target string, front int, asMessage bool) (promptLook, er
 	}
 	switch statusOf(&now) {
 	case coreapi.StatusBlocked:
-		return l, &coreapi.Error{Code: "agent_blocked", Message: "the agent in " + target + " asks something: answer it first, nothing was sent"}
+		return l, agentBlocked(target)
 	case coreapi.StatusWorking:
 		if !asMessage {
 			return l, agentWorking(target)
@@ -246,13 +247,17 @@ type caller func(ctx context.Context, method string, params, result any) error
 // sendTo is the send a look answers. One the core refused untyped (status_mismatch: the status the send named moved,
 // or another program took the front) is read again: the same agent, in front under the same pid with a status, gets
 // one more send as it stands now — at rest again after a short turn, or, asMessage, a turn the person's own draft
-// started, which takes it as a message; anything else is agent_left. A turn started meanwhile refuses everyone else's.
+// started, which takes it as a message; an agent asking something is agent_blocked; anything else is agent_left. A
+// turn started meanwhile refuses everyone else's.
 func (a *Adapter) sendTo(call caller, target, text, agent string, now Terminal, asMessage bool) error {
 	err := sendAs(call, target, text, &now, asMessage, sendWithin)
 	if IsKind(err, "status_mismatch") {
 		again, left := a.stillThere(call, target, agent, now.Foreground.Pid)
 		if left != nil {
 			return left
+		}
+		if statusOf(&again) == coreapi.StatusBlocked {
+			return agentBlocked(target)
 		}
 		if !asMessage && statusOf(&again) == coreapi.StatusWorking {
 			return agentWorking(target)
@@ -270,7 +275,7 @@ func (a *Adapter) sendTo(call caller, target, text, agent string, now Terminal, 
 // without it, and a prompt for the agent at rest — done, say — is refused, since nothing would keep it out of a turn a
 // person's draft started.
 func sendAs(call caller, target, text string, now *Terminal, asMessage bool, within time.Duration) error {
-	state := now.Status.State
+	state := activeStatus(now).State
 	named := state != "" && statusOf(now) != coreapi.StatusWorking
 	err := sendPrompt(call, target, text, now, named, within)
 	if named && state != coreapi.StatusIdle && IsKind(err, "invalid_params") {
@@ -287,7 +292,7 @@ func sendAs(call caller, target, text string, now *Terminal, asMessage bool, wit
 func sendPrompt(call caller, target, text string, now *Terminal, named bool, within time.Duration) error {
 	params := map[string]any{"terminal": target, "text": text, "foreground": now.Foreground.Pid}
 	if named {
-		params["if"] = now.Status.State
+		params["if"] = activeStatus(now).State
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
@@ -303,7 +308,7 @@ func (a *Adapter) stillThere(call caller, target, agent string, pid int) (Termin
 	if err := call(ctx, "terminal.get", map[string]any{"terminal": target}, &now); err != nil {
 		return now, a.refusal(err, "agent_not_found")
 	}
-	if agentOf(&now) != agent || now.Foreground == nil || now.Foreground.Pid != pid || now.Status == nil {
+	if agentOf(&now) != agent || now.Foreground == nil || now.Foreground.Pid != pid || activeStatus(&now) == nil {
 		return now, agentLeft(target)
 	}
 	return now, nil
@@ -320,6 +325,11 @@ func pidIn(t *Terminal) int {
 // agentWorking refuses a prompt for an agent at rest to one at work: it waits for the agent's next rest.
 func agentWorking(target string) error {
 	return &coreapi.Error{Code: "agent_working", Message: "the agent in " + target + " is at work, and this prompt is for it at rest: nothing was sent"}
+}
+
+// agentBlocked refuses a prompt to an agent asking something, its dialog on the screen.
+func agentBlocked(target string) error {
+	return &coreapi.Error{Code: "agent_blocked", Message: "the agent in " + target + " asks something: answer it first, nothing was sent"}
 }
 
 func agentLeft(target string) error {

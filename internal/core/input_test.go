@@ -69,6 +69,8 @@ func TestAnAgentTakesAPromptOnceItHasReported(t *testing.T) {
 		ready bool
 	}{
 		{"running before the mirror looked, reporting", Terminal{Status: &Status{State: "idle"}}, true},
+		{"running before the mirror looked, asking in a dialog", Terminal{Records: map[string]Status{"startup/trust": {State: "blocked", App: "codex"}}}, true},
+		{"running before the mirror looked, a child at work", Terminal{Records: map[string]Status{"sub": {State: "working", App: "codex"}}}, false},
 		{"running before the mirror looked, reporting nothing", Terminal{}, false},
 		{"no report since it started", Terminal{agentAt: started, statusAt: started.Add(-time.Minute)}, false},
 		{"reported since it started", Terminal{agentAt: started, statusAt: started.Add(time.Second)}, true},
@@ -89,6 +91,21 @@ func TestAReportBeforeTheForegroundsLookCountsAsTheAgentsFirst(t *testing.T) {
 	m.apply(Event{Type: "foreground", Terminal: "t1", Data: json.RawMessage(`{"pid":11,"name":"claude","argv":["claude"]}`)})
 	if term := m.terminals["t1"]; agentOf(term) != "claude" || !readyForPrompt(term) {
 		t.Fatalf("the agent is %q, ready %v", agentOf(term), readyForPrompt(term))
+	}
+}
+
+// A dialog a child record alone reports is the pane's status at once, and a foreground event naming the agent right
+// after it leaves the agent ready for a prompt.
+func TestADialogOnlyInAChildRecordIsToldAsBlockedAndReady(t *testing.T) {
+	shell := &Foreground{Pid: 10, Name: "zsh"}
+	m := mirror{terminals: map[string]*Terminal{"t1": {Address: "t1", State: "live", Pid: 10, Foreground: shell}}}
+	told, ok := m.apply(Event{Type: "status", Terminal: "t1", Data: json.RawMessage(`{"status":null,"records":{"startup/trust":{"state":"blocked","kind":"permission","app":"codex"}},"reported":true}`)})
+	if !ok || told.Kind != coreapi.EventAgentStatus || told.AgentStatus != coreapi.StatusBlocked {
+		t.Fatalf("the status event read %q %q: %+v", told.Kind, told.AgentStatus, told)
+	}
+	m.apply(Event{Type: "foreground", Terminal: "t1", Data: json.RawMessage(`{"pid":11,"name":"codex","argv":["codex"]}`)})
+	if term := m.terminals["t1"]; agentOf(term) != "codex" || !readyForPrompt(term) || statusOf(term) != coreapi.StatusBlocked {
+		t.Fatalf("the agent is %q, ready %v, status %q", agentOf(term), readyForPrompt(term), statusOf(term))
 	}
 }
 
@@ -214,6 +231,12 @@ func TestASendRefusedUntypedIsReadAgain(t *testing.T) {
 		{"a turn from idle, the person's message", "idle", true, []error{untyped, nil}, claudeAt(5, "working"), "", []string{"idle", ""}},
 		{"another agent in front", "idle", true, []error{untyped}, claudeAt(9, "working"), "agent_left", []string{"idle"}},
 		{"the agent leaving", "done", false, []error{untyped}, claudeAt(5, ""), "agent_left", []string{"done"}},
+		{"asking after the move", "idle", false, []error{untyped}, claudeAt(5, "blocked"), "agent_blocked", []string{"idle"}},
+		{"asking in a dialog after the move, the person's message", "idle", true, []error{untyped}, func() Terminal {
+			term := claudeAt(5, "")
+			term.Records = map[string]Status{"startup/trust": {State: "blocked", App: "claude-code"}}
+			return term
+		}(), "agent_blocked", []string{"idle"}},
 		{"done, a core naming idle alone, anyone else's", "done", false, []error{unnamed}, Terminal{}, "invalid_request", []string{"done"}},
 		{"done, a core naming idle alone, the person's message", "done", true, []error{unnamed, nil}, Terminal{}, "", []string{"done", ""}},
 	} {

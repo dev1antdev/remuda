@@ -130,10 +130,17 @@
   terminal that `runsCommand` — its record's `literal`, or with none the
   `remuda.command` label — a scene pane's own command, whose `sh -c '…'`
   keeps itself in front all along and is no shell at its prompt that a tidy
-  closes), else the app it reported through OSC 7501
+  closes), else the app its active record names
   (`claude-code` → claude, `codex`, `gemini-cli` → gemini, `kimi`, any other
   app by its own name);
-  `statusOf` takes the program's own word, `error` read as done; the session
+  `statusOf` takes the program's word as remuda-core reads it — `activeStatus`,
+  the core's `status::active` (REM-95): the root record, else, before the
+  root reports, a blocked child record, the first by key (Codex reports its
+  startup questions — `startup/trust`, `startup/hooks`, `startup/update` —
+  only so), a child at work or in error counting for nothing and a root
+  always winning; every read of a terminal's word goes through it (the
+  readiness, the first report's stamp, the look, the send), `error` read as
+  done; the session
   comes through `SessionOf` (a `SessionLookup` of an `AgentProcess`: kind,
   the foreground's pid, its folder, and the terminal with `held`, the count
   of the moment its foreground last changed hands — back to the shell too —
@@ -291,14 +298,16 @@
   a status since it took the terminal (`readyForPrompt`: the mirror stamps
   `agentAt` and `statusAt`, a report the foreground's next look comes
   after, within `foregroundLag` 3 s, being its first; one running before
-  the mirror looked needs a status) — **an agent that reports no status
+  the mirror looked needs a status, a blocked child record counting) —
+  **an agent that reports no status
   through OSC 7501 takes no prompt on a core machine** (Claude Code before
   2.1.325, and agents without it): the core reads no dialog off the screen,
   and an Enter typed into one could approve it — the core's `blocked` →
   `agent_blocked`, `unavailable` → `agent_not_ready`; right before the send
   the core's own view of the terminal is read (`terminal.get`) and must
   still show that agent with a status — a cleared one, as an agent leaving
-  reports, gets nothing, one asking something is `agent_blocked` at the
+  reports, gets nothing, one asking something, its root `blocked` or a
+  blocked child record before the root reports, is `agent_blocked` at the
   look, nothing sent — and a send names the status it saw (`if`, a core
   whose `if` names idle and working alone — before Core 41's
   `send_if_any_status` — refusing done or error before it types: the
@@ -316,7 +325,8 @@
   prompt is refused by an agent at work, at the look or there,
   `agent_working` — `sessions.ErrAgentWorking`, which a schedule skips
   quietly and the first prompts' loops wait out — and never goes to a
-  turn; anything else is `agent_left`,
+  turn; one read again and found asking something is `agent_blocked`,
+  nothing sent again; anything else is `agent_left`,
   `sessions` saying `ErrNoAgent`; and a delivery tried again
   (`sessions.Delivery`: `FirstPrompt`, a task's and an arena lane's) is
   bound by its first sight of the agent — a refusal for its status

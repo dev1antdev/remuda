@@ -515,7 +515,7 @@ func (m *mirror) apply(ev Event) (coreapi.Event, bool) {
 		if became != "" {
 			t.agentAt, t.restored = now, false
 			// a report naming this agent that came before the foreground's next look was the agent's own, its first
-			if t.Status != nil && appAgent(t.Status.App) == became && now.Sub(t.statusAt) <= foregroundLag {
+			if status := activeStatus(t); status != nil && appAgent(status.App) == became && now.Sub(t.statusAt) <= foregroundLag {
 				t.agentAt = t.statusAt
 			}
 		}
