@@ -189,7 +189,13 @@
   or the whole row with its action inside it and its dismissal at the end
   of the first row (REM-84; the phones' `notice-wrap-320` and
   `notice-wrap-390` draw the retired-model notice with the larger text,
-  and every pass draws `wake-notice`), content under the rail or the
+  and every pass draws `wake-notice`), the year's Sunday square clear of
+  an overlay scrollbar at 1280 px and at the pass's width — a desk
+  emulates overlay scrollbars for that screen (CDP `scrollbarType:
+  "overlay"`, the default restored after it, so a Mac's bar on the last
+  row fails on any weekday), the square in the column before today's
+  probed at its centre and lower edge and pressed to name a Sunday
+  (REM-105), content under the rail or the
   header, a selected control (`.tab.on`, `.split-pane.on`, the selected
   lens) outside its scroll container's visible area, its
   landmarks and no console error, screenshotted, a line each with its

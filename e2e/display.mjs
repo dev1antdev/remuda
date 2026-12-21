@@ -9598,19 +9598,92 @@ async function runPass() {
       await closeAll();
     },
   });
-  // the year on the Spend tab: a square a day toned by spend, the figures under it, a day named at a press
+  // the year on the Spend tab: a square a day toned by spend, the figures under it, a day named at a press; on a desk
+  // with an overlay scrollbar (emulated), a Sunday square in the column before today is clear of the bar and names its
+  // day (REM-105: YearSection.tsx's TOP 16, PITCH 13, CELL 10)
+  const HEAT_TOP = 16;
+  const HEAT_PITCH = 13;
+  const HEAT_CELL = 10;
   await screen("usage-year", {
     open: async () => {
+      if (!pass.phone) await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false, scrollbarType: "overlay" });
       await palette("usage");
       if (!(await until(() => present(".usage-year .usage-heat path.usage-heat-l4"), 6))) throw new Error("the Usage panel draws no year");
       check(await evaluate(`[...document.querySelectorAll('.usage-year-value')].every((el) => el.textContent.trim() !== "…")`), "the year's figures still read as being read");
       check((await evaluate(`document.querySelector('.usage-year-figures')?.textContent ?? ""`)).includes("Opus 5.5"), "the year names no favourite model");
-      await evaluate(`document.querySelector('.usage-year')?.scrollIntoView({ block: "center" })`);
-      await tap(".usage-heat-today");
-      if (!(await until(() => present(".usage-heat-line .usage-heat-day"), 4))) failed("a press on a square names no day");
+      for (const width of pass.phone ? [pass.width] : [1280, pass.width]) {
+        if (!pass.phone) {
+          await send("Emulation.setDeviceMetricsOverride", { width, height: pass.height, deviceScaleFactor: 1, mobile: false, scrollbarType: "overlay" });
+          await sleep(400);
+        }
+        await evaluate(`document.querySelector('.usage-year')?.scrollIntoView({ block: "center" })`);
+        await tap(".usage-heat-today");
+        if (!(await until(() => present(".usage-heat-line .usage-heat-day"), 4))) failed(`a press on a square names no day${width === pass.width ? "" : ` at ${width} px`}`);
+        // scroll the strip to its end, as a person scrolling does, so an overlay scrollbar shows under the squares
+        if (pass.phone) {
+          await evaluate(`(() => { const s = document.querySelector('.usage-year .usage-heat-scroll'); if (s) s.scrollLeft = s.scrollWidth; })()`);
+          await sleep(150);
+        } else {
+          await evaluate(`(() => { const s = document.querySelector('.usage-year .usage-heat-scroll'); if (s) s.scrollLeft = 0; })()`);
+          const strip = await evaluate(`(() => { const r = document.querySelector('.usage-year .usage-heat-scroll')?.getBoundingClientRect(); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
+          if (strip) {
+            await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: strip[0], y: strip[1] });
+            await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: strip[0], y: strip[1], deltaX: 80, deltaY: 0 });
+            await sleep(200);
+          }
+        }
+        const probe = await evaluate(`(() => {
+          const svg = document.querySelector('.usage-year svg.usage-heat')?.getBoundingClientRect();
+          const ring = document.querySelector('.usage-heat-today')?.getBoundingClientRect();
+          if (!svg || !ring) return null;
+          return {
+            before: document.querySelector('.usage-heat-line .usage-heat-day')?.textContent ?? "",
+            x: ring.left + ring.width / 2 - ${HEAT_PITCH},
+            yCentre: svg.top + ${HEAT_TOP} + 6 * ${HEAT_PITCH} + ${HEAT_CELL} / 2,
+            yEdge: svg.top + ${HEAT_TOP} + 6 * ${HEAT_PITCH} + ${HEAT_CELL} - 1,
+            sunday: new Intl.DateTimeFormat(document.documentElement.lang === "ru" ? "ru-RU" : undefined, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, 7)),
+          };
+        })()`);
+        if (!probe) {
+          failed(`the year draws no map to probe a Sunday square at ${width} px`);
+          continue;
+        }
+        if (!pass.phone) {
+          await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: probe.x, y: probe.yEdge });
+          await sleep(200);
+        }
+        const hitAt = (y) =>
+          evaluate(`(() => {
+            const hit = document.elementFromPoint(${probe.x}, ${y});
+            const svg = document.querySelector('.usage-year svg.usage-heat');
+            if (hit === svg || (!!hit && !!svg && svg.contains(hit))) return null;
+            return hit ? hit.tagName.toLowerCase() + "." + [...hit.classList].join(".") : "nothing";
+          })()`);
+        for (const [point, y] of [["lower edge", probe.yEdge], ["centre", probe.yCentre]]) {
+          const taken = await hitAt(y);
+          if (taken) failed(`the year's Sunday square at ${width} px is under the scrollbar: elementFromPoint at its ${point} names ${taken}`);
+        }
+        await press([probe.x, probe.yCentre]);
+        const line = () => evaluate(`document.querySelector(".usage-heat-line .usage-heat-day")?.textContent ?? ""`);
+        const named = await until(async () => {
+          const now = await line();
+          return now && now !== probe.before && now.startsWith(probe.sunday) ? now : null;
+        }, 4);
+        if (!named) {
+          const now = await line();
+          failed(`a press on a Sunday square at ${width} px names no Sunday${now ? ` (the line says ${JSON.stringify(now)})` : " (it names no day)"}`);
+        }
+      }
     },
     expect: [".usage-year .usage-heat-today", ".usage-year-figures"],
     settle: 500,
+    close: async () => {
+      if (!pass.phone) {
+        await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false, scrollbarType: "default" });
+        await sleep(350);
+      }
+      await closeAll();
+    },
   });
   // a new agent schedule: Claude Code, its switch on, the words under it
   await screen("schedule-agent", {
