@@ -252,6 +252,7 @@ export default function NewWorktreeDialog({ machine, session, agents, issue, tit
         done.current = false;
         setBusy(false);
         setSent((list) => [...list, { root: request.root, branch: request.branch }]);
+        setName("");
         const active = document.activeElement;
         const free = !active || active === document.body || !!active.closest(".nw-create"); // a field the person is in keeps the focus
         queueMicrotask(() => {

@@ -12763,10 +12763,11 @@ body:has(.status-bar) .toasts {
   border-left: 0;
 }
 /* while the inspector's sheet is open the toasts stand above its highest reach, never over its head; the room above
-   is theirs, and a taller stack scrolls inside it rather than leaving the screen (REM-79) */
+   is theirs, and a taller stack scrolls inside it rather than leaving the screen, stopping below the status bar's safe
+   area (REM-79, REM-107) */
 body:has(.modal.inspector-sheet) .toasts {
   bottom: calc(var(--sheet-max) + var(--sp-8));
-  max-height: calc(100dvh - var(--sheet-max) - var(--sp-16));
+  max-height: calc(100dvh - var(--sheet-max) - var(--sp-16) - env(safe-area-inset-top));
   overflow-y: auto;
 }
 body:has(.modal.inspector-sheet) .toasts > .toast {

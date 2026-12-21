@@ -92,8 +92,8 @@
   reads the stylesheet so the numbers cannot drift), a layer
   ladder (`--z-drawer` < `--z-dialog` < `--z-menu` < `--z-select`),
   `--sheet-max` (72dvh, the inspector sheet's highest reach, which the
-  toasts stand above while it is open, capped to the room above and
-  scrolling inside it when taller), three
+  toasts stand above while it is open, capped to the room above and below
+  the status bar's safe area, scrolling inside it when taller), three
   shadows, `--ease` with `--press`/`--fast`/`--base`/`--slow` for motion
   (and `prefers-reduced-motion`: every loop rests, guarded by
   `lib/motion.test.ts`). How to use all of it — the button families,

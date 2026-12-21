@@ -119,6 +119,7 @@ socket.onmessage = (message) => {
     else if (url.includes("/api/question")) void fakeQuestion(msg.params);
     else if (url.includes("/api/worktrees/github")) void fakeLists(msg.params);
     else if (url.includes("/api/worktrees/source")) void dressSource(msg.params);
+    else if (/\/api\/worktrees(?:$|\?)/.test(url)) void fakeWorktreeCreate(msg.params);
     else if (/\/api\/schedules(?:$|\?)/.test(url)) void fakeSchedules(msg.params);
     else if (/\/api\/(resources|ports)/.test(url)) void fakeMachineSide(msg.params);
     else if (url.includes("/api/issues")) void fakeIssues(msg.params);
@@ -676,6 +677,10 @@ let dressBareMachine = false;
 let listsEmpty = false;
 // dressSetupAsk dresses the repository read as a project whose setup is asked on every create
 let dressSetupAsk = false;
+// fakeCreate answers the New worktree dialog's POST /api/worktrees as a background create while its Create more screen
+// runs; createdBodies keeps the bodies it took
+let fakeCreate = false;
+const createdBodies = [];
 // dressSchedules answers GET /api/schedules with two schedules while the Automations overview runs
 let dressSchedules = false;
 // dressAsleep dresses notes' shell as the pane of an agent an idle sleep put to sleep: only while the two screens that look at it run
@@ -4164,6 +4169,26 @@ async function fakeLists({ requestId }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
+// fakeWorktreeCreate answers POST /api/worktrees as a background create while fakeCreate is on and keeps the body it
+// took; any other call and any request with the flag off goes on to the server
+async function fakeWorktreeCreate({ requestId, request }) {
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {}
+  if (!fakeCreate || request.method !== "POST" || path !== "/api/worktrees") {
+    await send("Fetch.continueRequest", { requestId });
+    return;
+  }
+  let body = {};
+  try {
+    body = JSON.parse(request.postData ?? "{}");
+  } catch {}
+  createdBodies.push(body);
+  const answer = { creation: "e2e-more", branch: body.branch ?? "" };
+  await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
+}
+
 // fakeSchedules answers GET /api/schedules with two fixtures while dressSchedules is on; every other schedules call
 // and any request with the flag off goes on to the server
 async function fakeSchedules({ requestId, request }) {
@@ -4312,6 +4337,48 @@ async function worktreeScreens() {
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".new-worktree .start-summary-effects li")].some((li) => li.textContent.includes("e2e-name"))`), 4))) failed("the summary's effects do not mention e2e-name");
     },
     expect: [".new-worktree .start-summary", ".new-worktree .start-options-fold"],
+  });
+  // REM-107: with Create more ticked a background create leaves the dialog open with the Workspace name emptied, so
+  // the next worktree follows its branch, while the branch just sent stays refused; the create's answer is faked
+  await screen("worktree-create-more", {
+    open: async () => {
+      createdBodies.length = 0;
+      await openDialog();
+      await tab("new");
+      await evaluate(`(() => { const i = document.querySelector(".new-worktree .nw-details input.mono"); if (!i) return false; i.focus(); i.select(); return true; })()`);
+      await send("Input.insertText", { text: "e2e-more" });
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .nw-create")?.disabled === false`), 8))) failed("Create stayed disabled for the branch e2e-more");
+      const toggle = ".new-worktree .start-options-toggle";
+      if (!(await until(() => present(toggle), 4))) throw new Error("the Options toggle is not in the dialog");
+      if (!(await present(".new-worktree .start-options-fold input"))) {
+        await tap(toggle);
+        if (!(await until(() => present(".new-worktree .start-options-fold input"), 4))) failed("the Options fold did not open");
+      }
+      await evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.focus()`);
+      await send("Input.insertText", { text: "e2e-more-name" });
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.value === "e2e-more-name"`), 4))) failed("the workspace name field did not take e2e-more-name");
+      const box = ".new-worktree .nw-foot input[type=checkbox]";
+      await tap(box);
+      if (!(await until(() => evaluate(`document.querySelector(${JSON.stringify(box)})?.checked === true`), 4))) failed("Create more did not tick");
+      await dismissNotice(); // the toast waited for below is this create's own
+      fakeCreate = true;
+      await tap(".new-worktree .nw-create");
+      const answered = await until(async () => createdBodies.length === 1 && (await present('.toast[data-toast="notice"]')), 6);
+      if (!answered) return void failed("Create with Create more ticked made no background create");
+      check(createdBodies[0].name === "e2e-more-name" && createdBodies[0].branch === "e2e-more", `the create carried ${JSON.stringify(createdBodies[0])} rather than the typed name and branch`);
+      check(await present(".new-worktree"), "the dialog closed after a create with Create more ticked");
+      if (!(await present(".new-worktree .start-options-fold input"))) await tap(toggle);
+      if (!(await until(() => evaluate(`document.querySelector(".new-worktree .start-options-fold input")?.value === ""`), 4))) failed("Create more kept the workspace name for the next worktree");
+      check((await present(".new-worktree .nw-note.is-error")) && (await evaluate(`document.querySelector(".new-worktree .nw-create")?.disabled === true`)), "the branch just sent is not refused after Create more");
+      check(await evaluate(`document.querySelector(${JSON.stringify(box)})?.checked === true`), "Create more unticked itself after a create");
+      await dismissNotice();
+    },
+    expect: [".new-worktree .nw-note.is-error", ".new-worktree .start-options-fold"],
+    close: async () => {
+      fakeCreate = false;
+      await dismissNotice();
+      await closeAll();
+    },
   });
   // keyboard reach on a phone with the largest text (REM-82): the dialog reserves its bar's measured height, Tab to
   // the Options toggle and to the Workspace name field leaves each wholly above the bar, and the foot is two rows
@@ -7112,6 +7179,19 @@ async function inspectorNarrowScreens() {
       check(await evaluate(`document.querySelector('.modal.inspector-sheet [data-tab="project"]')?.getAttribute("aria-pressed") === "true"`), "the sheet did not open on the saved Project tab");
       check(await present('[data-toast^="plan-offer-"]'), "the plan-offer toast is not up beside the sheet, so the sheet's screen proves nothing about toasts");
       check(await evaluate(`(() => { const sheet = document.querySelector(".modal.inspector-sheet")?.getBoundingClientRect(); const stack = document.querySelector(".toasts")?.getBoundingClientRect(); return !!sheet && [...document.querySelectorAll(".toast")].every((toast) => Math.min(toast.getBoundingClientRect().bottom, stack ? stack.bottom : Infinity) <= sheet.top + 0.5); })()`), "a toast lies over the inspector's sheet");
+      // REM-107: the stack's highest reach stays below the status bar's safe area: a 59 px top inset is emulated for
+      // the measurement alone and put back before the screen's own checks and the screenshot
+      await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59 } });
+      try {
+        const reads = await until(() => evaluate(`(() => { const d = document.createElement("div"); d.style.paddingTop = "env(safe-area-inset-top)"; document.body.append(d); const pad = getComputedStyle(d).paddingTop; d.remove(); return pad === "59px"; })()`), 2);
+        if (!reads) failed("the safe-area override did not take, so the toasts' reach under the status bar is unchecked");
+        else {
+          const reach = await evaluate(`(() => { const stack = document.querySelector(".toasts"); const max = stack ? parseFloat(getComputedStyle(stack).maxHeight) : NaN; return stack && Number.isFinite(max) ? stack.getBoundingClientRect().bottom - max : null; })()`);
+          check(reach !== null && reach >= 59 - 0.5, `the toasts can rise to ${reach} px with the sheet open, under a 59 px status bar`);
+        }
+      } finally {
+        await send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+      }
     },
     expect: [".modal.inspector-sheet .footprint-tabs"],
     close: async () => {
@@ -10079,6 +10159,7 @@ try {
       { urlPattern: "*/api/question*", requestStage: "Request" },
       { urlPattern: "*/api/worktrees/github*", requestStage: "Request" },
       { urlPattern: "*/api/worktrees/source*", requestStage: "Response" },
+      { urlPattern: "*/api/worktrees", requestStage: "Request" },
       { urlPattern: "*/api/resources*", requestStage: "Request" },
       { urlPattern: "*/api/ports*", requestStage: "Request" },
       { urlPattern: "*/api/issues*", requestStage: "Request" },
