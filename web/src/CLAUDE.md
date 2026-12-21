@@ -16,11 +16,13 @@
   (`color-scheme` follows); fourteen one-line `data-accent` blocks set
   `--ctp-accent`, `--ctp-on-accent` and `--ctp-accent-ink` (`--ctp-on-amber`
   is the yellow's ink); the readable inks `--red-ink`, `--amber-ink`,
-  `--green-ink`, `--blue-ink`, `--violet-ink`, `--accent-ink` and the dim
-  text (`--fg-dim`) are `lib/legible.ts`'s work per theme — the slot or
+  `--green-ink`, `--blue-ink`, `--violet-ink`, `--accent-ink`, the dim
+  text (`--fg-dim`) and the faint text (`--fg-faint`) are `lib/legible.ts`'s work per theme — the slot or
   subtext0 lifted toward black on a light theme and white on a dark one
   (the dim text toward `text`) until it reads at 4.5:1 on the base, the
-  raised surface, the field's well, a hover tint and its own soft fill,
+  raised surface, the field's well, a hover tint and its own soft fill
+  (the faint text, overlay1, toward `text` on the base, the raised surface and the
+  field's well alone, so it stays a step quieter than the dim),
   as `--ctp-<slot>-ink` in the injected `<style id="remuda-legible">`;
   the tokens fall back to the bare slot without it. The syntax colours
   are the code inks of the same sheet (`--ctp-<slot>-code`, up to 4.5:1

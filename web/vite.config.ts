@@ -13,7 +13,21 @@ export default defineConfig({
       "/ws": { target: "ws://127.0.0.1:7317", ws: true },
     },
   },
-  build: { outDir: "dist" },
+  build: {
+    outDir: "dist",
+    // the libraries change far less often than the page: kept in chunks of their own, a release re-sends only the page
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: "xterm", test: /node_modules[\\/]@xterm[\\/]/ },
+            { name: "radix", test: /node_modules[\\/](@radix-ui|@floating-ui|radix-ui|aria-hidden|react-remove-scroll)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   // the pure modules have tests beside them; nothing needs a DOM; the stylesheet is read as text by lib/theme.test.ts
   test: { include: ["src/**/*.test.ts"], environment: "node", css: { include: /styles\.css/ } },
 });

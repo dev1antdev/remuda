@@ -40,8 +40,10 @@ that stands out.
     `--bg-active` (selected), `--bg-hover` (under the pointer), `--bg-quiet` / `--bg-quiet-hover` (a quiet button),
     `--bg-glass` over `--glass` for anything floating (menu, popover, tip, toast, a Select's list);
   - ink: `--fg` (body text), `--fg-dim` (secondary, metadata — worked out per theme to read at 4.5:1 on `--bg`,
-    `--bg-raised`, the field's well and a hover tint), `--fg-faint` (hints and placeholders only — below 4.5:1 in
-    most themes, so never carry meaning on it);
+    `--bg-raised`, the field's well and a hover tint), `--fg-faint` (the quietest text: hints, placeholders, times,
+    counts and glyphs — worked out per theme to read at 4.5:1 on `--bg`, `--bg-raised` and the field's well, but not on
+    a hover tint, so it stays a step under `--fg-dim`; a faint word that must stay readable under the pointer wears
+    `--fg-dim`);
   - hairlines: `--line`, `--line-strong`, `--line-hover` — the ink at 9, 15 and 26 %, as quiet on a raised surface as on
     the base; never a solid grey border.
 - **The accent** `--accent` marks the primary button, focus and the selected. Text on it is `--on-accent`, the ink
