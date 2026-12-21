@@ -8444,6 +8444,7 @@ button.usage-row:hover {
 .usage-heat-scroll {
   overflow-x: auto;
   overflow-y: hidden;
+  padding-bottom: var(--sp-12);
   border-radius: var(--r-sm);
   outline: none;
 }
