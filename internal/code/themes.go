@@ -9,9 +9,9 @@ type EditorTheme struct {
 
 const catppuccin = "Catppuccin.catppuccin-vsc"
 
-// editorThemes are the page's twenty-one themes in the editor, each by its own extension on Open VSX where there is one;
+// editorThemes are the page's twenty-two themes in the editor, each by its own extension on Open VSX where there is one;
 // Tokyo Night Day wears its project's own light theme, and Flexoki, with none there, VS Code's built-in light one;
-// Remuda Graphite, remuda's own, wears VS Code's built-in "Default Dark Modern".
+// Remuda Graphite and Remuda Daylight, remuda's own, wear VS Code's built-in "Default Dark Modern" and "Default Light Modern".
 var editorThemes = map[string]EditorTheme{
 	"frappe":           {catppuccin, "Catppuccin Frappé"},
 	"macchiato":        {catppuccin, "Catppuccin Macchiato"},
@@ -24,6 +24,7 @@ var editorThemes = map[string]EditorTheme{
 	"one-dark":         {"zhuangtongfa.material-theme", "One Dark Pro"},
 	"kanagawa":         {"metaphore.kanagawa-vscode-color-theme", "Kanagawa Wave"},
 	"graphite":         {"", "Default Dark Modern"},
+	"daylight":         {"", "Default Light Modern"},
 	"latte":            {catppuccin, "Catppuccin Latte"},
 	"solarized-light":  {"", "Solarized Light"},
 	"gruvbox-light":    {"jdinhlife.gruvbox", "Gruvbox Light Medium"},

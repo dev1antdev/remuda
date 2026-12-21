@@ -170,7 +170,7 @@
   only when `E2E_DISPLAY_PASSES` names them, `ref-desk` (1440×900, Graphite, RU)
   and `ref-phone` (390×844, Latte, RU), both at the default text size and the
   comfortable density; each opening
-  every screen the way a person does — Settings › Look's twenty-one theme
+  every screen the way a person does — Settings › Look's twenty-two theme
   cards checked to fit the dialog and to dress the page at a tap — the sidebar,
   a folded folder, the card's, the machine's and the vitals' menus, the
   tab strip and its + menu, the View menu, the chat lens (its tool cards, a message sent mid-turn, the spinner's progress, the prompts list with a card open — `fakeQuestion`, `PROMPTS_CHAT`), the split

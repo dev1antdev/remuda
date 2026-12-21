@@ -8,11 +8,11 @@ const set: ThemeSetters = { mode: (p) => picked.push(`mode ${p}`), dark: (f) => 
 describe("the palette's theme rows", () => {
   afterEach(() => setLang("en"));
 
-  it("offer the mode, then each of the eleven dark and ten light themes, the ones in use marked now", () => {
+  it("offer the mode, then each of the eleven dark and eleven light themes, the ones in use marked now", () => {
     const rows = themeCommands({ mode: "system", dark: "nord", light: "solarized-light" }, set);
     expect(rows.map((r) => r.id).slice(0, 3)).toEqual(["theme-system", "theme-dark", "theme-light"]);
     expect(rows.filter((r) => r.id.startsWith("theme-dark-"))).toHaveLength(11);
-    expect(rows.filter((r) => r.id.startsWith("theme-light-"))).toHaveLength(10);
+    expect(rows.filter((r) => r.id.startsWith("theme-light-"))).toHaveLength(11);
     expect(rows[0]!.meta.hint).toBe("now · Nord when the system is dark, Solarized Light when it is light");
     expect(rows[1]!.meta.hint).toBe("Nord, whatever the system says");
     const nord = rows.find((r) => r.id === "theme-dark-nord")!;

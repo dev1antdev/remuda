@@ -45,7 +45,7 @@ export function unsafeHref(value: string): boolean {
   return href !== "" && !href.startsWith("#") && !href.startsWith("data:image/");
 }
 
-// flavorOf reads the root's data-flavor, Frappé when it names none of the twenty-one
+// flavorOf reads the root's data-flavor, Remuda Graphite when it names none of the twenty-two
 export function flavorOf(value: string | undefined): Flavor {
   return isFlavor(value) ? value : DEFAULT_DARK;
 }
@@ -59,7 +59,7 @@ export function lookOf(look: string): { flavor: Flavor; accent: Accent } {
 // mermaidConfig is the configuration a diagram is drawn with in a theme, with the accent on the shapes' edges
 export function mermaidConfig(flavor: Flavor, accent: Accent, fontFamily: string) {
   const c = FLAVORS[flavor];
-  const pies = Object.fromEntries(ACCENTS.filter((a) => a !== "rosewater" && a !== "flamingo").map((a, i) => [`pie${i + 1}`, c[a]]));
+  const pies = Object.fromEntries(ACCENTS.filter((a) => a !== "remuda" && a !== "rosewater" && a !== "flamingo").map((a, i) => [`pie${i + 1}`, c[a]]));
   const themeVariables: Record<string, string | boolean> = {
     darkMode: themeOf(flavor) === "dark",
     fontFamily,

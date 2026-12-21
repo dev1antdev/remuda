@@ -1,5 +1,5 @@
-// The themes the page wears — eleven dark and ten light, Catppuccin's four among them, each a set of colours in Catppuccin's
-// 26 named slots (lib/themes/) — the mode that picks between the dark one and the light one, one of the fourteen named
+// The themes the page wears — eleven dark and eleven light, Catppuccin's four among them, each a set of colours in Catppuccin's
+// 26 named slots (lib/themes/) — the mode that picks between the dark one and the light one, one of the fifteen named
 // colours as the accent, and the palettes the terminal lens and the wall's screens draw with. A flavour is one theme's
 // id. The stylesheet carries the same colours as --ctp-* custom properties, one block per flavour (lib/theme.test.ts
 // keeps the two equal and every one readable); this is the one place the values are typed out for scripts.
@@ -21,9 +21,9 @@ export const DARK_FLAVOR_KEY = "theme.dark";
 export const LIGHT_FLAVOR_KEY = "theme.light";
 export const ACCENT_KEY = "theme.accent";
 
-export const DEFAULT_ACCENT: Accent = "peach";
-export const DEFAULT_DARK: DarkFlavor = "frappe";
-export const DEFAULT_LIGHT: LightFlavor = "latte";
+export const DEFAULT_ACCENT: Accent = "remuda";
+export const DEFAULT_DARK: DarkFlavor = "graphite";
+export const DEFAULT_LIGHT: LightFlavor = "daylight";
 export const DARK_FLAVORS = Object.keys(DARK_PALETTES) as DarkFlavor[];
 export const LIGHT_FLAVORS = Object.keys(LIGHT_PALETTES) as LightFlavor[];
 
@@ -37,7 +37,7 @@ export const FLAVOR_NAMES = Object.fromEntries(Object.entries(PALETTES).map(([id
 const isDark = (value: unknown): value is DarkFlavor => typeof value === "string" && Object.hasOwn(DARK_PALETTES, value);
 const isLight = (value: unknown): value is LightFlavor => typeof value === "string" && Object.hasOwn(LIGHT_PALETTES, value);
 
-// isFlavor says whether a word names one of the twenty-one themes
+// isFlavor says whether a word names one of the twenty-two themes
 export const isFlavor = (value: unknown): value is Flavor => isDark(value) || isLight(value);
 
 // resolveTheme is the theme a pref comes to against the system's own choice
@@ -58,13 +58,13 @@ export function themePrefOf(value: unknown): ThemePref {
   return value === "dark" || value === "light" ? value : "system";
 }
 
-// darkFlavorOf keeps a stored dark theme only when it is one of the eleven, Frappé otherwise
+// darkFlavorOf keeps a stored dark theme only when it is one of the eleven, Remuda Graphite otherwise
 export const darkFlavorOf = (value: unknown): DarkFlavor => (isDark(value) ? value : DEFAULT_DARK);
 
-// lightFlavorOf keeps a stored light theme only when it is one of the ten, Latte otherwise
+// lightFlavorOf keeps a stored light theme only when it is one of the eleven, Remuda Daylight otherwise
 export const lightFlavorOf = (value: unknown): LightFlavor => (isLight(value) ? value : DEFAULT_LIGHT);
 
-// accentOf keeps a stored accent only when it is one of the fourteen, peach otherwise
+// accentOf keeps a stored accent only when it is one of the fifteen, remuda's orange otherwise
 export function accentOf(value: unknown): Accent {
   return typeof value === "string" && (ACCENTS as readonly string[]).includes(value) ? (value as Accent) : DEFAULT_ACCENT;
 }

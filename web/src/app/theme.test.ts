@@ -26,10 +26,10 @@ describe("the look on the document", () => {
       stored.set("remuda.theme.light", JSON.stringify("sepia"));
       const { startTheme, setThemePref, setDarkFlavorPref, setLightFlavorPref, setTextSizePref } = await import("./theme");
       startTheme();
-      expect(main.root.dataset).toMatchObject({ theme: "dark", flavor: "frappe", accent: "peach" });
+      expect(main.root.dataset).toMatchObject({ theme: "dark", flavor: "graphite", accent: "remuda" });
 
       setThemePref("light");
-      expect(main.root.dataset).toMatchObject({ theme: "light", flavor: "latte" });
+      expect(main.root.dataset).toMatchObject({ theme: "light", flavor: "daylight" });
       setLightFlavorPref("solarized-light");
       expect(main.root.dataset).toMatchObject({ theme: "light", flavor: "solarized-light" });
       setThemePref("dark");

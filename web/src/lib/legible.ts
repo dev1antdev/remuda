@@ -89,12 +89,15 @@ export function readable(fg: string, grounds: readonly (string | Channels)[], to
   return lifted;
 }
 
+// fieldOf is a field's well: surface0 on a dark theme and on Remuda Daylight, white on the other light themes
+const fieldOf = (flavor: Flavor): string => (themeOf(flavor) === "light" && flavor !== "daylight" ? "#ffffff" : swatches(flavor).surface0);
+
 // faintGrounds is what the faint text sits on: the base, the raised surface and a field's well (white on a light
-// theme, surface0 on a dark one). A hover tint is left out on purpose: the faint ink is the quietest text there is, and
+// theme, surface0 on a dark one and on Remuda Daylight). A hover tint is left out on purpose: the faint ink is the quietest text there is, and
 // held to a tint too it would read as loud as the dim one
 export function faintGrounds(flavor: Flavor): string[] {
   const c = swatches(flavor);
-  return [c.base, c.mantle, themeOf(flavor) === "light" ? "#ffffff" : c.surface0];
+  return [c.base, c.mantle, fieldOf(flavor)];
 }
 
 // inkGrounds is what a colour of the theme sits on in styles.css: the base, the raised surface, a field's well (white

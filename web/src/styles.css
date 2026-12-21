@@ -1,15 +1,85 @@
-/* remuda — one design system in twenty-one themes' colours, each laid out in Catppuccin's named slots: a light theme by day and
-   a dark one by night (Catppuccin Latte and Frappé unless picked), one of the fourteen named colours as the accent. Class
+/* remuda — one design system in twenty-two themes' colours, each laid out in Catppuccin's named slots: a light theme by day and
+   a dark one by night (Remuda Daylight and Remuda Graphite unless picked), one of the fifteen named colours as the accent (remuda's orange unless picked). Class
    names are the UI's vocabulary; the tokens below are the design, each colour read from the theme's own --ctp-* palette —
-   the twenty-one palettes and the accents follow this block, app/theme.ts puts data-theme, data-flavor and data-accent on the
+   the twenty-two palettes and the accents follow this block, app/theme.ts puts data-theme, data-flavor and data-accent on the
    root, lib/theme.ts types the same values out for the terminal and the screens. */
+
+/* the interface font, bundled: IBM Plex Sans in Latin-1 and Cyrillic (web/public/fonts/NOTICE.md); the terminal and code keep --mono.
+   Its content area is trimmed from 1.30 em to 1.20 em (ascent and descent overrides) so a one-line label with a line-height of
+   1.25 does not clip it: no glyph reaches past either */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  src: url("/fonts/IBMPlexSans-Regular-Latin1.woff2") format("woff2");
+  unicode-range: U+0000, U+000D, U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2013-2014, U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030, U+2039-203A, U+2044, U+2074, U+20AC, U+2122, U+2212, U+FB01-FB02;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  src: url("/fonts/IBMPlexSans-Regular-Cyrillic.woff2") format("woff2");
+  unicode-range: U+0400-045F, U+0472-0473, U+0490-049D, U+04A0-04A5, U+04AA-04AB, U+04AE-04B3, U+04B6-04BB, U+04C0-04C2, U+04CF-04D9, U+04DC-04DF, U+04E2-04E9, U+04EE-04F5, U+04F8-04F9;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  src: url("/fonts/IBMPlexSans-Medium-Latin1.woff2") format("woff2");
+  unicode-range: U+0000, U+000D, U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2013-2014, U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030, U+2039-203A, U+2044, U+2074, U+20AC, U+2122, U+2212, U+FB01-FB02;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  src: url("/fonts/IBMPlexSans-Medium-Cyrillic.woff2") format("woff2");
+  unicode-range: U+0400-045F, U+0472-0473, U+0490-049D, U+04A0-04A5, U+04AA-04AB, U+04AE-04B3, U+04B6-04BB, U+04C0-04C2, U+04CF-04D9, U+04DC-04DF, U+04E2-04E9, U+04EE-04F5, U+04F8-04F9;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  src: url("/fonts/IBMPlexSans-SemiBold-Latin1.woff2") format("woff2");
+  unicode-range: U+0000, U+000D, U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2013-2014, U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030, U+2039-203A, U+2044, U+2074, U+20AC, U+2122, U+2212, U+FB01-FB02;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  src: url("/fonts/IBMPlexSans-SemiBold-Cyrillic.woff2") format("woff2");
+  unicode-range: U+0400-045F, U+0472-0473, U+0490-049D, U+04A0-04A5, U+04AA-04AB, U+04AE-04B3, U+04B6-04BB, U+04C0-04C2, U+04CF-04D9, U+04DC-04DF, U+04E2-04E9, U+04EE-04F5, U+04F8-04F9;
+}
 
 :root {
   /* surfaces */
   --bg: var(--ctp-base);
   --bg-raised: var(--ctp-mantle);
   --bg-input: var(--ctp-input);
-  --bg-hover: color-mix(in srgb, var(--ctp-text) 8%, transparent);
+  --bg-hover: var(--ctp-hover, color-mix(in srgb, var(--ctp-text) 8%, transparent));
   --bg-overlay: var(--ctp-overlay);
   --bg-active: var(--ctp-active);
   /* a quiet control's fill and a text field's well: a tint of the ink over whatever surface the control sits on, and
@@ -143,14 +213,14 @@
   --sheet-max: 72dvh;
 
   /* motion — a press, a hover or a floating surface, a disclosure or a dialog, a drawer or a toast (docs/design.md) */
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --press: 90ms;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --press: 100ms;
   --fast: 120ms;
   --base: 180ms;
   --slow: 220ms;
 
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
   --bg-elev: var(--bg-active);
 
   color-scheme: dark;
@@ -186,6 +256,7 @@
   --ctp-sapphire: #85c1dc;
   --ctp-blue: #8caaee;
   --ctp-lavender: #babbf1;
+  --ctp-remuda: #f5742b;
   --ctp-text: #c6d0f5;
   --ctp-subtext1: #b5bfe2;
   --ctp-subtext0: #a5adce;
@@ -214,6 +285,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="macchiato"] {
@@ -231,6 +303,7 @@
   --ctp-sapphire: #7dc4e4;
   --ctp-blue: #8aadf4;
   --ctp-lavender: #b7bdf8;
+  --ctp-remuda: #f5742b;
   --ctp-text: #cad3f5;
   --ctp-subtext1: #b8c0e0;
   --ctp-subtext0: #a5adcb;
@@ -259,6 +332,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="mocha"] {
@@ -276,6 +350,7 @@
   --ctp-sapphire: #74c7ec;
   --ctp-blue: #89b4fa;
   --ctp-lavender: #b4befe;
+  --ctp-remuda: #f5742b;
   --ctp-text: #cdd6f4;
   --ctp-subtext1: #bac2de;
   --ctp-subtext0: #a6adc8;
@@ -304,6 +379,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="dracula"] {
@@ -321,6 +397,7 @@
   --ctp-sapphire: #98d4fc;
   --ctp-blue: #a4befb;
   --ctp-lavender: #d6acff;
+  --ctp-remuda: #f5742b;
   --ctp-text: #f8f8f2;
   --ctp-subtext1: #d3d7df;
   --ctp-subtext0: #adb5cb;
@@ -349,6 +426,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="nord"] {
@@ -366,6 +444,7 @@
   --ctp-sapphire: #85b1c9;
   --ctp-blue: #81a1c1;
   --ctp-lavender: #9b98b7;
+  --ctp-remuda: #f5742b;
   --ctp-text: #d8dee9;
   --ctp-subtext1: #bcc3d0;
   --ctp-subtext0: #a0a8b6;
@@ -394,6 +473,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="gruvbox-dark"] {
@@ -411,6 +491,7 @@
   --ctp-sapphire: #86ac91;
   --ctp-blue: #83a598;
   --ctp-lavender: #ab969a;
+  --ctp-remuda: #f5742b;
   --ctp-text: #ebdbb2;
   --ctp-subtext1: #d5c4a1;
   --ctp-subtext0: #bdae93;
@@ -439,6 +520,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="tokyo-night"] {
@@ -456,6 +538,7 @@
   --ctp-sapphire: #2ac3de;
   --ctp-blue: #7aa2f7;
   --ctp-lavender: #9d7cd8;
+  --ctp-remuda: #f5742b;
   --ctp-text: #c0caf5;
   --ctp-subtext1: #b5bee6;
   --ctp-subtext0: #a9b1d6;
@@ -484,6 +567,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="rose-pine"] {
@@ -501,6 +585,7 @@
   --ctp-sapphire: #7cb4c2;
   --ctp-blue: #67a2b4;
   --ctp-lavender: #b0bbe0;
+  --ctp-remuda: #f5742b;
   --ctp-text: #e0def4;
   --ctp-subtext1: #b8b5cf;
   --ctp-subtext0: #908caa;
@@ -529,6 +614,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="one-dark"] {
@@ -546,6 +632,7 @@
   --ctp-sapphire: #5cb3d9;
   --ctp-blue: #61afef;
   --ctp-lavender: #9494e6;
+  --ctp-remuda: #f5742b;
   --ctp-text: #b2b8c4;
   --ctp-subtext1: #a1a8b5;
   --ctp-subtext0: #979eab;
@@ -574,6 +661,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="kanagawa"] {
@@ -591,6 +679,7 @@
   --ctp-sapphire: #7fb4ca;
   --ctp-blue: #7e9cd8;
   --ctp-lavender: #9cabca;
+  --ctp-remuda: #f5742b;
   --ctp-text: #dcd7ba;
   --ctp-subtext1: #c8c093;
   --ctp-subtext0: #a6a082;
@@ -619,6 +708,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
 }
 
 :root[data-flavor="graphite"] {
@@ -626,30 +716,31 @@
   --ctp-flamingo: #f2b8b5;
   --ctp-pink: #f5a9d0;
   --ctp-mauve: #c3a6f5;
-  --ctp-red: #ff9a94;
+  --ctp-red: #ff7b7b;
   --ctp-maroon: #f0a3a8;
   --ctp-peach: #ffac7c;
-  --ctp-yellow: #f6c486;
-  --ctp-green: #80d2ab;
+  --ctp-yellow: #ebc53c;
+  --ctp-green: #5fd08a;
   --ctp-teal: #7fd1c7;
   --ctp-sky: #8fd3ea;
   --ctp-sapphire: #7cc3e8;
-  --ctp-blue: #93bafa;
+  --ctp-blue: #6cb0ff;
   --ctp-lavender: #b4b8f8;
-  --ctp-text: #eef0f5;
-  --ctp-subtext1: #c9cfda;
-  --ctp-subtext0: #a6afbf;
-  --ctp-overlay2: #8c94a3;
-  --ctp-overlay1: #737b8a;
-  --ctp-overlay0: #5a6170;
-  --ctp-surface2: #3a3f4b;
-  --ctp-surface1: #2b303a;
-  --ctp-surface0: #20232a;
-  --ctp-base: #181a1f;
-  --ctp-mantle: #13151a;
-  --ctp-crust: #101115;
-  --ctp-ink-dark: #101115;
-  --ctp-ink-light: #eef0f5;
+  --ctp-remuda: #f5742b;
+  --ctp-text: #ecedee;
+  --ctp-subtext1: #c6cacf;
+  --ctp-subtext0: #a3a8af;
+  --ctp-overlay2: #8f959d;
+  --ctp-overlay1: #7a8088;
+  --ctp-overlay0: #555b63;
+  --ctp-surface2: #353a41;
+  --ctp-surface1: #262a2f;
+  --ctp-surface0: #1c1f23;
+  --ctp-base: #0f1012;
+  --ctp-mantle: #15171a;
+  --ctp-crust: #08090a;
+  --ctp-ink-dark: #08090a;
+  --ctp-ink-light: #ecedee;
   --ctp-on-rosewater: var(--ctp-ink-dark);
   --ctp-on-flamingo: var(--ctp-ink-dark);
   --ctp-on-pink: var(--ctp-ink-dark);
@@ -664,6 +755,9 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-dark);
+  --ctp-field: var(--ctp-surface0);
+  --ctp-hover: var(--ctp-surface1);
 }
 
 /* what every dark theme derives from its palette: fields and overlays on its surfaces, black shadows */
@@ -677,9 +771,9 @@
   --ctp-shadow-ink-soft: rgba(0, 0, 0, 0.35);
   --ctp-shadow-ink-deep: rgba(0, 0, 0, 0.5);
   --ctp-sheen: rgba(255, 255, 255, 0.06);
-  --ctp-accent: var(--ctp-peach);
-  --ctp-on-accent: var(--ctp-on-peach);
-  --ctp-accent-ink: var(--ctp-peach-ink);
+  --ctp-accent: var(--ctp-remuda);
+  --ctp-on-accent: var(--ctp-on-remuda);
+  --ctp-accent-ink: var(--ctp-remuda-ink);
   --ctp-on-amber: var(--ctp-on-yellow);
   /* the share of the row's colour the changed words' mark is filled with (lib/legible.ts lifts the words over it) */
   --ctp-diff-mark: 28%;
@@ -717,6 +811,7 @@
   --ctp-sapphire: #209fb5;
   --ctp-blue: #1e66f5;
   --ctp-lavender: #7287fd;
+  --ctp-remuda: #be4505;
   --ctp-text: #484b64;
   --ctp-subtext1: #52556e;
   --ctp-subtext0: #5c5f77;
@@ -745,6 +840,57 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-light);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-light);
+}
+
+:root[data-flavor="daylight"] {
+  --ctp-rosewater: #be554a;
+  --ctp-flamingo: #c0475f;
+  --ctp-pink: #c13d8a;
+  --ctp-mauve: #7b4fd1;
+  --ctp-red: #b3261e;
+  --ctp-maroon: #b23a48;
+  --ctp-peach: #c05812;
+  --ctp-yellow: #d2a800;
+  --ctp-green: #2e9d5c;
+  --ctp-teal: #12847c;
+  --ctp-sky: #1479a8;
+  --ctp-sapphire: #1a6fb5;
+  --ctp-blue: #2f7fe0;
+  --ctp-lavender: #5b63d6;
+  --ctp-remuda: #c94a06;
+  --ctp-text: #1a1b1d;
+  --ctp-subtext1: #3a3e44;
+  --ctp-subtext0: #50555c;
+  --ctp-overlay2: #5f636a;
+  --ctp-overlay1: #6f7279;
+  --ctp-overlay0: #a19e96;
+  --ctp-surface2: #d4d1c9;
+  --ctp-surface1: #e6e4de;
+  --ctp-surface0: #efeeea;
+  --ctp-base: #f6f5f2;
+  --ctp-mantle: #ffffff;
+  --ctp-crust: #e8e6e0;
+  --ctp-ink-dark: #0d0e10;
+  --ctp-ink-light: #ffffff;
+  --ctp-on-rosewater: var(--ctp-ink-light);
+  --ctp-on-flamingo: var(--ctp-ink-light);
+  --ctp-on-pink: var(--ctp-ink-light);
+  --ctp-on-mauve: var(--ctp-ink-light);
+  --ctp-on-red: var(--ctp-ink-light);
+  --ctp-on-maroon: var(--ctp-ink-light);
+  --ctp-on-peach: var(--ctp-ink-light);
+  --ctp-on-yellow: var(--ctp-ink-dark);
+  --ctp-on-green: var(--ctp-ink-dark);
+  --ctp-on-teal: var(--ctp-ink-light);
+  --ctp-on-sky: var(--ctp-ink-light);
+  --ctp-on-sapphire: var(--ctp-ink-light);
+  --ctp-on-blue: var(--ctp-ink-dark);
+  --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
+  --ctp-input: var(--ctp-surface0);
+  --ctp-field: var(--ctp-surface0);
+  --ctp-hover: var(--ctp-surface1);
 }
 
 :root[data-flavor="solarized-light"] {
@@ -762,6 +908,7 @@
   --ctp-sapphire: #2791c4;
   --ctp-blue: #268bd2;
   --ctp-lavender: #497ecb;
+  --ctp-remuda: #be4505;
   --ctp-text: #073642;
   --ctp-subtext1: #30525c;
   --ctp-subtext0: #586e75;
@@ -790,6 +937,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="gruvbox-light"] {
@@ -807,6 +955,7 @@
   --ctp-sapphire: #267680;
   --ctp-blue: #076678;
   --ctp-lavender: #4b5375;
+  --ctp-remuda: #be4505;
   --ctp-text: #3c3836;
   --ctp-subtext1: #504945;
   --ctp-subtext0: #665c54;
@@ -835,6 +984,7 @@
   --ctp-on-sapphire: var(--ctp-ink-light);
   --ctp-on-blue: var(--ctp-ink-light);
   --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="rose-pine-dawn"] {
@@ -852,6 +1002,7 @@
   --ctp-sapphire: #3f7f91;
   --ctp-blue: #286983;
   --ctp-lavender: #66739a;
+  --ctp-remuda: #be4505;
   --ctp-text: #464261;
   --ctp-subtext1: #555170;
   --ctp-subtext0: #625e7d;
@@ -880,6 +1031,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-light);
   --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="tokyo-night-day"] {
@@ -897,6 +1049,7 @@
   --ctp-sapphire: #188092;
   --ctp-blue: #2e7de9;
   --ctp-lavender: #7847bd;
+  --ctp-remuda: #be4505;
   --ctp-text: #233d7a;
   --ctp-subtext1: #3b5089;
   --ctp-subtext0: #536297;
@@ -925,6 +1078,7 @@
   --ctp-on-sapphire: var(--ctp-ink-light);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="github-light"] {
@@ -942,6 +1096,7 @@
   --ctp-sapphire: #0550ae;
   --ctp-blue: #0969da;
   --ctp-lavender: #465ddd;
+  --ctp-remuda: #be4505;
   --ctp-text: #1f2328;
   --ctp-subtext1: #424a53;
   --ctp-subtext0: #656d76;
@@ -970,6 +1125,7 @@
   --ctp-on-sapphire: var(--ctp-ink-light);
   --ctp-on-blue: var(--ctp-ink-light);
   --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="one-light"] {
@@ -987,6 +1143,7 @@
   --ctp-sapphire: #217ed7;
   --ctp-blue: #4078f2;
   --ctp-lavender: #6957d3;
+  --ctp-remuda: #be4505;
   --ctp-text: #383a42;
   --ctp-subtext1: #51535d;
   --ctp-subtext0: #696c77;
@@ -1015,6 +1172,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="everforest-light"] {
@@ -1032,6 +1190,7 @@
   --ctp-sapphire: #3999b3;
   --ctp-blue: #3a94c5;
   --ctp-lavender: #7c83c1;
+  --ctp-remuda: #be4505;
   --ctp-text: #475258;
   --ctp-subtext1: #525e65;
   --ctp-subtext0: #5c6a72;
@@ -1060,6 +1219,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="ayu-light"] {
@@ -1077,6 +1237,7 @@
   --ctp-sapphire: #3cacdd;
   --ctp-blue: #22a4e6;
   --ctp-lavender: #638fd9;
+  --ctp-remuda: #be4505;
   --ctp-text: #50565b;
   --ctp-subtext1: #5c6166;
   --ctp-subtext0: #6e747a;
@@ -1105,6 +1266,7 @@
   --ctp-on-sapphire: var(--ctp-ink-dark);
   --ctp-on-blue: var(--ctp-ink-dark);
   --ctp-on-lavender: var(--ctp-ink-dark);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 :root[data-flavor="flexoki-light"] {
@@ -1122,6 +1284,7 @@
   --ctp-sapphire: #227191;
   --ctp-blue: #205ea6;
   --ctp-lavender: #3f4fa2;
+  --ctp-remuda: #be4505;
   --ctp-text: #100f0f;
   --ctp-subtext1: #575653;
   --ctp-subtext0: #6f6e69;
@@ -1150,9 +1313,11 @@
   --ctp-on-sapphire: var(--ctp-ink-light);
   --ctp-on-blue: var(--ctp-ink-light);
   --ctp-on-lavender: var(--ctp-ink-light);
+  --ctp-on-remuda: var(--ctp-ink-light);
 }
 
 /* the accent: one of the theme's fourteen colours and the ink that reads on it, picked by data-accent on the root (peach without one) */
+:root[data-accent="remuda"] { --ctp-accent: var(--ctp-remuda); --ctp-on-accent: var(--ctp-on-remuda); --ctp-accent-ink: var(--ctp-remuda-ink); }
 :root[data-accent="rosewater"] { --ctp-accent: var(--ctp-rosewater); --ctp-on-accent: var(--ctp-on-rosewater); --ctp-accent-ink: var(--ctp-rosewater-ink); }
 :root[data-accent="flamingo"] { --ctp-accent: var(--ctp-flamingo); --ctp-on-accent: var(--ctp-on-flamingo); --ctp-accent-ink: var(--ctp-flamingo-ink); }
 :root[data-accent="pink"] { --ctp-accent: var(--ctp-pink); --ctp-on-accent: var(--ctp-on-pink); --ctp-accent-ink: var(--ctp-pink-ink); }
@@ -1228,8 +1393,8 @@ body,
 body {
   background: var(--bg);
   color: var(--fg);
-  font: var(--fs-13-5)/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, Roboto, sans-serif;
-  font-feature-settings: "cv11", "ss01", "tnum";
+  font: var(--fs-13-5)/1.45 var(--sans);
+  font-feature-settings: "tnum";
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
 }
@@ -1389,8 +1554,10 @@ a.btn {
   background: var(--bg-quiet-hover);
 }
 
-.btn:active:not(:disabled) {
-  transform: translateY(0.5px);
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
 .btn:disabled {
@@ -7356,7 +7523,7 @@ ul.pick-list {
   background: var(--bg-input);
   border-top: 1px solid var(--line);
   white-space: normal;
-  font: var(--fs-13)/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font: var(--fs-13)/1.45 var(--sans);
 }
 
 .review-comment textarea {
@@ -7394,7 +7561,7 @@ ul.pick-list {
   border-radius: var(--r-md);
   background: var(--accent-soft);
   white-space: pre-wrap;
-  font: var(--fs-13)/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font: var(--fs-13)/1.45 var(--sans);
 }
 
 .review-note-text {
@@ -7412,7 +7579,7 @@ ul.pick-list {
 .review-orphans {
   padding: 8px 10px 4px;
   white-space: normal;
-  font: var(--fs-13)/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font: var(--fs-13)/1.45 var(--sans);
   color: var(--fg-dim);
 }
 
@@ -7463,7 +7630,7 @@ ul.pick-list {
   border-left: 3px solid var(--blue);
   border-radius: var(--r-md);
   background: var(--blue-soft);
-  font: var(--fs-13)/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font: var(--fs-13)/1.45 var(--sans);
 }
 
 .review-opinion.sev-high {

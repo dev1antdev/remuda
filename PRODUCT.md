@@ -46,7 +46,7 @@ The name is remuda (formerly herdr-ui, before that drover): the herd of spare ho
 - `README.md`: the user story and every feature.
 - `docs/design.md`: the design book. `docs/architecture.md`: the map of the code.
 - `CLAUDE.md` at the root and in each folder: what lives where and why.
-- `e2e/`: display checks across twenty-one themes, desk and phone widths, English and Russian, held to 4.5:1 contrast and no overflow.
+- `e2e/`: display checks across twenty-two themes, desk and phone widths, English and Russian, held to 4.5:1 contrast and no overflow.
 - No users, testimonials or usage numbers are on hand; none are to be invented.
 
 ## Product Principles

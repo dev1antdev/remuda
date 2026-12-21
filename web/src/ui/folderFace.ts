@@ -9,11 +9,14 @@ export function initialOf(name: string): string {
   return "?";
 }
 
+// TILE_ACCENTS are the fourteen named colours a folder's tile takes: remuda's orange is the page's own, not a folder's
+const TILE_ACCENTS = ACCENTS.filter((accent) => accent !== "remuda");
+
 // tileColour is the accent a name always gets
 export function tileColour(name: string): Accent {
   let hash = 5381;
   for (const ch of name) hash = (hash * 33) ^ ch.codePointAt(0)!;
-  return ACCENTS[Math.abs(hash) % ACCENTS.length]!;
+  return TILE_ACCENTS[Math.abs(hash) % TILE_ACCENTS.length]!;
 }
 
 // iconURL is where the page reads a folder's picture

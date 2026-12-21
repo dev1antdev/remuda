@@ -93,6 +93,7 @@ func TestEveryThemeOfThePageHasItsEditorTheme(t *testing.T) {
 		"everforest-light": {"sainnhe.everforest", "Everforest Light"},
 		"ayu-light":        {"teabyii.ayu", "Ayu Light Bordered"},
 		"flexoki-light":    {"", "Default Light Modern"},
+		"daylight":         {"", "Default Light Modern"},
 	}
 	for theme, editor := range want {
 		if got := EditorThemeOf(theme); got != editor || !KnownTheme(theme) || ThemeName(theme) != editor.Name {

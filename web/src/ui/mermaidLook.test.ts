@@ -31,19 +31,19 @@ describe("which fences and files are diagrams", () => {
 });
 
 describe("the look a diagram wears", () => {
-  it("reads the root's flavour and accent, Frappé and peach otherwise", () => {
+  it("reads the root's flavour and accent, Remuda Graphite and remuda's orange otherwise", () => {
     expect(flavorOf("mocha")).toBe("mocha");
     expect(flavorOf("tokyo-night-day")).toBe("tokyo-night-day");
     expect(flavorOf("graphite")).toBe("graphite");
-    expect(flavorOf("sepia")).toBe("frappe");
-    expect(flavorOf(undefined)).toBe("frappe");
+    expect(flavorOf("sepia")).toBe("graphite");
+    expect(flavorOf(undefined)).toBe("graphite");
     expect(lookOf("latte|blue")).toEqual({ flavor: "latte", accent: "blue" });
-    expect(lookOf("|")).toEqual({ flavor: "frappe", accent: "peach" });
+    expect(lookOf("|")).toEqual({ flavor: "graphite", accent: "remuda" });
   });
 
   it("draws strict, with SVG labels, in the flavour's colours and the accent on the edges", () => {
     const graphite = mermaidConfig("graphite", "peach", "Inter");
-    expect(graphite.themeVariables.background).toBe("#181a1f");
+    expect(graphite.themeVariables.background).toBe("#0f1012");
     expect(graphite.themeVariables.primaryBorderColor).toBe("#ffac7c");
     expect(graphite.themeVariables.darkMode).toBe(true);
     const config = mermaidConfig("latte", "blue", "Inter");
