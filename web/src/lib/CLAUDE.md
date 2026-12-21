@@ -86,7 +86,7 @@
   ratio, of two six-digit hex colours or unrounded channels — a
   translucent layer composed over another); its test reads `styles.css` so the `--ctp-*` blocks never drift
   from the swatches and holds **every theme to the bar**: text at 7:1 on
-  the base and the mantle, subtext0 at 4.5:1 and overlay1 at 3:1 on the
+  the base and the mantle, subtext0 at 4.5:1 and the raw overlay1 at 3:1 on the
   base, the ink on every accent at 4.5:1),
   `perf.ts` (`watchStalls`: the browser's long
   tasks from 250 ms up, each reported with where the page was;
@@ -163,13 +163,14 @@
   `<style id="remuda-legible">` by `app/theme.ts` (`dressLegible`)
   before the first render (tested on every theme). Its first line is the
   theme's readable inks (`inkRules(flavor)`): each of the fourteen accent
-  slots and `subtext0` moved toward black on a light theme and white on a
-  dark one — the dim text toward the theme's `text` — in twentieths
+  slots, `subtext0` and `overlay1` moved toward black on a light theme and white on a
+  dark one — the dim and the faint text toward the theme's `text` — in twentieths
   until it reads at `INK_FLOOR` 4.5 against `inkGrounds` (the base, the
   raised surface, the field's well, a hover tint of the ink over the
   first two and, for a slot, its own 18 % soft fill over the base and the
-  raised surface); `readable` does the move on any list of grounds,
-  `inks` returns the fifteen values and `inkGrounds` the grounds, which
+  raised surface; the faint text's `faintGrounds` are the base, the raised
+  surface and the field's well alone); `readable` does the move on any list of grounds,
+  `inks` returns the sixteen values and `inkGrounds` the grounds, which
   mirror the shares of `styles.css` (`lib/contrast.test.ts` reads the
   sheet so they cannot drift, and checks every component's ink on its
   real composited grounds). Its second line is the theme's **code
