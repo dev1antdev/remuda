@@ -37,7 +37,8 @@
 
 - `web/` — React + Vite + xterm.js SPA, embedded via `web/embed.go`
   (`go:embed all:dist`; `mermaid` for the agents' diagrams, pinned exact
-  and split into chunks only a drawn diagram loads). Build with `make web` before `go build`; `npm
+  and split into chunks only a drawn diagram loads). Build with `make web` before `go build` (`vite.config.ts` keeps react, xterm and radix in chunks of their own,
+  which a release leaves as they were, and `app/Overlays.tsx` fetches its dialogs and panels on first use); `npm
   test` runs Vitest on the pure modules (`*.test.ts` beside each; node,
   no DOM). **An effect never returns a promise**: React calls whatever an
   effect returns as its cleanup, and Chrome's `scrollIntoView`, `scrollTo`

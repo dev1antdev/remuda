@@ -1,51 +1,15 @@
 // Everything that opens over the page: the "make something" dialogs, the confirm, the
 // panels (the palette, search, alerts, schedules, usage, the release install) and the file viewer. Each reads what it
-// needs from the store and closes itself through the actions.
+// needs from the store and closes itself through the actions. Most are fetched on first use (`later`), so the page
+// does not carry them until a press asks.
 
 import { addMachine, createSession, createTab, renameMachine, renameSession, renameTab, type Created } from "@/features/roster/api";
-import NewWorktreeDialog from "@/features/roster/worktree/NewWorktreeDialog";
-import RemoveWorktreeDialog from "@/features/roster/worktree/RemoveWorktreeDialog";
-import ProjectSettingsDialog from "@/features/roster/project/ProjectSettingsDialog";
-import IconDialog from "@/features/icons/IconDialog";
-import LeftoversDialog from "@/features/roster/LeftoversDialog";
-import NoteDialog from "@/features/roster/NoteDialog";
-import PreviewsDialog from "@/features/preview/PreviewsDialog";
-import TriggersDialog from "@/features/triggers/TriggersDialog";
-import EverywhereDialog from "@/features/updates/EverywhereDialog";
-import FleetDialog from "@/features/updates/FleetDialog";
-import ReopenDialog from "@/features/reopen/ReopenDialog";
-import ResumeDialog from "@/features/sleep/ResumeDialog";
-import ArenaDialog from "@/features/arena/ArenaDialog";
-import ArenaPanel from "@/features/arena/ArenaPanel";
-import PRPanel from "@/features/pr/PRPanel";
-import PipelineDialog from "@/features/pr/Pipeline";
 import { useRoster } from "@/features/roster/useRoster";
 import { useSharing } from "@/features/roster/useSharing";
 import { AddMachineDialog, NewTabDialog, RenameDialog, RenameMachineDialog } from "@/features/roster/dialogs";
 import { NewWorkspaceDialog } from "@/features/roster/NewWorkspaceDialog";
-import Activity from "@/features/activity/Activity";
-import BroadcastDialog from "@/features/agents/BroadcastDialog";
-import PinsDialog from "@/features/chat/PinsDialog";
-import TimelapseDialog from "@/features/terminal/timelapse/TimelapseDialog";
-import UndoDialog from "@/features/undo/UndoDialog";
-import KeysDialog from "@/features/help/KeysDialog";
-import SettingsDialog from "@/features/settings/SettingsDialog";
 import { useAgentTargets } from "@/features/agents/useAgentTargets";
-import AlertsPanel from "@/features/alerts/AlertsPanel";
-import FileViewer from "@/features/files/FileViewer";
-import Search from "@/features/search/Search";
-import RecapDialog from "@/features/recap/RecapDialog";
-import HandoverDialog from "@/features/chat/HandoverDialog";
-import TeleportDialog from "@/features/teleport/TeleportDialog";
-import ModelDialog from "@/features/chat/ModelDialog";
 import { handedOverWords } from "@/features/chat/handover";
-import IssuesPanel from "@/features/issues/IssuesPanel";
-import RecipesDialog from "@/features/recipes/RecipesDialog";
-import StartFromRecipeDialog from "@/features/recipes/StartFromRecipeDialog";
-import RunSceneDialog from "@/features/scenes/RunSceneDialog";
-import ScenesDialog from "@/features/scenes/ScenesDialog";
-import UpdatesDialog from "@/features/updates/Updates";
-import BudgetDialog from "@/features/usage/BudgetDialog";
 import { encodePath, type SearchHit } from "@/features/search/api";
 import type { ScreenHit } from "@/features/terminal/timelapse/api";
 import { firstStep } from "@/features/terminal/timelapse/found";
@@ -53,9 +17,48 @@ import { timelapseTitle } from "@/features/terminal/timelapse/row";
 import { machineLabel } from "@/features/roster/options";
 import { ConfirmDialog } from "@/ui/ConfirmDialog";
 import CommandPalette from "./commands";
+import { later } from "./later";
 import { useAllPanes } from "./current";
 import { actions, app } from "./store";
 import { t } from "@/lib/i18n";
+
+const NewWorktreeDialog = later(() => import("@/features/roster/worktree/NewWorktreeDialog"));
+const RemoveWorktreeDialog = later(() => import("@/features/roster/worktree/RemoveWorktreeDialog"));
+const ProjectSettingsDialog = later(() => import("@/features/roster/project/ProjectSettingsDialog"));
+const IconDialog = later(() => import("@/features/icons/IconDialog"));
+const LeftoversDialog = later(() => import("@/features/roster/LeftoversDialog"));
+const NoteDialog = later(() => import("@/features/roster/NoteDialog"));
+const PreviewsDialog = later(() => import("@/features/preview/PreviewsDialog"));
+const TriggersDialog = later(() => import("@/features/triggers/TriggersDialog"));
+const EverywhereDialog = later(() => import("@/features/updates/EverywhereDialog"));
+const FleetDialog = later(() => import("@/features/updates/FleetDialog"));
+const ReopenDialog = later(() => import("@/features/reopen/ReopenDialog"));
+const ResumeDialog = later(() => import("@/features/sleep/ResumeDialog"));
+const ArenaDialog = later(() => import("@/features/arena/ArenaDialog"));
+const ArenaPanel = later(() => import("@/features/arena/ArenaPanel"));
+const PRPanel = later(() => import("@/features/pr/PRPanel"));
+const PipelineDialog = later(() => import("@/features/pr/Pipeline"));
+const Activity = later(() => import("@/features/activity/Activity"));
+const BroadcastDialog = later(() => import("@/features/agents/BroadcastDialog"));
+const PinsDialog = later(() => import("@/features/chat/PinsDialog"));
+const TimelapseDialog = later(() => import("@/features/terminal/timelapse/TimelapseDialog"));
+const UndoDialog = later(() => import("@/features/undo/UndoDialog"));
+const KeysDialog = later(() => import("@/features/help/KeysDialog"));
+const SettingsDialog = later(() => import("@/features/settings/SettingsDialog"));
+const AlertsPanel = later(() => import("@/features/alerts/AlertsPanel"));
+const FileViewer = later(() => import("@/features/files/FileViewer"));
+const Search = later(() => import("@/features/search/Search"));
+const RecapDialog = later(() => import("@/features/recap/RecapDialog"));
+const HandoverDialog = later(() => import("@/features/chat/HandoverDialog"));
+const TeleportDialog = later(() => import("@/features/teleport/TeleportDialog"));
+const ModelDialog = later(() => import("@/features/chat/ModelDialog"));
+const IssuesPanel = later(() => import("@/features/issues/IssuesPanel"));
+const RecipesDialog = later(() => import("@/features/recipes/RecipesDialog"));
+const StartFromRecipeDialog = later(() => import("@/features/recipes/StartFromRecipeDialog"));
+const RunSceneDialog = later(() => import("@/features/scenes/RunSceneDialog"));
+const ScenesDialog = later(() => import("@/features/scenes/ScenesDialog"));
+const UpdatesDialog = later(() => import("@/features/updates/Updates"));
+const BudgetDialog = later(() => import("@/features/usage/BudgetDialog"));
 
 export default function Overlays() {
   const dialog = app.use((s) => s.dialog);
