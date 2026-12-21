@@ -6611,9 +6611,9 @@ async function phoneChatScreens() {
 
 // terminalReading drives one workspace of its own: a desk's viewer sizes its pane's grid and types the mark whose
 // line runs past the screen; the phone then reads it in keep mode without resizing the shared pane, steps the text
-// size and toggles Fit whole lines, finds the mark, asks for fit (which resizes) and returns to keep (which does
-// not), and reaches every key of the key bar at each phone size and orientation. The workspace and the prefs it
-// touched are put back afterwards.
+// size and toggles Fit whole lines, finds the mark, asks for fit (which resizes) and returns to keep (which claims
+// nothing, leaving the grid to the desk's next resize), and reaches every key of the key bar at each phone size and
+// orientation. The workspace and the prefs it touched are put back afterwards.
 async function terminalReading() {
   const gridDir = `${tmp}/display/grid`;
   mkdirSync(gridDir, { recursive: true });
@@ -6634,9 +6634,9 @@ async function terminalReading() {
       return sameGrid(g, cols, rows);
     }, 10);
   const screenText = async () => (await api("GET", `/api/screen?machine=local&pane=${encodeURIComponent(pane)}`).catch(() => ({ text: "" }))).text ?? "";
-  // the desk's own viewer stays attached all the way through: a sizing viewer is what keeps the pane's grid at the
-  // desk's size (a terminal left with no sizing viewer goes back to its own), and the phone's keep mode must never
-  // change it. Typing goes through it as a raw body, since api() JSON-encodes a body.
+  // the desk's own viewer stays attached all the way through: a sizing viewer's resize claims the pane's grid
+  // (without one the grid stays where the last claim left it), and the phone's keep mode must never change it.
+  // Typing goes through it as a raw body, since api() JSON-encodes a body.
   const opened = await api("POST", `/api/term/open?machine=local&id=${encodeURIComponent(pane)}&cols=200&rows=50`);
   const desk = opened?.sid;
   if (!desk) throw new Error(`a desk viewer did not open on the grid: ${JSON.stringify(opened)}`);
@@ -6793,16 +6793,20 @@ async function terminalReading() {
         if (!(await until(async () => { const g = await grid(); return !!g && g.cols > 0 && g.cols < 200; }, 12)))
           throw new Error(`picking fit did not resize the pane to the phone's grid: ${JSON.stringify(await grid())}`);
         await sleep(400);
+        const fitGrid = await grid();
         const menu = await readMenu();
         check(menu.items["term-size-fit"]?.checked === "true" && menu.items["term-fit-lines"]?.checked === "false", "the View rows do not show fit chosen");
         await choose("term-size-keep");
-        // the phone's fit viewer leaves and the desk's stays: the shared pane goes back to the desk's 200×50, and the
-        // phone's keep attach leaves it there
-        if (!(await waitGrid(200, 50))) throw new Error(`returning to keep did not leave the pane at the desk's grid: ${JSON.stringify(await grid())}`);
+        // a keep viewer never claims the grid: returning to keep leaves the pane at the fit viewer's last grid, and the
+        // desk's resize claims the pane back to its 200×50
+        if (!(await until(() => present(".lens-pane:not([hidden]) .term-mount.keep"), 8))) throw new Error("returning to keep did not put the mount back in keep");
+        await sleep(1200);
+        if (!sameGrid(await grid(), fitGrid.cols, fitGrid.rows)) throw new Error(`returning to keep changed the pane's grid from ${JSON.stringify(fitGrid)} to ${JSON.stringify(await grid())}`);
+        await sizeAsDesk(200, 50);
+        if (!(await waitGrid(200, 50))) throw new Error(`the desk's resize did not claim the pane back to its grid: ${JSON.stringify(await grid())}`);
         await sleep(2000);
-        check(sameGrid(await grid(), 200, 50), `after returning to keep the phone kept changing the pane's grid: ${JSON.stringify(await grid())}`);
+        check(sameGrid(await grid(), 200, 50), `after the desk claimed it the phone kept changing the pane's grid: ${JSON.stringify(await grid())}`);
         check(await present(".lens-pane:not([hidden]) .xterm-screen"), "the terminal did not come back after returning to keep");
-        check(await present(".lens-pane:not([hidden]) .term-mount.keep"), "returning to keep did not put the mount back in keep");
         check((await mountState())?.keep === true, "returning to keep left the mount unmarked");
       },
       expect: [".lens-pane:not([hidden]) .term-mount.keep", ".keybar"],
