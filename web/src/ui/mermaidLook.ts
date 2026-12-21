@@ -1,5 +1,5 @@
 // What makes a fence or a file a Mermaid diagram, which view a file opens in, and the configuration a diagram is drawn
-// with: strict security, labels as SVG text (no HTML in a foreignObject, so the answer parses as XML), the colours of
+// with: strict security, labels as SVG text (mermaid 13 draws no HTML labels in a foreignObject, so the answer parses as XML), the colours of
 // the page's theme and accent. The pure part of ui/Mermaid.tsx.
 
 import { ACCENTS, DEFAULT_DARK, FLAVORS, accentOf, isFlavor, themeOf, type Accent, type Flavor } from "@/lib/theme";
@@ -108,5 +108,5 @@ export function mermaidConfig(flavor: Flavor, accent: Accent, fontFamily: string
     ...pies,
   };
   // suppressErrorRendering: a broken diagram is our own notice, not mermaid's error SVG appended to the page body
-  return { startOnLoad: false, securityLevel: "strict" as const, suppressErrorRendering: true, theme: "base" as const, htmlLabels: false, flowchart: { htmlLabels: false }, fontFamily, themeVariables };
+  return { startOnLoad: false, securityLevel: "strict" as const, suppressErrorRendering: true, theme: "base" as const, fontFamily, themeVariables };
 }
