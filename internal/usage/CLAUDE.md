@@ -108,7 +108,10 @@
   tab under the chart, never for a viewer — the last 365 days as one SVG
   of squares, a path per level, Monday at the top, weeks as columns,
   the months named, today ringed and at the right end (the strip
-  scrolls inside its box on a phone), toned by Spend or Responses (pref
+  scrolls sideways inside its box wherever it is wider than the panel, a
+  desk's included, and keeps room under the squares for an overlay
+  scrollbar so a Mac's bar never lies on the Sundays), toned by Spend or
+  Responses (pref
   `usage.heat`, synced), a hover, a tap or the arrow keys naming a day;
   under it the favourite model, total tokens, sessions, the longest
   session, active days of 365, the current streak (to yesterday while
