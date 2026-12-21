@@ -281,11 +281,11 @@ func (s *Service) deployPlan(mc *machines.Machine, rep *health.Report) (Update, 
 		have = "not deployed"
 	}
 	return Update{What: "remuda", Title: "Deploy this remuda there", Command: "# this remuda binary → " + mc.Cfg.Host + ":~/.local/bin/remuda.new over the ssh connection, then there:\n" + deployScript,
-		Note: have + " → " + me + ". The binary this page is served by is copied over your SSH and its service restarted; the page reconnects by itself."}, true
+		Note: have + " → " + me + ". The binary this page is served by is copied over your SSH, brings remuda-core there to the release it pins when one is installed, and its service is restarted; the page reconnects by itself."}, true
 }
 
 // deployScript installs the copied binary and restarts the service: the two steps a release download ends with too.
-const deployScript = InstallScript + " && " + RestartScript
+var deployScript = InstallScript + " && " + RestartScript
 
 // releasePlan offers a newer GitHub release of remuda than the machine runs, the one serving this page included.
 func (s *Service) releasePlan(mc *machines.Machine, rep *health.Report) (Update, bool) {
@@ -320,8 +320,8 @@ func (s *Service) deploySelf(mc *machines.Machine, say func(string)) error {
 	if err := conn.Put(mc.Home()+"/.local/bin/remuda.new", data, 5*time.Minute); err != nil {
 		return fmt.Errorf("copy: %w", err)
 	}
-	say("installing and restarting the service…")
-	out, err := shell.Text(mc, deployScript, 2*time.Minute)
+	say("bringing remuda-core along, installing and restarting the service…")
+	out, err := shell.Text(mc, deployScript, 10*time.Minute)
 	if out != "" {
 		say(strings.TrimSpace(out))
 	}

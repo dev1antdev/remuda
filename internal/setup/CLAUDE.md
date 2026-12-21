@@ -96,6 +96,8 @@
   (`Update.script`, never sent back on Run: Update everywhere's request
   for a fleet of installs stays under its 1 MB); Update
   everywhere puts it everywhere before the move — on a remote after its
-  remuda release (`remoteOrder`), on the page's own host before it. An
+  remuda release (`remoteOrder`), on the page's own host before it. A
+  remuda release or a deploy brings an *installed* core to the new binary's
+  pin first (`updates.coreFollows`), and never installs one. An
   agent's update on a machine connected without its core moves no chat
   and stands done (`chatsMoved`: `Ready`'s `machines.NoCoreError`).

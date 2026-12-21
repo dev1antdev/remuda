@@ -21,10 +21,16 @@ func TestAWindowsMachineGetsTheReleasesExeAndNoServiceRestart(t *testing.T) {
 			t.Errorf("the command lacks %q:\n%s", want, u.Command)
 		}
 	}
-	if strings.Contains(u.Command, "launchctl") || strings.Contains(u.Command, "systemctl") || !strings.Contains(u.Note, "no service on Windows") {
+	versionAt := strings.Index(u.Command, `"$b/remuda.new.$$.exe" -version`)
+	coreAt := strings.Index(u.Command, `"$b/remuda.new.$$.exe" core install`)
+	oldAt := strings.Index(u.Command, `mv -f "$b/remuda.exe"`)
+	if versionAt < 0 || coreAt < 0 || oldAt < 0 || !(versionAt < coreAt && coreAt < oldAt) {
+		t.Errorf("the Windows release must bring an installed remuda-core along between -version and the move:\n%s", u.Command)
+	}
+	if strings.Contains(u.Command, "launchctl") || strings.Contains(u.Command, "systemctl") || !strings.Contains(u.Note, "no service on Windows") || !strings.Contains(u.Note, "remuda-core") {
 		t.Errorf("a Windows machine has no service to restart:\n%s\n%s", u.Command, u.Note)
 	}
-	if u, _ := ReleaseUpdate("v0.13.0", "Linux 6.8", "amd64", rel, false); !strings.Contains(u.Command, "systemctl") || strings.Contains(u.Command, ".exe") {
+	if u, _ := ReleaseUpdate("v0.13.0", "Linux 6.8", "amd64", rel, false); !strings.Contains(u.Command, "systemctl") || strings.Contains(u.Command, "remuda-windows") {
 		t.Errorf("a Linux machine's release is as before:\n%s", u.Command)
 	}
 }
