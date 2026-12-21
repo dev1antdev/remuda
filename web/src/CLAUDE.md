@@ -1,8 +1,8 @@
 # web/src
 
-- `web/src/styles.css` — one design system in **twenty-one themes' colours,
-  eleven dark (remuda's own Remuda Graphite among them) and ten light, each laid out in Catppuccin's named slots, one
-  of the fourteen named colours as the accent** (`lib/theme.ts` and
+- `web/src/styles.css` — one design system in **twenty-two themes' colours,
+  eleven dark and eleven light (remuda's own Graphite and Daylight the defaults), each laid out in Catppuccin's named slots, one
+  of the fifteen named colours as the accent** (remuda's orange the default; the bundled IBM Plex Sans is `--sans`, `web/public/fonts/NOTICE.md`) (`lib/theme.ts` and
   `lib/themes/` hold the swatches, tested against the stylesheet): the
   palette sits on the root as `--ctp-<name>` custom properties, one block
   per theme picked by `data-flavor` (a bare root wears Frappé), each
@@ -34,8 +34,8 @@
   never on one theme, and every token reads
   `var(--ctp-…)` — never a literal colour or `light-dark()` in the token
   block. `app/theme.ts` resolves the prefs `theme` (system / dark /
-  light), `theme.dark` (any of the eleven dark, Frappé unless set),
-  `theme.light` (any of the ten light, Latte unless set) and
+  light), `theme.dark` (any of the eleven dark, Graphite unless set),
+  `theme.light` (any of the eleven light, Daylight unless set) and
   `theme.accent` into `data-theme`, `data-flavor` and `data-accent`
   (`startTheme` in main.tsx before the first render; `useFlavor` /
   `useAccent` / `useThemePref` / `useDarkFlavorPref` /
@@ -69,7 +69,7 @@
   colour 18 % into `--bg-raised` (opaque); `--bg-active` carries
   `--fg` only; an ignored file's name is `--fg-dim`), hairlines
   as the ink at a few percent (`--line` 9, `--line-strong` 15, `--line-hover`
-  26: as quiet on a raised surface as on the base), peach as the
+  26: as quiet on a raised surface as on the base), remuda's orange as the
   accent with `--on-accent` ink, every colour with a `-soft` fill and a
   `-ring` mixed from it (`color-mix`), shadows and sheen as inks the
   theme picks, a radius scale (`--r-xs` 5 … `--r-xl` 16: 5 / 8 / 8 / 12 /

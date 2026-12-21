@@ -296,7 +296,7 @@ describe("the readable inks of a theme", () => {
 
   it("writes the theme's inks as one data-flavor rule, first in what the theme's style element carries", () => {
     const rule = inkRules("latte");
-    expect(rule).toMatch(/^:root\[data-flavor="latte"\] \{( --ctp-[a-z0-9]+-ink: #[0-9a-f]{6};){16} \}$/);
+    expect(rule).toMatch(/^:root\[data-flavor="latte"\] \{( --ctp-[a-z0-9]+-ink: #[0-9a-f]{6};){17} \}$/);
     for (const slot of [...ACCENTS, "subtext0", "overlay1"]) expect(rule).toContain(`--ctp-${slot}-ink: ${inks("latte")[slot as Accent | "subtext0" | "overlay1"]};`);
     expect(legibleFor("latte").split("\n")[0]).toBe(rule);
   });

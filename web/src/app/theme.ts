@@ -1,5 +1,5 @@
 // The look the page wears: a theme pref (system, dark, light) resolved against the system's choice, the dark theme and
-// the light theme it picks between (any of the eleven dark and ten light, Frappé and Latte unless set) and the accent pref, set as
+// the light theme it picks between (any of the eleven dark and eleven light, Graphite and Daylight unless set) and the accent pref, set as
 // data-theme, data-flavor and data-accent on the root of the document with the browser's chrome
 // told through theme-color; and beside the colours the text size, the density and the monospace font (lib/look.ts) as
 // data-text, data-density and --mono on the same root. Started once from main.tsx before the first render; the hooks
@@ -14,6 +14,7 @@ import {
   accentOf,
   DARK_FLAVOR_KEY,
   darkFlavorOf,
+  DEFAULT_ACCENT,
   DEFAULT_DARK,
   DEFAULT_LIGHT,
   LIGHT_FLAVOR_KEY,
@@ -36,7 +37,7 @@ const media = typeof matchMedia === "function" ? matchMedia("(prefers-color-sche
 export const readThemePref = (): ThemePref => themePrefOf(readPref<string>(THEME_PREF_KEY, "system"));
 export const readDarkFlavorPref = (): DarkFlavor => darkFlavorOf(readPref<string>(DARK_FLAVOR_KEY, DEFAULT_DARK));
 export const readLightFlavorPref = (): LightFlavor => lightFlavorOf(readPref<string>(LIGHT_FLAVOR_KEY, DEFAULT_LIGHT));
-export const readAccentPref = (): Accent => accentOf(readPref<string>(ACCENT_KEY, "peach"));
+export const readAccentPref = (): Accent => accentOf(readPref<string>(ACCENT_KEY, DEFAULT_ACCENT));
 export const readTextSizePref = (): TextSize => textSizeOf(readPref<string>(TEXT_SIZE_KEY, "normal"));
 export const readDensityPref = (): Density => densityOf(readPref<string>(DENSITY_KEY, "comfortable"));
 export const readMonoPref = (): MonoFont => monoOf(readPref<string>(MONO_KEY, ""));

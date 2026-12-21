@@ -41,16 +41,17 @@ function paletteBlock(flavor: Flavor): Record<string, string> {
 const ALL = [...DARK_FLAVORS, ...LIGHT_FLAVORS];
 
 describe("the themes", () => {
-  it("are eleven dark and ten light, Catppuccin's four among them, each on its own side", () => {
-    expect(DARK_FLAVORS).toEqual(["frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa", "graphite"]);
-    expect(LIGHT_FLAVORS).toEqual(["latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"]);
+  it("are eleven dark and eleven light, Catppuccin's four among them, each on its own side, remuda's own first", () => {
+    expect(DARK_FLAVORS).toEqual(["graphite", "frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa"]);
+    expect(LIGHT_FLAVORS).toEqual(["daylight", "latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"]);
     for (const f of DARK_FLAVORS) expect(themeOf(f), f).toBe("dark");
     for (const f of LIGHT_FLAVORS) expect(themeOf(f), f).toBe("light");
     expect(FLAVOR_NAMES["rose-pine-dawn"]).toBe("Rosé Pine Dawn");
     expect(FLAVOR_NAMES.graphite).toBe("Remuda Graphite");
-    expect(DEFAULT_DARK).toBe("frappe");
-    expect(DEFAULT_LIGHT).toBe("latte");
-    expect(DEFAULT_ACCENT).toBe("peach");
+    expect(FLAVOR_NAMES.daylight).toBe("Remuda Daylight");
+    expect(DEFAULT_DARK).toBe("graphite");
+    expect(DEFAULT_LIGHT).toBe("daylight");
+    expect(DEFAULT_ACCENT).toBe("remuda");
     expect(isFlavor("nord")).toBe(true);
     expect(isFlavor("graphite")).toBe(true);
     expect(isFlavor("toString")).toBe(false);
@@ -68,10 +69,10 @@ describe("the themes", () => {
     expect(FLAVORS.nord.base).toBe("#2e3440");
     expect(FLAVORS["solarized-light"].base).toBe("#fdf6e3");
     expect(FLAVORS.graphite).toEqual({
-      crust: "#101115", mantle: "#13151a", base: "#181a1f", surface0: "#20232a", surface1: "#2b303a", surface2: "#3a3f4b",
-      overlay0: "#5a6170", overlay1: "#737b8a", overlay2: "#8c94a3", subtext0: "#a6afbf", subtext1: "#c9cfda", text: "#eef0f5",
-      rosewater: "#f5d0c5", flamingo: "#f2b8b5", pink: "#f5a9d0", mauve: "#c3a6f5", red: "#ff9a94", maroon: "#f0a3a8", peach: "#ffac7c",
-      yellow: "#f6c486", green: "#80d2ab", teal: "#7fd1c7", sky: "#8fd3ea", sapphire: "#7cc3e8", blue: "#93bafa", lavender: "#b4b8f8",
+      crust: "#08090a", mantle: "#15171a", base: "#0f1012", surface0: "#1c1f23", surface1: "#262a2f", surface2: "#353a41",
+      overlay0: "#555b63", overlay1: "#7a8088", overlay2: "#8f959d", subtext0: "#a3a8af", subtext1: "#c6cacf", text: "#ecedee",
+      rosewater: "#f5d0c5", flamingo: "#f2b8b5", pink: "#f5a9d0", mauve: "#c3a6f5", red: "#ff7b7b", maroon: "#f0a3a8", peach: "#ffac7c",
+      yellow: "#ebc53c", green: "#5fd08a", teal: "#7fd1c7", sky: "#8fd3ea", sapphire: "#7cc3e8", blue: "#6cb0ff", lavender: "#b4b8f8", remuda: "#f5742b",
     });
   });
 });
@@ -108,18 +109,18 @@ describe("the pref readers", () => {
     expect(darkFlavorOf("frappe")).toBe("frappe");
     expect(darkFlavorOf("tokyo-night")).toBe("tokyo-night");
     expect(darkFlavorOf("graphite")).toBe("graphite");
-    expect(darkFlavorOf("latte")).toBe("frappe");
-    expect(darkFlavorOf("monokai")).toBe("frappe");
-    expect(darkFlavorOf(undefined)).toBe("frappe");
+    expect(darkFlavorOf("latte")).toBe("graphite");
+    expect(darkFlavorOf("monokai")).toBe("graphite");
+    expect(darkFlavorOf(undefined)).toBe("graphite");
     expect(lightFlavorOf("latte")).toBe("latte");
     expect(lightFlavorOf("rose-pine-dawn")).toBe("rose-pine-dawn");
-    expect(lightFlavorOf("mocha")).toBe("latte");
-    expect(lightFlavorOf("graphite")).toBe("latte");
-    expect(lightFlavorOf("hasOwnProperty")).toBe("latte");
-    expect(lightFlavorOf(7)).toBe("latte");
+    expect(lightFlavorOf("mocha")).toBe("daylight");
+    expect(lightFlavorOf("graphite")).toBe("daylight");
+    expect(lightFlavorOf("hasOwnProperty")).toBe("daylight");
+    expect(lightFlavorOf(7)).toBe("daylight");
     expect(accentOf("mauve")).toBe("mauve");
-    expect(accentOf("orange")).toBe("peach");
-    expect(accentOf(3)).toBe("peach");
+    expect(accentOf("orange")).toBe("remuda");
+    expect(accentOf(3)).toBe("remuda");
     expect(accentName("sapphire")).toBe("Sapphire");
   });
 });
@@ -197,11 +198,11 @@ describe("the terminal's palettes", () => {
     expect(terminalTheme("macchiato").foreground).toBe(FLAVORS.macchiato.text);
     expect(pageColor("frappe")).toBe("#303446");
     expect(pageColor("mocha")).toBe("#1e1e2e");
-    expect(ansiPalette("graphite").colors).toEqual(["#2b303a", "#ff9a94", "#80d2ab", "#f6c486", "#93bafa", "#f5a9d0", "#7fd1c7", "#c9cfda", "#737b8a", "#ff9a94", "#80d2ab", "#f6c486", "#93bafa", "#f5a9d0", "#7fd1c7", "#eef0f5"]);
-    expect(terminalTheme("graphite").cursor).toBe("#ffac7c");
-    expect(terminalTheme("graphite").brightBlack).toBe("#737b8a");
+    expect(ansiPalette("graphite").colors).toEqual(["#262a2f", "#ff7b7b", "#5fd08a", "#ebc53c", "#6cb0ff", "#f5a9d0", "#7fd1c7", "#c6cacf", "#7a8088", "#ff7b7b", "#5fd08a", "#ebc53c", "#6cb0ff", "#f5a9d0", "#7fd1c7", "#ecedee"]);
+    expect(terminalTheme("graphite").cursor).toBe("#f5742b");
+    expect(terminalTheme("graphite").brightBlack).toBe("#7a8088");
     expect(contrast(terminalTheme("graphite").brightBlack, FLAVORS.graphite.base)).toBeGreaterThanOrEqual(3);
-    expect(pageColor("graphite")).toBe("#181a1f");
+    expect(pageColor("graphite")).toBe("#0f1012");
   });
 
   it("are each theme's own sixteen where its ports give them, worked out from the slots where they do not", () => {

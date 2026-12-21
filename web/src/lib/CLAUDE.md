@@ -60,14 +60,14 @@
   monospace font: the pref keys `text.size` / `density` / `font.mono`,
   `TEXT_SCALE`, `textSizeOf` / `densityOf` / `monoOf`, `MONO_FONTS` and
   `monoStack`; `app/theme.ts` puts them on the root as `data-text`,
-  `data-density` and `--mono`), `theme.ts` (**the twenty-one themes**, eleven
-  dark and ten light, each a `Palette` in `lib/themes/` — `palette.ts`
+  `data-density` and `--mono`), `theme.ts` (**the twenty-two themes**, eleven
+  dark and eleven light, each a `Palette` in `lib/themes/` — `palette.ts`
   the types (`Swatches`: Catppuccin's 26 named slots, crust … text and
-  the fourteen `ACCENTS`; `TerminalColours`), `dark.ts` / `light.ts` the
+  the fifteen `ACCENTS`; `TerminalColours`), `dark.ts` / `light.ts` the
   data: Catppuccin Frappé, Macchiato, Mocha, Dracula, Nord, Gruvbox Dark,
   Tokyo Night, Rosé Pine, One Dark, Kanagawa, remuda's own Remuda Graphite
-  (its own terminal sixteen, bright black overlay1, cursor peach);
-  Catppuccin Latte,
+  (listed first, the dark default; its own terminal sixteen, bright black overlay1, cursor remuda's orange) and Remuda Daylight
+  (listed first among the light, the default, its own terminal sixteen); Catppuccin Latte,
   Solarized Light, Gruvbox Light, Rosé Pine Dawn, Tokyo Night Day, GitHub
   Light, One Light, Everforest Light, Ayu Light, Flexoki Light — each
   palette's official values, its background and foreground ramp as the
@@ -78,8 +78,8 @@
   `LIGHT_FLAVORS`, `isFlavor`, `resolveTheme` / `resolveFlavor(pref,
   dark, light, systemLight)` / `themeOf` (its side), the pref readers
   `themePrefOf` / `darkFlavorOf` / `lightFlavorOf` (an unknown or other
-  side's id reads as Frappé / Latte, so the values from before —
-  frappe, macchiato, mocha — still read) / `accentOf`, `themeChoiceName`,
+  side's id reads as Graphite / Daylight, so the values from before —
+  frappe, macchiato, mocha, latte — still read) / `accentOf`, `themeChoiceName`,
   `ansiPalette` (the theme's own sixteen, else Catppuccin's mapping from
   the slots; the page's text and base as ink and paper) / `terminalTheme`
   (its own cursor, else rosewater) / `pageColor`, `contrast` (WCAG's

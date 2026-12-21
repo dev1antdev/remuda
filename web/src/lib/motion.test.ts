@@ -77,7 +77,7 @@ const ENTRIES = ["pop", "pop-in", "rise", "fade-in", "toast-in"];
 describe("the motion tokens", () => {
   it("declares the four durations and the ease on the root, and no other motion token", () => {
     const root = /:root\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
-    for (const token of ["--ease: cubic-bezier(0.2, 0.8, 0.2, 1);", "--press: 90ms;", "--fast: 120ms;", "--base: 180ms;", "--slow: 220ms;"]) expect(root).toContain(token);
+    for (const token of ["--ease: cubic-bezier(0.23, 1, 0.32, 1);", "--press: 100ms;", "--fast: 120ms;", "--base: 180ms;", "--slow: 220ms;"]) expect(root).toContain(token);
     const declared = [...new Set([...sheet.matchAll(/--(ease|press|fast|base|slow)\s*:/g)].map((match) => match[1]))].sort();
     expect(declared).toEqual(["base", "ease", "fast", "press", "slow"]);
   });

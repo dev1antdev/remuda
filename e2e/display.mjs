@@ -28,20 +28,20 @@ for (const [name, value] of Object.entries({ E2E_URL: base, E2E_CDP: cdp, E2E_TO
 
 // the desks first: once Chrome has emulated a touch screen, (pointer: coarse) keeps matching after it stops
 // the desks wear a dark theme other than Catppuccin's — the third desk remuda's own Graphite; the English phone wears
-// Latte, the default light theme, and the Russian one Rosé Pine Dawn
+// Remuda Daylight, the default light theme, and the Russian one Rosé Pine Dawn
 // the Russian passes wear the largest text size — the desk the compact density too — so the longest words meet the biggest type
 const ALL_PASSES = [
   { name: "desk-en", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "nord" } },
   { name: "desk-ru", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "tokyo-night", "text.size": "larger", density: "compact" } },
   { name: "desk-graphite", width: 1440, height: 900, phone: false, lang: "en", look: { theme: "dark", "theme.dark": "graphite" } },
-  { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "latte" } },
+  { name: "phone-en", width: 390, height: 844, phone: true, lang: "en", look: { theme: "light", "theme.light": "daylight" } },
   { name: "phone-ru", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "rose-pine-dawn", "text.size": "larger" } },
 ];
-// the Quiet Cockpit's reference states (REM-40's pack, REM-71): the desk in Graphite and the phone in Latte, both in
+// the Quiet Cockpit's reference states (REM-40's pack, REM-71): the desk in Graphite and the phone in Daylight, both in
 // Russian at the default text size and the comfortable density — named in E2E_DISPLAY_PASSES, never in a plain run
 const REFERENCE_PASSES = [
   { name: "ref-desk", width: 1440, height: 900, phone: false, lang: "ru", look: { theme: "dark", "theme.dark": "graphite" } },
-  { name: "ref-phone", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "latte" } },
+  { name: "ref-phone", width: 390, height: 844, phone: true, lang: "ru", look: { theme: "light", "theme.light": "daylight" } },
 ];
 // E2E_DISPLAY_PASSES=desk-en,phone-ru runs only those; unset, blank or only commas and spaces runs the plain five.
 // An unknown name fails the run before a page is driven, so a typo never runs no pass and reports green.
@@ -2579,16 +2579,16 @@ const rowTag = async (path, cls) => {
 // the Viewed count of the foot's progress: 4 is the fixture's whole work
 const viewedWords = (n) => (pass.lang === "ru" ? `Просмотрено ${n} из 4` : `Viewed ${n} of 4`);
 
-// SWEEP_THEMES are the twenty-one flavours the code sweep walks; the page's stylesheet must declare each of them
+// SWEEP_THEMES are the twenty-two flavours the code sweep walks; the page's stylesheet must declare each of them
 const SWEEP_THEMES = {
   dark: ["frappe", "macchiato", "mocha", "dracula", "nord", "gruvbox-dark", "tokyo-night", "rose-pine", "one-dark", "kanagawa", "graphite"],
-  light: ["latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"],
+  light: ["daylight", "latte", "solarized-light", "gruvbox-light", "rose-pine-dawn", "tokyo-night-day", "github-light", "one-light", "everforest-light", "ayu-light", "flexoki-light"],
 };
 // SWEEP_SHOTS are the flavours the sweep keeps a screenshot of, in all three views
-const SWEEP_SHOTS = ["graphite", "latte", "frappe", "nord", "tokyo-night", "github-light", "rose-pine-dawn"];
+const SWEEP_SHOTS = ["graphite", "daylight", "latte", "frappe", "nord", "tokyo-night", "github-light", "rose-pine-dawn"];
 
 // codeContrastSweep is the browser evidence for the code inks and the lifted rows of lib/legible.ts: the source column
-// of src/app.go — two columns, one column and the file viewer's File tab — measured in every one of the twenty-one
+// of src/app.go — two columns, one column and the file viewer's File tab — measured in every one of the twenty-two
 // themes, the readings written as JSON and the seven named themes shot in all three views. The first desk pass alone
 // runs it; the pass's own prefs and view are put back afterwards
 async function codeContrastSweep() {
@@ -3530,7 +3530,7 @@ async function changesScreens() {
       if (pass.phone) await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
     },
   });
-  // the 21-theme sweep of the source column, on the first desk pass alone
+  // the 22-theme sweep of the source column, on the first desk pass alone
   if (pass === PASSES.find((p) => !p.phone)) await codeContrastSweep();
   await screen("changes-unfold", {
     open: async () => {
@@ -9941,7 +9941,7 @@ async function runPass() {
       const darkOutside = await fit();
       check(darkOutside.length === 0, `dark theme cards that do not fit the dialog: ${darkOutside.join(", ")}`);
       await tap('.look-pick[aria-controls="look-light"]');
-      if (!(await until(async () => (await count(".settings-dialog #look-light .theme-card")) === 10, 3))) return failed("the light theme row does not open its ten cards");
+      if (!(await until(async () => (await count(".settings-dialog #look-light .theme-card")) === 11, 3))) return failed("the light theme row does not open its eleven cards");
       check((await count(".settings-dialog #look-dark .theme-card")) === 0, "opening the light theme's gallery leaves the dark one open");
       check(await evaluate(`document.querySelector('.look-pick[aria-controls="look-dark"]')?.getAttribute("aria-expanded") === "false"`), "the dark theme row still says it is open");
       const lightOutside = await fit();

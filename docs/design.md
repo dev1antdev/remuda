@@ -32,9 +32,11 @@ that stands out.
 
 ## Colour
 
-- Twenty-one themes, eleven dark (remuda's own Remuda Graphite among them) and ten light, each in Catppuccin's 26 named slots (`--ctp-base`, `--ctp-text`, …); Latte
-  by day and Frappé by night unless the person picks others. One of fourteen named colours is the accent (peach
-  unless picked).
+- Twenty-two themes, eleven dark and eleven light, each in Catppuccin's 26 named slots (`--ctp-base`, `--ctp-text`, …); remuda's own
+  Remuda Daylight by day and Remuda Graphite by night unless the person picks others (a stored pick always wins). One of fifteen
+  named colours is the accent — `remuda`, the orange, unless picked, with the fourteen named colours beside it. Graphite and
+  Daylight set their own field (`--ctp-field`, `--ctp-input`) and a solid hover (`--ctp-hover`, behind `--bg-hover`); the other
+  twenty keep the ink-tint hover.
 - **Write with the semantic tokens, never a slot or a literal colour:**
   - surfaces: `--bg` (the page), `--bg-raised` (sidebar, heads, cards, dialogs), `--bg-field` (a text field's well),
     `--bg-active` (selected), `--bg-hover` (under the pointer), `--bg-quiet` / `--bg-quiet-hover` (a quiet button),
@@ -72,7 +74,9 @@ that stands out.
 
 ## Type
 
-- The system UI font, no web fonts; numbers are tabular everywhere, so counters and columns never jump.
+- One bundled interface font, IBM Plex Sans (400, 500 and 600; Latin-1 and Cyrillic, `web/public/fonts/`, SIL OFL, served from the binary and
+  never fetched), then the system stack as `--sans`; a character outside those subsets falls back to the system font. Code,
+  the terminal and paths keep `--mono`. Numbers are tabular everywhere, so counters and columns never jump.
 - Sizes only from the scale, never a literal px nor a calc of pixels: `--fs-10`, `--fs-11` (badges, rail labels),
   `--fs-12` (rows, metadata — the most used), `--fs-13`, `--fs-13-5` (body), `--fs-14`, `--fs-15`, `--fs-16`,
   `--fs-18`, `--fs-20`. Each is multiplied by the person's text size (`--text-scale`), so a literal size would not
@@ -113,7 +117,7 @@ that stands out.
   from inside one; while the inspector's bottom sheet is open they stand above its highest reach, `--sheet-max`
   (72dvh) plus `--sp-8`, never cover it, and are capped to the room above, stopping below a phone's status bar
   (`calc(100dvh - var(--sheet-max) - var(--sp-16) - env(safe-area-inset-top))`), scrolling inside it when taller.
-- Motion: `--ease` with one of four durations — `--press` (90 ms, a button's press), `--fast` (120 ms, hover, a tab,
+- Motion: `--ease` (a strong ease-out, `cubic-bezier(0.23, 1, 0.32, 1)`) with one of four durations — `--press` (100 ms, a button's press), `--fast` (120 ms, hover, a tab,
   a menu, a popover, a tip, a Select's list), `--base` (180 ms, a disclosure, a dialog and its scrim, the file viewer)
   or `--slow` (220 ms, a drawer, a toast) — never a literal duration. Motion moves opacity and transform only; colours,
   borders and shadows change in place, and nothing changes a width, a height or a position, so nothing moves under the

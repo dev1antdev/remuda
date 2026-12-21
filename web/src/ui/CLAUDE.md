@@ -62,8 +62,8 @@
   new (no `unsafe-eval`, checked in headless Chrome). `ui/mermaidLook.ts`
   is the pure part, tested: `isMermaid` (a fence's first word mermaid or
   mmd), `isMermaidFile` / `isMarkdownFile` / `previewOf` / `opensDrawn`
-  for the file viewer, `lookOf` (`flavorOf` keeps any of the twenty-one
-  themes, Frappé else), `mermaidConfig` (the theme's swatches as
+  for the file viewer, `lookOf` (`flavorOf` keeps any of the twenty-two
+  themes, Remuda Graphite else), `mermaidConfig` (the theme's swatches as
   mermaid's `base` theme variables, `darkMode` by its side, the accent on
   the shapes' edges).
   **The file viewer draws** (`features/files/FileViewer.tsx`): a Markdown
