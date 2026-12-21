@@ -37,13 +37,9 @@ func TestCoreVersionMatchesTheScript(t *testing.T) {
 	}
 }
 
-// coreRelease is a release archive holding a remuda-core at version that logs every call but --version.
-func coreRelease(t *testing.T, binary, version string) []byte {
+// coreArchive is a release archive holding binary with script as its body, plus LICENSE and ConPTY files.
+func coreArchive(t *testing.T, binary, script string) []byte {
 	t.Helper()
-	script := "#!/bin/sh\ncase \"$1\" in --version) echo \"rc " + version + "\" ;; *) echo \"new remuda-core $*\" >> \"$HOME/calls.log\" ;; esac\n"
-	if binary == "remuda core.app/Contents/MacOS/remuda-core" {
-		script += "if [ \"$1\" = --rc-install-bundle ]; then cp \"$2\" \"$3\"; fi\n"
-	}
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
@@ -60,6 +56,16 @@ func coreRelease(t *testing.T, binary, version string) []byte {
 	tw.Close()
 	gz.Close()
 	return buf.Bytes()
+}
+
+// coreRelease is a release archive holding a remuda-core at version that logs every call but --version.
+func coreRelease(t *testing.T, binary, version string) []byte {
+	t.Helper()
+	script := "#!/bin/sh\ncase \"$1\" in --version) echo \"rc " + version + "\" ;; *) echo \"new remuda-core $*\" >> \"$HOME/calls.log\" ;; esac\n"
+	if binary == "remuda core.app/Contents/MacOS/remuda-core" {
+		script += "if [ \"$1\" = --rc-install-bundle ]; then cp \"$2\" \"$3\"; fi\n"
+	}
+	return coreArchive(t, binary, script)
 }
 
 // coreHome is a home on a machine that says it is system/arch through a uname stand-in, with stand-ins for curl
@@ -200,6 +206,61 @@ func TestCoreInstallsTheAppBundleOnAMac(t *testing.T) {
 	}
 	if !strings.Contains(calls(), "remuda-core-macos-aarch64.tar.gz") || strings.Contains(calls(), "loginctl") {
 		t.Errorf("a Mac fetched another build, or was asked for linger:\n%s", calls())
+	}
+}
+
+func TestCoreUpdatesAMacThroughTheNewBundlesOwnInstaller(t *testing.T) {
+	dir, calls := coreHome(t, "Darwin", "arm64", coreRelease(t, "remuda core.app/Contents/MacOS/remuda-core", CoreVersion))
+	installedCore(t, dir, "remuda-core", "0.1.9")
+	out, err := installCore(t, "install")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	log := calls()
+	install := strings.Index(log, "new remuda-core --rc-install-bundle")
+	restart := strings.Index(log, "new remuda-core server restart")
+	if install < 0 || restart < 0 || restart < install {
+		t.Errorf("the new bundle did not install itself and then restart the core on it:\n%s", log)
+	}
+	if strings.Contains(log, "old remuda-core") {
+		t.Errorf("the old core's own update was used:\n%s", log)
+	}
+	if !strings.Contains(out, "updated from 0.1.9 to "+CoreVersion) {
+		t.Errorf("the update is not said:\n%s", out)
+	}
+	if exists(filepath.Join(dir, ".local", "share", "remuda-core", "restart-pending")) {
+		t.Error("the restart marker was left behind")
+	}
+}
+
+func TestCoreFinishesAFailedMacRestartOnTheNextInstall(t *testing.T) {
+	binary := "remuda core.app/Contents/MacOS/remuda-core"
+	// server restart fails once, then succeeds, as a transient refusal would.
+	script := "#!/bin/sh\ncase \"$1\" in\n--version) echo \"rc " + CoreVersion + "\" ;;\nserver) echo \"new remuda-core $*\" >> \"$HOME/calls.log\"; [ -f \"$HOME/restarted\" ] || { : > \"$HOME/restarted\"; exit 1; } ;;\n*) echo \"new remuda-core $*\" >> \"$HOME/calls.log\" ;;\nesac\nif [ \"$1\" = --rc-install-bundle ]; then cp \"$2\" \"$3\"; fi\n"
+	dir, calls := coreHome(t, "Darwin", "arm64", coreArchive(t, binary, script))
+	installedCore(t, dir, "remuda-core", "0.1.9")
+	out, err := installCore(t, "install")
+	if err == nil || !strings.Contains(out, "is in place, but its running core did not restart on it") {
+		t.Fatalf("a failed restart went unsaid (err=%v):\n%s", err, out)
+	}
+	marker := filepath.Join(dir, ".local", "share", "remuda-core", "restart-pending")
+	if !exists(marker) {
+		t.Fatalf("no restart marker was kept for the next install:\n%s", out)
+	}
+	write(t, filepath.Join(dir, "calls.log"), "", 0o644)
+	out, err = installCore(t, "install")
+	if err != nil || !strings.Contains(out, "its core restarted on it") {
+		t.Fatalf("the next install did not finish the restart (err=%v):\n%s", err, out)
+	}
+	if !strings.Contains(calls(), "new remuda-core server restart") {
+		t.Errorf("the running core was not restarted:\n%s", calls())
+	}
+	if exists(marker) {
+		t.Error("the restart marker stayed after the restart")
+	}
+	write(t, filepath.Join(dir, "calls.log"), "", 0o644)
+	if out, err = installCore(t, "install"); err != nil || !strings.Contains(out, "already at") || strings.Contains(calls(), "server restart") {
+		t.Fatalf("a current, restarted core was touched again (err=%v):\n%s\n%s", err, out, calls())
 	}
 }
 

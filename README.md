@@ -789,7 +789,12 @@ remuda-core is installed by its own installer, the pinned release with its
 checksum verified, into `~/.local/bin`; a fresh one starts nothing until
 remuda connects to it, and one as new or newer is left as it is. A new
 remuda, from a release or deployed from the page, brings an installed
-remuda-core to the version it pins in the same job.
+remuda-core to the version it pins in the same job. On a Mac,
+remuda-core's releases are signed with remuda-core's own certificate, so macOS
+asks once for each kind of access its terminals' programs need (Documents,
+Photos, network volumes and so on) and remembers the answer across updates;
+terminals opened before the first signed version still run that older build
+and may be asked again until they are closed.
 Updates — remuda-core, Claude Code, Codex, Gemini CLI, Kimi Code,
 OpenCode, code-server and remuda itself on a remote machine — run from
 the page: the ⓘ beside a machine names what is out of date on one line

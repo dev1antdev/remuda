@@ -75,7 +75,11 @@
   and removed; one install at a time (`~/.local/bin/.remuda-core-install`,
   a folder holding its pid, let go by the exit trap on any end but a kill
   -9 and never taken over: a second install names it and stops); one installed already is swapped by its own `update --from`
-  (its terminals keep running), one as new or newer left alone, a fresh
+  (its terminals keep running) — on a Mac by the new `remuda core.app`'s own
+  `--rc-install-bundle` and then `server restart`, since remuda-core signs its Mac
+  releases with its own certificate and an older core's check refuses them (a restart
+  that fails keeps `~/.local/share/remuda-core/restart-pending`, which the next install
+  finishes); one as new or newer left alone, a fresh
   one starts nothing; on Linux `loginctl --no-ask-password
   enable-linger` (the service and code-server installers too), said when
   refused.
