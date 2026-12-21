@@ -41,7 +41,7 @@ func ReleaseUpdate(have, os, arch string, rel health.Release, local bool) (Updat
 	if asset == "" || url == "" || rel.Checksums == "" || !releaseURLOK(url, rel.Tag) || !releaseURLOK(rel.Checksums, rel.Tag) {
 		return Update{}, false // no checksums: nothing to verify the download against, as install.sh refuses it too
 	}
-	note := have + " → " + rel.Tag + ", the release on github.com/" + health.ReleasesRepo + ". The machine downloads the binary itself and checks it against the release's checksums"
+	note := have + " → " + rel.Tag + ", the release on github.com/" + health.ReleasesRepo + ". The machine downloads the binary itself and checks it against the release's checksums, has it bring remuda-core there to the release it pins when one is installed (if that fails nothing is replaced)"
 	if windowsAsset(asset) {
 		note += ", and puts it in place as ~/.local/bin/remuda.exe; there is no service on Windows, the next connection runs it."
 	} else {
@@ -66,8 +66,16 @@ func releaseURLOK(raw, tag string) bool {
 	return strings.HasPrefix(u.Path, "/"+health.ReleasesRepo+"/releases/download/"+tag+"/") && !strings.Contains(u.Path, "/../")
 }
 
-// InstallScript puts ~/.local/bin/remuda.new where the service runs remuda from, once it has shown it runs at all.
-const InstallScript = `chmod +x "$HOME/.local/bin/remuda.new" && "$HOME/.local/bin/remuda.new" -version && mv "$HOME/.local/bin/remuda.new" "$HOME/.local/bin/remuda"`
+// coreFollows is the step between the new remuda's -version and its move into place: an installed remuda-core is
+// brought to the release the new binary pins by its own `core install`; a machine without a core gets none, and a
+// failure ends the chain with nothing replaced or restarted.
+func coreFollows(bin string) string {
+	return `{ ` + script.CoreBin("c") + `; [ -z "$c" ] || "` + bin + `" core install || { echo "!! remuda-core was not updated, so remuda was not either: nothing was replaced or restarted"; false; }; }`
+}
+
+// InstallScript puts ~/.local/bin/remuda.new where the service runs remuda from, once it has shown it runs at all and
+// has brought an installed remuda-core along.
+var InstallScript = `chmod +x "$HOME/.local/bin/remuda.new" && "$HOME/.local/bin/remuda.new" -version && ` + coreFollows("$HOME/.local/bin/remuda.new") + ` && mv "$HOME/.local/bin/remuda.new" "$HOME/.local/bin/remuda"`
 
 // RestartScript restarts the service, launchd or systemd, and says so when there is none — or neither manager at all,
 // since the new binary then sits beside a remuda still running the old one.

@@ -784,7 +784,9 @@ you attached in chats (each project's `.remuda/uploads`).
 
 remuda-core is installed by its own installer, the pinned release with its
 checksum verified, into `~/.local/bin`; a fresh one starts nothing until
-remuda connects to it, and one as new or newer is left as it is.
+remuda connects to it, and one as new or newer is left as it is. A new
+remuda, from a release or deployed from the page, brings an installed
+remuda-core to the version it pins in the same job.
 Updates — remuda-core, Claude Code, Codex, Gemini CLI, Kimi Code,
 OpenCode, code-server and remuda itself on a remote machine — run from
 the page: the ⓘ beside a machine names what is out of date on one line
@@ -960,7 +962,9 @@ hours, none with `-no-version-check`). When a newer one is out, the ⓘ of
 every machine behind it says so with a **Download & install** button, the
 Updates dialog lists it, and a toast in the corner says it once. The
 machine downloads the binary for its OS and CPU itself, checks it against
-the release's `checksums.txt`, installs it as `~/.local/bin/remuda` and
+the release's `checksums.txt`, has it bring an installed remuda-core to the
+version it pins (a machine without a core gets none, and if this fails
+nothing is replaced or restarted), installs it as `~/.local/bin/remuda` and
 restarts the service; the remuda serving the page restarts itself two
 seconds after its install, and the page offers a reload. Pull requests land
 on the `release` branch, which is built and tried as a whole; a release

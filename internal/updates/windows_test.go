@@ -14,7 +14,8 @@ import (
 )
 
 // TestOnWindowsTheReleaseTakesThePlaceOfARunningRemudaExe runs a release's install step over the runner's OpenSSH
-// while remuda.exe runs there — the agents' MCP server, as a cockpit has it open — and the new one is in place after.
+// while remuda.exe runs there — the agents' MCP server, as a cockpit has it open — and the new one is in place after;
+// the remuda-core at the pin is found already there by the new binary's own `core install`.
 func TestOnWindowsTheReleaseTakesThePlaceOfARunningRemudaExe(t *testing.T) {
 	wintest.Live(t)
 	exe := wintest.RemudaExe(t)
@@ -37,7 +38,7 @@ func TestOnWindowsTheReleaseTakesThePlaceOfARunningRemudaExe(t *testing.T) {
 	time.Sleep(time.Second)
 
 	out, err := wintest.Remote(t).Run(windowsInstall, time.Minute)
-	if err != nil || !strings.Contains(string(out), "no service on Windows") {
+	if err != nil || !strings.Contains(string(out), "no service on Windows") || !strings.Contains(string(out), "already at") {
 		t.Fatalf("the install beside a running remuda.exe: %v\n%s", err, out)
 	}
 	if version, err := exec.Command(exe, "-version").Output(); err != nil || !strings.HasPrefix(string(version), "remuda ") {

@@ -86,7 +86,12 @@
   once never install each other's file, check it against the release's
   `checksums.txt` when there is one (a mismatch keeps the old binary;
   none → installed with a "not verified" line), `InstallScript` (chmod,
-  `-version`, mv; a binary that does not run fails the job, nothing restarted)
+  `-version`, mv; a binary that does not run fails the job, nothing restarted;
+  between `-version` and the mv, `coreFollows` has an installed remuda-core
+  brought to the release the new binary pins through its own `remuda core
+  install` — a machine without a core gets none — and a failure there fails
+  the job, nothing moved or restarted, in `ReleaseScript`, `windowsInstall`
+  and the deploy `what = remuda` alike)
   and `RestartScript` (launchctl kickstart / systemctl
   restart, a line saying so where neither exists) — the machine serving
   the page restarts detached two seconds after the job instead, so the

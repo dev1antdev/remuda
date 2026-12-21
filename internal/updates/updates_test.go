@@ -93,14 +93,19 @@ func TestReleaseUpdate(t *testing.T) {
 			t.Errorf("remote command lacks %q:\n%s", want, u.Command)
 		}
 	}
+	coreAt := strings.Index(u.Command, `"$HOME/.local/bin/remuda.new.$$" core install`)
+	moveAt := strings.Index(u.Command, `mv "$HOME/.local/bin/remuda.new.$$" "$HOME/.local/bin/remuda"`)
+	if coreAt < 0 || moveAt < 0 || coreAt > moveAt {
+		t.Errorf("the release must bring an installed remuda-core along before the move:\n%s", u.Command)
+	}
 	if strings.Contains(u.Command, "sleep 2") {
 		t.Error("a remote restart is not delayed")
 	}
-	if !strings.Contains(u.Note, "v0.4.0-24-g5dac31e → v0.5.0") || !strings.Contains(u.Note, "checksums") || strings.Contains(u.Note, "serving this page") {
+	if !strings.Contains(u.Note, "v0.4.0-24-g5dac31e → v0.5.0") || !strings.Contains(u.Note, "checksums") || !strings.Contains(u.Note, "remuda-core") || strings.Contains(u.Note, "serving this page") {
 		t.Errorf("remote note: %s", u.Note)
 	}
 	l, ok := ReleaseUpdate("v0.4.0-24-g5dac31e", "darwin", "arm64", rel, true)
-	if !ok || !strings.Contains(l.Command, "sleep 2") || !strings.Contains(l.Command, "launchctl print") || !strings.Contains(l.Note, "serving this page") {
+	if !ok || !strings.Contains(l.Command, "sleep 2") || !strings.Contains(l.Command, "launchctl print") || !strings.Contains(l.Note, "serving this page") || !strings.Contains(l.Note, "remuda-core") {
 		t.Fatalf("local: %+v", l)
 	}
 	if _, ok := ReleaseUpdate("v0.5.0", "darwin", "arm64", rel, false); ok {

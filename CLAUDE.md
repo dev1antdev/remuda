@@ -133,7 +133,10 @@ The folders, in the order this file lists them; what lives in each and why is in
   (`Service.Start`) and restarts no chat; `what=remuda` copies this very binary to a remote of
   the same OS/CPU and restarts its service; `what=remuda-release` has the
   machine (the local one too) download the newest GitHub release itself
-  (`updates.ReleaseUpdate`). The UI: the
+  (`updates.ReleaseUpdate`). Each first has the new binary bring an
+  installed remuda-core to its pin through its own `remuda core install`
+  (never installing one), and a failure there swaps nothing (`coreFollows`).
+  The UI: the
   concern "remuda vX is out" in the ⓘ with a Download & install button,
   the row in Updates, and one toast per version in App.tsx (pref
   `release.seen`) whose button opens the local machine's Updates on it.
