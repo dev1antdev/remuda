@@ -58,18 +58,26 @@
   key the workspace's branch names, each once, sorted), `features/jira/JiraSection.tsx`
   in Settings (site, account, token, Save that tests, Test, Remove), and
   the mode: `JiraMode.tsx` (the JQL kept as `jira.jql` and its draft, the
-  search and its debounce, the list's states over `useQuery(…, { keep:
-  true })`, the detail, Refresh), `JiraHead.tsx` (the search first — key,
-  link or words — then the Filter button naming the scope in words, "My
-  open issues" or "Custom JQL" with `.jira-filter-dot` for a custom one,
-  and the JQL field behind it: Enter or blur applies, Shift+Enter breaks
-  the line, Esc undoes, Reset returns to the default list), `JiraList.tsx`
+  list read with `listedJql(stored, jiraScope)` — the page store's
+  `jiraScope` while a folder's projects are listed — the search and its
+  debounce, the list's states over `useQuery(…, { keep: true })`, the
+  detail, Refresh; applying an edited filter writes the pref and clears
+  the scope, Reset clears the scope only and returns to the person's own
+  JQL, else clears the pref to the default), `JiraHead.tsx` (the search
+  first — key, link or words — then the Filter button naming the listed
+  scope in words, "My open issues" or "Custom JQL" with `.jira-filter-dot`
+  for a custom one, and the JQL field behind it: Enter or blur applies,
+  Shift+Enter breaks the line, Esc undoes, Reset (back to the person's own
+  JQL from a folder's scope, else to the default list) shows for a scope
+  or a custom JQL), `JiraList.tsx`
   (two-line rows — key chip and summary, then status, assignee or
   "unassigned", type — and `JiraSkeleton` on the first read),
-  `filter.ts` (tested: `DEFAULT_JQL`, `JQL_PREF`, `projectJql`,
-  `projectsOfJql`, `isCustom`, `scopeName` — "My open issues",
-  "Custom JQL", or "Project REM" / "Projects OPS, REM" for a JQL exactly
-  as `projectJql` writes it —, `emptyWords`, `startReason`, `listState`),
+  `filter.ts` (tested: `DEFAULT_JQL`, `JQL_PREF`, `JiraScope`,
+  `projectJql`, `listedJql`, `projectsOfJql`, `isCustom`, `scopeName` —
+  "My open issues", "Custom JQL", or "Project REM" / "Projects OPS, REM"
+  for a JQL exactly as `projectJql` writes it —, `emptyWords` (`scoped`
+  for a folder's projects: Reset goes back to the person's own filter),
+  `startReason`, `listState`),
   `JiraDetail.tsx` (the
   description through `ui/Markdown`, Open in Jira and Close in its head,
   the sticky foot: Start in, the reason Start agent cannot run as visible
@@ -83,7 +91,9 @@
   in Settings drops every read and the open issue with it. A repository
   folder's ⋯ **Issues…** (and the same row under a workspace card's ⋯
   folder rows, `issuesRow` in `features/roster/WorkspaceMenu.tsx`, with
-  the roster's `jiraSite` passed down from `Sidebar`) writes the folder's
-  projects' JQL — `projectJql(folderProjects(...))` — into `jira.jql`,
-  closes the drawer and opens the mode; with no project found it clears
-  the pref, and with no site set it opens Settings › Jira instead.
+  the roster's `jiraSite` passed down from `Sidebar`) sets the page store's
+  `jiraScope` — `{ projects: folderProjects(...) }` — never the `jira.jql`
+  pref, closes the drawer and opens the mode; the scope lives until Reset,
+  an applied filter edit or a reload and is never saved; with no project
+  found it clears the scope, so the person's own filter is listed as it
+  is, and with no site set it opens Settings › Jira instead.

@@ -22,6 +22,15 @@ export function projectJql(projects: string[]): string {
   return `${where} AND statusCategory != Done ORDER BY updated DESC`;
 }
 
+// JiraScope is a folder's projects the Jira mode lists for now: the page's own, never the pref
+export type JiraScope = { projects: string[] };
+
+// listedJql is the JQL the list is read with: the scope's projects while one is set, else the person's own
+export function listedJql(stored: string, scope: JiraScope | null): string {
+  const scoped = scope ? projectJql(scope.projects) : "";
+  return scoped || stored;
+}
+
 // projectsOfJql is the projects of a JQL exactly as projectJql writes it, [] for any other JQL
 export function projectsOfJql(jql: string): string[] {
   const text = jql.trim();
@@ -46,12 +55,12 @@ export function scopeName(jql: string): string {
 }
 
 // emptyWords are the title, hint and whether to offer Reset when the list came back empty
-export function emptyWords(jql: string, q: string): { title: string; hint: string; reset: boolean } {
+export function emptyWords(jql: string, q: string, scoped = false): { title: string; hint: string; reset: boolean } {
   const text = q.trim();
-  const custom = isCustom(jql);
+  const custom = isCustom(jql) || scoped;
   const scope = scopeName(jql);
   if (text === "") {
-    return { title: t("No issues in {scope}.", { scope }), hint: custom ? t("Reset the filter to go back to your open issues.") : t("Your open issues show here. Write your own JQL under Filter."), reset: custom };
+    return { title: t("No issues in {scope}.", { scope }), hint: scoped ? t("Reset to go back to your own filter.") : custom ? t("Reset the filter to go back to your open issues.") : t("Your open issues show here. Write your own JQL under Filter."), reset: custom };
   }
   const key = keyOf(text);
   if (key) return { title: t("No issue {key} on this site, or the account cannot see it.", { key }), hint: "", reset: false };

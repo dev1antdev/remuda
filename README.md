@@ -674,16 +674,19 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   unless you write your own under **Filter** — the button names what the
   list is read with ("My open issues", "Custom JQL", or "Project REM" /
   "Projects OPS, REM" for a folder's projects), **Reset** returns
-  to the default, and a bad query shows Jira's own words beside Retry,
+  to your own filter from a folder's projects and otherwise to the default,
+  and a bad query shows Jira's own words beside Retry,
   Edit filter and Reset filter (words narrowing the query with `text ~`
   keep quotes and backslashes intact, and a sort by `"Story Points"`
   survives). The first 50 arrive, and a quiet line says when the site has
   more. **Issues…** in a repository folder's ⋯ (and in a workspace card's
   ⋯, under its folder's rows) opens the Jira place on the open issues of
   the projects the folder's branches are named after (`feature/REM-81` →
-  REM), the filter then reading "Project REM" until Reset; a folder none
-  of whose branches names an issue opens on your own open issues; with no
-  site set it opens Settings › Jira instead. **The issue** opens beside
+  REM) for now — the filter reads "Project REM" until **Reset** (which
+  returns to your own filter), an edited filter you apply, or a reload,
+  and the JQL you wrote is never changed; a folder none of whose branches
+  names an issue opens on your own filter as you left it; with no site set
+  it opens Settings › Jira instead. **The issue** opens beside
   the list: its summary, status, type,
   reporter, labels and its description as Markdown, with **Open in
   Jira** in its head. At its foot — kept in view over a long description

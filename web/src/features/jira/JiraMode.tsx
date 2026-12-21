@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { useCurrent } from "@/app/current";
-import { actions } from "@/app/store";
+import { actions, app } from "@/app/store";
 import SendToAgent from "@/features/agents/SendToAgent";
 import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import { submitPrompt } from "@/features/roster/api";
@@ -13,7 +13,7 @@ import { useQuery } from "@/lib/query";
 import { Empty, Notice, PANELS, Resizer, useDebounced } from "@/ui";
 import { t as tr } from "@/lib/i18n";
 import { getJiraIssue, searchJira, type JiraFull } from "./api";
-import { emptyWords, isCustom, JQL_PREF, listState } from "./filter";
+import { emptyWords, isCustom, JQL_PREF, listedJql, listState } from "./filter";
 import JiraDetail from "./JiraDetail";
 import JiraHead from "./JiraHead";
 import { JiraRow, JiraSkeleton } from "./JiraList";
@@ -26,25 +26,35 @@ export default function Jira({ site }: { site: string }) {
   const currentPane = located ? { machineId: located.machine.id, paneId: located.pane.id } : null;
 
   const [stored, setStored] = usePref<string>(JQL_PREF, "");
-  const [draft, setDraft] = useState(stored);
+  const scope = app.use((s) => s.jiraScope);
+  const listed = listedJql(stored, scope);
+  const [draft, setDraft] = useState(listed);
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");
   const searched = useDebounced(search, 300);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [send, setSend] = useState<{ issue: JiraFull; groom: boolean } | null>(null);
 
-  const list = useQuery(() => searchJira(stored, searched), [stored, searched], { keep: true });
+  const list = useQuery(() => searchJira(listed, searched), [listed, searched], { keep: true });
   const detail = useQuery(() => (openKey ? getJiraIssue(openKey) : Promise.resolve(undefined)), [openKey], { enabled: openKey !== null });
   const issues = list.data?.issues ?? [];
   const issue = openKey && detail.data?.key === openKey ? detail.data : null;
   const state = listState(list.error, list.data !== null, list.fetching, issues.length);
-  const custom = isCustom(stored);
-  const words = emptyWords(stored, searched);
+  const custom = isCustom(listed);
+  const words = emptyWords(listed, searched, scope !== null);
 
-  // applyJql is the one writer of the JQL: the field follows at once and the pref is kept when it moved
+  // applyJql is the one writer of the person's JQL: an edit of what is listed ends a folder's scope and is kept
   const applyJql = (value: string) => {
     setDraft(value);
+    if (value === listed) return;
+    if (scope) actions.setJiraScope(null);
     if (value !== stored) setStored(value);
+  };
+  // resetJql takes a folder's scope away first, back to the person's own JQL; unscoped it clears that JQL
+  const resetJql = () => {
+    if (!scope) return applyJql("");
+    actions.setJiraScope(null);
+    setDraft(stored);
   };
   const refresh = () => {
     list.reload();
@@ -54,7 +64,7 @@ export default function Jira({ site }: { site: string }) {
   return (
     <>
       <main className="pane-area tasks-main">
-        <JiraHead search={search} onSearch={setSearch} stored={stored} draft={draft} onDraft={setDraft} onApply={applyJql} open={filterOpen} onOpen={setFilterOpen} onRefresh={refresh} />
+        <JiraHead search={search} onSearch={setSearch} listed={listed} scoped={scope !== null} draft={draft} onDraft={setDraft} onApply={applyJql} onReset={resetJql} open={filterOpen} onOpen={setFilterOpen} onRefresh={refresh} />
         {state === "error" && (
           <Notice
             tone="error"
@@ -71,7 +81,7 @@ export default function Jira({ site }: { site: string }) {
                   </button>
                 )}
                 {custom && (
-                  <button type="button" className="btn sm" onClick={() => applyJql("")}>
+                  <button type="button" className="btn sm" onClick={resetJql}>
                     {tr("Reset filter")}
                   </button>
                 )}
@@ -90,7 +100,7 @@ export default function Jira({ site }: { site: string }) {
               hint={words.hint || undefined}
               action={
                 words.reset ? (
-                  <button type="button" className="btn" onClick={() => applyJql("")}>
+                  <button type="button" className="btn" onClick={resetJql}>
                     {tr("Reset filter")}
                   </button>
                 ) : undefined

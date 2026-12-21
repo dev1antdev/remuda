@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_JQL, emptyWords, isCustom, JQL_PREF, listState, projectJql, projectsOfJql, scopeName, startReason } from "./filter";
+import { DEFAULT_JQL, emptyWords, isCustom, JQL_PREF, listedJql, listState, projectJql, projectsOfJql, scopeName, startReason } from "./filter";
 
 describe("a Jira filter", () => {
   it("is custom unless it is empty or the default", () => {
@@ -64,6 +64,30 @@ describe("a folder's projects in the Jira filter", () => {
     expect(scopeName(projectJql(["OPS", "REM"]))).toBe("Projects OPS, REM");
     expect(isCustom(projectJql(["REM"]))).toBe(true);
     expect(emptyWords(projectJql(["REM"]), "")).toEqual({ title: "No issues in Project REM.", hint: "Reset the filter to go back to your open issues.", reset: true });
+  });
+});
+
+describe("the JQL the list reads", () => {
+  it("is the person's own while no folder's scope is set", () => {
+    expect(listedJql("", null)).toBe("");
+    expect(listedJql("project = OPS", null)).toBe("project = OPS");
+  });
+
+  it("is the scope's projects while a scope is set, and falls back to the person's own for an unusable scope", () => {
+    expect(listedJql("project = OPS", { projects: ["REM"] })).toBe(projectJql(["REM"]));
+    expect(listedJql("", { projects: ["OPS", "REM"] })).toBe(projectJql(["OPS", "REM"]));
+    expect(listedJql("project = OPS", { projects: [] })).toBe("project = OPS");
+    expect(listedJql("project = OPS", { projects: ["rem"] })).toBe("project = OPS");
+  });
+
+  it("names the scope in the filter button", () => {
+    expect(scopeName(listedJql("project = OPS", { projects: ["REM"] }))).toBe("Project REM");
+  });
+
+  it("says Reset goes back to the person's own filter when the list is scoped", () => {
+    expect(emptyWords(projectJql(["REM"]), "", true)).toEqual({ title: "No issues in Project REM.", hint: "Reset to go back to your own filter.", reset: true });
+    expect(emptyWords(projectJql(["REM"]), "widgets", true)).toEqual({ title: "Nothing matches “widgets” in Project REM.", hint: "A key or an issue's link finds it whatever the filter.", reset: true });
+    expect(emptyWords(projectJql(["REM"]), "abc-12", true).reset).toBe(false);
   });
 });
 

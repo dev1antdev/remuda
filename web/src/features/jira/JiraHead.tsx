@@ -1,5 +1,5 @@
 // The Jira mode's head: the search first, the Filter button naming the list's scope, and the JQL field behind it —
-// editable, with Reset to the default list.
+// editable, with Reset back to the person's own filter from a folder's scope, else to the default list.
 
 import { useRef } from "react";
 import { isTouch } from "@/lib/prefs";
@@ -7,19 +7,21 @@ import { Icon, Tip } from "@/ui";
 import { t as tr } from "@/lib/i18n";
 import { DEFAULT_JQL, isCustom, scopeName } from "./filter";
 
-export default function JiraHead({ search, onSearch, stored, draft, onDraft, onApply, open, onOpen, onRefresh }: {
+export default function JiraHead({ search, onSearch, listed, scoped, draft, onDraft, onApply, onReset, open, onOpen, onRefresh }: {
   search: string;
   onSearch: (value: string) => void;
-  stored: string;
+  listed: string;
+  scoped: boolean;
   draft: string;
   onDraft: (value: string) => void;
   onApply: (jql: string) => void;
+  onReset: () => void;
   open: boolean;
   onOpen: (open: boolean) => void;
   onRefresh: () => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
-  const custom = isCustom(stored);
+  const custom = isCustom(listed);
 
   return (
     <>
@@ -55,7 +57,7 @@ export default function JiraHead({ search, onSearch, stored, draft, onDraft, onA
           <button type="button" className={`btn jira-filter-btn${open ? " on" : ""}`} aria-expanded={open} aria-controls={open ? "jira-filter" : undefined} onClick={() => onOpen(!open)}>
             <Icon name="filter" size={14} />
             {custom && <span className="jira-filter-dot" aria-hidden="true" />}
-            {scopeName(stored)}
+            {scopeName(listed)}
           </button>
         </Tip>
         <Tip text={tr("Refresh")}>
@@ -82,11 +84,11 @@ export default function JiraHead({ search, onSearch, stored, draft, onDraft, onA
                   e.preventDefault();
                   onApply(draft.trim());
                 }
-                if (e.key === "Escape") onDraft(stored);
+                if (e.key === "Escape") onDraft(listed);
               }}
             />
-            {custom && (
-              <button type="button" className="btn sm" onClick={() => onApply("")}>
+            {(scoped || custom) && (
+              <button type="button" className="btn sm" onClick={onReset}>
                 {tr("Reset")}
               </button>
             )}

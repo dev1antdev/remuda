@@ -313,8 +313,9 @@ that stands out.
   the Filter button (`.jira-filter-btn`: `.on` and `aria-expanded` while its disclosure is open, the scope in words —
   "My open issues", "Custom JQL", or "Project REM" / "Projects OPS, REM" for a folder's projects — and `.jira-filter-dot`
   for a custom JQL, never colour alone) and Refresh. The
-  JQL field (`.jira-filter`, a `.jira-jql` textarea) sits under the head while open, with Reset only for a custom
-  JQL; a failed read is one error `Notice` whose actions (`.jira-notice-actions`) are Retry, and Edit filter and
+  JQL field (`.jira-filter`, a `.jira-jql` textarea) sits under the head while open, with Reset for a custom JQL or
+  a folder's projects (back to the person's own filter first); a failed read is one error `Notice` whose actions
+  (`.jira-notice-actions`) are Retry, and Edit filter and
   Reset filter for a custom JQL — never an empty state under it. A row is two lines: `.jira-row-main` (the key chip
   and the summary) over `.jira-row-meta` (status, assignee or "unassigned", type), in every width; the first read is
   `.issue-bone` skeleton rows. The issue panel's foot (`.jira-foot`) is sticky to its bottom, edge to edge, so the

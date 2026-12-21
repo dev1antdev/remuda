@@ -670,6 +670,9 @@ let dressLongTitle = false;
 const LONG_TITLE = "Draw every screen of the page at two widths in both languages and run the whole test suite before the release";
 // dressNoReview deletes every workspace's review while the Review place's empty state runs
 let dressNoReview = false;
+// dressJiraBranch names the app workspace's branch after REM-1 and gives it REM-1's chip, so its folder's Issues…
+// scopes the Jira mode to REM, for the folder scope screen
+let dressJiraBranch = false;
 // dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
 let dressBareMachine = false;
 // listsEmpty answers the worktree dialog's GitHub lists with none, for its empty PR tab
@@ -1332,6 +1335,10 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
       dressSession(session, { app, tree, notes, appDir, now, dress: DRESS, twinLang: dressTwinTabs ? pass.lang : null });
       if (session.id === app.id) {
         session.jira = [{ key: "APP-12", summary: "Draw every screen", status: "In Review", category: "indeterminate", url: "https://example.atlassian.net/browse/APP-12" }];
+        if (dressJiraBranch) {
+          session.branch = "feature/REM-1";
+          session.jira = [{ key: "REM-1", summary: "Replace remuda's own task list with a read-only Jira mode", status: "In Progress", category: "indeterminate", url: `${jiraSite}/browse/REM-1` }];
+        }
         // the ports its checkout serves, as the status bar's reading puts them on the roster: a plug on the card, a section of its hover card
         session.ports = [
           { port: 3000, process: "node", pid: 4121, address: "localhost:3000" },
@@ -9518,6 +9525,61 @@ async function runPass() {
     },
   });
   check((await sessionsNow()) === sessionsBefore, `a Jira flow started a workspace: ${sessionsBefore} → ${await sessionsNow()}`);
+  // REM-106: a folder's Issues… lists its projects for now — the pref jira.jql is never written by it, Reset goes back to
+  // the person's own JQL, and a folder whose branches name no issue leaves the filter as it was
+  const openFolderIssues = async () => {
+    await sidebarOpen();
+    await tap(await mark(`${folderHead("app")}?.querySelector(".ws-folder-menu")`, "app-folder-menu"));
+    if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the app folder's ⋯ opened no menu");
+    const row = `[...document.querySelectorAll(".menu .menu-item")].find((i) => i.textContent.includes("Issues…"))`;
+    await tap(await mark(row, "folder-issues"));
+    if (!(await until(() => present(".jira-search input"), 8))) throw new Error("Issues… opened no Jira mode");
+  };
+  await screen("jira-folder-scope", {
+    open: async () => {
+      const custom = "project = REM ORDER BY key ASC";
+      await setPref("jira.jql", custom);
+      if (!(await until(() => present(".jira-filter-dot"), 8))) throw new Error("a custom JQL marks no custom filter");
+      const customWords = await jiraWords();
+      const pref = () => evaluate(`localStorage.getItem("remuda.jira.jql")`);
+      dressJiraBranch = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      await openFolderIssues();
+      check((await pref()) === JSON.stringify(custom), `Issues… changed the person's jira.jql to ${await pref()}`);
+      check((await jiraWords()).includes("REM") && (await jiraWords()) !== customWords, `Issues… does not name the folder's project: ${await jiraWords()}`);
+      // opening the filter and leaving the field untouched writes nothing and keeps the folder's scope
+      await tap(".jira-filter-btn");
+      if (!(await until(() => present("#jira-filter textarea"), 4))) throw new Error("the Filter button opens no JQL field");
+      check((await evaluate(`document.querySelector("#jira-filter textarea")?.value ?? ""`)).startsWith('project = "REM"'), "the JQL field does not hold the folder's projects");
+      await evaluate(`document.querySelector("#jira-filter textarea")?.focus()`);
+      await evaluate(`document.querySelector("#jira-filter textarea")?.blur()`);
+      await sleep(400);
+      check((await pref()) === JSON.stringify(custom), "leaving the untouched JQL field wrote the folder's projects into jira.jql");
+      check((await jiraWords()).includes("REM"), `leaving the untouched JQL field ended the folder's scope: ${await jiraWords()}`);
+      // Reset returns to the person's own JQL without writing it
+      await tap("#jira-filter .btn");
+      if (!(await until(async () => (await evaluate(`document.querySelector("#jira-filter textarea")?.value ?? ""`)) === custom && (await jiraWords()) === customWords, 4))) throw new Error(`Reset did not return to the person's own JQL: ${await jiraWords()}`);
+      check((await pref()) === JSON.stringify(custom), "Reset from the folder's scope changed the person's jira.jql");
+      // a folder whose branches name no issue leaves the filter exactly as it was
+      dressJiraBranch = false;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up again");
+      await openFolderIssues();
+      check((await jiraWords()) === customWords, `a folder whose branches name no issue changed the filter to ${await jiraWords()}`);
+      check((await pref()) === JSON.stringify(custom), "a folder whose branches name no issue changed the person's jira.jql");
+    },
+    expect: [".jira-filter-btn"],
+    settle: 400,
+    close: async () => {
+      dressJiraBranch = false;
+      await setPref("jira.jql", "");
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up after the folder scope screen");
+      await closeAll();
+    },
+  });
+  check((await sessionsNow()) === sessionsBefore, `a folder's Issues… started a workspace: ${sessionsBefore} → ${await sessionsNow()}`);
   await screen("review", { open: async () => palette("mode:review"), expect: [".queue-head", ".queue-item .risk-chip.is-high", ".queue-item .collide-mark"] });
   await screen("review-empty", {
     open: async () => {
