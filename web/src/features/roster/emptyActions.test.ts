@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import sidebar from "./Sidebar.tsx?raw";
+import sidebar from "./HerdView.tsx?raw";
 import noPane from "../../app/NoPane.tsx?raw";
 
 // unguarded counts the Empty actions that are not behind !viewOnly: a viewer must never be offered a write

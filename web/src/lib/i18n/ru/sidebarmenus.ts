@@ -14,7 +14,6 @@ export const sidebarmenus: Dictionary = {
   "another agent or a terminal in the same folder": "ещё один агент или терминал в той же папке",
   "No workspaces here yet.": "Пространств здесь пока нет.",
   connected: "подключена",
-  unreachable: "недоступна",
   ready: "готов",
   shell: "терминал",
   "Disk free": "Свободно на диске",

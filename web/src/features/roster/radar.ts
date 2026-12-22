@@ -15,19 +15,14 @@ export type RadarState = "working" | "blocked" | "done" | "idle" | "unknown";
 export type Tier = "fresh" | "normal" | "stale";
 export type Display = RadarState | "idle_fresh" | "idle_stale";
 
-// the sidebar's orders: folders by activity, workspaces flat by activity, herdr's own, sections by priority, by ticket prefix
-export type RadarOrder = "active" | "recent" | "herdr" | "priority" | "prefix";
-
 export type RadarPrefs = {
-  order: RadarOrder;
   rowLabel: "title" | "tab" | "both";
   freshMinutes: number;
   staleMinutes: number;
-  shells: boolean;
   cacheCountdown: boolean;
 };
 
-export const DEFAULT_RADAR: RadarPrefs = { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false, cacheCountdown: true };
+export const DEFAULT_RADAR: RadarPrefs = { rowLabel: "title", freshMinutes: 15, staleMinutes: 120, cacheCountdown: true };
 
 // Idle cools with the time since the last turn; no stamp reads as plain idle.
 export function tier(lastActive: number | undefined, prefs: RadarPrefs, now: number): Tier {
@@ -111,12 +106,12 @@ export function stateWords(d: Display, last: number | undefined, now: number, si
 // AgentRow: `last` orders the rows — a working row is the liveliest of all (the server quantizes its stamp), the rest their last turn, no stamp = 0; `index` is herdr's own order, the tie-breaker
 export type AgentRow = { session: Session; tab: Tab; pane: Pane; last: number; head: boolean; index: number };
 
-export function agentRows(s: Session, prefs: RadarPrefs): AgentRow[] {
+export function agentRows(s: Session, shells = false): AgentRow[] {
   const out: AgentRow[] = [];
   for (const tab of s.tabs) {
     let first = true;
     for (const pane of tab.panes) {
-      if (!pane.agent && !pane.asleep && !prefs.shells) continue;
+      if (!pane.agent && !pane.asleep && !shells) continue;
       const last = pane.asleep ? Date.parse(pane.asleep.at) || 0 : pane.radar?.state === "working" ? Number.MAX_SAFE_INTEGER : (pane.radar?.last_active ?? 0);
       out.push({ session: s, tab, pane, last, head: first, index: out.length });
       first = false;
@@ -146,7 +141,7 @@ export function orderRows(rows: AgentRow[]): AgentRow[] {
 export type Group = { session: Session; rows: AgentRow[]; children: Group[]; best: number };
 
 // groups is a machine's workspaces as families (a repository with its worktrees under it), by the liveliest agent in each, the parent first; families with no agent keep herdr's order at the end
-export function groups(m: Machine, prefs: RadarPrefs): Group[] {
+export function groups(m: Machine): Group[] {
   const parentByRepo = new Map<string, Session>();
   for (const s of m.sessions) {
     if (s.worktree && !s.worktree.linked && !parentByRepo.has(s.worktree.repo_key)) parentByRepo.set(s.worktree.repo_key, s);
@@ -159,23 +154,21 @@ export function groups(m: Machine, prefs: RadarPrefs): Group[] {
     else top.push(s);
   }
   const make = (s: Session): Group => {
-    const rows = prefs.order === "active" ? orderRows(agentRows(s, prefs)) : agentRows(s, prefs);
+    const rows = orderRows(agentRows(s));
     const children = (childrenOf.get(s.id) ?? []).map(make);
     const own = rows.reduce((a, r) => Math.max(a, r.last), 0);
     return { session: s, rows, children, best: Math.max(own, ...children.map((c) => c.best)) };
   };
   const out = top.map(make);
-  if (prefs.order === "active") {
-    const byActivity = (a: Group, b: Group) => b.best - a.best;
-    out.sort((a, b) => (a.best && b.best ? byActivity(a, b) : a.best ? -1 : b.best ? 1 : 0));
-    for (const g of out) g.children.sort(byActivity);
-  }
+  const byActivity = (a: Group, b: Group) => b.best - a.best;
+  out.sort((a, b) => (a.best && b.best ? byActivity(a, b) : a.best ? -1 : b.best ? 1 : 0));
+  for (const g of out) g.children.sort(byActivity);
   return out;
 }
 
 // The flat list: every agent on the machine by its last turn.
-export function recentRows(m: Machine, prefs: RadarPrefs): AgentRow[] {
-  const rows = m.sessions.flatMap((s) => agentRows(s, prefs));
+export function recentRows(m: Machine, shells = false): AgentRow[] {
+  const rows = m.sessions.flatMap((s) => agentRows(s, shells));
   const order = new Map(rows.map((r, i) => [r, i]));
   return rows.sort((a, b) => b.last - a.last || order.get(a)! - order.get(b)!);
 }

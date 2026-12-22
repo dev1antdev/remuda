@@ -3,7 +3,6 @@
 import type { Dictionary } from "../../i18n";
 
 export const awake: Dictionary = {
-  Awake: "Без сна",
   "Could not hold: {error}": "Не удалось удержать: {error}",
   "Keep awake while agents work": "Не давать уснуть, пока агенты работают",
   "Kept awake · nothing working, let go in a couple of minutes": "Не спит · никто не работает, отпустит через пару минут",

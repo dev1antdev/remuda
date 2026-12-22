@@ -1,14 +1,12 @@
-// The sidebar's marks after Orca: an agent's shape — the spinner, the "Waiting" pill (a "?" square where a heading
-// already says it), the watchdog's or a plan-limit stop's "!" square, a filled dot, a hollow ring — a folded head's
-// "2 need you · 1 working", a muted workspace's bell. Every shape reads without its colour; the words are in the
-// tooltips.
+// The herd's marks: an agent's shape — the spinner, the "Waiting" pill (a "?" square where a heading already says it),
+// the watchdog's or a plan-limit stop's "!" square, a filled dot, a hollow ring, a moon — and the prompt cache's clock.
+// Every shape reads without its colour; the words are in the tooltips.
 
 import { Icon } from "@/ui";
-import type { Pane, Session } from "./api";
-import { muteWords, mutedUntil } from "./mute";
+import type { Pane } from "./api";
 import { cacheLeft, cacheTone, cacheTip, cacheWords } from "./promptCache";
 import { markOf } from "./radar";
-import { needWords, workingWords, type Shape, type Tally } from "./sidebarAgents";
+import type { Shape } from "./sidebarAgents";
 import { t } from "@/lib/i18n";
 
 // AgentShape is one agent's state mark; compact, a question is the "?" square
@@ -40,50 +38,6 @@ export function AgentShape({ shape, step, compact, unseen }: { shape: Shape; ste
       </span>
     );
   return <span className={`agent-shape is-${shape}`} aria-label={shape === "done" ? t("done") : t("idle")} />;
-}
-
-// MutedMark is the small bell-off a muted workspace wears, with how long the silence holds in its tooltip
-export function MutedMark({ session }: { session: Session }) {
-  const until = mutedUntil(session);
-  if (!until) return null;
-  return (
-    <span className="radar-muted" title={muteWords(until)} aria-label={muteWords(until)}>
-      <Icon name="bell-off" size={12} />
-    </span>
-  );
-}
-
-// HeadSummary is a folded folder's or machine's line after Orca: how many need you, as a chip (in a narrow sidebar the
-// count alone, the words kept for a reader), then how many work beside a spinner, then how many finished; quiet when
-// nothing stirs
-export function HeadSummary({ tally, step }: { tally: Tally; step: number }) {
-  return (
-    <span className="head-summary">
-      {tally.needs > 0 && (
-        <span className="needs-chip" title={needWords(tally.needs)}>
-          <span className="needs-chip-words" aria-hidden="true">
-            {needWords(tally.needs)}
-          </span>
-          <span className="needs-chip-count" aria-hidden="true">
-            {tally.needs}
-          </span>
-          <span className="sr-only">{needWords(tally.needs)}</span>
-        </span>
-      )}
-      {tally.working > 0 && (
-        <span className="head-working" title={workingWords(tally.working)}>
-          <span className="agent-shape is-working">{markOf("working", step)}</span>
-          <span className="head-working-words">{workingWords(tally.working)}</span>
-          <span className="head-working-count">{tally.working}</span>
-        </span>
-      )}
-      {tally.done > 0 && (
-        <span className="radar-mark done" title={t("finished, not looked at yet")}>
-          <Icon name="check" size={12} /> {tally.done}
-        </span>
-      )}
-    </span>
-  );
 }
 
 // CacheMark is an idle agent's estimated prompt cache time left: the clock and "~48m", amber in its last five minutes

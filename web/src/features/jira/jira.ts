@@ -1,5 +1,5 @@
 // The words and tones of a Jira chip, what the person typed read as an issue key, and the projects a folder's branches
-// are named after. Pure; IssueChip and the import dialog draw them.
+// are named after. Pure; the import dialog draws them.
 
 import type { JiraIssue, Session } from "@/features/roster/api";
 import { t } from "@/lib/i18n";

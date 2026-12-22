@@ -10,5 +10,4 @@ export const pr: Dictionary = {
   "Send the review comments of {pr} to the agent": "Отправить агенту комментарии ревью {pr}",
   "The failed checks of {pr} are with the agent": "Упавшие проверки {pr} переданы агенту",
   "The review comments of {pr} are with the agent": "Комментарии ревью {pr} переданы агенту",
-  "{pr} actions": "Действия с {pr}",
 };

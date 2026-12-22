@@ -82,7 +82,7 @@ export function paneEntries(
 ): Entry[] {
   const out: Entry[] = [];
   for (const machine of machines) {
-    for (const { pane, tab, session } of recentRows(machine, { ...prefs, shells: true })) {
+    for (const { pane, tab, session } of recentRows(machine, true)) {
       if (session.scratch) continue;
       const display: Display = pane.agent ? displayOf(pane, prefs, now) : "idle";
       const alert = pane.radar?.alert;

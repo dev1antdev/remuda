@@ -1964,7 +1964,6 @@ input[type="checkbox"]:hover:not(:checked) {
 }
 
 /* menus: a floating list */
-.row-menu,
 .sel-pop,
 .alerts,
 .modal {
@@ -1973,7 +1972,6 @@ input[type="checkbox"]:hover:not(:checked) {
   box-shadow: var(--shadow-lg);
 }
 
-.row-menu,
 .sel-pop {
   position: fixed;
   z-index: var(--z-menu);
@@ -1990,11 +1988,6 @@ input[type="checkbox"]:hover:not(:checked) {
   transform-origin: top;
 }
 
-.row-menu {
-  transform: translateX(-100%);
-  margin-top: 4px;
-}
-
 @keyframes pop-in {
   from {
     opacity: 0;
@@ -2002,7 +1995,6 @@ input[type="checkbox"]:hover:not(:checked) {
   }
 }
 
-.row-menu button,
 .sel-opt {
   display: flex;
   align-items: center;
@@ -2020,26 +2012,10 @@ input[type="checkbox"]:hover:not(:checked) {
   transition: background var(--fast) var(--ease);
 }
 
-.row-menu button:hover,
 .sel-opt:hover,
 .sel-opt:focus-visible {
   background: var(--bg-hover);
   outline: none;
-}
-
-.row-menu button.danger {
-  color: var(--red-ink);
-}
-
-.row-menu button.on {
-  color: var(--accent-ink);
-}
-
-.row-menu.radar-settings,
-.row-menu.split-menu,
-.row-menu.label-menu,
-.row-menu.color-menu {
-  transform: none;
 }
 
 .notice {
@@ -2566,7 +2542,12 @@ body.is-resizing iframe {
   overflow-x: hidden; /* a line that cannot give way is cut, never a sideways scroll of the whole list */
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar > * {
+  flex-shrink: 0;
 }
 
 .sidebar-head {
@@ -2616,128 +2597,386 @@ body.is-resizing iframe {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- machines ---- */
-.machine {
-  padding: 4px 0 2px;
+/* ---- the herd: every agent on every machine, grouped for the person's attention (features/roster/Herd*.tsx) ---- */
+.sidebar-head.herd-head {
+  align-items: flex-start;
+  padding: var(--sp-12) var(--sp-12) var(--sp-8);
+  color: var(--fg);
+  font-size: var(--fs-control);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.machine + .machine {
-  margin-top: 6px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+.herd-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-/* a machine dragged by its head to another place among the machines: it dims where it was, and a line of the accent
-   shows where it lands */
-.machine.is-dragging {
-  opacity: 0.45;
+.herd-name {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
-/* the grip: where a drag starts in a browser that starts none on a button (Firefox), and the sign that the head drags */
-.machine-grip {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 16px;
-  height: var(--ctl-sm);
+.herd-summary {
+  min-height: 1.45em;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.herd-summary-needs {
+  color: var(--amber-ink);
+  font-weight: 600;
+}
+
+.herd-switch {
+  width: calc(100% - var(--sp-16));
+  margin: 0 var(--sp-8) var(--sp-8);
+}
+
+.herd-switch button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--sp-8);
+  font-size: var(--fs-meta);
+}
+
+.herd-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-8) var(--sp-8);
+}
+
+.herd-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.herd-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--sp-8);
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.herd-group.is-needs .herd-group-name {
+  color: var(--amber-ink);
+}
+
+.herd-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.herd-group-machine {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
   color: var(--fg-faint);
-  cursor: grab;
-  visibility: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.machine-head:hover .machine-grip,
-.machine.is-dragging .machine-grip {
+.herd-group-head .herd-menu {
+  visibility: hidden;
+  margin-right: calc(var(--sp-4) * -1);
+}
+
+.herd-group-head:focus-within .herd-menu,
+.herd-group-head .herd-menu[aria-expanded="true"] {
   visibility: visible;
 }
 
-.machine-grip:active {
-  cursor: grabbing;
-}
-
-/* a finger does not drag: the machine's menu has Move up and Move down */
-@media (pointer: coarse) {
-  .machine-grip {
-    display: none;
+@media (hover: hover) and (pointer: fine) {
+  .herd-group-head:hover .herd-menu {
+    visibility: visible;
   }
 }
 
-.machine.drop-before,
-.machine.drop-after {
+@media (pointer: coarse) {
+  .herd-group-head .herd-menu {
+    visibility: visible;
+  }
+}
+
+/* a row: the tile, the words, the one fact at the right edge; the selected one wears a ring of the accent all round,
+   an agent that asks a soft amber fill */
+.herd-row {
   position: relative;
-}
-
-.machine.drop-before::before,
-.machine.drop-after::after {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 2px;
-  border-radius: var(--r-xs);
-  background: var(--accent);
-  pointer-events: none;
-}
-
-.machine.drop-before::before {
-  top: -4px;
-}
-
-.machine.drop-after::after {
-  bottom: -4px;
-}
-
-.machine-head {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 8px 2px 6px;
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.machine-toggle {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden; /* a head too narrow for its words clips its own tail rather than covering the buttons beside it */
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--ctl-sm);
-  padding: 0 6px;
-  border: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--sp-8);
+  padding: var(--sp-8);
   border-radius: var(--r-sm);
-  background: none;
-  color: inherit;
-  text-align: left;
-  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
-}
-
-.machine-toggle:hover,
-.machine-toggle.on {
-  background: var(--bg-hover);
   color: var(--fg);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
 
-.machine-label {
-  flex: 1;
+.herd-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.herd-row.shape-asking:not(.on) {
+  background: color-mix(in srgb, var(--amber) 9%, var(--bg-raised));
+}
+
+.herd-row.on {
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--accent), var(--shadow-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .herd-row:not(.on):not(.is-creating):hover {
+    background: var(--bg-hover);
+  }
+}
+
+.herd-tile {
+  display: grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  background: var(--bg-hover);
+  color: var(--fg-dim);
+  clip-path: polygon(var(--r-xs) 0, calc(100% - var(--r-xs)) 0, 100% var(--r-xs), 100% calc(100% - var(--r-xs)), calc(100% - var(--r-xs)) 100%, var(--r-xs) 100%, 0 calc(100% - var(--r-xs)), 0 var(--r-xs));
+}
+
+.herd-tile .radar-logo {
+  width: 16px;
+  height: 16px;
+}
+
+.herd-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.herd-title {
+  overflow: hidden;
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.herd-row.is-resting .herd-title {
+  color: var(--fg-dim);
+}
+
+.herd-state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.herd-state-word {
+  flex-shrink: 0;
+}
+
+.herd-row.shape-asking .herd-state-word {
+  color: var(--amber-ink);
+}
+
+.herd-row.shape-note .herd-state-word {
+  color: var(--red-ink);
+}
+
+.herd-row.is-working .herd-state-word {
+  color: var(--blue-ink);
+}
+
+.herd-row.is-ready .herd-state-word {
+  color: var(--green-ink);
+}
+
+.herd-where,
+.herd-machine {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.machine-offline {
-  color: var(--red-ink);
-  font-size: var(--fs-11);
-  font-weight: 500;
-  flex-shrink: 0;
+.herd-machine {
+  color: var(--fg-dim);
 }
 
-.machine-count {
-  color: var(--fg-faint);
-  font-size: var(--fs-11);
+/* what an asking agent asks: the command the dialog names in code type, else its words; its room is kept from the
+   moment the agent is blocked, so the row never grows when the answer is read */
+.herd-ask {
+  display: block;
+  min-height: 1.4em;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.herd-ask.is-command {
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+
+.herd-side {
+  display: grid;
+  justify-items: end;
+  align-items: start;
+}
+
+.herd-datum {
+  grid-area: 1 / 1;
+  min-height: var(--ctl-xs);
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* the pin and the menu take the datum's place under the pointer or the focus, and wait there unseen until then; a
+   finger has no pointer, so both stand, one under the other */
+.herd-actions {
+  grid-area: 1 / 1;
+  display: flex;
+  visibility: hidden;
+}
+
+.herd-row:focus-within .herd-actions,
+.herd-actions:has([aria-expanded="true"]) {
+  visibility: visible;
+}
+
+.herd-row:focus-within .herd-datum,
+.herd-side:has([aria-expanded="true"]) .herd-datum {
+  visibility: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .herd-row:hover .herd-actions {
+    visibility: visible;
+  }
+
+  .herd-row:hover .herd-datum {
+    visibility: hidden;
+  }
+}
+
+@media (pointer: coarse) {
+  .herd-actions {
+    grid-area: 2 / 1;
+    visibility: visible;
+  }
+
+  .herd-row:focus-within .herd-datum,
+  .herd-row .herd-side:has([aria-expanded="true"]) .herd-datum {
+    visibility: visible;
+  }
+}
+
+.agent-pin {
+  color: var(--fg-dim);
+}
+
+.agent-pin.on {
+  color: var(--accent-ink);
+}
+
+/* a worktree being made, or one that failed: nothing to open */
+.herd-row.is-creating {
+  cursor: default;
+}
+
+.herd-row.is-creating .herd-state {
+  flex-wrap: wrap;
+}
+
+.herd-spinner {
+  font-family: var(--mono);
+}
+
+.herd-row.is-failed .herd-state-word {
+  color: var(--red-ink);
+}
+
+.herd-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  border-top: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+}
+
+.herd-foot-words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkish.herd-foot-fleet {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent-ink);
+  font-size: var(--fs-meta);
+}
+
+/* the narrow herd (its content box under 280 px: the 200 px saved width, the 320 px phone's drawer): the secondary
+   things step aside; the datum, the ⋯ and every word of a state stay */
+@container sidebar (max-width: 279px) {
+  .sidebar-find-key,
+  .herd-group-machine,
+  .herd-machine {
+    display: none;
+  }
+
+  .herd-row {
+    gap: var(--sp-4);
+    padding: var(--sp-8) var(--sp-4);
+  }
+
+  .herd-tile {
+    width: var(--ctl-xs);
+    height: var(--ctl-xs);
+  }
 }
 
 .chevron {
@@ -2775,358 +3014,13 @@ body.is-resizing iframe {
   box-shadow: 0 0 0 3px var(--red-soft);
 }
 
-.machine-error {
-  margin: 2px 10px 6px;
-  background: var(--red-soft);
-  color: var(--red-ink);
-  font-size: var(--fs-12);
-  word-break: break-word;
-}
-
-.machine-error.dim {
-  background: transparent;
-  color: var(--fg-faint);
-  padding: 0 14px;
-}
-
-.machine-summary {
-  display: flex;
-  gap: 8px;
-  font-size: var(--fs-11);
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.machine-summary .radar-mark {
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-/* ---- workspaces: a two-line card per workspace that opens its agent, a small line per agent when it runs several ---- */
-.ws-tree {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 2px 8px 0;
-}
-
-.ws-item {
-  border-radius: var(--r-md);
-  transition: background var(--fast) var(--ease);
-}
-
-/* the card on screen: a raised surface, the accent along its edge */
-.ws-item.on {
-  position: relative;
-  background: var(--bg-input);
-  box-shadow: var(--shadow-sm);
-}
-
-.ws-item.on::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-}
-
-/* when one of the card's agent lines is selected, that line wears the raised surface and the accent edge instead */
-.ws-item.on:has(.ws-agent-line.on) {
-  background: transparent;
-  box-shadow: none;
-}
-
-.ws-item.on:has(.ws-agent-line.on)::before {
-  content: none;
-}
-
-.ws-main {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: var(--row-pad-y) 6px var(--row-pad-y) 8px;
-  border-radius: var(--r-md);
-  cursor: pointer;
-  transition: background var(--fast) var(--ease), opacity var(--base) var(--ease);
-}
-
-.ws-main:hover {
-  background: var(--bg-hover);
-}
-
-.ws-item.on > .ws-main:hover {
-  background: transparent;
-}
-
-.ws-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 20px;
-}
-
-.ws-name {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg);
-  font-size: var(--fs-13);
-  font-weight: 500;
-}
-
-.ws-age {
-  flex-shrink: 0;
-  min-width: 2ch;
-  text-align: right;
-  color: var(--fg-dim);
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-}
-
-/* the second line sits under the name; a shell's card, under the name past its "$". It keeps its height with nothing
-   on it — an agent at work says nothing there — so a card never grows or shrinks as its agent works and rests */
-.ws-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 1.35em;
-  padding-left: 0;
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden; /* the line never runs past its card: what cannot give way is cut at the card's edge */
-}
-
-.ws-item.is-shell > .ws-main .ws-sub {
-  padding-left: 22px;
-}
-
-.ws-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: 0 1 auto;
-  min-width: 0;
-  color: var(--fg-dim);
-  font-family: var(--mono);
-  font-size: var(--fs-11);
-}
-
-.ws-branch > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ws-branch > svg {
-  flex-shrink: 0;
-}
-
-/* the words keep a third of the line however long the branch */
-.ws-words {
-  flex: 1 1 0;
-  min-width: 34%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ws-branch + .ws-words::before {
-  content: "·";
-  margin-right: 6px;
-  color: var(--fg-faint);
-}
-
-/* the workspace's menu takes the age's place under the pointer; a card with no age keeps its room, unseen, so the
-   name beside it never gives way or comes back as the pointer crosses */
-.ws-main .ws-menu-btn {
-  display: none;
-  width: 20px;
-  height: 20px;
-  margin: -2px -2px -2px 0;
-}
-
-.ws-main:where(:not(:has(> .ws-line > .ws-age))) .ws-menu-btn {
-  display: inline-grid;
-  visibility: hidden;
-}
-
-/* an open menu keeps its button where it is: the menu hangs from it */
-.ws-main:hover .ws-menu-btn,
-.ws-main:focus-within .ws-menu-btn,
-.ws-main .ws-menu-btn[aria-expanded="true"] {
-  visibility: visible;
-  display: inline-grid;
-}
-
-.ws-main:hover .ws-age,
-.ws-main:focus-within .ws-age,
-.ws-main:has(.ws-menu-btn[aria-expanded="true"]) .ws-age {
-  display: none;
-}
-
-/* the folder's menu, the same way: under the pointer, in the focus, while open; its place is kept, so the counts
-   beside it stay where they are */
-.ws-folder-head .ws-folder-menu {
-  visibility: hidden;
-  width: 20px;
-  height: 20px;
-  margin: -2px -2px -2px 0;
-  color: var(--fg-faint);
-}
-
-.ws-folder-head:hover .ws-folder-menu,
-.ws-folder-head:focus-within .ws-folder-menu,
-.ws-folder-head .ws-folder-menu[aria-expanded="true"] {
-  visibility: visible;
-}
-
-.ws-menu-btn {
-  color: var(--fg-faint);
-}
-
-/* ---- the card's badges and its hover card, after Orca (CardBadges.tsx, CardDetails.tsx) ---- */
-
-/* the right end of the second line: the unreviewed-files count and the context chip, the note, a plug while ports
-   listen, the pull request; the words before them give way */
-.ws-tail {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-8);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.ws-tail .ws-badge,
-.ws-tail .radar-ctx {
-  margin-left: 0;
-}
-
-/* a line with badges at its right gives the room first from its words, then from the Jira chip, whose status words go
-   (the dot keeps its colour, the tooltip and the hover card say them), then from the branch; with a branch, a chip and
-   badges all on it, the words go too — the hover card says them */
-.ws-sub:has(> .ws-tail) > .ws-words {
-  min-width: 0;
-}
-
-/* with an issue's chip and a pull request both on the line, the main checkout's tag goes (it stands first in its
-   folder anyway), and the tags left give way last, cut rather than pushing the badges out */
-.ws-sub:has(> .jira-chip):has(.ws-pr-group) > .primary-tag {
-  display: none;
-}
-
-.ws-sub:has(> .ws-tail) > .primary-tag,
-.ws-sub:has(> .ws-tail) > .ws-sync {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.ws-sub:has(> .ws-tail) .jira-status {
-  display: none;
-}
-
-.ws-sub:has(> .ws-tail) > .jira-chip,
-.ws-sub:has(> .ws-tail) > .ws-branch {
-  min-width: 3em;
-  overflow: hidden;
-}
-
-.ws-sub:has(> .ws-tail) .jira-key {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ws-sub:has(> .ws-tail):has(> .ws-branch):has(> .jira-chip) > .ws-words,
-.ws-item:has(> .ws-agents) .ws-sub:has(> .ws-tail) > .ws-words {
-  display: none; /* "2 agents" beside badges: the agents' own lines under the card say it */
-}
-
-.ws-note,
-.ws-ports {
-  display: inline-grid;
-  place-items: center;
-  height: 16px;
-  color: var(--fg-faint);
-}
-
-/* the quiet facts (a note, a plug) step back from the count and the pull request, and come forward under the pointer */
-.ws-main:hover .ws-note,
-.ws-main:hover .ws-ports,
-.ws-note:focus-visible {
-  color: var(--fg-dim);
-}
-
-.linkish.ws-note {
-  padding: 0 1px;
-}
-
-.ws-pr-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.linkish.ws-pr {
-  gap: 3px;
-  height: 16px;
-  padding: 0 2px;
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-}
-
-.ws-pr.tone-green,
-.ws-pr.tone-green:hover {
-  color: var(--green-ink);
-}
-
-.ws-pr.tone-red,
-.ws-pr.tone-red:hover {
-  color: var(--red-ink);
-}
-
-.ws-pr.tone-amber,
-.ws-pr.tone-amber:hover {
-  color: var(--amber-ink);
-}
-
-.ws-pr.tone-violet,
-.ws-pr.tone-violet:hover {
-  color: var(--violet-ink);
-}
-
-.ws-pr.tone-dim,
-.ws-pr.tone-dim:hover {
-  color: var(--fg-faint);
-}
-
 /* the ✓ of a request ready to merge keeps its room, so the number does not move when it comes */
-.ws-pr-ready.is-vacant {
-  visibility: hidden;
-}
-
-.ws-pr-more {
-  color: var(--fg-faint);
-  font-size: var(--fs-11);
-}
 
 .tip-line {
   display: block;
 }
 
 /* the card's anchor is the card itself: the hover card hangs beside it, the anchor takes no pointer */
-.ws-main {
-  position: relative;
-}
 
 .hover-anchor {
   position: absolute;
@@ -3145,22 +3039,6 @@ body.is-resizing iframe {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.hc-about {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px 8px 6px;
-  color: var(--fg-faint);
-  font-size: var(--fs-11);
-  line-height: 1.4;
-}
-
-.hc-about > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .hc-section {
@@ -3309,48 +3187,6 @@ body.is-resizing iframe {
   margin: -3px -4px 0 0;
 }
 
-.hc-port {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-12);
-  line-height: 1.4;
-}
-
-.hc-port-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--amber);
-}
-
-.hc-port-num {
-  flex-shrink: 0;
-  width: 44px;
-  color: var(--fg);
-  font-family: var(--mono);
-  font-weight: 500;
-}
-
-.hc-port-proc {
-  flex-shrink: 0;
-  color: var(--fg-dim);
-}
-
-.hc-port-addr {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--fg-faint);
-  font-size: var(--fs-11);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .hc-foot {
   display: flex;
   align-items: center;
@@ -3409,196 +3245,6 @@ body.is-resizing iframe {
   color: var(--red-ink);
 }
 
-/* a line per agent under its card, after Orca: its logo, its title (muted at rest), the time in its state, its shape */
-.ws-agents {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0 4px 4px 10px;
-}
-
-.ws-agent-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 24px;
-  padding: 1px 6px;
-  border-radius: var(--r-sm);
-  color: var(--fg);
-  font-size: var(--fs-12);
-  cursor: pointer;
-  transition: background var(--fast) var(--ease), opacity var(--base) var(--ease);
-  container-type: inline-size;
-}
-
-.ws-agent-line:hover {
-  background: var(--bg-hover);
-}
-
-/* the selected line is a grid: its title takes both rows of the middle column, the state mark stands above the pin's
-   reserved place in the right column, the cache timer beside the pin, and a pinned line's place on a row of its own */
-.ws-agent-line.on {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-rows: auto auto auto;
-  grid-template-areas:
-    "logo words . shape"
-    "logo words cache pin"
-    "logo where where where";
-  align-items: start;
-  column-gap: 7px;
-  row-gap: 0;
-  background: var(--bg-input);
-  box-shadow: var(--shadow-sm);
-}
-
-.ws-agent-line.on::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-}
-
-.ws-agent-line .radar-mark {
-  width: 14px;
-  font-size: var(--fs-11);
-}
-
-.ws-agent-words {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ws-agent-line.on .ws-agent-words {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-/* a selected title too long for two lines is shown whole while the line has keyboard focus (its masking stands) */
-.ws-agent-line.on:focus-visible .ws-agent-words {
-  display: block;
-  overflow: visible;
-  -webkit-line-clamp: none;
-  line-clamp: none;
-}
-
-.ws-agent-line.on > .radar-logo,
-.ws-agent-line.on > .radar-mark {
-  grid-area: logo;
-  margin-top: calc(0.725em - 7px);
-}
-
-.ws-agent-line.on > .ws-agent-words {
-  grid-area: words;
-}
-
-.ws-agent-line.on > .agent-line-where {
-  grid-area: where;
-}
-
-.ws-agent-line.on > .radar-cache {
-  grid-area: cache;
-  margin-left: 0;
-  align-self: center;
-  justify-self: end;
-}
-
-.ws-agent-line.on > .agent-shape,
-.ws-agent-line.on > .needs-pill {
-  grid-area: shape;
-  justify-self: end;
-}
-
-/* the pin keeps its place on the selected line unseen, so its arrival under the pointer moves nothing */
-.ws-agent-line.on > .agent-pin {
-  display: inline-grid;
-  grid-area: pin;
-  justify-self: end;
-  align-self: end;
-  margin: 0 -2px -2px 0;
-  visibility: hidden;
-}
-
-.ws-agent-line.on:hover > .agent-pin,
-.ws-agent-line.on:focus-within > .agent-pin {
-  visibility: visible;
-}
-
-/* an agent at rest is drawn muted, as Orca draws an idle one */
-.ws-agent-line.shape-idle .ws-agent-words {
-  color: var(--fg-dim);
-}
-
-.ws-agent-line.is-idle_stale {
-  opacity: 0.55;
-}
-
-/* a pinned agent's workspace and machine, quietly after its title, the first to give way */
-.ws-agent-line:has(> .agent-line-where) .ws-agent-words {
-  flex: 0 1 auto;
-}
-
-.agent-line-where {
-  flex: 1 6 auto;
-  min-width: 4em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg-dim);
-  font-size: var(--fs-11);
-}
-
-/* the pin takes the age's place under the pointer, as munza's better-sidebar has it; a touch screen shows both */
-.ws-agent-line .agent-pin {
-  display: none;
-  width: 20px;
-  height: 20px;
-  margin: -2px -2px -2px 0;
-  color: var(--fg-faint);
-}
-
-.ws-agent-line .agent-pin.on {
-  color: var(--accent-ink);
-}
-
-.ws-agent-line:hover .agent-pin,
-.ws-agent-line:focus-within .agent-pin {
-  display: inline-grid;
-}
-
-.ws-agent-line:hover .ws-age,
-.ws-agent-line:focus-within .ws-age {
-  display: none;
-}
-
-/* the subagents at work fold into a worded row under their agent, folded unless a choice is saved */
-.subagents-row {
-  padding-left: 27px;
-}
-
-.subagents-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 20px;
-  color: var(--blue-ink);
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-}
-
 /* an agent's shape, read without colour: the spinner, the "Waiting" pill (a "?" square where compact), the watchdog's
    or a plan-limit stop's "!" square, a filled dot, a hollow ring; each in a box of its own width, so the line does not
    jump as the spinner turns */
@@ -3652,10 +3298,6 @@ body.is-resizing iframe {
   background: var(--green);
 }
 
-.ws-agent-line.is-asleep .ws-agent-words {
-  color: var(--fg-dim);
-}
-
 .agent-shape.is-asking-square,
 .agent-shape.is-note {
   border-radius: var(--r-xs);
@@ -3674,8 +3316,7 @@ body.is-resizing iframe {
   color: var(--red-ink);
 }
 
-.needs-pill,
-.needs-chip {
+.needs-pill {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -3689,617 +3330,25 @@ body.is-resizing iframe {
   white-space: nowrap;
 }
 
-.needs-chip {
-  height: 16px;
-  padding: 0 5px;
-}
-
-/* the chip's words and its count: a full sidebar shows the words, a narrow one the count alone */
-.needs-chip-count {
-  display: none;
-}
-
-/* a folded head's line after Orca: "2 need you", then a spinner and "1 working", then the finished; where the head is too
-   narrow for all three the last ones wrap out of sight whole, never cut mid-word, and the name keeps a few letters */
-.head-summary {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 7px;
-  min-width: 0;
-  height: 18px;
-  overflow: hidden;
-  font-weight: 500;
-}
-
-.machine-summary:has(> .head-summary) {
-  min-width: min-content;
-  flex-shrink: 1;
-}
-
-/* a head narrower than the words holds the spinner and the count alone */
-.ws-folder-head,
-.machine-head {
-  container-type: inline-size;
-}
-
-.head-working-count {
-  display: none;
-}
-
-@container (max-width: 300px) {
-  .head-working-words {
-    display: none;
-  }
-
-  .head-working-count {
-    display: inline;
-  }
-}
-
-.ws-folder.folded .ws-folder-name,
-.machine.folded .machine-label {
-  min-width: 3em;
-}
-
-.head-working {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--blue-ink);
-  white-space: nowrap;
-}
-
-.head-summary .radar-mark {
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-/* the subagents at work under their agent, on Orca's thin tree lines: an elbow each, the last one's corner rounded */
-.sub-tree {
-  display: flex;
-  flex-direction: column;
-  padding-left: 12px;
-}
-
-.sub-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 22px;
-  padding: 0 6px 0 0;
-  border-radius: var(--r-sm);
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  cursor: pointer;
-}
-
-.sub-line:hover {
-  background: var(--bg-hover);
-  color: var(--fg);
-}
-
-.sub-line.is-more {
-  cursor: default;
-  color: var(--fg-faint);
-}
-
-.sub-line.is-more:hover {
-  background: none;
-}
-
-.sub-elbow {
-  position: relative;
-  align-self: stretch;
-  flex-shrink: 0;
-  width: 10px;
-}
-
-.sub-elbow::before,
-.sub-elbow.goes-on::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  border-left: 1.5px solid var(--line-strong);
-}
-
-.sub-elbow::before {
-  top: 0;
-  width: 8px;
-  height: 50%;
-  border-bottom: 1.5px solid var(--line-strong);
-  border-bottom-left-radius: 6px;
-}
-
-.sub-elbow.goes-on::after {
-  top: 0;
-  bottom: 0;
-}
-
-.sub-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* a state wears its colour on the mark: an open question waits in amber, a watchdog note or a plan-limit stop blocks
    in red */
-.ws-item.is-blocked > .ws-main .radar-mark,
 .radar-mark.blocked {
   color: var(--amber-ink);
 }
 
-.ws-item.is-done > .ws-main .radar-mark,
 .radar-mark.done {
   color: var(--green-ink);
 }
 
-.ws-item.is-idle_fresh > .ws-main .radar-mark {
-  color: var(--green-dim);
-}
-
-.ws-item.is-unknown > .ws-main .radar-mark {
-  color: var(--violet-ink);
-}
-
-.ws-item.is-idle_stale > .ws-main {
-  opacity: 0.55;
-}
-
-/* a workspace put to sleep (features/sleep): the moon for its mark, "Asleep" for its words, dimmed until woken */
-.ws-item.is-asleep > .ws-main {
-  opacity: 0.6;
-}
-
-.ws-item.is-asleep > .ws-main .radar-mark,
-.ws-item.is-asleep > .ws-main .ws-words {
-  color: var(--ctp-lavender);
-}
-
-.ws-item.is-alert > .ws-main .radar-mark {
-  color: var(--red-ink);
-}
-
-.ws-item.is-alert > .ws-main .radar-mark {
-  font-weight: 700;
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-/* an agent stopped on its plan limit says so in red until it works again */
-.ws-item.is-limit > .ws-main .ws-words {
-  color: var(--red-ink);
-}
-
-/* a worktree being made in the background (features/roster/CreatingRow.tsx): nothing to open; a failed one in red,
-   its Retry and Dismiss kept whole beside its words */
-.ws-item.is-creating > .ws-main {
-  cursor: default;
-}
-
-.ws-item.is-creating > .ws-main:hover {
-  background: transparent;
-}
-
-.ws-item.is-creating .ws-sub .linkish {
-  flex-shrink: 0;
-}
-
-.ws-item.is-failed > .ws-main .radar-mark,
-.ws-item.is-failed > .ws-main .ws-words {
-  color: var(--red-ink);
-}
-
-/* the groups over the machines: "Needs you", the oldest wait first, and the pinned agents */
-.sidebar-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 2px 8px 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sidebar-group .ws-agents {
-  padding: 0;
-}
-
-.sidebar-group-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 0 6px;
-  color: var(--fg-faint);
-  font-size: var(--fs-11);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.sidebar-group-head .badge {
-  margin-left: 0;
-}
-
-.sidebar-group-head.is-needs {
-  color: var(--amber-ink);
-}
-
-.sidebar-group-head.is-needs .badge {
-  background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));
-  color: var(--amber-ink);
-}
-
-/* the agents waiting for the person: one soft amber block over the machines */
-.sidebar-group.needs-you {
-  margin-top: 6px;
-  padding: 2px 2px 4px;
-  border: 0;
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--amber) 9%, transparent);
-}
-
-/* a waiting row is three lines: where and when, the mark with its reason in words, and what it asks on its own line
-   at the full width of the text column (a known command in code type); under the pointer the row clears the block to
-   the sidebar's own surface, --bg-raised, on which every ink of the row reads at 4.5:1 in every theme */
-.inbox-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: 40px;
-  padding: 3px 6px;
-  border-radius: var(--r-md);
-  cursor: pointer;
-  transition: background var(--fast) var(--ease);
-}
-
-.inbox-row:hover {
-  background: var(--bg-raised);
-}
-
-.inbox-row.on {
-  background: var(--bg-input);
-  box-shadow: var(--shadow-sm);
-}
-
-.inbox-text {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  gap: 1px;
-}
-
-.inbox-where {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.inbox-workspace {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg);
-  font-size: var(--fs-13);
-  font-weight: 500;
-}
-
-.inbox-machine {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg-dim);
-  font-size: var(--fs-11);
-}
-
-.inbox-where .ws-age {
-  margin-left: auto;
-}
-
-.inbox-why {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  min-width: 0;
-  white-space: nowrap;
-  color: var(--amber-ink);
-  font-size: var(--fs-12);
-  line-height: 1.35;
-}
-
-.inbox-reason {
-  flex-shrink: 0;
-  font-weight: 600;
-}
-
-.inbox-head {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 400;
-}
-
-.inbox-head::before {
-  content: "·";
-  margin-right: var(--sp-4);
-}
-
-.inbox-ask {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  color: var(--fg);
-  font-size: var(--fs-12);
-  line-height: 1.35;
-}
-
-/* a command the dialog names is drawn as code: readable at the code size, with nothing around it */
-.inbox-ask.is-command {
-  font-family: var(--mono);
-  font-size: var(--fs-code);
-  background: none;
-  padding: 0;
-  border: 0;
-}
-
-.inbox-row.is-note .inbox-why {
-  color: var(--red-ink);
-}
-
 /* the sidebar's foot: how many agents run and how many need you, the second part a way to the one that waited longest */
-/* the foot stands at the bottom however short the list, and stays there over a long one */
-.sidebar:has(> .sidebar-foot) {
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 0;
-}
-
-.sidebar:has(> .sidebar-foot) > * {
-  flex-shrink: 0;
-}
-
-.sidebar-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 34px;
-  margin-top: auto;
-  padding: 0 14px env(safe-area-inset-bottom);
-  border-top: 1px solid var(--line);
-  background: var(--bg-raised);
-  color: var(--fg-faint);
-  font-size: var(--fs-12);
-}
-
-.sidebar-foot .sidebar-foot-needs {
-  padding: 2px 4px;
-  color: var(--red-ink);
-  font-weight: 600;
-}
-
-/* a priority or prefix section's heading, in the colour of the state it gathers */
-.ws-section {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ws-section + .ws-section {
-  margin-top: 4px;
-}
-
-.ws-section-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 0 6px 0 2px;
-  border-radius: var(--r-sm);
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ws-section-head:hover,
-.ws-section-head.on {
-  background: var(--bg-hover);
-}
-
-.ws-section-head .badge {
-  margin-left: 0;
-}
-
-.ws-section-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ws-section-head .machine-summary {
-  margin-left: auto;
-}
-
-.ws-section.is-needs .ws-section-name {
-  color: var(--amber-ink);
-}
-
-.ws-section.is-done .ws-section-name {
-  color: var(--green-ink);
-}
-
-.ws-section.is-working .ws-section-name {
-  color: var(--blue-ink);
-}
-
-.ws-section-items {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* the main checkout beside its worktrees, and the selected card's distance from its upstream */
-.primary-tag {
-  flex-shrink: 0;
-  padding: 0 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-xs);
-  color: var(--fg-faint);
-  font-size: var(--fs-10);
-  line-height: 14px;
-}
-
-.ws-sync {
-  flex-shrink: 0;
-  color: var(--fg-dim);
-  font-family: var(--mono);
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-}
-
-/* beside those tags an issue's chip keeps its key and its dot, its status in the tooltip, and the words a few letters */
-.ws-sub:has(> .primary-tag, > .ws-sync) .jira-status {
-  display: none;
-}
-
-.ws-sub:has(> .primary-tag, > .ws-sync) .ws-words {
-  min-width: 2.5em;
-}
-
-/* a folder's icon wears a still accent ring while one of its agents works */
-.ws-folder-head.is-working .folder-icon {
-  box-shadow: 0 0 0 1px var(--accent-ring);
-}
-
 /* a plan window in the machine's ⓘ, in the tone its use earns */
-.health-limit.is-amber {
-  color: var(--amber-ink);
-}
-
-.health-limit.is-red {
-  color: var(--red-ink);
-}
 
 .radar-mark.working {
   color: var(--blue-ink);
 }
 
-/* a folder — a repository, or a folder outside git — as Orca shows a project: its icon, its name and how its agents
-   stand; a click folds it, and open it holds its workspaces' cards on a thin guide */
-.ws-folder {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ws-folder + .ws-folder {
-  margin-top: 2px;
-}
-
-.ws-folder-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 6px 0 2px;
-  border-radius: var(--r-sm);
-  color: var(--fg);
-  font-size: var(--fs-13);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background var(--fast) var(--ease);
-}
-
-.ws-folder-head:hover,
-.ws-folder-head.on {
-  background: var(--bg-hover);
-}
-
-.ws-folder-head .chevron {
-  flex-shrink: 0;
-}
-
-.ws-folder-name {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ws-folder-head .machine-summary {
-  margin-left: 0;
-}
-
-.ws-folder-items {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-left: 9px;
-  padding-left: 5px;
-  border-left: 1px solid var(--line);
-}
-
-/* the narrow sidebar (REM-74: its content box under 280 px, the 200 px saved width among them): secondary things give way
-   to the menus, the hover card and the card's details that already hold them, a folded head's needs chip shows its count
-   alone, and the buttons and urgent marks stay whole */
-@container sidebar (max-width: 279px) {
-  .sidebar-find-key,
-  .machine-head .machine-new,
-  .machine-grip,
-  .needs-chip-words,
-  .needs-you .inbox-head,
-  .ws-sub .jira-chip,
-  .ws-ports,
-  .ws-pr-more,
-  .ws-sub .primary-tag,
-  .ws-agent-line .radar-cache {
-    display: none;
-  }
-
-  .needs-chip-count {
-    display: inline;
-  }
-
-  .machine-toggle,
-  .ws-folder-head {
-    gap: var(--sp-4);
-  }
-
-  .ws-folder.folded .ws-folder-name,
-  .machine.folded .machine-label {
-    min-width: 2em;
-  }
-
-  .agent-line-where {
-    min-width: 0;
-  }
-}
 
 /* a connected machine with no workspace yet says so, and how to make one */
-.ws-empty {
-  margin: 2px 0 6px;
-  padding: 0 8px;
-  color: var(--fg-faint);
-  font-size: var(--fs-12);
-}
 
 .folder-icon-btn.icon-btn {
   width: 22px;
@@ -4953,11 +4002,6 @@ body.is-resizing iframe {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.split-pane .ws-agent {
-  flex-shrink: 0;
-  font-size: var(--fs-11);
 }
 
 .tree-glyph {
@@ -6598,7 +5642,6 @@ ul.pick-list {
   outline: none;
 }
 
-#root[inert] .row-menu,
 #root[inert] .radar-settings {
   visibility: hidden;
 }
@@ -6815,17 +5858,6 @@ ul.pick-list {
   align-items: center;
 }
 
-.row-menu.label-menu {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  min-width: 170px;
-}
-
-.row-menu.label-menu button {
-  font-size: var(--fs-13);
-}
-
 .tasks-send > .linkish {
   white-space: nowrap;
 }
@@ -6852,20 +5884,6 @@ ul.pick-list {
 .split.off .split-arrow {
   opacity: 0.4;
   cursor: default;
-}
-
-.row-menu.split-menu {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  margin-top: 6px;
-  min-width: 250px;
-  z-index: 30;
-}
-
-.row-menu.split-menu button {
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .split-hint {
@@ -6907,8 +5925,7 @@ ul.pick-list {
 
 /* ---- review: changes since you looked ---- */
 .badge,
-.lens-badge,
-.ws-badge {
+.lens-badge {
   display: inline-grid;
   place-items: center;
   min-width: 17px;
@@ -6941,11 +5958,6 @@ ul.pick-list {
 .lens-switch button.on .lens-badge {
   background: var(--accent);
   color: var(--on-accent);
-}
-
-.ws-badge {
-  height: 16px;
-  min-width: 16px;
 }
 
 .review {
@@ -7989,7 +7001,6 @@ ul.pick-list {
 }
 
 /* ---- cost and context ---- */
-.radar-ctx,
 .radar-cache {
   margin-left: auto;
   flex-shrink: 0;
@@ -8014,13 +7025,11 @@ ul.pick-list {
   }
 }
 
-.radar-ctx.is-amber,
 .radar-cache.is-amber,
 .usage-pill.is-amber {
   color: var(--amber-ink);
 }
 
-.radar-ctx.is-red,
 .usage-pill.is-red {
   color: var(--red-ink);
 }
@@ -8543,28 +7552,6 @@ button.usage-row:hover {
 .color-pick {
   position: relative;
   display: inline-flex;
-}
-
-.row-menu.color-menu {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  flex-direction: row;
-  flex-wrap: wrap;
-  min-width: 0;
-  width: 138px;
-  gap: 2px;
-}
-
-.row-menu.color-menu button {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  justify-content: center;
-}
-
-.row-menu.color-menu button.on {
-  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 /* the year on the Spend tab: a square a day from the empty well to the accent, today ringed, the figures under it */
@@ -9803,7 +8790,6 @@ button.usage-row:hover {
     flex-basis: 100%;
   }
 
-
   .board {
     padding: 0 12px 12px;
     gap: 10px;
@@ -9868,23 +8854,11 @@ button.usage-row:hover {
   }
 
   /* no hover to reveal them on a touch screen: the card's and the folder's menus stand, and an agent's pin beside its age */
-  .ws-main .ws-menu-btn,
-  .ws-folder-head .ws-folder-menu,
-  .ws-agent-line .agent-pin {
-    display: inline-grid;
-    visibility: visible;
-    width: var(--ctl-sm);
-    height: var(--ctl-sm);
-  }
+  
 
-  .ws-agent-line.on > .agent-pin {
-    visibility: visible;
-  }
+  
 
-  .ws-agent-line:hover .ws-age,
-  .ws-agent-line:focus-within .ws-age {
-    display: inline;
-  }
+  
 
   .icon-btn {
     width: var(--ctl);
@@ -9914,18 +8888,12 @@ button.usage-row:hover {
     min-width: var(--ctl-lg);
   }
 
-  .ws-main,
   .tasks-row,
-  .usage-row {
+.usage-row {
     min-height: var(--ctl-lg);
   }
 
-  .ws-agent-line,
-  .ws-folder-head,
-  .ws-section-head,
-  .sub-line {
-    min-height: var(--ctl);
-  }
+  
 
   input:not([type="checkbox"]):not([type="file"]):not([type="range"]),
   textarea {
@@ -9989,28 +8957,13 @@ button.usage-row:hover {
 
   /* an inline control's hit area: a centred floor where the line is shorter than --ctl-tap-min; the workspace card's
      second line clips at its own box, so its clip reaches the few px the note's hit area needs (no row grows) */
-  .ws-sub {
-    overflow: clip;
-    overflow-clip-margin: var(--sp-4);
-  }
+  
 
-  .linkish.ws-note {
-    position: relative;
-  }
+  
 
-  .linkish.ws-note::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    min-width: var(--ctl-tap-min);
-    min-height: var(--ctl-tap-min);
-    transform: translate(-50%, -50%);
-  }
+  
 
-  .subagents-fold {
-    min-height: var(--ctl-tap-min);
-  }
+  
 
   .chat-denied-toggle {
     min-height: var(--ctl-tap-min);
@@ -10110,9 +9063,6 @@ button.usage-row:hover {
   background: var(--bg-hover);
 }
 
-.ws-main:focus-visible,
-.ws-agent-line:focus-visible,
-.ws-folder-head:focus-visible,
 .tasks-row:focus-visible,
 .usage-row:focus-visible,
 .search-hit:focus-visible,
@@ -11484,49 +10434,6 @@ body:has(.status-bar) .toasts {
 }
 
 /* ---- a machine's vitals ---- */
-.health-warn {
-  color: var(--amber-ink);
-}
-
-.health-bad {
-  color: var(--red-ink);
-}
-
-.health-count {
-  font-size: var(--fs-10);
-  font-weight: 700;
-  margin-left: -2px;
-}
-
-.health-pop {
-  width: 290px;
-  padding: 12px;
-  gap: 10px;
-  font-size: var(--fs-12);
-  cursor: default;
-}
-
-.health-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.health-head b {
-  min-width: 0;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-}
-
-.health-head .dim {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--fg-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .health-rows {
   display: grid;
@@ -11543,26 +10450,6 @@ body:has(.status-bar) .toasts {
   margin: 0;
   color: var(--fg);
   font-variant-numeric: tabular-nums;
-}
-
-.health-new {
-  color: var(--amber-ink);
-  font-weight: 600;
-}
-
-.health-list {
-  margin: 0;
-  padding: 8px 0 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--amber-ink);
-}
-
-.health-list li.bad {
-  color: var(--red-ink);
 }
 
 .icon.spin {
@@ -11979,33 +10866,6 @@ body:has(.status-bar) .toasts {
   overflow-wrap: anywhere;
 }
 
-.health-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.health-concern {
-  flex: 1;
-  min-width: 0;
-}
-
-.health-list .btn {
-  flex: none;
-  width: auto;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  font-size: var(--fs-12);
-}
-
-.health-foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-}
-
 .updates-recent {
   display: flex;
   flex-direction: column;
@@ -12028,11 +10888,8 @@ body:has(.status-bar) .toasts {
   color: var(--red-ink);
 }
 
-/* every remote machine has a hue of its own (features/roster/hue.ts): a sidebar block's left edge, a dot in the palette */
+/* every remote machine has a hue of its own (features/roster/hue.ts): a dot in the palette */
 
-.machine.has-hue {
-  box-shadow: inset 2px 0 0 hsl(var(--machine-hue) 55% 58% / 0.75);
-}
 .hue-dot {
   display: inline-block;
   width: 7px;
@@ -15500,9 +14357,6 @@ body:has(.modal.inspector-sheet) .toasts > .toast {
   }
 }
 
-@media (max-width: 920px) {
-}
-
 .tasks-run-spent.is-amber {
   color: var(--amber-ink);
 }
@@ -15833,7 +14687,6 @@ body:has(.modal.inspector-sheet) .toasts > .toast {
 
 /* ---- the keep-awake switch: the ⓘ row when the hold could not be taken ---- */
 
-.health-rows dd.health-awake-bad,
 .health-rows dd.health-body-warn {
   color: var(--amber-ink);
 }
@@ -16737,20 +15590,6 @@ button.pr-line:hover {
 }
 
 /* ---- muted workspaces: the bell-off a silenced workspace wears in the sidebar ---- */
-.radar-muted {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  color: var(--fg-faint);
-}
-
-.radar-muted {
-  margin-left: 4px;
-}
-
-.ws-line .radar-muted {
-  vertical-align: -1px;
-}
 
 /* ---- activity: what a device sent through remuda is a quiet row — no news, the quiet colour ---- */
 .activity-row.quiet .activity-title,
@@ -17274,19 +16113,7 @@ button.pr-line:hover {
   background: var(--green);
 }
 
-.ws-sub .jira-chip + .ws-words::before,
-.ws-branch + .jira-chip::before {
-  content: "·";
-  margin-right: 6px;
-  color: var(--fg-faint);
-}
-
 /* the separator goes with the hidden jira chip in a narrow sidebar (REM-74; beside the rule above, which it must follow) */
-@container sidebar (max-width: 279px) {
-  .ws-sub .jira-chip + .ws-words::before {
-    content: none;
-  }
-}
 
 .jira-hint {
   margin: 0 0 4px;

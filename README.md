@@ -40,13 +40,31 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
                                              └─ `ssh host tail -c …` of the transcript
 ```
 
-- **Radar sidebar** — every repository a folder, laid out after
-  [Orca](https://onorca.dev)'s: its icon, its name and how its agents
-  stand; a click folds it shut or opens it, and the sidebar's ⋯ folds or
-  opens them all. A folder's own ⋯ starts a new workspace in it — in a
+- **The herd** — the sidebar is every agent on every machine in one list,
+  grouped by what needs you: **Needs you** (longest wait first), **Working**,
+  **Ready** and **Resting**, or by project with a switch under the Find
+  entry. A row is the agent's logo, its title, one line with its state as a
+  shape that reads without colour (a blue spinner while it works, an amber
+  **Waiting** pill or "?" while it asks, a red `!` when a watchdog note or a
+  plan limit blocks it, a dot once it finished, a hollow ring at rest, a moon
+  asleep) and the project, and one fact at the right — how long it has waited,
+  "till 14:30" for a plan limit, its context share while it works, the files
+  it left unreviewed or its pull request once it finished. An agent that asks
+  shows what it asks on a line of its own — a known shell command in code type
+  ("go build ./...") or the watchdog's note in words; a click opens it, nothing
+  is answered from there. A pin and a ⋯ take the fact's place under the
+  pointer (always there on a phone); pinned agents stand first in their group
+  and stay pinned through a sleep, a restart or a reboot. By project, a
+  folder's icon, name and ⋯ head each group — a new workspace in it (in a
   repository a worktree of its own, a new folder and branch, so its agent
-  never touches another workspace's files (a second agent on the same
-  checkout is a tab) — sets its icon or opens it in the editor.
+  never touches another workspace's files; a second agent on the same
+  checkout is a tab), its icon, the editor. The foot says how many machines
+  there are and how many are away, and opens the Fleet place. Under the
+  sidebar's head, **Find an agent** opens the command palette: with nothing
+  typed it starts with your pinned agents and what you ran from it lately,
+  then every agent, the commands for the workspace on screen and the rest.
+  **Alt+]** and **Alt+[** walk every agent in the herd's order, **Alt+N** the
+  next one that needs you.
   **New worktree**, after Orca's, starts from a **Branch** (one checked
   out already opens its workspace, a local one is checked out, one only
   on origin becomes a local branch tracking it), an open **Issue** or
@@ -98,89 +116,17 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   (exit N).". Its **run actions** are the **▶ Dev ▾** button in the tab
   strip: named commands (a dev server, the tests) started in a new tab or
   a split beside the pane, the last one used on the button itself.
-  Open, a folder holds a card per workspace — the main
-  checkout and its worktrees — a click away from its agent. The agents read
-  after [herdr-radar](https://github.com/hhdebb/herdr-radar)'s design,
-  reimplemented here: a braille spinner while it works, a pulsing `?`
-  while it waits on you, a green `✓` that **stays until you have looked at
-  the pane**, a ring that cools with the time since the last turn — fresh,
-  plain, then the whole card dims after two hours — and how long it has
-  been so ("12m", "3h"). Under the name, the branch the folder has checked
-  out — `primary` on a main checkout beside its worktrees, and on the card
-  you are on how far its branch stands from its upstream as of the last
-  fetch, "↑2 ↓1" — and, once the agent finished, the first line of what it
-  answered, so the sidebar reads like a list of results. Under every card
-  a line per agent, after the Orca and Better Sidebar mods for Herdr
-  Desktop: its logo, its title, how long it has been in
-  its state ("<1m", "8m", "3h") and its state as a shape that reads
-  without colour — a blue spinner while it works, an amber **Waiting** pill
-  while it asks, a red `!` when a watchdog note or a plan limit blocks it, a
-  dot once it finished, a hollow ring at rest — each a click to open. The
-  selected agent's line carries the raised surface and accent edge, and its
-  title may take two lines. The subagents a Claude Code agent runs fold into
-  a "3 subagents" row under its line, folded until you open it (or by a saved
-  choice); open, they hang on thin tree lines, each a click to read its own
-  conversation. On top of the sidebar, **Needs
-  you** lists every agent waiting on you, the longest wait first: where and
-  how long (the machine named while there is more than one), the "?" or "!"
-  mark with the reason in words (Permission, Question, Stuck, or Reason
-  unknown), and on a line of its own the ask read off its screen — a known
-  shell command in code type ("go build ./...", with the dialog's head "Bash
-  command" beside the reason) or the watchdog's note, in words otherwise —
-  wrapped to two lines; a click opens it, nothing is answered from there.
-  A workspace's card keeps its name, its collision mark and its mute on the
-  first line (the age shows only on a card with no agent lines under it)
-  and the branch, counters, issue and the agent's words in quieter metadata
-  below.
-  Under the sidebar's head, **Find an agent** opens the command palette: with nothing typed it starts with your
-  pinned agents and what you ran from it lately, then every agent, the commands for the workspace on screen and the
-  rest; typing searches everything as before. Under
-  the pointer an agent's age gives way to a pin (always there on a phone). A selected agent's line holds its title on
-  two lines with its state mark above the pin's reserved place and its age in the tooltip, and keyboard focus shows a
-  longer title whole: pinned agents stand in their own group at the top, on every device, and
-  stay pinned through a sleep, a restart or a reboot that brings them back
-  in the same pane. A
-  folded folder or machine still says "2 need you · 1 working", so
-  folding never hides a question (an open folder head does not repeat its
-  agents' counts), a folder's icon wears a still ring
-  while its agents work, and the foot says "5 agents · 2 need you", the
-  second part a way to the one that waited longest. **Alt+]** and **Alt+[** walk every
-  agent in the sidebar's order. Each agent wears its vendor's logo and hue
-  (27 vendors), the busiest folder sorts first; the sidebar's ⋯ flips to a
-  flat list by activity, the agents' own order, sections by priority (needs
-  you, done, working, idle) or by ticket prefix (`PR-12`, `INS-4`, after
-  `feature/` too), its settings hold the thresholds and the label. Above
-  the pane each tab says what it runs — the agent by its logo and name, a
-  shell as "terminal" — and + opens a terminal in the workspace's folder
-  at once, or an agent.
-- **The card's badges and hover card**, after Orca and munza's
-  better-sidebar — at the right of a card's second line, first how many
-  unreviewed files changed since you last looked and the context chip from
-  half full on a one-agent card, then a note icon, a
-  plug while its checkout serves ports, and its pull request as one icon
-  and `#212` in its state's colour — green open, `#88 ✓` ready to merge,
-  grey draft, violet merged, red closed, failing or in conflict, amber
-  changes requested — with `+1` for another its agents opened; ⌘-click
-  opens it on GitHub, a click opens its menu (its failed checks or its
-  review handed to the agent). While an agent works, the card's second
-  line says its own progress update ("Reproduced the bug; running
-  regression tests." — its agent may publish one through the remuda MCP
-  tool `progress_update`; while the line's right end holds a note, a port,
-  a request or a review count, the hover card and Details show it instead),
-  and once the session ends the update is marked outdated. Rest the pointer on a card and its hover
-  card comes beside it: the note in full, the agents' progress updates
-  with the agent and when each was published (outdated ones dimmed and
-  tagged), each pull request with its
-  title, checks and review, the Jira issue and the GitHub issues the
-  request closes, the live ports, and how fresh it all is ("Refreshing
-  from GitHub…", "Updated 3 min ago", "Couldn't reach GitHub · from 5 min
-  ago") — opening it asks gh on the machine for the checks again. On a
-  phone or from the keyboard, Details in the card's ⋯ menu (or a tap on its pull request) shows
-  the same. **Notes**: "Note…" in a card's or a folder's ⋯ menu, or the
-  palette, keeps a note on that checkout — whatever you want to remember
-  about it — that outlives the workspace; save it empty to remove it.
-- **Folder icons** — click a folder's icon (or "Folder icon…" in a
-  workspace's ⋯ menu, or the palette) to give it a face: first the ones
+  Each agent wears its vendor's logo and hue (27 vendors). The branch, the
+  pull requests and their checks, the issues, the note, the live ports and
+  what the work cost so far are in the details panel's **Overview**, beside
+  the agent; while an agent works its own progress update ("Reproduced the
+  bug; running regression tests." — it may publish one through the remuda
+  MCP tool `progress_update`) shows there too, marked outdated once the
+  session ends. Above the pane each tab says what it runs — the agent by its
+  logo and name, a shell as "terminal" — and + opens a terminal in the
+  workspace's folder at once, or an agent.
+- **Folder icons** — click a project's icon (or "Change icon…" in its
+  ⋯ menu, or the palette) to give it a face: first the ones
   the project already has — its favicon, logo or app icon, found in the
   checkout on its own machine, and its owner's avatar on GitHub (or on
   GitLab, through `glab` when the machine has it) — then any emoji by
@@ -513,8 +459,7 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   check found in this very work, failing checks or conflicts on its pull
   request, or another workspace changing the same lines.
 - **Pull requests** — "Pull requests…" in a workspace's ⋯ menu (or the
-  palette, the PR badge's menu on the card, the request's title in the
-  card's hover card, a click on a GitHub pull request's or GitLab merge
+  palette, the details panel's Overview, a click on a GitHub pull request's or GitLab merge
   request's link in an agent's answer; ⌘/Ctrl-click still opens the site)
   opens a panel on that checkout, read with `gh` on its machine as you.
   A GitLab merge request an agent named opens in the same panel read-only,
@@ -2270,8 +2215,8 @@ needs you — the waiting ones first, the longest wait first, as Needs you
 lists them, then a finish you have not looked at — round and round, the agent opening
 on its chat. Needs you names why each of them waits — Permission, Question,
 Stuck, or Reason unknown — and opening one never answers it. **Alt+]** and
-**Alt+[** step through every agent, one after another as the sidebar
-draws them, the pinned ones first. The browser
+**Alt+[** step through every agent, one after another as the herd
+draws them. The browser
 tab counts them too: its title reads "(2) remuda" and the favicon wears
 a dot in the colour of the most pressing one — red for a question,
 amber for a watchdog note, green for a finish — so another tab or the

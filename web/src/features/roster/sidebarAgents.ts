@@ -1,14 +1,13 @@
-// The sidebar's agents, after Orca and munza's better-sidebar: each agent's state as a shape that reads without colour,
-// the "Needs you" inbox of every agent waiting on the person, the counts a folded head and the footer say, the pins,
-// the subagents under their agent, and the order Alt+] and Alt+[ walk. Pure functions over the roster, tested beside.
+// The agents' words and marks, after Orca and munza's better-sidebar: each agent's state as a shape that reads without
+// colour, who waits on the person and why, the counts the herd's head says, the pins and the step Alt+] and Alt+[ take.
+// Pure functions over the roster, tested beside; the herd (herd.ts) orders and groups the rows.
 
 import { t, tn } from "@/lib/i18n";
 import type { OpenLens } from "@/app/openLens";
 import type { Machine, Pane, Session, Tab, WorkingSubagent } from "./api";
 import type { Asked, DialogKind } from "./questions";
-import type { AgentRow, Display } from "./radar";
-import { entries, entryItems, stoppedOnLimit } from "./workspaces";
-import type { RadarPrefs } from "./radar";
+import type { Display } from "./radar";
+import { stoppedOnLimit } from "./workspaces";
 
 // Shape is how an agent's line marks its state: working the spinner, asking a waiting pill, a watchdog note or a
 // plan-limit stop the blocked "!" square, done a filled dot, asleep a moon (an agent an idle sleep put to sleep),
@@ -24,12 +23,6 @@ export function shapeOf(p: Pane, d: Display): Shape {
   if (d === "done") return "done";
   return "idle";
 }
-
-// subagentsFolded says whether an agent's subagents start folded, unless a saved choice says otherwise
-export const subagentsFolded = (folds: Record<string, boolean>, key: string): boolean => folds[key] ?? true;
-
-// toggledSubagents saves the opposite of an agent's current fold
-export const toggledSubagents = (folds: Record<string, boolean>, key: string): Record<string, boolean> => ({ ...folds, [key]: !subagentsFolded(folds, key) });
 
 // inboxShape is how a Needs-you row marks its agent: a watchdog note is blocked, else it waits
 export const inboxShape = (p: Pane): "asking" | "note" => (p.radar?.alert ? "note" : "asking");
@@ -105,27 +98,6 @@ export const PINS_KEY = "sidebar.pins";
 // togglePin pins an agent at the end of the pinned group, or unpins it
 export const togglePin = (pins: string[], key: string): string[] => (pins.includes(key) ? pins.filter((p) => p !== key) : [...pins, key]);
 
-// Pinned is a pinned agent's line: its row, and the machine it runs on
-export type Pinned = { key: string; machine: Machine; row: AgentRow };
-
-// pinnedRows is the pinned group in pin order: every pinned agent the roster shows on a connected machine
-export function pinnedRows(machines: Machine[], pins: string[]): Pinned[] {
-  const found = new Map<string, Pinned>();
-  for (const machine of machines) {
-    if (machine.state !== "connected") continue;
-    for (const session of machine.sessions) {
-      if (session.scratch) continue;
-      session.tabs.forEach((tab) =>
-        tab.panes.forEach((pane, i) => {
-          const key = agentKey(machine.id, pane.id);
-          if ((pane.agent || pane.asleep) && pins.includes(key)) found.set(key, { key, machine, row: { session, tab, pane, last: pane.asleep ? Date.parse(pane.asleep.at) || 0 : (pane.radar?.last_active ?? 0), head: i === 0, index: i } });
-        }),
-      );
-    }
-  }
-  return pins.flatMap((key) => found.get(key) ?? []);
-}
-
 // livePins drops the pins of agents gone: their machine is connected, shows its workspaces and has no such pane, or the
 // fleet no longer has the machine; a machine away, still connecting or not read yet keeps its pins, since its agents may
 // well be there. Herdr gives a closed pane's id to a new one later, which a stale pin would otherwise take for the old agent.
@@ -155,33 +127,7 @@ export function subagentsOf(p: Pane): { list: WorkingSubagent[]; more: number } 
 // subagentCount is how many work under an agent: what its folded line counts
 export const subagentCount = (p: Pane): number => Math.max(p.subagents?.working ?? 0, p.subagents?.list?.length ?? 0);
 
-// subagentsWord is a folded line's tooltip: "2 subagents working"
-export const subagentsWord = (n: number): string => tn(n, "{n} subagent working", "{n} subagents working");
-
-// elbowOf is the tree line in front of a subagent: an elbow that goes on for every one but the last
-export const elbowOf = (index: number, count: number): "├" | "└" => (index === count - 1 ? "└" : "├");
-
 // ---- the walk ----
-
-// walkOrder is every agent in the order the sidebar draws them — the pinned ones first, then each connected machine's
-// workspaces as its order lays them out (masked: the ones the screen-sharing mode hides), an agent's subagents' parent
-// among them — each once
-export function walkOrder(machines: Machine[], prefs: RadarPrefs, pins: string[], masked?: (machineId: string, s: Session) => boolean): { machineId: string; paneId: string }[] {
-  const seen = new Set<string>();
-  const out: { machineId: string; paneId: string }[] = [];
-  const add = (machineId: string, paneId: string) => {
-    const key = agentKey(machineId, paneId);
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ machineId, paneId });
-  };
-  for (const pinned of pinnedRows(machines, pins)) add(pinned.machine.id, pinned.row.pane.id);
-  for (const machine of machines) {
-    if (machine.state !== "connected") continue;
-    for (const entry of entries(machine, prefs, masked && ((s) => masked(machine.id, s)))) for (const item of entryItems(entry)) for (const r of item.rows) if (r.pane.agent || r.pane.asleep) add(machine.id, r.pane.id);
-  }
-  return out;
-}
 
 // stepAgent is the agent after the one on screen (or before it, step -1), round and round; the first (or the last)
 // when the one on screen is not among them; null when there is none

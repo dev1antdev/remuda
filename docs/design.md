@@ -123,8 +123,7 @@ that stands out.
   borders and shadows change in place, and nothing changes a width, a height or a position, so nothing moves under the
   pointer and the terminal never refits mid-animation. A floating surface grows out of the button it hangs from; a
   toast slides in from its corner. A loop runs only for something under way — a spinner, the braille working mark, an
-  alert's pulse, a working dot, the microphone, a loading shimmer — never as decoration: a working folder's icon wears
-  a still `--accent-ring`. `prefers-reduced-motion` stills it all: transitions and entries settle at once, every loop
+  alert's pulse, a working dot, the microphone, a loading shimmer — never as decoration. `prefers-reduced-motion` stills it all: transitions and entries settle at once, every loop
   rests (a spinner's glyph, the braille mark's first frame, a steady "?"), the shimmer is a quiet fill, a found turn a
   still ring, and the words beside carry the progress.
 
@@ -148,17 +147,23 @@ that stands out.
   open. A machine that does not answer is grey (`.is-away`) and says since when it was read and that its agents keep
   running. A viewer link's cards are drawn from the roster alone — the vitals' load and disk, no fold, no button, no
   Fleet setup.
-- **The sidebar** defaults to 304 px; a width the person saved is kept. Under its head, the `.sidebar-find` button
-  opens the command palette ("Find an agent"), showing its shortcut where there is a mouse. It is a container of its
-  own (`sidebar`): a content box under 280 px draws the narrow form (REM-74), where secondary things step aside to
-  the disclosures that already hold them — the shortcut hint, the machine's + button (`.machine-new`; the sidebar
-  head's + menu has it), the drag grip (Move up and Move down stay in the machine's ⋯), a folded head's need words
-  beside the count (`.needs-chip-words` → `.needs-chip-count`, the words kept in `.sr-only` and the chip's title),
-  the Needs-you row's command head, the card's issue chip (`.jira-chip`), its live ports, its extra requests
-  (`.ws-pr-more`) and its primary tag, the cache chip on an agent line, and the pinned line's minimum — while the
-  pull request, the note, the fresh count, the context chip, the urgent marks and every button stay whole. The
-  machine's toggle cuts its own tail rather than covering the buttons beside it; the find button's words may shrink
-  to an ellipsis. A platform with a wider scrollbar enters the narrow form a little sooner.
+- **The sidebar is the herd** (`.sidebar`, `features/roster/Herd*.tsx`): every agent on every machine in one list,
+  304 px wide by default (a width the person saved is kept). Its head (`.herd-head`) is the title "Herd" (`.herd-name`)
+  over one dim line (`.herd-summary`: "5 agents · 2 need you", the second part in `--amber-ink`; the line keeps its
+  room while empty) and the one + `Menu` — a workspace on a machine, a recipe, a scene, a PC, Message several agents…,
+  Sidebar settings…. Under it the `.sidebar-find` button opens the command palette ("Find an agent"), showing its
+  shortcut where there is a mouse, and the grouping switch (`.herd-switch` on `.fv-tabs`, two buttons with
+  `aria-pressed`: By attention, the default, and By project; the pref `sidebar.group`). **By attention** lists the
+  groups that are not empty, always in this order, over every machine: Needs you, Working, Ready, Resting
+  (`.herd-group`, its head `.herd-group-head` a name and a `.badge.quiet` count, Needs you in `--amber-ink`).
+  **By project** is one group per machine and folder, the liveliest first, its head a `FolderIcon`, the name, the
+  machine dim at the right only while the roster has several, and the project's ⋯ with Change icon… and the
+  folder's other actions. Inside a group the pinned agents come first, then a wait oldest first, else the latest
+  activity. The foot (`.herd-foot`, sticky to the bottom) says how many machines there are and how many are away,
+  and its Fleet link opens the Fleet place — for a viewer too. The sidebar is a container of its own (`sidebar`):
+  a content box under 280 px draws the narrow herd (REM-74), where the shortcut hint, the machine in a row's state
+  line and in a project head step aside, the tile shrinks and the gaps tighten — while the datum, the ⋯ and every
+  state word stay whole. A platform with a wider scrollbar enters the narrow form a little sooner.
 - **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search][panel toggle]`, the
   `.panel-toggle` (a `panel-right` `.icon-btn.bell` with its `Tip`, an `aria-label` "Details" and `aria-pressed` while the
   details panel is open) keeping its room unseen on a shell's pane (`.panel-toggle.is-vacant`);
@@ -304,7 +309,7 @@ that stands out.
   surface), `.btn.danger`, `.btn.ghost`, `.icon-btn` (with `.sm` / `.lg`), or `.linkish`. A toggled one wears `.on`;
   so do a selected sidebar row, tab and split pane — never `.sel`, which is the Select's own class.
 - A button is styled by its family, not by where it sits. The only context rules are components whose children are
-  the component: the segmented controls (`.lens-switch`, `.fv-tabs`), a row's menu (`.row-menu`), the key bar
+  the component: the segmented controls (`.lens-switch`, `.fv-tabs`), the key bar
   (`.keybar .key`) — its keys in the quiet fill (`--bg-quiet`, hover `--bg-quiet-hover`), `--r-xs`, `--ctl-sm` and
   its second row `--ctl-xs` with a mouse or `--ctl-lg` under a finger, a held modifier in the `.on` look
   (`--accent-soft`, `--accent-ink`). Its keys stand in `.keybar-group` groups divided by a `--line` hairline, a row
@@ -382,7 +387,7 @@ that stands out.
   sent until it is changed. On a phone (600 px and below) the foot is two rows
   at most — *Create more* and Cancel on the first, Create across the foot on the second with its shortcut cap hidden.
 - A place with nothing to show says so through `Empty` (`.empty-state`: an icon on a soft tile, one line, a hint and
-  a button where they help): the sidebar's machine with no workspaces and a server with no machine (small, with the
+  a button where they help): the herd with no workspace on a connected machine and a server with no machine (small, with the
   one action that opens the dialog), the pane area before the roster answers or while offline, the Review place
   (`.queue.is-state`: loading bars, `Can't reach remuda.`, or nothing to review with Go to Agents and a warn notice
   naming machines that aren't connected — never an automatic pick) and Automations (loading, Try again, or New
@@ -449,21 +454,20 @@ that stands out.
 
 - One surface per group: a group of rows or controls sits on one surface — the page's `--bg`, `--bg-raised`, or
   `--bg-input` for a well — never a card inside a card or a bordered box inside a bordered box.
-- `--bg-active` carries `--fg` only: a selected agent line (`.ws-agent-line.on`) wears `--bg-input`, `--shadow-sm` and
-  the accent edge, like `.tab.on`; a chip or badge keeps its own opaque fill on any surface. The selected card
-  (`.ws-item.on`) wears `--bg-input`, `--shadow-sm` and the accent edge only when none of its agent lines is
-  selected.
+- `--bg-active` carries `--fg` only: a selected herd row (`.herd-row.on`) wears `--bg-input`, `--shadow-sm` and a 1 px
+  ring of `--accent` all round (inset, so the scroller never clips it), like `.tab.on` wears its own; a chip or badge
+  keeps its own opaque fill on any surface.
 - Borders are hairlines: `--line` between rows and inside a surface, `--line-strong` around a field, a dialog or
   anything floating, `--line-hover` under the pointer. A quiet button has no border — its fill is `--bg-quiet`.
-- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected card or agent line,
+- Depth is the three shadows: `--shadow-sm` on a filled button, an active segment or the selected herd row,
   `--shadow-md` on anything floating (menu, popover, tip, toast), `--shadow-lg` on dialogs and drawers; `--inset-top`
   is the sheen on a filled button, `--inset-well` a recessed well.
 - Focus is always visible: `:focus-visible` draws a 2 px `--accent-ink` outline two px off; a field and the
   composer instead turn their border `--accent-ink` with a 3 px `--accent-soft` ring.
 - Selected wears `.on`: a quiet `.btn.on` takes the `--accent-soft` fill, an `--accent-ring` border and `--accent`
   ink; a segment of a switch `--bg-active` with `--shadow-sm`, and the selected lens an accent bar along its foot
-  (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.ws-item.on` or selected `.ws-agent-line.on` `--bg-input`
-  with `--shadow-sm` (the selected line, or the card when it has no selected line, with the accent along its edge); a
+  (`inset 0 -2px 0 var(--accent-ink)`); a `.tab.on` and a `.herd-row.on` `--bg-input`
+  with `--shadow-sm` (the herd row with a 1 px `--accent` ring all round, never a bar on one side, and `aria-current`); a
   Git graph row (`.git-row.on`) `--bg-active` with a 3 px `--accent-ink` edge, a shape cue that reads without colour; a
   `.rail-btn.on` the `--accent-soft` pill under its icon and `--accent` on it; the palette's picked row,
   `aria-selected="true"`, `--bg-quiet-hover`. The palette's sections are `.palette-section` (`role="group"`), each
@@ -480,32 +484,27 @@ that stands out.
 - An agent's state mark is `AgentShape`, read without colour: working a spinner in `--blue-ink` (the vendor's hue
   stays on its logo); an open question amber, a "Waiting" pill (`.needs-pill`) or a compact "?" square
   (`.agent-shape.is-asking-square`, `aria-label` "Waiting"); a watchdog note or a plan-limit stop a red "!" square
-  (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon. A
-  Needs-you row is three lines: where and when (`.inbox-where`: workspace, the machine named only while the roster has
-  more than one, age), the compact "?" or "!" mark with its reason in words (`.inbox-why`, `.inbox-reason`:
-  Permission, Question, Stuck, Reason unknown, amber or red), and what it asks on a line of its own at the full width
-  of the text column (`.inbox-ask`, `--fg`, up to two lines): a command the dialog itself names (Claude Code's "Bash
-  command" or opencode's "Permission required" `$` line, `.inbox-ask.is-command` in `--mono` `--fs-code`) with the
-  dialog's head (`.inbox-head`, "Bash command") after the reason, anything else in words. Under the pointer a row
-  clears the amber block to `--bg-raised`; the selected row is `--bg-input` with `--shadow-sm`.
-- A workspace card in the sidebar has two lines: the first the `.ws-name` with its critical marks and its ⋯, the age
-  only on a card with no agent lines under it; the second (`.ws-sub`, `--fg-dim`, also `.agent-line-where` and
-  `.inbox-machine`) the metadata — branch, the primary tag, the distance from upstream, the Jira chip, the agent's
-  words — with the `.ws-tail` at the right first for the unreviewed-files `.ws-badge`, the context `.radar-ctx` while
-  it is half full, the note, the plug and the pull request, `--sp-8` apart; the count and the pull request lead, so
-  the note and the plug (`.ws-note`, `.ws-ports`) wear `--fg-faint` and come to `--fg-dim` under the pointer. An open
-  folder head draws no counts; folded, its
-  `.head-summary` says who needs you, who works and who finished.
-- A selected agent line (`.ws-agent-line.on`) is a grid of two rows: its logo beside the title held at two lines
-  (`.ws-agent-words`), a right column with the state mark above the pin's reserved place (the pin stays unseen until
-  hover, focus or a coarse pointer, so its arrival moves nothing; an idle agent's cache timer sits beside it), and a
-  pinned line's workspace and machine (`.agent-line-where`) on a row of its own below. The selected line draws no age
-  — its tooltip and state words say how long — so hover, focus and poll updates move neither title nor row; with
-  keyboard focus (`:focus-visible`) a title longer than two lines shows whole, screen-sharing masks standing.
-- An agent an idle sleep put to sleep keeps its line in the sidebar with its words muted
-  (`.ws-agent-line.is-asleep`), its state mark a moon (`.agent-shape.is-asleep`, the `moon` icon) with a filled dot
-  beside it while its finish was never read (`.has-unseen`); its mark and tip say asleep, since when, and that
-  opening it wakes it.
+  (`.agent-shape.is-note`, `aria-label` "Blocked"); done a filled green dot; idle a hollow ring; asleep a moon with a
+  filled dot beside it while its finish was never read (`.has-unseen`).
+- **A herd row** (`.herd-row`, a `role="button"` with `aria-current` while selected) is a tile, words and one fact.
+  The tile (`.herd-tile`) is a `--ctl-sm` square with cut corners in `--bg-hover` holding the agent's `Logo`, a
+  terminal for a shell. The words are the title (`.herd-title`, `--fs-13` 500: the pane's own words as the person set
+  `rowLabel`), then one line (`.herd-state`, `--fg-dim`) of the `AgentShape`, the state in a word in its own ink
+  (`.herd-state-word`: Permission, Question, Stuck, Plan limit in amber or red; Working blue; Done green; Idle,
+  Asleep, Terminal dim) and the place after a "·" (`.herd-where`: the project when grouped by attention, the branch
+  when grouped by project; the machine, `.herd-machine`, only while the roster has several). An asking agent has a
+  third line, `.herd-ask`: the command the dialog itself names in `--mono` `--fs-code` (Claude Code's "Bash command",
+  opencode's "Permission required" `$` line) or else the ask in words; its room is kept from the moment the agent is
+  blocked, empty until the question is read, so the row never grows. The fact (`.herd-datum`, `--fs-meta`) is one of:
+  the wait's age; a plan-limit stop's "till 14:30"; a working agent's context share; a finished agent's unreviewed
+  files, else its pull request, else its age; a resting agent's age. The pin and the ⋯ (`.herd-actions`) take the
+  datum's place under the pointer or the focus and wait there unseen (a finger sees both, one under the other). An
+  asking row not selected wears a soft amber fill (`--amber` 9 % into `--bg-raised`), hover is gated to a mouse.
+  A shell-only workspace is one row in Resting; an agent put to sleep keeps its row there with the moon and
+  "Asleep", its title muted, and opening it wakes it. Screen sharing swaps the title for the vendor's or "terminal",
+  hides the branch and the command, and names the project and machine neutrally. A worktree being made is a row of
+  the same shape (`.herd-row.is-creating`) at the top with its step in the state line, in red with Retry and
+  Dismiss when it failed.
 - remuda's own mark is the app icon: an orange square with cut corners on near black (`web/public/icons/`).
 
 ## Access

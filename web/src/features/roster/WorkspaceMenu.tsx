@@ -17,7 +17,7 @@ import { killSession, muteWorkspace, unmuteWorkspace, type Machine, type Session
 import { leftWords, muteChoices, mutedUntil } from "./mute";
 import { actionLabel, actionsFor } from "./prActions";
 import { handPR, pipelineRow } from "./prMenu";
-import { cardDetailsRows, cardNoteRows, folderNoteRows } from "./cardMenu";
+import { cardNoteRows, folderNoteRows } from "./cardMenu";
 import { prWords } from "./prStatus";
 import { opensPanel } from "@/features/pr/links";
 import { closeAsk, madeWorktree, tidyWords } from "./tidy";
@@ -90,7 +90,7 @@ function folderRows(m: Machine, folder: string, name: string, icon: Session["ico
     newWorkspace,
     ...settings,
     ...(repository ? [issuesRow(m, folder, shown, jiraSite)] : []),
-    ...(shown.masked ? [] : [{ label: t("Folder icon…"), icon: "folder" as const, onSelect: () => actions.openDialog({ kind: "folder-icon", machineId: m.id, folder, name, icon }) }]),
+    ...(shown.masked ? [] : [{ label: t("Change icon…"), icon: "folder" as const, onSelect: () => actions.openDialog({ kind: "folder-icon", machineId: m.id, folder, name, icon }) }]),
     { label: t("Hide when sharing the screen"), icon: "eye-off", checked: hidden, onSelect: () => toggleSharingFolder(m.id, folder) },
     ...(onWindows(m) ? [] : [{ label: t("Open in the editor"), icon: "code" as const, hint: t("the Code mode on this folder"), disabled: !connected, onSelect: () => actions.openInCode(m.id, folder, folder) }]), // a Windows PC has no code-server
   ];
@@ -111,7 +111,6 @@ export function workspaceMenuItems(m: Machine, session: Session, shown: Shown, j
   const muted = mutedUntil(session);
   const folder = folderOf(session);
   const rows: MenuItem[] = [
-    ...cardDetailsRows(m, session, shown.masked, chat?.id),
     { label: t("New tab…"), icon: "plus", hint: t("another agent or a terminal in the same folder"), disabled: !connected, onSelect: () => actions.openDialog({ kind: "tab", machineId: m.id, session }) },
     { label: t("Rename workspace…"), icon: "edit", onSelect: () => actions.openDialog({ kind: "rename", machineId: m.id, what: "workspace", id: session.id, label: session.name }) },
   ];

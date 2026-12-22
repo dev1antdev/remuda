@@ -51,69 +51,35 @@
   Review's unreachable-machine notice go through the same redaction;
   the Options fold's collapsed line names the fields, not their values.
 
-- **Needs you and the selected task ahead of metadata** (REM-69): a
-  Needs-you row is three lines — `.inbox-where` (workspace and age, the
-  machine only while `Sidebar.tsx` passes `several`: the roster holds more
-  than one machine; it is always in `aria-label` and `title`), `.inbox-why`
-  (`AgentShape` compact, `.inbox-reason`, and `.inbox-head` "Bash command"
-  after it for a known command) and `.inbox-ask` alone at the width of
-  `.inbox-text`, up to two lines in `--fg` — `code.inbox-ask.is-command` in
-  `--mono` `--fs-code` for a command the dialog's own words name
-  (`commandOf` in `questions.ts`: Claude Code's "Bash command" head with
-  the first detail line, opencode's `$ ` line after "Permission required";
-  `Asked` carries `command` and `head`, `sameQuestions` compares them),
-  else the ask in words (`inboxAsk` in `sidebarAgents.ts`, tested). Nothing
-  is inferred. Under the pointer `.inbox-row:hover` clears the amber block
-  to `--bg-raised`; `.on` stays `--bg-input` + `--shadow-sm`. While sharing,
-  a hidden folder's row reads neither dialog and has no head or command.
-  A workspace card's `.ws-line` has no `.ws-badge` or `.radar-ctx`, and its
-  `.ws-age` only when `item.rows.length === 0`; the ⋯ button keeps its room
-  unseen on a card with no age (revealed under hover, focus-within, open
-  menu, always under a coarse pointer). `CardBadges` draws the fresh
-  `.ws-badge` and the context `.radar-ctx` first in `.ws-tail`; `cardWords`
-  answers `""` for a blocked or noted lead. An open folder head draws no
-  counts (`StateMarks` is gone; folded `HeadSummary` stays). `.ws-sub`,
-  `.inbox-machine` and `.agent-line-where` wear `--fg-dim`;
-  `lib/contrast.test.ts` and the display e2e's `READABLE` probe hold them
-  to 4.5:1.
+- **The herd** (the attention-first redesign, PR 4; `Sidebar.tsx` wires, `HerdView.tsx` draws, `HerdRow.tsx` is
+  one row, `HerdFoot.tsx` the foot, `CreatingRow.tsx` a worktree being made): the sidebar lists every agent of every
+  connected machine in one list, never a machine or a workspace card. `herd.ts` (tested) is the model: `herdRows`
+  one row per agent pane (a workspace of shells alone is one Resting row; a session put to sleep keeps its shell row
+  with shape `asleep`; the floating terminal's scratch session and a machine that is not connected give none),
+  `herdGroups(rows, grouping, machines)` — **By attention** (pref `sidebar.group`, `"attention"`, per device, not
+  synced): Needs you, Working, Ready, Resting, a group with no row absent, a wait oldest first, pinned first
+  inside a group; **By project**: a group per `machine|folder`, the liveliest first, its head the folder's icon, name
+  and — only while the roster has several machines — the machine, and the project's ⋯ (`folderMenuItems`, "Change
+  icon…") — `datumOf` the one fact at a row's right edge (a wait's age; a plan-limit stop's "till 14:30"; a working
+  agent's context share, else its age; a finished agent's unreviewed files, else its pull request, else its age; a
+  resting or sleeping one's age) and `walkOrder` the order Alt+] / Alt+[ and Alt+N walk. A row is a tile, the title
+  (the pane's own words, `rowLabel`), one state line (`AgentShape`, the state in a word in its own ink, "·", the
+  project or branch, the machine only while several) and, for an agent that asks, a third line `.herd-ask` — the
+  command the dialog names in `--mono` (`inboxAsk` in `sidebarAgents.ts`, `commandOf` in `questions.ts`), else the ask
+  in words — whose room is reserved from the moment the agent is blocked, so the row never grows when the question is
+  read; the pin and ⋯ take the datum's place under the pointer or focus and never move the title. The selected row is
+  `--bg-input` with `--shadow-sm` and a 1 px accent ring all round and the page's one `aria-current`; an asking row
+  not selected wears a soft amber fill. The row's tooltip and `aria-label` start with its title and name the state, so a
+  long title cut to one line stays whole for a reader; each row carries `data-pane` for the display checks. Hover
+  card and card details are gone — the inspector's Overview carries those facts — and so are the workspace card, the
+  machine heads (the machine's ⋯ and vitals are the Fleet place's card), folded folders and the Order and shell-pane
+  settings. While sharing the screen a hidden folder's row masks its title, ask, branch and reason
+  (`useSharing`). Held by the display e2e (`e2e/display.mjs`): `sidebar`, `sidebar-agents`, `sidebar-narrow-200/248/304`
+  and `sidebar-drawer-320` (`sidebarFits`: sideways overflow and its cause, controls outside the box or covered at
+  their centre, a focused control's ring cut at the edge), `sidebar-selected-long`, `sidebar-steady`,
+  `sidebar-pinned`, `sidebar-grouping`, `sidebar-blocked`, `sidebar-queue-*`.
 
-- **Selected agent line** (REM-73): `.ws-agent-line.on` is a grid of
-  two rows — the logo beside `.ws-agent-words` (held at two lines) and a
-  right column with the state mark above the pin's reserved place
-  (`visibility: hidden` until hover, focus-within or a coarse pointer; the
-  cache timer `.radar-cache` beside it), with `.agent-line-where` on a
-  third row when pinned. The selected line draws no `.ws-age` (`AgentLines`
-  leaves it out; the tooltip and `stateWords` still say how long), so hover,
-  focus and poll updates move neither title nor row. A title too long for
-  two lines shows whole under `:focus-visible` (`-webkit-line-clamp: none`),
-  its screen-sharing mask standing; the full text stays in the row for a
-  reader. Checked by `sidebarReadChecks`, `sidebar-selected-long` and
-  `sidebar-steady` in `e2e/display.mjs`.
-
-
-- **The narrow sidebar** (REM-74): `.sidebar` is a named container
-  (`sidebar`, its content box) and under 280 px — the 200 px saved width,
-  and the 320 px phone's drawer — the `@container sidebar (max-width:
-  279px)` blocks hide the secondary things for the disclosures that
-  already hold them: `.sidebar-find-key`, `.machine-head .machine-new`
-  (the sidebar head's + menu has "New workspace on …"), `.machine-grip`
-  (Move up/down in the machine's ⋯), `.needs-chip-words` (the chip's
-  `.needs-chip-count` alone), `.needs-you .inbox-head`, `.ws-sub
-  .jira-chip` (and its "·" before `.ws-words` — a second narrow block
-  right after that separator rule at the end of the stylesheet, since a
-  container query adds no specificity), `.ws-ports`, `.ws-pr-more`,
-  `.ws-sub .primary-tag`, `.ws-agent-line .radar-cache`; the two heads'
-  gaps are `--sp-4`, a folded name's least width 2em and
-  `.agent-line-where`'s 0. `HeadSummary`'s needs chip draws the words and
-  the count `aria-hidden` (one of them hidden by the presentation) and
-  the words again in `.sr-only`, with the words in its `title`, so a
-  reader always hears "1 needs you". At every width `.machine-toggle`
-  clips its own tail (`overflow: hidden`) rather than covering ⚠, + and
-  ⋯, and `.sidebar-find-words` may ellipsize. The PR, note, fresh
-  count, context chip, urgent marks and every button stay whole. Held by
-  the display e2e (`e2e/display.mjs`): `sidebarFits` (sideways overflow
-  and what caused it, controls outside the box or covered at their
-  centre, a focused control's ring cut at the edge) in
-  `sidebar-agents-narrow`, `sidebar-narrow-open` (200 px, everything
-  open, the folder folded, hover, focus, a poll), `sidebar-narrow-reload`,
-  `sidebar-narrow-248`, `sidebar-narrow-304` and `sidebar-drawer-320`.
+- **The narrow herd** (REM-74): `.sidebar` is a named container (`sidebar`, its content box) and under 280 px — the 200 px
+  saved width, and the 320 px phone's drawer — the `@container sidebar (max-width: 279px)` blocks hide
+  `.sidebar-find-key`, `.herd-group-machine` and `.herd-machine` and shrink the tile and the gaps; the datum, the ⋯ and
+  every state word stay whole, and `.sidebar-find-words` may ellipsize.
