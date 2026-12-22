@@ -6,7 +6,7 @@
 
 import { actions } from "@/app/store";
 import { isMac, isTouch } from "@/lib/prefs";
-import { t } from "@/lib/i18n";
+import { t, tc } from "@/lib/i18n";
 import { Empty, FolderIcon, Icon, Menu, type MenuItem } from "@/ui";
 import type { Scene } from "@/features/scenes/api";
 import type { Creation, LimitWindow, Machine } from "./api";
@@ -20,7 +20,7 @@ import { agentsWords, needWords, type Tally } from "./sidebarAgents";
 import { folderMenuItems } from "./WorkspaceMenu";
 import type { Folder } from "./workspaces";
 
-const GROUPING_WORDS: Record<Grouping, () => string> = { attention: () => t("By attention"), project: () => t("By project") };
+const GROUPING_WORDS: Record<Grouping, () => string> = { attention: () => tc("herd", "By attention"), project: () => tc("herd", "By project") };
 
 export type HerdProps = {
   machines: Machine[];

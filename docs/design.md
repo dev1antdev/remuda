@@ -512,7 +512,7 @@ that stands out.
   the wait's age; a plan-limit stop's "till 14:30"; a working agent's context share; a finished agent's unreviewed
   files, else its pull request, else its age; a resting agent's age. The pin and the ⋯ (`.herd-actions`) take the
   datum's place under the pointer or the focus and wait there unseen (a finger sees both, one under the other). An
-  asking row not selected wears a soft amber fill (`--amber` 9 % into `--bg-raised`), hover is gated to a mouse.
+  asking row not selected wears a soft amber fill (`--amber` 9 % into `--bg-raised`), hover is gated to anything but a finger (`@media not all and (pointer: coarse)`, so a browser with no pointer at all is a desk).
   A shell-only workspace is one row in Resting; an agent put to sleep keeps its row there with the moon and
   "Asleep", its title muted, and opening it wakes it. Screen sharing swaps the title for the vendor's or "terminal",
   hides the branch and the command, and names the project and machine neutrally. A worktree being made is a row of

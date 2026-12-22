@@ -312,7 +312,13 @@ const CHECKS = `(() => {
     return box;
   };
   const page = document.documentElement;
-  if (page.scrollWidth > W + 1) problems.push("the page scrolls sideways: " + page.scrollWidth + " px of " + W);
+  if (page.scrollWidth > W + 1) {
+    const past = [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right > W + 0.5).slice(0, 6).map((el) => name(el) + ":" + Math.round(el.getBoundingClientRect().right));
+    const chain = [];
+    const first = [...document.querySelectorAll("body *")].find((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right > W + 0.5);
+    for (let a = first?.parentElement; a && a !== document.body; a = a.parentElement) chain.push(name(a) + " " + Math.round(a.getBoundingClientRect().left) + "→" + Math.round(a.getBoundingClientRect().right));
+    problems.push("the page scrolls sideways: " + page.scrollWidth + " px of " + W + (past.length ? "; past the screen: " + past.join(", ") : "") + (chain.length ? "; chain: " + chain.slice(0, 8).join(" ‹ ") : ""));
+  }
   for (const el of document.querySelectorAll(${JSON.stringify(OVERLAYS)})) {
     if (!shown(el)) continue;
     const r = el.matches(".toast") ? visibleBox(el) : el.getBoundingClientRect();
@@ -2071,7 +2077,7 @@ const rowExpr = (pane) => `document.querySelector(${JSON.stringify(rowSel(pane))
 const projectHead = (name) => `[...document.querySelectorAll('.herd-group-head.is-project')].find((h) => h.querySelector('.herd-group-name')?.textContent === ${JSON.stringify(name)})`;
 // groupBy picks the herd's grouping through its switch, the way a person does
 const groupBy = async (grouping) => {
-  const words = { attention: pass.lang === "ru" ? "По вниманию" : "By attention", project: pass.lang === "ru" ? "По проектам" : "By project" }[grouping];
+  const words = { attention: pass.lang === "ru" ? "Внимание" : "By attention", project: pass.lang === "ru" ? "Проекты" : "By project" }[grouping];
   await tap(await mark(`[...document.querySelectorAll(".herd-switch button")].find((b) => b.textContent.trim() === ${JSON.stringify(words)})`, "grouping"));
   if (!(await until(() => evaluate(`document.querySelector(".herd-switch button.on")?.textContent.trim() === ${JSON.stringify(words)} && localStorage.getItem("remuda.sidebar.group") === ${JSON.stringify(JSON.stringify(grouping))}`), 3))) failed(`the switch did not group the herd ${grouping === "project" ? "by project" : "by attention"}`);
 };
@@ -5134,7 +5140,9 @@ async function fitCheck(w, label = "") {
     if (probe.first) parts.push(`first past the row: ${probe.first.name} right ${probe.first.right} of ${probe.limit}`);
     parts.push(`inner ${probe.inner}, scroll ${probe.doc}, scale ${Math.round(probe.scale * 1000) / 1000}`);
     parts.push(`header: ${probe.items.slice(0, 12).map((item) => `${item.name}:${item.width}`).join(", ")}`);
-    detail = ("; " + parts.join("; ")).slice(0, 400);
+    const past = await evaluate(`(() => [...document.querySelectorAll("body *")].map((el) => [el, el.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.right > innerWidth + 0.5).slice(0, 6).map(([el, r]) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : "") + ":" + Math.round(r.right)))()`);
+    if (past.length) parts.push(`past the screen: ${past.join(", ")}`);
+    detail = ("; " + parts.join("; ")).slice(0, 700);
   }
   const at = label ? ` (${label})` : "";
   check(widthOk, `the page is ${fit.inner} px of layout at scale ${Math.round(fit.scale * 1000) / 1000} in a ${w} px screen: something runs past the screen${at}${detail}`);
@@ -7380,7 +7388,7 @@ async function workspaceNavScreens() {
       check(await evaluate(`document.querySelector(".panel-toggle")?.getAttribute("aria-pressed") === "true"`), "the Files button does not read as pressed with the rail open");
       check((await evaluate(`localStorage.getItem("remuda.footprint")`)) === "true", "opening the rail through Files did not keep footprint=true");
       const after = await navBoxes();
-      check(sameBox(before.lens, after.lens) && sameBox(before.files, after.files) && sameBox(before.view, after.view), `opening the rail moved the lens switch, Files or View: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      check(sameBox(before.lens, after.lens) && sameBox(before.files, after.files) && sameBox(before.view, after.view), `opening the rail moved the lens switch, Files or View: ${JSON.stringify(before)} → ${JSON.stringify(after)} ${await evaluate(`JSON.stringify({ cw: document.documentElement.clientWidth, iw: innerWidth, ch: document.documentElement.clientHeight, sh: document.documentElement.scrollHeight, sw: document.documentElement.scrollWidth, app: document.querySelector(".app").getBoundingClientRect().width, bodyOverflow: getComputedStyle(document.body).overflow })`)}`);
       check(await paneShown("files"), "opening the rail remounted the lens on screen");
       // the rail's own edge: two ← widen it by 32 px and keep it on this device
       await evaluate(`document.querySelector(".pane-body > .resizer-left")?.focus()`);
@@ -8754,7 +8762,7 @@ async function runPass() {
     open: async () => {
       await onAgents();
       if (pass.phone) await palette("mode:fleet");
-      else await tap('.rail-btn[aria-label="Fleet"]');
+      else await tap(`.rail-btn[aria-label="${pass.lang === "ru" ? "Машины" : "Fleet"}"]`);
       if (!(await until(() => present(".fleet-card"), 8))) failed("the Fleet place draws no card");
       await tapUntil('[data-machine-menu="local"]', "[role=menu].menu");
     },
@@ -9674,7 +9682,7 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
       if (pass.phone) await palette("mode:fleet");
-      else await tap('.rail-btn[aria-label="Fleet"]');
+      else await tap(`.rail-btn[aria-label="${pass.lang === "ru" ? "Машины" : "Fleet"}"]`);
       if (!(await until(async () => (await count(".fleet-card")) >= 3, 8))) return failed(`the Fleet place draws ${await count(".fleet-card")} cards, not this machine, Pi box and Away box`);
       check((await count(".fleet-card.is-away")) === 1, "the machine that does not answer is not the one grey card");
       check(await evaluate(`document.querySelector(".fleet-card.is-away .fleet-card-away")?.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "её агенты продолжают работать" : "its agents keep running")}) ?? false`), "the away card does not say its agents keep running");
