@@ -9498,7 +9498,8 @@ async function runPass() {
 
   await screen("jira-list", {
     open: async () => {
-      await tap('.rail-btn[aria-label="Jira"]');
+      if (pass.phone) await palette("mode:jira");
+      else await tap('.rail-btn[aria-label="Jira"]');
       if (!(await until(() => present(".jira-search input"), 8))) throw new Error("the Jira mode shows no search field");
       if (!pass.phone) check(await evaluate(`document.activeElement === document.querySelector(".jira-search input")`), "the search field did not take the focus at a desk");
       if (!(await until(async () => (await jiraRows()) === 3, 10))) throw new Error(`the Jira list shows ${await jiraRows()} rows, not 3`);
@@ -9899,10 +9900,32 @@ async function runPass() {
     expect: [".settings-dialog .server-settings"],
   });
   await screen("update-everywhere", { open: async () => palette("update-everywhere"), expect: [".modal.everywhere, .everywhere"], settle: 800 });
+  await screen("fleet", {
+    open: async () => {
+      dressFleet = true;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the Agents page did not come up");
+      if (pass.phone) await palette("mode:fleet");
+      else await tap('.rail-btn[aria-label="Fleet"]');
+      if (!(await until(async () => (await count(".fleet-card")) >= 3, 8))) return failed(`the Fleet place draws ${await count(".fleet-card")} cards, not this machine, Pi box and Away box`);
+      check((await count(".fleet-card.is-away")) === 1, "the machine that does not answer is not the one grey card");
+      check(await evaluate(`document.querySelector(".fleet-card.is-away .fleet-card-away")?.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "её агенты продолжают работать" : "its agents keep running")}) ?? false`), "the away card does not say its agents keep running");
+      check(await evaluate(`[...document.querySelectorAll(".fleet-card")].every((card) => card.querySelector(".fleet-card-head [aria-label], .fleet-card-head button"))`), "a card offers no ⋯ menu");
+      check(await evaluate(`document.querySelector(".fleet-setup-host") !== null`), "Fleet setup is not the page's second section");
+      const reachable = await evaluate(`document.documentElement.scrollWidth <= window.innerWidth`);
+      check(reachable, "the Fleet place scrolls sideways");
+    },
+    expect: [".fleet-cards .fleet-card", ".fleet-card .fleet-card-head", ".fleet-setup"],
+    close: async () => {
+      dressFleet = false;
+      await closeAll();
+    },
+  });
   await screen("fleet-setup", {
     open: async () => {
       await palette("fleet-setup");
       if (!(await until(() => present(".fleet-setup .fleet-table"), 6))) return failed("Fleet setup draws no table");
+      check(await evaluate(`document.querySelector(".fleet .fleet-cards") !== null && document.querySelector(".modal.fleet-setup") === null`), "Fleet setup is not a section of the Fleet place");
       check((await count(".fleet-setup thead th")) === 5, "Fleet setup does not lay the four machines out as columns");
       check((await count(".fleet-cell.is-odd")) === 6, `Fleet setup marks ${await count(".fleet-cell.is-odd")} cells off the norm, not the six that differ`);
       check((await count(".fleet-cell.is-split")) === 2, "a file two machines hold in two copies is not marked as having no norm");
@@ -9918,7 +9941,7 @@ async function runPass() {
       await palette("fleet-setup");
       if (!(await until(() => present(".fleet-setup .fleet-table"), 6))) return failed("Fleet setup draws no table");
       const shown = await count(".fleet-setup tbody tr:not(.fleet-section)");
-      await tap(".fleet-setup .modal-actions .btn[aria-pressed]");
+      await tap(".fleet-setup .fleet-setup-actions .btn[aria-pressed]");
       if (!(await until(async () => (await count(".fleet-setup tbody tr:not(.fleet-section)")) === shown + 2, 4))) failed("Show every fact does not add the rows in line");
     },
     expect: [".fleet-setup .fleet-table"],
@@ -9929,7 +9952,7 @@ async function runPass() {
       if (!(await until(() => present(".fleet-setup .fleet-fix .btn:not(:disabled)"), 6))) return failed("Fleet setup offers no update to run here");
       check((await count(".fleet-setup .fleet-fix .btn:disabled")) === 1, "an update on a machine the roster does not list can be run");
       await tap(".fleet-setup .fleet-fix .btn:not(:disabled)");
-      if (!(await until(() => evaluate(`!!document.querySelector(".modal.updates:not(.fleet-setup)") && !document.querySelector(".fleet-setup")`), 6))) failed("Run… does not open the machine's Updates on it");
+      if (!(await until(() => evaluate(`!!document.querySelector(".modal.updates")`), 6))) failed("Run… does not open the machine's Updates on it");
     },
     expect: [".modal.updates"],
   });

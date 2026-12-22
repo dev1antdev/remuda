@@ -19,7 +19,7 @@ import { heldSelection, type Located } from "./shownPane";
 import { TAB_PREF, filesTab, tabOf, type InspectorTab } from "./inspector";
 
 export type Lens = "chat" | "terminal" | "changes" | "git";
-export type Mode = "herdr" | "jira" | "code" | "review";
+export type Mode = "herdr" | "jira" | "code" | "review" | "fleet";
 export type Selection = { machineId: string; paneId: string };
 
 // Every "make something" dialog, keyed so only one is open at a time.
@@ -54,7 +54,6 @@ export type AppDialog =
   | { kind: "previews"; machineId: string; workspace?: string; name?: string } // what the machine's processes serve, the workspace's first, each opened on the cockpit
   | { kind: "triggers"; machineId?: string; dir?: string; workspace?: string; name?: string } // what a pane prints and what it sets off: the rules a folder sees, or every rule
   | { kind: "update-everywhere"; machineId?: string } // the updates picked by tick, every connected machine's or one machine's alone
-  | { kind: "fleet-setup" } // how every machine is set up, side by side, the odd one out marked
   | { kind: "reopen" } // the agents whose panes went away, each to be started again on its session
   | { kind: "resume-after-restart"; machineId: string } // the chats a reboot stopped on a machine, each with a tick and the command that brings it back
   | { kind: "arena"; taskId?: number; title?: string; prompt?: string; at?: { machineId: string; workspaceId: string }} // one prompt to several agents, each in a worktree of its own
@@ -95,6 +94,7 @@ export type AppState = {
   codeFile: { machineId: string; folder: string; path: string; line?: number; n: number } | null; // a file the Code mode is asked to open, once; folder "" keeps the one picked
   chatSession: string | null; // an older session of its folder the chat lens shows instead of the pane's live one; the export follows it
   chatLive: string | null; // the pane's own session id while its chat lens is mounted, so the pins list can tell its pins from an older session's
+  fleetAt: "setup" | null; // the part of the Fleet place asked for from elsewhere, scrolled to once
   reviewAsked: { machineId: string; dir: string } | null; // a folder the Review mode is asked to pick, once (a task's run)
   lastFile: { machineId: string; path: string } | null; // the file last opened in the viewer: what {file} means in a quick prompt
   undone: number; // the undos made from this page: a lens showing the folder reads it again
@@ -141,6 +141,7 @@ export const app = createStore<AppState>({
   codeFile: null,
   chatSession: null,
   chatLive: null,
+  fleetAt: null,
   reviewAsked: null,
   lastFile: null,
   undone: 0,
@@ -187,6 +188,14 @@ export const actions = {
   openReview(machineId: string, dir: string) {
     app.set({ mode: "review", reviewAsked: { machineId, dir } });
     writePref("mode", "review");
+  },
+  // openFleet takes the person to the Fleet place, to its setup table when asked
+  openFleet(at: "setup" | null = null) {
+    app.set({ mode: "fleet", fleetAt: at, full: false, sheet: false, dialog: null });
+    writePref("mode", "fleet");
+  },
+  fleetShown() {
+    app.set({ fleetAt: null });
   },
   reviewPicked() {
     app.set({ reviewAsked: null });

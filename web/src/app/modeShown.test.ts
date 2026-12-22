@@ -10,6 +10,6 @@ describe("the mode the page shows", () => {
     expect(modeShown("jira", undefined)).toBe("herdr");
   });
   it("keeps every other mode as it is", () => {
-    for (const mode of ["herdr", "jira", "code", "review"] as const) expect(modeShown(mode, "https://acme.atlassian.net")).toBe(mode);
+    for (const mode of ["herdr", "jira", "code", "review", "fleet"] as const) expect(modeShown(mode, "https://acme.atlassian.net")).toBe(mode);
   });
 });

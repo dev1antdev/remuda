@@ -31,7 +31,6 @@ const NoteDialog = later(() => import("@/features/roster/NoteDialog"));
 const PreviewsDialog = later(() => import("@/features/preview/PreviewsDialog"));
 const TriggersDialog = later(() => import("@/features/triggers/TriggersDialog"));
 const EverywhereDialog = later(() => import("@/features/updates/EverywhereDialog"));
-const FleetDialog = later(() => import("@/features/updates/FleetDialog"));
 const ReopenDialog = later(() => import("@/features/reopen/ReopenDialog"));
 const ResumeDialog = later(() => import("@/features/sleep/ResumeDialog"));
 const ArenaDialog = later(() => import("@/features/arena/ArenaDialog"));
@@ -108,7 +107,6 @@ export default function Overlays() {
       {panel === "palette" && <CommandPalette />}
       {panel === "release" && host && <UpdatesDialog machine={host} what="remuda-release" onClose={actions.closePanel} />}
       {dialog?.kind === "update-everywhere" && <EverywhereDialog machineId={dialog.machineId} onClose={actions.closeDialog} />}
-      {dialog?.kind === "fleet-setup" && <FleetDialog onClose={actions.closeDialog} />}
       {panel === "alerts" && !viewOnly && <AlertsPanel onClose={actions.closePanel} />}
       {panel === "activity" && <Activity onClose={actions.closePanel} />}
       {panel === "search" && !viewOnly && <Search machines={machines} initial={search} onClose={actions.closePanel} onOpen={openHit} onOpenScreen={openScreenHit} />}

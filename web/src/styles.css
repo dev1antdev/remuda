@@ -20714,3 +20714,254 @@ button.pr-line:hover {
     display: none;
   }
 }
+
+/* ---- the Fleet place (features/fleet): a card per machine, then Fleet setup as the page's second section ---- */
+.fleet {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-16);
+  padding: var(--sp-24);
+}
+
+.fleet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-12);
+}
+
+.fleet-title h1 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.fleet-title p {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-13);
+}
+
+.fleet-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+
+.fleet-release > span {
+  flex: 1 1 14em;
+}
+
+.fleet-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--sp-16);
+  align-items: start;
+}
+
+.fleet-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-12);
+  min-width: 0;
+  padding: var(--sp-16);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.fleet-card.is-away {
+  color: var(--fg-dim);
+}
+
+.fleet-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.fleet-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fleet-card-state {
+  flex-shrink: 0;
+  font-size: var(--fs-meta);
+  color: var(--fg-dim);
+}
+
+.fleet-card p {
+  margin: 0;
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.fleet-card-away {
+  color: var(--fg-dim);
+}
+
+.fleet-card-error {
+  color: var(--red-ink);
+}
+
+.fleet-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.fleet-bar {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-4) var(--sp-8);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.fleet-bar-label {
+  color: var(--fg-dim);
+}
+
+.fleet-bar-words {
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fleet-bar-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.fleet-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.fleet-bar.is-amber .fleet-bar-fill {
+  background: var(--amber);
+}
+
+.fleet-bar.is-red .fleet-bar-fill {
+  background: var(--red);
+}
+
+.fleet-bar.is-amber .fleet-bar-words {
+  color: var(--amber-ink);
+}
+
+.fleet-bar.is-red .fleet-bar-words {
+  color: var(--red-ink);
+}
+
+.fleet-update-line {
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.fleet-update.is-warn .fleet-update-line {
+  color: var(--amber-ink);
+}
+
+.fleet-update.is-bad .fleet-update-line {
+  color: var(--red-ink);
+}
+
+.fleet-card-foot {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+.fleet-fold {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-8);
+}
+
+.fleet-fold-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctl-tap-min);
+  font-size: var(--fs-12);
+}
+
+.fleet-fold-body {
+  margin: 0 calc(var(--sp-8) * -1);
+}
+
+.fleet-note {
+  padding: var(--sp-4) var(--sp-8);
+  color: var(--fg-dim);
+}
+
+.fleet-fold-body .port-row,
+.fleet-fold-body .load-row {
+  padding-right: var(--sp-8);
+}
+
+.fleet-fold-body .port-row {
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  min-height: 0;
+  padding-block: var(--sp-4);
+}
+
+.fleet-fold-body .port-what {
+  flex-basis: 8em;
+}
+
+.fleet-setup-host,
+.fleet-setup {
+  min-width: 0;
+}
+
+.fleet-setup {
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--line);
+}
+
+.fleet-setup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  margin-bottom: var(--sp-12);
+}
+
+.fleet-setup-head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.fleet-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+
+@media (max-width: 600px) {
+  .fleet {
+    padding: var(--sp-16);
+  }
+}

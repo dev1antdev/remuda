@@ -7,7 +7,7 @@ import { readTurnLink, type TurnLinkTarget } from "@/features/chat/turnLink";
 import type { Lens, Mode, Panel, Selection } from "./store";
 
 const LENSES: Lens[] = ["chat", "terminal", "changes", "git"];
-const MODES: Mode[] = ["herdr", "jira", "code", "review"];
+const MODES: Mode[] = ["herdr", "jira", "code", "review", "fleet"];
 const PANELS: Panel[] = ["search", "alerts", "activity", "pr", "issues"];
 
 // panelOf keeps a value only when it names a panel a link may open

@@ -55,6 +55,7 @@ const FIND_KEY = isMac ? "⌘F" : "Ctrl+F";
 const MODES: { mode: Mode; title: string; hint: string; icon: IconName }[] = [
   { mode: "herdr", title: t("Go to Agents"), hint: t("your agents and terminals, in remuda-core"), icon: "terminal" },
   { mode: "code", title: t("Go to Code"), hint: t("VS Code on a machine, through remuda"), icon: "code" },
+  { mode: "fleet", title: t("Go to Fleet"), hint: t("every machine: how it is doing, what is out of date, how each is set up"), icon: "server" },
   { mode: "review", title: t("Go to Review"), hint: t("every workspace with changes to review, in one list"), icon: "circle-check" },
 ];
 
@@ -118,7 +119,7 @@ function useCommands(): (query: string) => Entry[] {
       for (const m of MODES) if (m.mode !== mode) command(`mode:${m.mode}`, m.title, () => actions.setMode(m.mode), { hint: m.hint, icon: m.icon, keywords: ["mode", m.mode] });
       if (jiraSite && mode !== "jira") command("mode:jira", t("Go to Jira"), () => actions.setMode("jira"), { hint: t("your issues, read from your Jira site"), icon: "list", keywords: ["mode", "jira", "issues", "tickets"] });
       command("update-everywhere", t("Update everywhere…"), () => actions.openDialog({ kind: "update-everywhere" }), { hint: t("every connected machine's pending updates, one after another"), icon: "refresh-cw", keywords: ["update", "upgrade", "all", "machines", "remuda-core", "claude", "codex", "release"] });
-      command("fleet-setup", t("Fleet setup…"), () => actions.openDialog({ kind: "fleet-setup" }), { hint: t("how every machine is set up, side by side, the odd one out marked"), icon: "columns", keywords: ["fleet", "setup", "config", "drift", "compare", "machines", "mcp", "claude.md", "agents.md"] });
+      command("fleet-setup", t("Fleet setup…"), () => actions.openFleet("setup"), { hint: t("how every machine is set up, side by side, the odd one out marked"), icon: "columns", keywords: ["fleet", "setup", "config", "drift", "compare", "machines", "mcp", "claude.md", "agents.md"] });
       if (server) command("server", t("Server · {name}", { name: server.label }), () => actions.openDialog({ kind: "settings", section: "server" }), { hint: t("its load, memory, temperature and throttling"), icon: "server", keywords: ["server", "host", "pi", "raspberry", "vitals", "temperature", "memory", "throttle"] });
       command("reopen", t("Reopen a closed agent…"), () => actions.openDialog({ kind: "reopen" }), { hint: t("an agent whose tab or workspace closed, back on its own session"), shortcut: REOPEN_KEY, icon: "refresh-cw", keywords: ["reopen", "undo", "closed", "restore", "tab", "back", "resume"] });
       if (current && !viewer) {

@@ -1,6 +1,6 @@
-// The rail: the page's places down the left edge — the three modes, then the tools and Settings — each an icon with
-// its name under it, so nothing needs guessing. Under 920 px it lies along the bottom, the two modes a thumb reaches
-// and the rest behind More.
+// The rail: the page's places down the left edge — Agents, Review, Fleet, then Jira (with a site) and Code, the tools and
+// Settings — each an icon with its name under it, so nothing needs guessing. Under 920 px it lies along the bottom,
+// the places a thumb reaches (Agents, Review, Fleet) and the rest behind More.
 
 import { useRoster } from "@/features/roster/useRoster";
 import { keyWords } from "@/features/terminal/float/float";
@@ -17,7 +17,9 @@ import { t } from "@/lib/i18n";
 type Place = { label: string; short?: string; icon: IconName; about: string };
 const MODES: (Place & { mode: Mode; desk?: boolean })[] = [
   { mode: "herdr", label: t("Agents"), icon: "terminal", about: t("Your agents and terminals, in remuda-core") },
-  { mode: "jira", label: t("Jira"), icon: "list", about: t("Your issues, read from your Jira site") },
+  { mode: "review", label: t("Review"), icon: "circle-check", about: t("Every workspace with changes to review, in one list") },
+  { mode: "fleet", label: t("Fleet"), icon: "server", about: t("Every machine: how it is doing, what is out of date, how each is set up") },
+  { mode: "jira", label: t("Jira"), icon: "list", about: t("Your issues, read from your Jira site"), desk: true },
   { mode: "code", label: t("Code"), icon: "code", about: t("VS Code on a machine, through remuda"), desk: true },
 ];
 const SETTINGS: Place = { label: t("Settings"), icon: "sliders", about: t("The theme, the sidebar, the panels, the alerts, the keys") };

@@ -4,8 +4,8 @@
 import type { ReactNode } from "react";
 import Tip from "@/ui/Tip";
 import { t } from "@/lib/i18n";
-import type { FleetCell, FleetRow, FleetSection, FleetTable } from "./api";
-import { cellTip, rowExplain, rowLabel, valueWords } from "./fleet";
+import type { FleetCell, FleetRow, FleetSection, FleetTable } from "@/features/updates/api";
+import { cellTip, rowExplain, rowLabel, valueWords } from "@/features/updates/fleet";
 
 // markWords says what a marked cell's mark means: the norm it differs from, or that the row has none
 function markWords(row: FleetRow, cell: FleetCell): string {
