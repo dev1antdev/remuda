@@ -132,7 +132,7 @@ export default function HerdView({ machines, viewOnly, hasServer, scenes, groups
           />
         )}
         {groups.map((group) => (
-          <section key={group.key} className={`herd-group is-${grouping === "attention" ? group.key : "project"}`} aria-label={group.title}>
+          <section key={group.key} className={`herd-group is-${grouping === "attention" ? group.key : "project"}`} aria-label={groupLabel(group, shared.share)}>
             <GroupHead group={group} grouping={grouping} several={machines.length > 1} folders={folders} shared={shared} />
             {group.rows.map((row) => (
               <HerdRow key={row.key} row={row} asked={questions.get(row.key)} windows={windowsOf(row.machine)} shared={{ ...shared, byProject: grouping === "project" }} />
@@ -144,6 +144,10 @@ export default function HerdView({ machines, viewOnly, hasServer, scenes, groups
     </>
   );
 }
+
+// groupLabel is a group's name for a reader: a hidden project goes by its neutral name while the screen is shared
+const groupLabel = (group: HerdGroup, share: RowShared["share"]): string =>
+  group.folder && group.machine && share.folderHidden(group.machine.id, group.folder.path) ? share.folderName(group.machine.id, group.folder.path, group.folder.name) : group.title;
 
 const windowsOf = (machine: Machine): LimitWindow[] => machine.limits?.windows ?? [];
 
