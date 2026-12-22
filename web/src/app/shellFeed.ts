@@ -45,7 +45,7 @@ export function shellRows(machines: Machine[], radar: RadarPrefs, now: number): 
   };
   for (const machine of machines) {
     if (machine.state !== "connected") continue;
-    for (const group of groups(machine, radar)) walk(machine, group);
+    for (const group of groups(machine)) walk(machine, group);
   }
   feed.rows = feed.rows.slice(0, MAX_ROWS);
   return feed;

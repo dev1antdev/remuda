@@ -47,6 +47,5 @@ export const card: Dictionary = {
   "Note…": "Заметка…",
   "anything to remember about this checkout": "всё, что стоит помнить об этой копии",
   Details: "Подробности",
-  "its note, pull requests, issues and ports": "заметка, pull requests, issues и порты",
   "Note on {workspace}…": "Заметка к {workspace}…",
 };

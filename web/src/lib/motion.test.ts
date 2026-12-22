@@ -151,12 +151,9 @@ describe("the animations", () => {
   });
 });
 
-describe("the folder's working icon", () => {
-  it("wears a still accent ring and no glow loop", () => {
+describe("the glow loop", () => {
+  it("is gone: a working agent is a blue mark, never a loop on an icon", () => {
     expect(sheet).not.toContain("icon-glow");
-    const bodies = rulesOf(".ws-folder-head.is-working .folder-icon").map((rule) => rule.body);
-    expect(bodies.some((body) => body.includes("box-shadow: 0 0 0 1px var(--accent-ring);"))).toBe(true);
-    for (const body of bodies) expect(body).not.toContain("animation");
   });
 });
 

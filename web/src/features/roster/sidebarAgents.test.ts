@@ -1,31 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, Pane, Session, Tab } from "./api";
-import { DEFAULT_RADAR } from "./radar";
 import type { Asked } from "./questions";
 import {
   agentKey,
   askWords,
-  elbowOf,
   fleetTally,
   inboxAsk,
   inboxShape,
   livePins,
   opensWords,
-  pinnedRows,
   reasonOf,
   reasonWords,
   shapeOf,
   stepAgent,
   subagentCount,
-  subagentsFolded,
   subagentsOf,
   syncTip,
   syncWords,
   tallyOf,
-  toggledSubagents,
   togglePin,
   waitingAgents,
-  walkOrder,
 } from "./sidebarAgents";
 
 const now = 1_000_000_000_000;
@@ -53,22 +47,6 @@ describe("shapeOf", () => {
 
   it("still marks working while a plan limit's hit is waiting for its state to settle", () => {
     expect(shapeOf(pane({ radar: { state: "working" }, limit: { hit_at: "2026-11-02T03:00:00Z" } }), "working")).toBe("working");
-  });
-});
-
-describe("subagentsFold", () => {
-  it("folds an agent's subagents unless a saved choice says otherwise", () => {
-    expect(subagentsFolded({}, "gog|p1")).toBe(true);
-    expect(subagentsFolded({ "gog|p1": false }, "gog|p1")).toBe(false);
-    expect(subagentsFolded({ "gog|p1": true }, "gog|p1")).toBe(true);
-  });
-
-  it("toggles one agent's fold from absent to explicit, and back, leaving others untouched", () => {
-    const original = { "gog|other": true };
-    const opened = toggledSubagents(original, "gog|p1");
-    expect(opened).toEqual({ "gog|other": true, "gog|p1": false });
-    expect(toggledSubagents(opened, "gog|p1")).toEqual({ "gog|other": true, "gog|p1": true });
-    expect(toggledSubagents({ "gog|p1": false }, "gog|p1")).toEqual({ "gog|p1": true });
   });
 });
 
@@ -159,12 +137,6 @@ describe("pins", () => {
     expect(togglePin(["gog|p1", "gog|p2"], "gog|p1")).toEqual(["gog|p2"]);
   });
 
-  it("draws the pinned agents in pin order, the ones the roster shows", () => {
-    const rows = pinnedRows(machines, [agentKey("gog", b.id), "pi|w1:p1", agentKey("gog", a.id)]);
-    expect(rows.map((r) => r.row.pane)).toEqual([b, a]);
-    expect(rows[0]!.row.session.name).toBe("api");
-  });
-
   it("lets go of a pin whose agent is gone from a connected machine, or whose machine the fleet no longer has", () => {
     expect(livePins(machines, [agentKey("gog", a.id), "gog|w9:p9", "pi|w1:p1", "gone|w1:p1"])).toEqual([agentKey("gog", a.id), "pi|w1:p1"]);
     expect(livePins([], ["gog|w9:p9"])).toEqual(["gog|w9:p9"]);
@@ -174,62 +146,38 @@ describe("pins", () => {
   it("keeps the line and the pin of an agent an idle sleep put to sleep", () => {
     const sleeper = pane({ agent: "", asleep: { agent: "claude", title: "Fix the tests", at: "2026-12-16T09:00:00Z", unseen: true } });
     const fleet = [machine("gog", [session("api", [sleeper])])];
-    expect(pinnedRows(fleet, [agentKey("gog", sleeper.id)]).map((r) => r.row.pane)).toEqual([sleeper]);
-    expect(walkOrder(fleet, DEFAULT_RADAR, []).map((a) => agentKey(a.machineId, a.paneId))).toEqual([agentKey("gog", sleeper.id)]);
+    expect(livePins(fleet, [agentKey("gog", sleeper.id)])).toEqual([agentKey("gog", sleeper.id)]);
   });
 
   it("keeps the pin of an agent whose pane stands as a bare shell for a while: asleep, restarting, after a reboot", () => {
     const asleep = pane({ agent: "" }); // its agent left, its shell stays, and waking starts it again in the same pane
     const fleet = [machine("gog", [session("api", [asleep], { asleep: { at: "2026-11-15T09:00:00Z", agents: 1 } })])];
     expect(livePins(fleet, [agentKey("gog", asleep.id)])).toEqual([agentKey("gog", asleep.id)]);
-    expect(pinnedRows(fleet, [agentKey("gog", asleep.id)])).toEqual([]); // drawn again once an agent runs there
   });
 });
 
 describe("subagents", () => {
-  it("names the working ones, counts the rest, and draws the last on a rounded elbow", () => {
+  it("names the working ones and counts the rest", () => {
     const p = pane({ subagents: { working: 4, session: "s1", list: [{ id: "agent-a", description: "explore · cart" }, { id: "agent-b", description: "test-runner" }] } });
     expect(subagentsOf(p)).toEqual({ list: p.subagents!.list, more: 2 });
     expect(subagentCount(p)).toBe(4);
     expect(subagentCount(pane())).toBe(0);
-    expect([0, 1, 2].map((i) => elbowOf(i, 3))).toEqual(["├", "├", "└"]);
   });
 });
 
-describe("the walk", () => {
-  const first = pane({ radar: { state: "idle", last_active: ago(60) } });
-  const second = pane({ radar: { state: "working" } });
-  const shell = pane({ agent: "" });
-  const third = pane({ radar: { state: "done", last_active: ago(5) } });
-  const machines = [machine("gog", [session("api", [first]), session("web", [second, shell])], "connected"), machine("mac", [session("cli", [third])])];
-
-  it("goes through every agent in the order drawn, the pinned first, each once, shells left out", () => {
-    const order = walkOrder(machines, DEFAULT_RADAR, [agentKey("mac", third.id)]).map((a) => agentKey(a.machineId, a.paneId));
-    expect(order).toEqual([agentKey("mac", third.id), agentKey("gog", second.id), agentKey("gog", first.id)]);
-  });
-
-  it("walks the order by ticket prefix as drawn while the screen-sharing mode hides a workspace: under no prefix", () => {
-    const acme = pane({ radar: { state: "idle" } });
-    const docs = pane({ radar: { state: "idle" } });
-    const fleet = [machine("gog", [session("ACME-12 login", [acme]), session("PR-7 docs", [docs])])];
-    const prefixes = { ...DEFAULT_RADAR, order: "prefix" as const };
-    const keys = (masked?: (machineId: string, s: Session) => boolean) => walkOrder(fleet, prefixes, [], masked).map((a) => a.paneId);
-    expect(keys()).toEqual([acme.id, docs.id]);
-    expect(keys((_m, s) => s.name.startsWith("ACME"))).toEqual([docs.id, acme.id]);
-  });
-
+describe("the step", () => {
+  const order = ["a", "b", "c"].map((paneId) => ({ machineId: "gog", paneId }));
+  const keys = order.map((a) => agentKey(a.machineId, a.paneId));
   it("steps round and round, from the first when the pane on screen is none of them", () => {
-    const order = walkOrder(machines, DEFAULT_RADAR, []);
-    const keys = order.map((a) => agentKey(a.machineId, a.paneId));
     const step = (from: string, by: 1 | -1) => {
       const next = stepAgent(order, from, by);
       return next ? agentKey(next.machineId, next.paneId) : null;
     };
     expect(step(keys[0]!, 1)).toBe(keys[1]);
-    expect(step(keys[keys.length - 1]!, 1)).toBe(keys[0]);
-    expect(step(keys[0]!, -1)).toBe(keys[keys.length - 1]);
+    expect(step(keys[2]!, 1)).toBe(keys[0]);
+    expect(step(keys[0]!, -1)).toBe(keys[2]);
     expect(step("", 1)).toBe(keys[0]);
-    expect(step("", -1)).toBe(keys[keys.length - 1]);
+    expect(step("", -1)).toBe(keys[2]);
     expect(stepAgent([], "", 1)).toBeNull();
   });
 });

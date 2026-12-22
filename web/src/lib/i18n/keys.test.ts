@@ -11,7 +11,6 @@ const sources = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: 
 
 // A string the page hands t() that stays English in every language, and why.
 const ENGLISH: { key: string; why: string }[] = [
-  ...["Claude Code", "Codex", "Gemini CLI", "Kimi Code"].map((key) => ({ key, why: "an agent's product name" })),
   ...["Opus", "Sonnet", "Haiku"].map((key) => ({ key, why: "a model's name" })),
   ...["Ctrl", "Alt", "End"].map((key) => ({ key, why: "a key's name on the key bar, as printed on the keyboard" })),
   { key: "--permission-mode plan", why: "a command-line flag" },

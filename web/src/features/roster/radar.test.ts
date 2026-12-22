@@ -12,7 +12,7 @@ describe("agentRows", () => {
     const sleeper = pane({ id: "p1", agent: "", asleep: { agent: "claude", title: "Fix the tests", at: "2026-12-16T09:00:00Z", unseen: true } });
     const shell = pane({ id: "p2", agent: "" });
     const s = { id: "w", name: "api", status: "idle", active_tab_id: "t", tabs: [{ ...tab({ panes: [sleeper, shell] }), id: "t", panes: [sleeper, shell] }] } as unknown as Session;
-    const rows = agentRows(s, DEFAULT_RADAR);
+    const rows = agentRows(s);
     expect(rows.map((r) => r.pane.id)).toEqual(["p1"]);
     expect(rows[0]!.last).toBe(Date.parse("2026-12-16T09:00:00Z"));
   });

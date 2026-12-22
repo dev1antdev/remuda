@@ -1,12 +1,10 @@
-// The card's rows in the workspace's and the folder's ⋯ menus: Note… on a checkout, and Details — the hover card's note,
-// pull requests, issues and ports as a popover beside the card — on every device, so a keyboard reaches it too.
+// The Note… rows of the workspace's and the folder's ⋯ menus: a checkout's note to write or edit.
 
 import { actions } from "@/app/store";
 import { t } from "@/lib/i18n";
 import type { MenuItem } from "@/ui";
 import type { Machine, Session } from "./api";
-import { askDetails } from "./cardAsk";
-import { detailsOf, noteDir } from "./cardFacts";
+import { noteDir } from "./cardFacts";
 import type { Folder } from "./workspaces";
 
 // firstLine is a note's first line, for a menu row's hint
@@ -18,12 +16,6 @@ function noteRow(m: Machine, session: Session, name: string): MenuItem[] {
   if (!dir) return [];
   const text = session.note ?? "";
   return [{ label: t("Note…"), icon: "note", hint: text ? firstLine(text) : t("anything to remember about this checkout"), onSelect: () => actions.openDialog({ kind: "note", machineId: m.id, dir, name, text }) }];
-}
-
-// cardDetailsRows is a workspace card's Details, when its card has anything to show
-export function cardDetailsRows(m: Machine, session: Session, masked: boolean, leadPaneId?: string): MenuItem[] {
-  if (masked || !detailsOf(session, leadPaneId, false).any) return [];
-  return [{ label: t("Details"), icon: "info", hint: t("its note, pull requests, issues and ports"), onSelect: () => askDetails(m.id, session.id) }];
 }
 
 // cardNoteRows is a workspace card's Note…

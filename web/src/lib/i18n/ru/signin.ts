@@ -12,7 +12,6 @@ export const signin: Dictionary = {
   "ended {date}": "закончился {date}",
   "may end any time now · by {date}": "может закончиться в любой момент · не позднее {date}",
   "ends {days} · in {left} at the earliest": "заканчивается {days} · не раньше чем через {left}",
-  "Claude sign-in": "Вход в Claude",
   "Open a shell there": "Открыть там оболочку",
   "a sign-in running out": "заканчивающийся вход",
   "Claude Code's sign-in on a machine may end in three days, in a day, or at any time now": "вход Claude Code на машине может закончиться через три дня, через день или в любой момент",

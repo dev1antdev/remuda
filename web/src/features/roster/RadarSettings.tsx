@@ -1,28 +1,14 @@
-// The sidebar's settings: the order, what a row is labelled with, the idle tiers, whether shells are listed — the fields
-// the Settings dialog shows.
+// The sidebar's settings: what a row is labelled with, the idle tiers, the prompt cache countdown — the fields the Settings
+// dialog shows.
 
 import { useEffect, useState } from "react";
-import { Icon, Select } from "@/ui";
+import { Select } from "@/ui";
 import type { RadarPrefs } from "./radar";
 import { t } from "@/lib/i18n";
 
 export function RadarFields({ prefs, onPrefs }: { prefs: RadarPrefs; onPrefs: (p: RadarPrefs) => void }) {
   return (
     <>
-      <label className="settings-row">
-        <span>{t("Order")}</span>
-        <Select
-          value={prefs.order}
-          onChange={(order) => onPrefs({ ...prefs, order })}
-          options={[
-            { value: "active", label: t("grouped by activity"), icon: <Icon name="arrow-up-down" size={14} /> },
-            { value: "recent", label: t("flat, by activity"), icon: <Icon name="list" size={14} /> },
-            { value: "herdr", label: t("the agents' own order"), icon: <Icon name="layers" size={14} /> },
-            { value: "priority", label: t("by priority: needs you, done, working, idle"), icon: <Icon name="clock" size={14} /> },
-            { value: "prefix", label: t("by ticket prefix: PR-12, INS-4…"), icon: <Icon name="tag" size={14} /> },
-          ]}
-        />
-      </label>
       <label className="settings-row">
         <span>{t("Row label")}</span>
         <Select
@@ -48,10 +34,6 @@ export function RadarFields({ prefs, onPrefs }: { prefs: RadarPrefs; onPrefs: (p
           <small>{t("minutes idle before a row dims")}</small>
         </span>
         <MinutesInput value={prefs.staleMinutes} onChange={(staleMinutes) => onPrefs({ ...prefs, staleMinutes })} />
-      </label>
-      <label className="settings-row">
-        <span>{t("List shell panes too")}</span>
-        <input type="checkbox" checked={prefs.shells} onChange={(e) => onPrefs({ ...prefs, shells: e.target.checked })} />
       </label>
       <label className="settings-row">
         <span>

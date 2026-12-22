@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, Pane, Session, Tab } from "@/features/roster/api";
-import { DEFAULT_RADAR } from "@/features/roster/radar";
 import { entries, entryItems } from "@/features/roster/workspaces";
 import { heldSelection, shownPane, type Located, type SidebarOrder } from "./shownPane";
 
@@ -12,10 +11,10 @@ const roster = (machines: Machine[]): Located[] => machines.flatMap((m) => m.ses
 
 // orderOf lays a machine's workspaces out in the given session-id order, the way a sidebar order would
 const orderOf = (ids: string[]): SidebarOrder => (m) => {
-  const items = entries(m, { ...DEFAULT_RADAR, order: "herdr" }).flatMap(entryItems);
+  const items = entries(m).flatMap(entryItems);
   return [...items].sort((a, b) => ids.indexOf(a.session.id) - ids.indexOf(b.session.id));
 };
-const herdr: SidebarOrder = (m) => entries(m, { ...DEFAULT_RADAR, order: "herdr" }).flatMap(entryItems);
+const herdr: SidebarOrder = (m) => entries(m).flatMap(entryItems);
 const at = (panes: Located[], id: string) => panes.find((x) => x.pane.id === id)!;
 
 describe("shownPane", () => {

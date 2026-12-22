@@ -1,6 +1,6 @@
-// The sidebar's list for one machine, after Orca: every repository a folder that folds shut, its workspaces under it
-// as cards that open their agent in one click, and a line per agent under each card; or, in the orders that gather
-// otherwise, sections by priority or by ticket prefix. Pure functions over the roster; rows.tsx draws them.
+// A machine's workspaces gathered by folder: every repository a folder, its workspaces under it, the main checkout first
+// and the rest by activity, the folders by their liveliest agent, and the words a workspace says of itself. Pure
+// functions over the roster; the herd (herd.ts) lists the agents, the sharing and the current-pane lookups walk these.
 
 import { basename } from "@/lib/text";
 import { t, tn } from "@/lib/i18n";
@@ -8,7 +8,6 @@ import type { Creation, FolderIconRef, Machine, Pane, Progress, Session } from "
 import { stepWords } from "./creating";
 
 import { agentRows, orderRows, rowLabel, type AgentRow, type RadarPrefs } from "./radar";
-import { prefixSections, prioritySections, type Section } from "./sections";
 
 // WorkspaceItem is one workspace's card: its agents in the radar's order, the one its card speaks for, and how lively it is
 export type WorkspaceItem = { session: Session; rows: AgentRow[]; lead: AgentRow | null; best: number };
@@ -17,37 +16,25 @@ export type WorkspaceItem = { session: Session; rows: AgentRow[]; lead: AgentRow
 // worktrees', as Orca shows a project; its creating are the background worktrees not on the roster yet
 export type Folder = { key: string; path: string; name: string; icon?: FolderIconRef; items: WorkspaceItem[]; creating: Creation[]; best: number };
 
-export type Entry = { kind: "workspace"; item: WorkspaceItem } | { kind: "folder"; folder: Folder } | { kind: "section"; section: Section } | { kind: "creating"; creation: Creation };
+export type Entry = { kind: "folder"; folder: Folder };
 
 // entryItems is every workspace an entry holds
-export const entryItems = (entry: Entry): WorkspaceItem[] => (entry.kind === "folder" ? entry.folder.items : entry.kind === "section" ? entry.section.items : entry.kind === "creating" ? [] : [entry.item]);
-
-// foldKey is the key an entry's fold is kept under in the pref wsFolded, none for a lone workspace
-export const foldKey = (machineId: string, entry: Entry): string | null =>
-  entry.kind === "folder" ? `${machineId}|folder:${entry.folder.key}` : entry.kind === "section" ? `${machineId}|section:${entry.section.key}` : null;
+export const entryItems = (entry: Entry): WorkspaceItem[] => (entry.kind === "folder" ? entry.folder.items : []);
 
 // folderOf is the folder a workspace belongs to: the server's word (the repository's main folder), else its own
 export const folderOf = (s: Session): string => s.folder || s.dir || s.worktree?.checkout_path || "";
 
 // itemOf is a workspace's card; its liveliness is its own agents'
-function itemOf(s: Session, prefs: RadarPrefs): WorkspaceItem {
-  const rows = prefs.order === "recent" || prefs.order === "herdr" ? agentRows(s, prefs) : orderRows(agentRows(s, prefs));
+function itemOf(s: Session, shells: boolean): WorkspaceItem {
+  const rows = orderRows(agentRows(s, shells));
   return { session: s, rows, lead: leadOf(rows), best: rows.reduce((best, r) => Math.max(best, r.last), 0) };
 }
 
 // entries lays out a machine: every folder with its workspaces under it, the main checkout first and the rest by
-// activity, the folders by their liveliest agent (herdr's order for the ones with none, or with that order picked);
-// the flat order lists the workspaces alone by activity; priority and prefix gather them in sections instead, the
-// workspaces the screen-sharing mode hides (masked) gathered under no prefix
-export function entries(m: Machine, prefs: RadarPrefs, masked?: (s: Session) => boolean): Entry[] {
-  const items = m.sessions.filter((s) => !s.scratch).map((s) => itemOf(s, prefs)); // the floating terminal's shell is the drawer's
-  const creating = (m.creating ?? []).map((creation) => ({ kind: "creating" as const, creation }));
-  if (prefs.order === "priority") return [...creating, ...prioritySections(items).map((section) => ({ kind: "section" as const, section }))];
-  if (prefs.order === "prefix") return [...creating, ...prefixSections(items, masked).map((section) => ({ kind: "section" as const, section }))];
-  if (prefs.order === "recent") {
-    const order = new Map(items.map((item, i) => [item, i]));
-    return [...creating, ...[...items].sort((a, b) => b.best - a.best || order.get(a)! - order.get(b)!).map((item) => ({ kind: "workspace" as const, item }))];
-  }
+// activity, the folders by their liveliest agent (herdr's order for the ones with none); shells: the workspaces of
+// shell panes alone list their panes too
+export function entries(m: Machine, shells = false): Entry[] {
+  const items = m.sessions.filter((s) => !s.scratch).map((s) => itemOf(s, shells)); // the floating terminal's shell is the drawer's
   const folders = new Map<string, Folder>();
   for (const item of items) {
     const path = folderOf(item.session);
@@ -73,13 +60,11 @@ export function entries(m: Machine, prefs: RadarPrefs, masked?: (s: Session) => 
   const main = (item: WorkspaceItem, folder: Folder) => !item.session.worktree?.linked && (item.session.dir || "") === folder.path;
   for (const folder of list) {
     const order = new Map(folder.items.map((item, i) => [item, i]));
-    folder.items.sort((a, b) => Number(main(b, folder)) - Number(main(a, folder)) || (prefs.order === "active" ? b.best - a.best : 0) || order.get(a)! - order.get(b)!);
+    folder.items.sort((a, b) => Number(main(b, folder)) - Number(main(a, folder)) || b.best - a.best || order.get(a)! - order.get(b)!);
   }
-  if (prefs.order === "active") {
-    const order = new Map(list.map((folder, i) => [folder, i]));
-    list.sort((a, b) => (a.best && b.best ? b.best - a.best : a.best ? -1 : b.best ? 1 : order.get(a)! - order.get(b)!));
-  }
-  return list.map((folder) => ({ kind: "folder", folder }));
+  const order = new Map(list.map((folder, i) => [folder, i]));
+  list.sort((a, b) => (a.best && b.best ? b.best - a.best : a.best ? -1 : b.best ? 1 : order.get(a)! - order.get(b)!));
+  return list.map((folder) => ({ kind: "folder" as const, folder }));
 }
 
 // repositoryOf is the workspace a folder's new worktree branches off: its main checkout, else any of its workspaces in

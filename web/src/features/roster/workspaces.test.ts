@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Creation, Machine, Pane, Session, Tab } from "./api";
 import { DEFAULT_RADAR } from "./radar";
-import { agentWords, branchShown, cardTarget, cardWords, entries, entryItems, folderCounts, foldKey, itemTitle, limited, itemWords, leadOf, primaryOf, progressOf, repositoryOf, representative, shortAge, since, stoppedOnLimit, type WorkspaceItem } from "./workspaces";
+import { agentWords, branchShown, cardTarget, cardWords, entries, entryItems, folderCounts, itemTitle, limited, itemWords, leadOf, primaryOf, progressOf, repositoryOf, representative, shortAge, since, stoppedOnLimit, type WorkspaceItem } from "./workspaces";
 
 const now = 1_000_000_000_000;
 const ago = (minutes: number) => now - minutes * 60_000;
@@ -18,11 +18,7 @@ const fold = (list: ReturnType<typeof entries>) =>
   list.map((e) =>
     e.kind === "folder"
       ? `${e.folder.name}: ${[...e.folder.items.map((i) => i.session.name), ...e.folder.creating.map((c) => `+${c.branch}`)].join(", ")}`
-      : e.kind === "section"
-        ? `${e.section.title}: ${e.section.items.map((i) => i.session.name).join(", ")}`
-        : e.kind === "creating"
-          ? `creating:+${e.creation.branch}`
-          : e.item.session.name,
+      : "",
   );
 
 describe("entries", () => {
@@ -32,87 +28,49 @@ describe("entries", () => {
     const tree = session("small-improvements", [tab([pane({ radar: { state: "working", since: ago(3) } })])], { folder: "/p/user-profiles", dir: "/w/small-improvements", worktree: repo("user-profiles", true) });
     const games = session("games-db", [tab([pane({ radar: { state: "done", last_active: ago(5) } })])], { folder: "/p/games-db", dir: "/p/games-db" });
     const quiet = session("notes", [tab([pane({ agent: "" })])], { folder: "/p/notes", dir: "/p/notes" });
-    expect(fold(entries(machine([quiet, games, tree, main]), DEFAULT_RADAR))).toEqual(["user-profiles: user-profiles, small-improvements", "games-db: games-db", "notes: notes"]);
+    expect(fold(entries(machine([quiet, games, tree, main])))).toEqual(["user-profiles: user-profiles, small-improvements", "games-db: games-db", "notes: notes"]);
   });
 
-  it("gathers two workspaces on one folder, and keeps herdr's order when asked", () => {
+  it("gathers two workspaces on one folder, the liveliest first", () => {
     const a = session("api", [tab([pane({ radar: { state: "idle", last_active: ago(30) } })])], { folder: "/p/backend", dir: "/p/backend" });
     const b = session("backend", [tab([pane({ radar: { state: "working" } })])], { folder: "/p/backend", dir: "/p/backend" });
     const c = session("web", [tab([pane({ radar: { state: "working" } })])], { folder: "/p/web", dir: "/p/web" });
-    expect(fold(entries(machine([a, c, b]), DEFAULT_RADAR))).toEqual(["backend: backend, api", "web: web"]);
-    expect(fold(entries(machine([a, c, b]), { ...DEFAULT_RADAR, order: "herdr" }))).toEqual(["backend: api, backend", "web: web"]);
+    expect(fold(entries(machine([a, c, b])))).toEqual(["backend: backend, api", "web: web"]);
   });
 
   it("takes the folder's icon from any of its workspaces", () => {
     const a = session("api", [tab([pane()])], { folder: "/p/backend", dir: "/p/backend" });
     const b = session("backend", [tab([pane()])], { folder: "/p/backend", dir: "/p/backend", icon: { emoji: "🦊" } });
-    const [entry] = entries(machine([a, b]), DEFAULT_RADAR);
+    const [entry] = entries(machine([a, b]));
     expect(entry?.kind === "folder" && entry.folder.icon).toEqual({ emoji: "🦊" });
   });
 
   it("leaves the floating terminal's own shell out", () => {
     const games = session("games-db", [tab([pane()])], { folder: "/p/games-db", dir: "/p/games-db" });
     const scratch = session("scratch", [tab([pane({ agent: "" })])], { folder: "/home/me", dir: "/home/me", scratch: true });
-    expect(fold(entries(machine([scratch, games]), { ...DEFAULT_RADAR, shells: true }))).toEqual(["games-db: games-db"]);
-    expect(fold(entries(machine([scratch, games]), { ...DEFAULT_RADAR, order: "recent" }))).toEqual(["games-db"]);
+    expect(fold(entries(machine([scratch, games]), true))).toEqual(["games-db: games-db"]);
   });
 
-  it("lists every workspace by activity in the flat order", () => {
-    const main = session("user-profiles", [tab([pane({ radar: { state: "idle", last_active: ago(60) } })])], { folder: "/p/user-profiles", worktree: repo("user-profiles", false) });
-    const tree = session("small-improvements", [tab([pane({ radar: { state: "working" } })])], { folder: "/p/user-profiles", worktree: repo("user-profiles", true) });
-    const games = session("games-db", [tab([pane({ radar: { state: "done", last_active: ago(5) } })])]);
-    expect(fold(entries(machine([main, tree, games]), { ...DEFAULT_RADAR, order: "recent" }))).toEqual(["small-improvements", "games-db", "user-profiles"]);
-  });
-  it("gathers the workspaces by priority: the ones that need you, then the finished, the working, the idle", () => {
-    const asking = session("api", [tab([pane({ radar: { state: "working", since: ago(2) } }), pane({ radar: { state: "blocked", since: ago(1) } })])]);
-    const stuck = session("db", [tab([pane({ radar: { state: "working", since: ago(40), alert: "stuck 25 min" } })])]);
-    const done = session("web", [tab([pane({ radar: { state: "done", last_active: ago(3) } })])]);
-    const busy = session("cli", [tab([pane({ radar: { state: "working", since: ago(5) } })])]);
-    const quiet = session("notes", [tab([pane({ agent: "" })])]);
-    const sections = entries(machine([quiet, busy, done, stuck, asking]), { ...DEFAULT_RADAR, order: "priority" });
-    expect(fold(sections)).toEqual(["Needs you: db, api", "Done: web", "Working: cli", "Idle: notes"]);
-    expect(sections.map((e) => foldKey("gog", e))).toEqual(["gog|section:priority:needs", "gog|section:priority:done", "gog|section:priority:working", "gog|section:priority:idle"]);
-  });
-
-  it("gathers the workspaces by ticket prefix, after a folder too, the ones without last", () => {
-    const pr = session("PR-12 checkout", [tab([pane()])]);
-    const ins = session("api", [tab([pane()])], { branch: "feature/INS-4-cache" });
-    const lower = session("web", [tab([pane()], { named: true, label: "plat-9 review" })]);
-    const none = session("herdr-mods", [tab([pane()])], { branch: "main" });
-    expect(fold(entries(machine([none, lower, ins, pr]), { ...DEFAULT_RADAR, order: "prefix" }))).toEqual(["INS-: api", "PLAT-: web", "PR-: PR-12 checkout", "No prefix: herdr-mods"]);
-  });
 });
 
 describe("creations in the sidebar", () => {
   it("stands a creation in the folder of its repository, after the cards, and opens a folder for one alone", () => {
     const main = session("user-profiles", [tab([pane()])], { folder: "/p/user-profiles", dir: "/p/user-profiles", worktree: repo("user-profiles", false) });
     const c = creation();
-    const list = entries(machine([main], [c]), DEFAULT_RADAR);
+    const list = entries(machine([main], [c]));
     expect(fold(list)).toEqual(["user-profiles: user-profiles, +feature-y"]);
     expect(list[0]?.kind === "folder" && list[0].folder.creating).toEqual([c]);
-    const alone = entries(machine([], [creation({ root: "/p/alone", branch: "fix" })]), DEFAULT_RADAR);
+    const alone = entries(machine([], [creation({ root: "/p/alone", branch: "fix" })]));
     expect(fold(alone)).toEqual(["alone: +fix"]);
     expect(alone[0]?.kind === "folder" && alone[0].folder.path).toBe("/p/alone");
   });
 
-  it("puts the creations first in the flat, priority and prefix orders", () => {
-    const main = session("user-profiles", [tab([pane()])], { folder: "/p/user-profiles", dir: "/p/user-profiles" });
-    const c = creation({ step: "queued" });
-    for (const order of ["recent", "priority", "prefix"] as const) {
-      const list = entries(machine([main], [c]), { ...DEFAULT_RADAR, order });
-      expect(list[0], order).toEqual({ kind: "creating", creation: c });
-      expect(entryItems(list[0]!)).toEqual([]);
-      expect(foldKey("gog", list[0]!)).toBeNull();
-    }
-  });
-
   it("says the step of the creation on the workspace's own card", () => {
     const s = session("user-profiles", [tab([pane()])], { folder: "/p/user-profiles", dir: "/p/user-profiles", creating: "setup" });
-    const [entry] = entries(machine([s]), DEFAULT_RADAR);
+    const [entry] = entries(machine([s]));
     const item = entry?.kind === "folder" ? entry.folder.items[0]! : null;
     expect(item && cardWords(item)).toBe("running the setup script…");
     expect(entry && item && entryItems(entry)).toEqual([item]);
-    expect(entry && foldKey("gog", entry)).toBe("gog|folder:/p/user-profiles");
   });
 });
 
@@ -120,17 +78,17 @@ describe("primaryOf", () => {
   it("marks the main checkout of a folder that holds worktrees, and none in a folder without", () => {
     const main = session("app", [tab([pane()])], { folder: "/p/app", dir: "/p/app", worktree: repo("app", false) });
     const tree = session("feature-x", [tab([pane()])], { folder: "/p/app", dir: "/w/feature-x", worktree: repo("app", true) });
-    const [entry] = entries(machine([tree, main]), DEFAULT_RADAR);
+    const [entry] = entries(machine([tree, main]));
     if (entry?.kind !== "folder") throw new Error("no folder");
     expect(primaryOf(entry.folder)?.session).toBe(main);
-    const [alone] = entries(machine([main]), DEFAULT_RADAR);
+    const [alone] = entries(machine([main]));
     if (alone?.kind !== "folder") throw new Error("no folder");
     expect(primaryOf(alone.folder)).toBeNull();
   });
 });
 
 describe("cardWords", () => {
-  const item = (s: Session): WorkspaceItem => entries(machine([s]), DEFAULT_RADAR).flatMap(entryItems)[0]!;
+  const item = (s: Session): WorkspaceItem => entries(machine([s])).flatMap(entryItems)[0]!;
   it("says what the agent answered, nothing while it only works or waits on its line and Needs you, the tabs of a workspace of shells", () => {
     expect(cardWords(item(session("a", [tab([pane({ title: "Fix it", radar: { state: "working" } })])])))).toBe("");
     expect(cardWords(item(session("b", [tab([pane({ radar: { state: "blocked" } })])])))).toBe("");
@@ -170,7 +128,7 @@ describe("cardWords", () => {
 
 describe("repositoryOf", () => {
   const folderOfAll = (sessions: Session[]) => {
-    const [entry] = entries(machine(sessions), DEFAULT_RADAR);
+    const [entry] = entries(machine(sessions));
     if (entry?.kind !== "folder") throw new Error("no folder");
     return entry.folder;
   };
@@ -197,14 +155,14 @@ describe("folderCounts", () => {
   it("counts a folder's agents by state and its fresh files", () => {
     const a = session("a", [tab([pane({ radar: { state: "working" } }), pane({ agent: "" })])], { folder: "/p/x", review: { changed: 3, fresh: 2 } });
     const b = session("b", [tab([pane({ radar: { state: "done" } })]), tab([pane({ radar: { state: "blocked" } })])], { folder: "/p/x", review: { changed: 1, fresh: 1 } });
-    const [entry] = entries(machine([a, b]), { ...DEFAULT_RADAR, shells: true });
+    const [entry] = entries(machine([a, b]), true);
     expect(entry?.kind === "folder" && folderCounts(entry.folder)).toEqual({ working: 1, blocked: 1, done: 1, agents: 3, fresh: 3 });
   });
   it("counts a checkout's fresh files once, however many workspaces stand on it", () => {
     const a = session("api", [tab([pane()])], { folder: "/p/backend", dir: "/p/backend", review: { changed: 4, fresh: 2 } });
     const b = session("backend", [tab([pane()])], { folder: "/p/backend", dir: "/p/backend", review: { changed: 4, fresh: 2 } });
     const tree = session("fix", [tab([pane()])], { folder: "/p/backend", dir: "/w/fix", worktree: repo("backend", true), review: { changed: 1, fresh: 1 } });
-    const [entry] = entries(machine([a, b, tree]), DEFAULT_RADAR);
+    const [entry] = entries(machine([a, b, tree]));
     expect(entry?.kind === "folder" && folderCounts(entry.folder).fresh).toBe(3);
   });
 });
@@ -227,7 +185,7 @@ describe("leadOf", () => {
 });
 
 describe("the line's words", () => {
-  const item = (s: Session, prefs = { ...DEFAULT_RADAR, shells: true }): WorkspaceItem => entries(machine([s]), prefs).flatMap(entryItems)[0]!;
+  const item = (s: Session, prefs = true): WorkspaceItem => entries(machine([s]), prefs).flatMap(entryItems)[0]!;
 
   it("names a workspace called as its folder by its branch inside the folder", () => {
     const main = item(session("user-profiles", [tab([pane()])], { branch: "msn-2448" }));
@@ -268,7 +226,7 @@ describe("the line's words", () => {
     expect(itemWords(working, DEFAULT_RADAR)).toBe("Fix the queue");
     const two = item(session("d", [tab([pane()]), tab([pane({ agent: "codex" })]), tab([pane({ agent: "" })])]));
     expect(itemWords(two, DEFAULT_RADAR)).toBe("2 agents · 1 shell");
-    expect(itemWords(item(session("e", [tab([pane({ agent: "" })]), tab([pane({ agent: "" })])]), DEFAULT_RADAR), DEFAULT_RADAR)).toBe("2 tabs");
+    expect(itemWords(item(session("e", [tab([pane({ agent: "" })]), tab([pane({ agent: "" })])]), false), DEFAULT_RADAR)).toBe("2 tabs");
     const noted = item(session("f", [tab([pane({ radar: { state: "working", alert: "the same call six times" } })])]));
     expect(agentWords(noted.lead!, DEFAULT_RADAR)).toBe("the same call six times");
   });
@@ -307,13 +265,13 @@ describe("representative", () => {
 
 describe("cardTarget", () => {
   it("is the lead agent's pane, else the workspace's representative pane, none without tabs", () => {
-    const [item] = entries(machine([session("s", [tab([pane({ id: "p1" }), pane({ id: "p2", agent: "" })])])]), DEFAULT_RADAR).flatMap(entryItems);
+    const [item] = entries(machine([session("s", [tab([pane({ id: "p1" }), pane({ id: "p2", agent: "" })])])])).flatMap(entryItems);
     expect(cardTarget(item!)).toBe("p1");
     const shells = machine([session("s", [tab([pane({ id: "p3", agent: "" }), pane({ id: "p4", agent: "", focused: true })])])]);
-    const [shellItem] = entries(shells, DEFAULT_RADAR).flatMap(entryItems);
+    const [shellItem] = entries(shells).flatMap(entryItems);
     expect(cardTarget(shellItem!)).toBe("p4");
     const empty = machine([session("s", [])]);
-    const [emptyItem] = entries(empty, DEFAULT_RADAR).flatMap(entryItems);
+    const [emptyItem] = entries(empty).flatMap(entryItems);
     expect(cardTarget(emptyItem!)).toBe("");
   });
 });

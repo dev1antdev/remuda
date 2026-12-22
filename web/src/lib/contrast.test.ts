@@ -47,10 +47,6 @@ const surfaces = (flavor: Flavor) => {
   };
 };
 
-// the grounds under a Needs-you row's words: the block at rest (amber 9 % over the sidebar), cleared to the sidebar's
-// surface under the pointer, and the selected row's own well
-const onNeedsYou = (s: ReturnType<typeof surfaces>) => [s.needs(s.raised), s.raised, s.input];
-
 type Ink = "dim" | "text" | "accent" | Accent;
 
 type Row = {
@@ -98,10 +94,7 @@ const ROWS: Row[] = [
   { component: "review severity chip", selector: ".review-opinion-sev", declares: ["color: var(--fg-dim);", "background: var(--bg-input);", "box-shadow: inset 0 0 0 1px var(--line);"], ink: "dim", grounds: (s) => [s.input] },
   { component: "search hit who", selector: ".search-hit-who", declares: ["color: var(--fg-dim);", "background: var(--bg-input);", "box-shadow: inset 0 0 0 1px var(--line);"], ink: "dim", grounds: (s) => [s.input] },
   { component: "arena model chip", selector: ".arena-model", declares: ["color: var(--fg-dim);", "background: var(--bg-input);", "box-shadow: inset 0 0 0 1px var(--line);"], ink: "dim", grounds: (s) => [s.input] },
-  { component: "context chip", selector: ".radar-ctx", declares: ["color: var(--fg-dim);", "background: var(--bg-input);", "box-shadow: inset 0 0 0 1px var(--line);"], ink: "dim", grounds: (s) => [s.input] },
   { component: "cache chip", selector: ".radar-cache", declares: ["color: var(--fg-dim);", "background: var(--bg-input);", "box-shadow: inset 0 0 0 1px var(--line);"], ink: "dim", grounds: (s) => [s.input] },
-  { component: "amber context chip", selector: ".radar-ctx.is-amber", declares: ["color: var(--amber-ink);"], ink: "yellow", grounds: (s) => [s.input] },
-  { component: "red context chip", selector: ".radar-ctx.is-red", declares: ["color: var(--red-ink);"], ink: "red", grounds: (s) => [s.input] },
   { component: "warning notice", selector: ".notice.warn", declares: ["color: var(--amber-ink);", "background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));"], ink: "yellow", grounds: (s) => [s.soft("yellow", s.base), s.soft("yellow", s.raised)], perAccent: false },
   { component: "error notice", selector: ".notice.error", declares: ["color: var(--red-ink);", "background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));"], ink: "red", grounds: (s) => [s.soft("red", s.base), s.soft("red", s.raised)] },
   { component: "red warning notice", selector: ".notice.warn.is-red", declares: ["color: var(--red-ink);", "background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));"], ink: "red", grounds: (s) => [s.soft("red", s.base), s.soft("red", s.raised)] },
@@ -113,16 +106,6 @@ const ROWS: Row[] = [
   { component: "review directory", selector: ".review-dir", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
   { component: "git file directory", selector: ".git-file-dir", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
   { component: "fingerprint directory", selector: ".fp-dir", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
-  { component: "workspace age", selector: ".ws-age", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised)] },
-  { component: "card metadata", selector: ".ws-sub", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised)] },
-  { component: "pinned place", selector: ".agent-line-where", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised)] },
-  { component: "needs-you block", selector: ".sidebar-group.needs-you", declares: ["background: color-mix(in srgb, var(--amber) 9%, transparent);"] },
-  { component: "needs-you row hover", selector: ".inbox-row:hover", declares: ["background: var(--bg-raised);"] },
-  { component: "needs-you machine", selector: ".inbox-machine", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: onNeedsYou },
-  { component: "needs-you reason", selector: ".inbox-why", declares: ["color: var(--amber-ink);"], ink: "yellow", grounds: onNeedsYou },
-  { component: "needs-you note reason", selector: ".inbox-row.is-note .inbox-why", declares: ["color: var(--red-ink);"], ink: "red", grounds: onNeedsYou },
-  { component: "needs-you request", selector: ".inbox-ask", declares: ["color: var(--fg);"], ink: "text", grounds: onNeedsYou },
-  { component: "selected agent line", selector: ".ws-agent-line.on", declares: ["background: var(--bg-input);"] },
   {
     component: "selected git row edge",
     selector: ".git-row.on",
@@ -132,13 +115,26 @@ const ROWS: Row[] = [
     floor: 3,
     perAccent: true,
   },
+  { component: "herd asking fill", selector: ".herd-row.shape-asking:not(.on)", declares: ["background: color-mix(in srgb, var(--amber) 9%, var(--bg-raised));"] },
+  { component: "herd selected row", selector: ".herd-row.on", declares: ["background: var(--bg-input);"] },
+  { component: "herd state line", selector: ".herd-state", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised), s.needs(s.raised)] },
+  { component: "herd datum", selector: ".herd-datum", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.needs(s.raised)] },
+  { component: "herd machine", selector: ".herd-machine", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.input, s.hover(s.raised), s.needs(s.raised)] },
+  { component: "herd group head", selector: ".herd-group-head", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised] },
+  { component: "herd needs group", selector: ".herd-group.is-needs .herd-group-name", declares: ["color: var(--amber-ink);"], ink: "yellow", grounds: (s) => [s.raised] },
+  { component: "herd asking word", selector: ".herd-row.shape-asking .herd-state-word", declares: ["color: var(--amber-ink);"], ink: "yellow", grounds: (s) => [s.needs(s.raised), s.hover(s.raised), s.input] },
+  { component: "herd note word", selector: ".herd-row.shape-note .herd-state-word", declares: ["color: var(--red-ink);"], ink: "red", grounds: (s) => [s.raised, s.hover(s.raised), s.input] },
+  { component: "herd working word", selector: ".herd-row.is-working .herd-state-word", declares: ["color: var(--blue-ink);"], ink: "blue", grounds: (s) => [s.raised, s.hover(s.raised), s.input] },
+  { component: "herd ready word", selector: ".herd-row.is-ready .herd-state-word", declares: ["color: var(--green-ink);"], ink: "green", grounds: (s) => [s.raised, s.hover(s.raised), s.input] },
+  { component: "herd ask", selector: ".herd-ask", declares: ["color: var(--fg);"], ink: "text", grounds: (s) => [s.needs(s.raised), s.hover(s.raised), s.input] },
+  { component: "herd resting title", selector: ".herd-row.is-resting .herd-title", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.raised, s.hover(s.raised), s.input] },
+  { component: "herd footer", selector: ".herd-foot", declares: ["color: var(--fg-dim);", "background: var(--bg-raised);"], ink: "dim", grounds: (s) => [s.raised] },
   { component: "linkish", selector: ".linkish", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised, s.input] },
   { component: "key bar key", selector: ".keybar .key", declares: ["color: var(--fg);", "background: var(--bg-quiet);"], ink: "text", grounds: (s) => [s.quiet(s.raised), s.hover(s.raised)] },
   { component: "key bar second row", selector: ".keybar-row2 .key", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.quiet(s.raised), s.hover(s.raised)] },
   { component: "held key", selector: ".keybar .key.kb-on", declares: ["color: var(--accent-ink);", "background: var(--accent-soft);"], ink: "accent", grounds: (s, accent) => [s.soft(accent, s.raised)], perAccent: true },
   { component: "turn figures", selector: ".turn-meta", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
   { component: "ignored file name", selector: ".tree-row.is-ignored .tree-name", declares: ["color: var(--fg-dim);"], ink: "dim", grounds: (s) => [s.base, s.raised] },
-  { component: "needs-you badge", selector: ".sidebar-group-head.is-needs .badge", declares: ["color: var(--amber-ink);", "background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));"], ink: "yellow", grounds: (s) => [s.soft("yellow", s.raised)] },
   { component: "high severity chip", selector: ".sev-high .review-opinion-sev", declares: ["color: var(--red-ink);", "background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));"], ink: "red", grounds: (s) => [s.soft("red", s.raised)] },
   { component: "medium severity chip", selector: ".sev-medium .review-opinion-sev", declares: ["color: var(--amber-ink);", "background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));"], ink: "yellow", grounds: (s) => [s.soft("yellow", s.raised)] },
   { component: "markdown link", selector: ".md a", declares: ["color: var(--blue-ink);"], ink: "blue", grounds: (s) => [s.base, s.raised] },
@@ -228,7 +224,7 @@ describe("the stylesheet's status, accent and dim words", () => {
   });
 
   it("keeps the faint ink off the metadata, paths and chips of the acceptance criteria", () => {
-    const guarded = [".usage-pill-cost", ".tool-target", ".fv-path", ".review-dir", ".git-file-dir", ".fp-dir", ".ws-age", ".ws-sub", ".agent-line-where", ".inbox-machine", ".radar-ctx", ".radar-cache", ".risk-chip", ".pr-state.is-dim"];
+    const guarded = [".usage-pill-cost", ".tool-target", ".fv-path", ".review-dir", ".git-file-dir", ".fp-dir", ".herd-state", ".herd-datum", ".herd-machine", ".radar-cache", ".risk-chip", ".pr-state.is-dim"];
     const strays: string[] = [];
     for (const selector of guarded) for (const rule of withSelector(selector)) if (rule.body.includes("color: var(--fg-faint);")) strays.push(selector);
     expect(strays).toEqual([]);

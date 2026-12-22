@@ -4,11 +4,8 @@
 
 import { useMemo } from "react";
 import type { Machine } from "@/features/roster/api";
-import { DEFAULT_RADAR, type RadarPrefs } from "@/features/roster/radar";
-import { DEFAULT_SHARING, SHARING_KEY, hidesFolder, sharingOf } from "@/features/roster/sharing";
-import { entries, entryItems, folderOf as workspaceFolder } from "@/features/roster/workspaces";
+import { entries, entryItems } from "@/features/roster/workspaces";
 import { useRoster } from "@/features/roster/useRoster";
-import { readPref } from "@/lib/prefs";
 import { shownPane, type Located, type SidebarOrder } from "./shownPane";
 import { app } from "./store";
 
@@ -25,12 +22,8 @@ export function useAllPanes(): Located[] {
   return useMemo(() => allPanes(machines), [machines]);
 }
 
-// sidebarOrder is a machine's workspaces as its sidebar draws them, for the pref of its order and the screen-sharing mode
-const sidebarOrder: SidebarOrder = (machine) => {
-  const prefs = readPref<RadarPrefs>("radar", DEFAULT_RADAR);
-  const sharing = sharingOf(readPref(SHARING_KEY, DEFAULT_SHARING));
-  return entries(machine, prefs, (s) => hidesFolder(sharing, machine.id, workspaceFolder(s))).flatMap(entryItems);
-};
+// sidebarOrder is a machine's workspaces gathered by folder, the liveliest first
+const sidebarOrder: SidebarOrder = (machine) => entries(machine).flatMap(entryItems);
 
 // lastShown is the derivation's one memory: the pane last on screen with the roster it was in, since the place of a
 // pane that went is known only from the roster it was in; it is kept while the roster is empty

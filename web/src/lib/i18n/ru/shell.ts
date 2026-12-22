@@ -136,7 +136,6 @@ export const shell: Dictionary = {
   "your agents and terminals, in remuda-core": "ваши агенты и терминалы, в remuda-core",
   "{stall} — the console has the details": "{stall} — подробности в консоли",
   "· transcript": "· расшифровка",
-  "All updates…": "Все обновления…",
   "Updates…": "Обновления…",
   "Copy SSH host": "Скопировать SSH-хост",
   "Remove machine": "Удалить машину",

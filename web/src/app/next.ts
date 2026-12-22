@@ -1,12 +1,12 @@
 // The next agent that needs the person — the Needs-you queue in its order first, then a finish not looked at and the
 // rest in the roster's order — on Alt+N and from the palette: its pane opens as a notification opens it, round and round.
-// And Alt+] / Alt+[, every agent one after another in the sidebar's order.
+// And Alt+] / Alt+[, every agent one after another in the herd's order.
 
 import { useCallback, useEffect, useRef } from "react";
-import { PINS_KEY, agentKey, stepAgent, walkOrder } from "@/features/roster/sidebarAgents";
+import { walkOrder } from "@/features/roster/herd";
+import { PINS_KEY, agentKey, stepAgent } from "@/features/roster/sidebarAgents";
 import { DEFAULT_RADAR, type RadarPrefs } from "@/features/roster/radar";
 import { useRoster } from "@/features/roster/useRoster";
-import { useSharing } from "@/features/roster/useSharing";
 import { needingMe } from "./badge";
 import { isMac, usePref } from "@/lib/prefs";
 import { useCurrent } from "./current";
@@ -35,25 +35,23 @@ export function useNextNeedingMe(): () => void {
   }, [machines, current, radar]);
 }
 
-// useWalkKeys binds Alt+] and Alt+[ by key code: the next or the previous agent in the order the sidebar draws them,
-// the pinned ones first, round and round (walkOrder in features/roster/agentLines.ts); the rules are Alt+N's
+// useWalkKeys binds Alt+] and Alt+[ by key code: the next or the previous agent in the order the herd draws them by
+// attention, round and round (walkOrder in features/roster/herd.ts); the rules are Alt+N's
 export function useWalkKeys(): void {
   const { machines } = useRoster();
   const current = useCurrent();
-  const [radar] = usePref<RadarPrefs>("radar", DEFAULT_RADAR);
   const [pins] = usePref<string[]>(PINS_KEY, []);
-  const share = useSharing();
   const from = current ? agentKey(current.machine.id, current.pane.id) : "";
-  const walk = useRef({ machines, radar, pins, from, share });
-  walk.current = { machines, radar, pins, from, share };
+  const walk = useRef({ machines, pins, from });
+  walk.current = { machines, pins, from };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const press: KeyPress = { code: e.code, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, target: e.target as Element | null };
       const step = walkKeyAsked(press, !!app.get().dialog, isMac);
       if (!step) return;
       e.preventDefault();
-      const { machines, radar, pins, from, share } = walk.current;
-      const next = stepAgent(walkOrder(machines, radar, pins, share.sessionHidden), from, step);
+      const { machines, pins, from } = walk.current;
+      const next = stepAgent(walkOrder(machines, pins), from, step);
       if (next) actions.selectPane(next.machineId, next.paneId);
     };
     window.addEventListener("keydown", onKey, true);

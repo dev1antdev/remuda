@@ -61,7 +61,7 @@ export function sectionGroups(viewOnly: boolean, hasServer = false): SectionGrou
 // them in either language; sections.ts.test.ts holds every key to a Russian translation and a t("<key>") in a source
 export const SETTING_NAMES: Record<SectionId, readonly string[]> = {
   look: ["Theme", "Dark theme", "Light theme", "Accent", "Text size", "Code & terminal font", "Density", "Panels", "Status bar", "Plan limits: what remains", "Sync these settings between devices"],
-  sidebar: ["Order", "Row label", "Fresh for", "Stale after", "List shell panes too", "Show the prompt cache countdown"],
+  sidebar: ["Row label", "Fresh for", "Stale after", "Show the prompt cache countdown"],
   general: ["Language", "Alerts on this device", "Keyboard shortcuts"],
   usage: ["Budgets"],
   automations: [],

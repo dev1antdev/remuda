@@ -7,7 +7,6 @@ import { readPref, usePref, writePref } from "@/lib/prefs";
 import { basename } from "@/lib/text";
 import type { Machine, Session } from "./api";
 import { useRoster } from "./useRoster";
-import { DEFAULT_RADAR, type RadarPrefs } from "./radar";
 import { entries, entryItems, folderOf } from "./workspaces";
 import {
   DEFAULT_SHARING,
@@ -51,7 +50,6 @@ const OPEN: Omit<Sharing, "pref"> = {
 
 export function useSharing(): Sharing {
   const [stored] = usePref<SharingPref>(SHARING_KEY, DEFAULT_SHARING);
-  const [radar] = usePref<RadarPrefs>("radar", DEFAULT_RADAR);
   const { machines } = useRoster();
   return useMemo(() => {
     const pref = sharingOf(stored);
@@ -60,10 +58,10 @@ export function useSharing(): Sharing {
       return { ...OPEN, pref };
     }
     const machineKeys = machines.filter((m) => hidesMachine(pref, m.id)).map((m) => m.id);
-    // the letters go out in the sidebar's order, so the first folder on screen is Project A
+    // the letters go out in the folders' order, the liveliest first
     const folderKeys: string[] = [];
     for (const m of machines)
-      for (const entry of entries(m, radar, (s) => hidesFolder(pref, m.id, folderOf(s))))
+      for (const entry of entries(m))
         for (const item of entryItems(entry)) {
           const folder = folderOf(item.session);
           if (folder && hidesFolder(pref, m.id, folder)) folderKeys.push(folderKey(m.id, folder));
@@ -96,7 +94,7 @@ export function useSharing(): Sharing {
       folderName: (machineId: string, folder: string, real: string) => (folderHidden(machineId, folder) ? (names.folders.get(folderKey(machineId, folder)) ?? projectName(names.folders.size)) : real),
       redact: (text: string) => redact(text, pairs),
     };
-  }, [stored, machines, radar]);
+  }, [stored, machines]);
 }
 
 const current = () => sharingOf(readPref<SharingPref>(SHARING_KEY, DEFAULT_SHARING));

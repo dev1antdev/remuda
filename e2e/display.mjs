@@ -430,7 +430,7 @@ const CHECKS = `(() => {
 // the components whose words the contrast probe measures: the header, notices, code paths, metadata, badges and links;
 // the sidebar's Needs-you rows, pinned place and card metadata, the deliberately dimmed asleep and stale cards aside
 const READABLE_SELECT =
-  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .turn-speaker, .turn-meta, .tool-fixed, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .ws-badge, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .ws-age, .radar-ctx, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words, .inbox-workspace, .inbox-machine, .inbox-why, .inbox-ask, .agent-line-where, .ws-item:not(.is-asleep):not(.is-idle_stale) > .ws-main .ws-sub";
+  ".topbar .usage-pill, .usage-pill-ctx, .usage-pill-cost, .usage-pill-mark, .lens-switch > button, .lens-badge, .title-agent, .title-machine, .notice:not(.hint), .toast, .turn-speaker, .turn-meta, .tool-fixed, .tool-target, .fv-path, .review-dir, .git-file-dir, .fp-dir, .path-link, .badge, .tab-count, .pr-state, .issue-label.is-plain, .risk-chip, .review-opinion-sev, .fv-badge, .search-hit-who, .arena-model, .arena-machine, .radar-cache, .linkish, .md a, .full-needs-count, .full-leave-words, .herd-state, .herd-datum, .herd-machine, .herd-ask, .herd-group-machine";
 
 // the colours of the page as the browser composes them, shared by the two probes below: a colour is [r, g, b, a] in
 // 0–255 and 0–1; over draws a translucent colour over what is behind it, in floating point; background walks an
@@ -674,7 +674,7 @@ let dressNoReview = false;
 // dressJiraBranch names the app workspace's branch after REM-1 and gives it REM-1's chip, so its folder's Issues…
 // scopes the Jira mode to REM, for the folder scope screen
 let dressJiraBranch = false;
-// dressBareMachine adds a connected machine with no workspaces while the sidebar's Empty runs
+// dressBareMachine makes the roster one connected machine with no workspaces while the herd's Empty runs
 let dressBareMachine = false;
 // listsEmpty answers the worktree dialog's GitHub lists with none, for its empty PR tab
 let listsEmpty = false;
@@ -1371,7 +1371,7 @@ async function dressRoster({ requestId, responseStatusCode, responseHeaders = []
   if (dressStopped) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.stopped = STOPPED; // a reboot's stopped chats, for Resume after restart
   if (dressCreating) for (const machine of roster.machines ?? []) if (machine.id === "local") machine.creating = CREATING; // worktrees being made in the background, one failed
   if (dressNoReview) for (const machine of roster.machines ?? []) for (const session of machine.sessions ?? []) delete session.review;
-  if (dressBareMachine) roster.machines = [...(roster.machines ?? []), { id: "e2e-bare", label: "Bare box", host: "bare", source: "", state: "connected", sessions: [] }];
+  if (dressBareMachine) roster.machines = [{ id: "e2e-bare", label: "Bare box", host: "bare", source: "", state: "connected", sessions: [] }];
   if (dressFleet) roster.machines = [...(roster.machines ?? []), ...FLEET];
   roster.feed = FEED.id; // the activity's newest id as this run sets it: a page that saw an older one reads the feed
   roster.feed_rev = FEED.rev; // moves with FEED.entries so an open activity panel reads them again
@@ -1444,14 +1444,14 @@ async function sleepScreens() {
     open: async () => {
       await noPopover();
       await sidebarOpen();
-      if (!(await until(() => present(".ws-item.is-asleep"), 6))) return failed("the sleeping workspace's card is not drawn asleep");
-      await hover(await mark(`document.querySelector(".ws-item.is-asleep .ws-main")`, "card"));
+      if (!(await until(() => present(".herd-row.is-asleep"), 6))) return failed("the sleeping workspace's row is not drawn asleep");
+      await hover(await mark(`document.querySelector(".herd-row.is-asleep")`, "card"));
       await sleep(150);
-      await tap(await mark(`document.querySelector(".ws-item.is-asleep .ws-menu-btn")`, "card-menu"));
+      await tap(await mark(`document.querySelector(".herd-row.is-asleep .herd-menu")`, "card-menu"));
       if (!(await until(() => evaluate(`!!${menuItem("Wake", "Разбудить")}`), 3))) failed("the sleeping workspace's menu offers no Wake");
       check(!(await evaluate(`!!${menuItem("Sleep…", "Усыпить…")}`)), "a sleeping workspace is offered Sleep again");
     },
-    expect: [".ws-item.is-asleep", "[role=menu].menu"],
+    expect: [".herd-row.is-asleep", "[role=menu].menu"],
   });
   await screen("agent-asleep", {
     open: async () => {
@@ -1460,20 +1460,20 @@ async function sleepScreens() {
       if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come back");
       await noPopover();
       await sidebarOpen();
-      if (!(await until(() => present(".ws-agent-line.is-asleep"), 6))) return failed("the line of an agent an idle sleep put to sleep is not drawn");
-      check(await present(".ws-agent-line.is-asleep .agent-shape.is-asleep.has-unseen"), "an asleep agent whose finish was unread wears no unread dot");
-      const words = await evaluate(`document.querySelector(".ws-agent-line.is-asleep .ws-agent-words")?.textContent ?? ""`);
-      check(words === "Fix the flaky tests", `the asleep agent's line does not say its title: ${words}`);
+      if (!(await until(() => present(".herd-row.is-asleep"), 6))) return failed("the row of an agent an idle sleep put to sleep is not drawn");
+      check(await present(".herd-row.is-asleep .agent-shape.is-asleep.has-unseen"), "an asleep agent whose finish was unread wears no unread dot");
+      const words = await evaluate(`[...document.querySelectorAll(".herd-row.is-asleep .herd-title")].map((el) => el.textContent).find((text) => text === "Fix the flaky tests") ?? ""`);
+      check(words === "Fix the flaky tests", `the asleep agent's row does not say its title: ${words}`);
     },
-    expect: [".ws-agent-line.is-asleep", ".agent-shape.is-asleep.has-unseen"],
+    expect: [".herd-row.is-asleep", ".agent-shape.is-asleep.has-unseen"],
   });
   await screen("sleep-confirm", {
     open: async () => {
       await noPopover();
       await sidebarOpen();
-      await hover(await mark(firstCardOf("app") + "?.querySelector('.ws-main')", "card"));
+      await hover(await mark(rowExpr(paneA1), "card"));
       await sleep(150);
-      await tap(await mark(firstCardOf("app") + "?.querySelector('.ws-menu-btn')", "card-menu"));
+      await tap(await mark(`${rowExpr(paneA1)}?.querySelector(".herd-menu")`, "card-menu"));
       if (!(await until(() => evaluate(`!!${menuItem("Sleep…", "Усыпить…")}`), 3))) throw new Error("the busy workspace's menu offers no Sleep…");
       await tap(await mark(menuItem("Sleep…", "Усыпить…"), "sleep-row"));
       if (!(await until(() => present(".confirm-text"), 3))) throw new Error("a sleep of busy agents went without a confirm");
@@ -2016,66 +2016,22 @@ const restoreInputRecorder = () =>
     delete window.__input;
     return sent;
   })()`);
-const folderHead = (name) => `[...document.querySelectorAll('.ws-folder-head')].find((h) => h.querySelector('.ws-folder-name')?.textContent === ${JSON.stringify(name)})`;
-const firstCardOf = (folder) => `${folderHead(folder)}?.parentElement.querySelector('.ws-item')`;
+const rowSel = (pane) => `.herd-row[data-pane=${JSON.stringify(pane)}]`;
+const rowExpr = (pane) => `document.querySelector(${JSON.stringify(rowSel(pane))})`;
+const projectHead = (name) => `[...document.querySelectorAll('.herd-group-head.is-project')].find((h) => h.querySelector('.herd-group-name')?.textContent === ${JSON.stringify(name)})`;
+// groupBy picks the herd's grouping through its switch, the way a person does
+const groupBy = async (grouping) => {
+  const words = { attention: pass.lang === "ru" ? "По вниманию" : "By attention", project: pass.lang === "ru" ? "По проектам" : "By project" }[grouping];
+  await tap(await mark(`[...document.querySelectorAll(".herd-switch button")].find((b) => b.textContent.trim() === ${JSON.stringify(words)})`, "grouping"));
+  if (!(await until(() => evaluate(`document.querySelector(".herd-switch button.on")?.textContent.trim() === ${JSON.stringify(words)} && localStorage.getItem("remuda.sidebar.group") === ${JSON.stringify(JSON.stringify(grouping))}`), 3))) failed(`the switch did not group the herd ${grouping === "project" ? "by project" : "by attention"}`);
+};
 const mark = async (expression, attr) => {
   const found = await evaluate(`(() => { document.querySelectorAll('[data-e2e]').forEach((e) => e.removeAttribute('data-e2e')); const el = ${expression}; if (!el) return false; el.setAttribute('data-e2e', ${JSON.stringify(attr)}); return true; })()`);
   if (!found) throw new Error(`no ${attr} on the screen`);
   return `[data-e2e="${attr}"]`;
 };
-// cardScreens are a workspace card's badges — the note, the plug, the pull request in its state's colour and the ones
-// counted beside it — its hover card at a desk, its Details popover on a phone, and the Note dialog
+// cardScreens is the Note dialog of the workspace on screen
 async function cardScreens() {
-  const card = (n) => `${folderHead("app")}?.parentElement.querySelectorAll('.ws-item')[${n}]`;
-  await screen("card-badges", {
-    open: async () => {
-      await sidebarOpen();
-      const badges = await evaluate(`(() => { const tail = ${card(0)}?.querySelector('.ws-tail'); return tail ? { note: !!tail.querySelector('.ws-note'), plug: !!tail.querySelector('.ws-ports'), pr: tail.querySelector('.ws-pr')?.className ?? "", num: tail.querySelector('.ws-pr-num')?.textContent ?? "", ready: !!tail.querySelector('.ws-pr-ready:not(.is-vacant)'), more: tail.querySelector('.ws-pr-more')?.textContent ?? "" } : null; })()`);
-      if (!badges) throw new Error("the repository's card has no badges");
-      check(badges.note && badges.plug, `the card shows no note or no plug: ${JSON.stringify(badges)}`);
-      check(/tone-green/.test(badges.pr) && badges.num === "#16" && badges.ready, `the asking agent's request is not green and ready: ${JSON.stringify(badges)}`);
-      check(badges.more === "+1", `the other request is not counted beside it: ${JSON.stringify(badges)}`);
-      check(/tone-violet/.test(await evaluate(`${card(1)}?.querySelector('.ws-pr')?.className ?? ""`)), "the worktree's merged request is not violet");
-    },
-    expect: [".ws-tail .ws-pr"],
-    close: async () => {},
-  });
-  if (!pass.phone)
-    await screen("card-hover", {
-      open: async () => {
-        await sidebarOpen();
-        const at = await centre(await mark(`${card(0)}?.querySelector('.ws-main')`, "hovered"));
-        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0] - 20, y: at[1] });
-        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0] - 10, y: at[1] });
-        if (!(await until(() => present(".hover-card .hc-note"), 4))) throw new Error("resting on the card opened no hover card");
-        const sections = await evaluate(`[...document.querySelectorAll('.hover-card .hc-label')].length`);
-        check(sections === 4, `the hover card has ${sections} sections, not the note, the requests, the issues and the ports`);
-        check((await count(".hover-card .hc-port")) === 2, "the hover card lists no live ports");
-        check(await evaluate(`document.querySelector('.hover-card .hc-note')?.textContent === ${JSON.stringify(NOTE_TEXT)}`), "the hover card's note is not the one kept");
-        check(await present(".hover-card .hc-foot"), "the hover card says nothing of how fresh the requests are");
-      },
-      expect: [".hover-card .hc-item .pr-state"],
-      close: async () => {
-        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pass.width - 5, y: pass.height - 5 });
-        if (!(await until(async () => !(await present(".hover-card")), 2))) failed("the hover card stays once the pointer left it");
-      },
-    });
-  else
-    await screen("card-details", {
-      open: async () => {
-        await sidebarOpen();
-        await tap(await mark(`${card(0)}?.querySelector('.ws-menu-btn')`, "card-menu"));
-        if (!(await until(() => present("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]"), 3))) throw new Error("the card's menu did not open");
-        await tap("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]"); // Details, the first row on a touch screen
-        if (!(await until(() => present(".hover-card .hc-note"), 4))) throw new Error("Details opened no popover");
-      },
-      expect: [".hover-card .hc-port", ".hover-card .hc-item"],
-      close: async () => {
-        await key("Escape", "Escape");
-        if (!(await until(async () => !(await present(".hover-card")), 2))) failed("Esc left the Details popover open");
-        await closeAll();
-      },
-    });
   await screen("note-dialog", {
     open: async () => {
       await palette("note");
@@ -4597,9 +4553,9 @@ async function creatingScreens() {
       dressCreating = true;
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
-      if (!(await until(() => present(".ws-item.is-creating"), 6))) failed("the creation row is not drawn");
+      if (!(await until(() => present(".herd-row.is-creating"), 6))) failed("the creation row is not drawn");
     },
-    expect: [".ws-item.is-creating", ".ws-item.is-failed .linkish"],
+    expect: [".herd-row.is-creating", ".herd-row.is-failed .linkish"],
     close: async () => {
       dressCreating = false;
       await closeAll();
@@ -4611,11 +4567,11 @@ async function creatingScreens() {
     open: async () => {
       dressBareMachine = true;
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
-      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the Agents page did not come back");
+      if (!(await until(() => present(".topbar"), 15))) throw new Error("the page did not come back");
       await sidebarOpen();
-      if (!(await until(() => present(".machine .empty-state.small .btn"), 8))) failed("a connected machine with no workspaces offers no New workspace… button");
+      if (!(await until(() => present(".herd-list .empty-state.small .btn"), 8))) failed("a connected machine with no workspaces offers no New workspace… button");
     },
-    expect: [".machine .empty-state.small .btn"],
+    expect: [".herd-list .empty-state.small .btn"],
     close: async () => {
       dressBareMachine = false;
       await closeAll();
@@ -7001,13 +6957,13 @@ async function inspectorDeskScreens() {
       // another agent's pane: its own files and prompts, never the first pane's cards
       await openPrompts();
       if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the Prompts tab lists no card before the pane switch");
-      await tap(await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-asking")`, "agent-asking"));
+      await tap(await mark(rowExpr(paneA2), "agent-asking"));
       if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA2)}`), 6))) throw new Error("picking the other agent's line did not open its pane");
       if (!(await until(() => evaluate(`!!document.querySelector('.pane-body > .footprint [data-tab="prompts"][aria-selected="true"]')`), 6))) throw new Error("the other agent's inspector does not show its Prompts tab");
       await until(async () => !(await evaluate(`[...document.querySelectorAll(".pane-body > .footprint .prompts .prompt")].some((c) => c.textContent.includes("Draw the prompts list"))`)), 10);
       check(await evaluate(`(() => { const box = document.querySelector(".pane-body > .footprint .prompts"); return !!box && ![...box.querySelectorAll(".prompt")].some((c) => c.textContent.includes("Draw the prompts list")); })()`), "the other agent's inspector still lists the first pane's prompts");
       // back on the first pane, a poll arriving while the inspector is open neither closes it nor moves the focus
-      await tap(await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working")`, "agent-working"));
+      await tap(await mark(rowExpr(paneA1), "agent-working"));
       if (!(await until(() => evaluate(`new URLSearchParams(location.search).get("pane") === ${JSON.stringify(paneA1)}`), 6))) throw new Error("picking the first agent's line did not open its pane");
       if (!(await until(() => present(".footprint .prompts .prompt"), 10))) throw new Error("the first pane's prompts did not come back");
       await evaluate(`document.querySelector('.pane-body > .footprint [data-tab="prompts"]')?.focus()`);
@@ -7911,12 +7867,12 @@ async function workspaceNavScreens() {
         await closeAll();
         // REM-60: a viewer sees the queue's reasons and opens a waiting row with nothing typed
         await sidebarOpen();
-        if (!(await until(() => present(".needs-you .inbox-row .inbox-reason"), 6))) failed("a viewer link's Needs you row names no reason");
+        if (!(await until(() => present(".herd-group.is-needs .herd-state-word"), 6))) failed("a viewer link's Needs you row names no reason");
         const viewerReason = pass.lang === "ru" ? "Разрешение" : "Permission";
-        check(await evaluate(`[...document.querySelectorAll(".needs-you .inbox-row .inbox-reason")].some((el) => el.textContent === ${JSON.stringify(viewerReason)})`), "a viewer link's Needs you row does not say its reason");
+        check(await evaluate(`[...document.querySelectorAll(".herd-group.is-needs .herd-state-word")].some((el) => el.textContent === ${JSON.stringify(viewerReason)})`), "a viewer link's Needs you row does not say its reason");
         await installInputRecorder();
         const viewerBefore = await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`);
-        await tap(".needs-you .inbox-row");
+        await tap(".herd-group.is-needs .herd-row");
         if (!(await until(async () => (await evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`)) !== viewerBefore, 5))) failed("a viewer link's Needs you row did not open its pane");
         const viewedSent = await restoreInputRecorder();
         check(viewedSent.length === 0, `a viewer link's queue sent input: ${viewedSent.join("; ")}`);
@@ -8105,115 +8061,62 @@ async function runPass() {
   });
   await usageSummaryScreens();
   await activityScreens();
-  // sidebarReadChecks (REM-69) checks what the sidebar really draws on the fixture: the known command in code type on
-  // its own line, whole, at the full width of the row's text; the selected agent's title whole in its two lines at its
-  // 12 px size; the card's first line free of counters, age and the fresh badge, the badge first in the second line's
-  // tail in the metadata ink; the open folder head free of counts; one machine's Needs-you row naming no machine
-  const sidebarReadChecks = async (label, { singleLine = true } = {}) => {
+  const menuItem = (en, ru) => `[...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].find((i) => i.textContent.includes(${JSON.stringify(pass.lang === "ru" ? ru : en)}))`;
+  // sidebarReadChecks (AC-018, AC-021) reads what the herd draws on the fixture: the asking agent's row says its reason
+  // in words and its known command in code type on a line of its own under the state; the selected agent's row wears
+  // one ring of the accent all round — never a bar on one side — and the page's only aria-current; a working row's
+  // datum is its context share, and its title holds one line
+  const sidebarReadChecks = async (label, { whole = true } = {}) => {
     const read = await evaluate(`(() => {
       const box = (el) => el?.getBoundingClientRect();
-      const card = ${firstCardOf("app")};
-      const line = card?.querySelector(".ws-line");
-      const sub = card?.querySelector(".ws-sub");
-      const tail = sub?.querySelector(".ws-tail");
-      const badge = tail?.querySelector(".ws-badge");
-      const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
-      const row = rows.find((el) => el.querySelector(".inbox-ask")?.textContent === "go build ./...");
-      const ask = row?.querySelector(".inbox-ask");
-      const why = row?.querySelector(".inbox-why");
-      const text = row?.querySelector(".inbox-text");
-      const reason = row?.querySelector(".inbox-reason");
+      const row = ${rowExpr(paneA2)};
+      const ask = row?.querySelector(".herd-ask");
+      const state = row?.querySelector(".herd-state");
+      const title = row?.querySelector(".herd-title");
+      const sel = ${rowExpr(paneA1)};
+      const selTitle = sel?.querySelector(".herd-title");
       const mono = document.createElement("span");
       mono.style.fontFamily = "var(--mono)";
-      const size = document.createElement("span");
-      size.style.fontSize = "calc(12px * var(--text-scale))";
-      document.body.append(mono, size);
+      document.body.append(mono);
       const monoFamily = getComputedStyle(mono).fontFamily;
-      const wordSize = getComputedStyle(size).fontSize;
       mono.remove();
-      size.remove();
       const askStyle = ask ? getComputedStyle(ask) : null;
-      const selWords = document.querySelector(".ws-agent-line.on .ws-agent-words");
-      const selStyle = selWords ? getComputedStyle(selWords) : null;
-      const selLine = document.querySelector(".ws-agent-line.on");
-      const selPin = selLine?.querySelector(":scope > .agent-pin");
-      const selShape = selLine?.querySelector(":scope > .agent-shape, :scope > .needs-pill");
-      const head = ${folderHead("app")};
-      const age = document.querySelector(".ws-item .ws-agent-line .ws-age");
-      const machineLabel = document.querySelector(".machine-label")?.textContent ?? "";
       return {
-        askPresent: !!ask,
         askText: ask?.textContent ?? "",
         askCode: ask?.classList.contains("is-command") ?? false,
         askMono: !!askStyle && askStyle.fontFamily === monoFamily,
         askLines: askStyle ? Math.round(ask.clientHeight / parseFloat(askStyle.lineHeight)) : 0,
         askClipY: ask ? ask.scrollHeight - ask.clientHeight : 99,
         askClipX: ask ? ask.scrollWidth - ask.clientWidth : 99,
-        askBelow: ask && why ? box(ask).top >= box(why).bottom - 1 : false,
-        askWidth: ask && text && why && box(ask) && box(text) && box(why) ? { ask: box(ask).width, text: box(text).width, dx: Math.abs(box(ask).left - box(why).left) } : null,
-        reason: reason?.textContent ?? "",
-        head: why?.querySelector(".inbox-head")?.textContent ?? "",
-        square: why?.querySelector(".agent-shape.is-asking-square")?.textContent?.trim() === "?",
-        selClip: selWords ? selWords.scrollHeight - selWords.clientHeight : 99,
-        selLines: selStyle ? Math.round(selWords.clientHeight / parseFloat(selStyle.lineHeight)) : 0,
-        selSize: selStyle?.fontSize ?? "",
-        wantSize: wordSize,
-        selAge: !!selLine?.querySelector(".ws-age"),
-        selInside: !!selLine && !!selPin && !!selShape && box(selPin).left >= box(selLine).left - 0.5 && box(selPin).right <= box(selLine).right + 0.5 && box(selShape).left >= box(selLine).left - 0.5 && box(selShape).right <= box(selLine).right + 0.5 && box(selPin).top >= box(selShape).bottom - 1,
-        lineAge: !!line?.querySelector(".ws-age"),
-        lineBadge: !!line?.querySelector(".ws-badge"),
-        lineCtx: !!line?.querySelector(".radar-ctx"),
-        fresh: badge?.textContent?.trim() ?? "",
-        freshFirst: !!badge && tail?.firstElementChild === badge,
-        subInk: sub ? getComputedStyle(sub).color : "",
-        ageInk: age ? getComputedStyle(age).color : "",
-        openCounts: !!head && (!!head.querySelector(".radar-mark") || !!head.querySelector(".head-summary")),
-        machines: row ? rows.filter((r) => r.querySelector(".inbox-machine")).length : -1,
+        askBelow: ask && state ? box(ask).top >= box(state).bottom - 1 : false,
+        askAligned: ask && title ? Math.abs(box(ask).left - box(title).left) <= 1 : false,
+        reason: row?.querySelector(".herd-state-word")?.textContent ?? "",
+        square: row?.querySelector(".herd-state .agent-shape.is-asking-square")?.textContent?.trim() === "?",
         aria: row?.getAttribute("aria-label") ?? "",
-        machineLabel,
+        title: title?.textContent ?? "",
+        current: sel?.getAttribute("aria-current") === "true",
+        currents: document.querySelectorAll(".herd-row[aria-current]").length,
+        ring: sel ? /0px 0px 0px 1px inset/.test(getComputedStyle(sel).boxShadow) : false,
+        bar: sel ? getComputedStyle(sel, "::before").content : "",
+        selDatum: sel?.querySelector(".herd-datum")?.textContent?.trim() ?? "",
+        selClipY: selTitle ? selTitle.scrollHeight - selTitle.clientHeight : 99,
       };
     })()`);
     const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
-    check(read.askPresent && read.askText === "go build ./...", `${label}: the waiting command is not the whole “go build ./...” (${JSON.stringify(read.askText)})`);
+    check(read.askText === "go build ./...", `${label}: the waiting command is not the whole “go build ./...” (${JSON.stringify(read.askText)})`);
     check(read.askCode && read.askMono, `${label}: the known command is not drawn as code`);
-    check(read.askClipY <= 1 && read.askClipX <= 1, `${label}: the command is clipped (${read.askClipY} × ${read.askClipX})`);
-    check(read.askLines >= 1 && read.askLines <= (singleLine ? 1 : 2), `${label}: the command takes ${read.askLines} lines`);
-    check(read.askBelow, `${label}: the command does not stand on a line of its own under its reason`);
-    check(!!read.askWidth && read.askWidth.dx <= 1 && read.askWidth.text > 0 && read.askWidth.ask >= read.askWidth.text - 1, `${label}: the command does not span the text column`);
-    check(read.reason === permission && read.head === "Bash command" && read.square, `${label}: the row's reason, its head or its ? square is wrong (${JSON.stringify([read.reason, read.head, read.square])})`);
-    // the whole title in its two lines at every pass; a phone wearing the largest text keeps the budget instead (its
-    // 320 px drawer and the pin leave a long title at two lines with the end clamped)
-    if (!pass.phone || (pass.look["text.size"] ?? "normal") !== "larger") check(read.selClip <= 1, `${label}: the selected agent's title is clipped (${read.selClip} px)`);
-    else check(read.selLines >= 1 && read.selLines <= 2, `${label}: the selected agent's title takes ${read.selLines} lines, not its two-line budget`);
-    check(read.selSize === read.wantSize && read.selSize !== "", `${label}: the selected agent's title is ${read.selSize}, not ${read.wantSize}`);
-    check(!read.selAge, `${label}: the selected agent's line still draws its age`);
-    check(read.selInside, `${label}: the selected agent's state mark or pin leaves its line`);
-    check(read.selLines >= 1 && read.selLines <= 2, `${label}: the selected agent's title takes ${read.selLines} lines, not its two-line budget`);
-    check(!read.lineAge && !read.lineBadge && !read.lineCtx, `${label}: the card's first line still shows an age, a fresh badge or a context chip`);
-    check(read.fresh === "4" && read.freshFirst, `${label}: the fresh badge is not first in the second line's tail (${JSON.stringify([read.fresh, read.freshFirst])})`);
-    check(read.subInk === read.ageInk && read.subInk !== "", `${label}: the card's metadata ink is ${read.subInk}, not the agent line's age ${read.ageInk}`);
-    check(!read.openCounts, `${label}: an open folder head still draws its agents' counts`);
-    check(read.machines === 0, `${label}: one machine's Needs-you rows name a machine`);
-    check(read.machineLabel !== "" && read.aria.includes(read.machineLabel), `${label}: a row's name omits the machine (${JSON.stringify([read.machineLabel, read.aria])})`);
-    // folding the folder shows its summary with the needs chip, and opening it again takes the counts away
-    await tap(await mark(folderHead("app"), "app-folder-head"));
-    check(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3), `${label}: folding the app folder shows no needs chip`);
-    await tap(await mark(folderHead("app"), "app-folder-head"));
-    check(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3), `${label}: opening the app folder again leaves its summary or loses its cards`);
-    // at a desk the pointer resting on the card shows its ⋯ and moves neither the name nor anything beside it
-    if (!pass.phone) {
-      const width = () => evaluate(`(() => { const n = document.querySelector('[data-e2e="app-card-main"] .ws-name'); return n ? Math.round(n.clientWidth * 10) / 10 : -1; })()`);
-      await mark(`${firstCardOf("app")}?.querySelector(".ws-main")`, "app-card-main");
-      const before = await width();
-      await hover('[data-e2e="app-card-main"]');
-      await sleep(150);
-      check((await width()) === before, `${label}: hovering the card moves its name by ${(await width()) - before} px`);
-      check(await evaluate(`getComputedStyle(document.querySelector('[data-e2e="app-card-main"] .ws-menu-btn')).visibility === "visible"`), `${label}: hovering the card does not show its ⋯ button`);
-      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
-      await sleep(150);
-    }
+    check(read.askClipY <= 1 && (!whole || read.askClipX <= 1), `${label}: the command is clipped (${read.askClipY} × ${read.askClipX})`);
+    check(read.askLines === 1, `${label}: the command takes ${read.askLines} lines, not one`);
+    check(read.askBelow && read.askAligned, `${label}: the command does not stand on a line of its own under its state, at the title's edge`);
+    check(read.reason === permission && read.square, `${label}: the row's reason or its ? square is wrong (${JSON.stringify([read.reason, read.square])})`);
+    check(read.title !== "" && read.aria.includes(read.title) && read.aria.includes(read.reason), `${label}: the row's name omits its title or its reason (${JSON.stringify(read.aria)})`);
+    check(read.current && read.currents === 1, `${label}: the selected agent's row is not the one aria-current (${read.currents})`);
+    check(read.ring, `${label}: the selected row wears no 1 px ring of the accent all round`);
+    check(read.bar === "none" || read.bar === "normal", `${label}: the selected row still draws a bar on one side (${read.bar})`);
+    check(read.selDatum === "62%", `${label}: the working agent's datum is ${JSON.stringify(read.selDatum)}, not its context share 62%`);
+    check(read.selClipY <= 1, `${label}: the selected agent's title takes more than one line (${read.selClipY})`);
   };
-  // sidebarFits (REM-74) reads the sidebar as the person sees it and names what breaks its box: when it runs sideways,
+  // sidebarFits (AC-026) reads the sidebar as the person sees it and names what breaks its box: when it runs sideways,
   // which element is painted past it; a control whose box leaves the sidebar or whose centre the pointer cannot reach
   // (something shown over it; the scroll's sticky foot aside); and a focused control whose ring would be cut at the edge
   const sidebarFits = async (label) =>
@@ -8237,7 +8140,7 @@ async function runPass() {
       const box = S.getBoundingClientRect();
       const L = box.left + S.clientLeft, R = L + S.clientWidth;
       const T = box.top + S.clientTop, B = T + S.clientHeight;
-      const foot = S.querySelector(":scope > .sidebar-foot");
+      const foot = S.querySelector(":scope > .herd-foot");
       const F = foot && shown(foot) ? foot.getBoundingClientRect().top : B;
       const sideways = S.scrollWidth - S.clientWidth;
       if (sideways > 1) {
@@ -8256,7 +8159,7 @@ async function runPass() {
           problems.push(label + ": " + name(el) + " stands outside the sidebar (" + Math.round(r.left - L) + " to " + Math.round(r.right - L) + " px of " + Math.round(S.clientWidth) + ")");
           continue;
         }
-        const inFoot = !!el.closest(".sidebar-foot");
+        const inFoot = !!el.closest(".herd-foot");
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
         if (cy < T || cy >= (inFoot ? B : F)) continue;
         const hit = document.elementFromPoint(cx, cy);
@@ -8271,396 +8174,204 @@ async function runPass() {
       }
       return problems;
     })()`);
-  // narrowClose puts the sidebar back as the screens after it expect: the 304 px width, the machine open, the folders
-  // open, the counters as the fixtures dress them, the pointer in the corner and nothing focused
+  // savedWidth gives the sidebar a saved width, or takes it back to the default 304 px
+  const savedWidth = async (width) => {
+    if (width) await setPref("panel.sidebar", width);
+    else await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
+    const want = width ?? 304;
+    if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === ${want}`), 3))) failed(`the sidebar is not ${want} px wide once ${width ? "saved at " + width : "its saved width is given up"}`);
+    await sleep(150);
+  };
+  // narrowClose puts the sidebar back as the screens after it expect: the 304 px width, grouped by attention, the
+  // pointer in the corner and nothing focused
   const narrowClose = async () => {
     await evaluate(`document.activeElement?.blur?.()`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pass.width - 5, y: pass.height - 5 });
     await sleep(150);
     dressCounters = false;
-    await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
-    await setPref("collapsed", {});
-    await setPref("wsFolded", {});
-    if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
-    if (!(await until(() => present(".ws-item"), 3))) failed("opening the machine again does not bring its cards back");
+    await setPref("sidebar.group", "attention");
+    await savedWidth(null);
+    if (!(await until(() => present(".herd-row"), 3))) failed("the herd draws no row once the sidebar is back at 304 px");
   };
   await screen("sidebar", {
     open: async () => {
       await sidebarOpen();
       if (pass.name === "desk-en") check((await evaluate(`document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0`)) === 304, "the sidebar is not 304 px wide at its default");
+      // AC-017: the groups in their order, none of them empty, over every machine
+      const groups = await evaluate(`[...document.querySelectorAll(".sidebar .herd-group")].map((g) => g.className.replace("herd-group ", ""))`);
+      check(JSON.stringify(groups) === JSON.stringify(["is-needs", "is-working", "is-ready", "is-resting"]), `the herd's groups are ${JSON.stringify(groups)}, not Needs you, Working, Ready and Resting in order`);
+      check((await count(".herd-group .herd-row")) === 4, `the herd draws ${await count(".herd-group .herd-row")} rows, not the three agents and the notes workspace`);
+      const head = await evaluate(`(() => ({ name: document.querySelector(".herd-name")?.textContent ?? "", summary: document.querySelector(".herd-summary")?.textContent ?? "", needs: !!document.querySelector(".herd-summary .herd-summary-needs"), pressed: [...document.querySelectorAll(".herd-switch button")].map((b) => b.getAttribute("aria-pressed")), foot: document.querySelector(".herd-foot")?.textContent ?? "" }))()`);
+      check(head.name === (pass.lang === "ru" ? "Табун" : "Herd") && /3/.test(head.summary) && head.needs, `the herd's head says ${JSON.stringify([head.name, head.summary])}, not its title and "3 agents · 1 needs you"`);
+      check(JSON.stringify(head.pressed) === JSON.stringify(["true", "false"]), `the grouping switch presses ${JSON.stringify(head.pressed)}, not By attention alone`);
+      check(/1/.test(head.foot) && (await present(".herd-foot .herd-foot-fleet")), `the foot says ${JSON.stringify(head.foot)} and links no Fleet`);
+      // AC-019: a workspace of shells alone is one row of Resting, and a workspace put to sleep says so with the moon
+      check(await evaluate(`!!document.querySelector(".herd-group.is-resting .herd-row.is-asleep .agent-shape.is-asleep")`), "the sleeping workspace is not one row of Resting with the moon");
+      // the foot opens the Fleet place
+      await tap(".herd-foot .herd-foot-fleet");
+      if (!(await until(() => present(".fleet .fleet-cards"), 6))) failed("the foot's Fleet link did not open the Fleet place");
+      await onAgents();
+      await sidebarOpen();
     },
-    expect: [".ws-folder-head", ".ws-item", ".machine-head", ".ws-item .collide-mark.is-lines", ".needs-you .inbox-row", ".ws-item .ws-agent-line", ".sidebar-foot"],
+    expect: [".herd-head", ".herd-switch", ".herd-group.is-needs .herd-row", ".herd-group.is-working .herd-row", ".herd-group.is-ready .herd-row", ".herd-group.is-resting .herd-row", ".herd-foot"],
     close: async () => {},
   });
-  // the sidebar's agents after Orca: "Needs you" with what the Codex asks on its screen and a mark per kind, a line per
-  // agent under every card (two under the repository's), the selected line with the accent and its title whole, the
-  // subagents folded by default and opened on demand, the main checkout's primary tag and the selected card's distance
-  // from its upstream, the foot's link to the one waiting
+  // the herd's rows (AC-018, AC-021, AC-022): the asking row's command, the selected row's ring, one fact at the right
+  // edge, and the pin and ⋯ that take the fact's place under the pointer without moving the row or its title
   await screen("sidebar-agents", {
     open: async () => {
       await sidebarOpen();
-      if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the inbox does not say what the Codex asks");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".herd-ask")].some((el) => el.textContent.includes("go build ./..."))`), 15))) failed("the herd does not say what the Codex asks");
       await sidebarReadChecks("sidebar-agents");
-      // REM-73: the selected line keeps its pin's place unseen, so the pointer resting on it moves neither its title
-      // nor the row; keyboard focus lifts the two-line hold with the whole title in view
+      check(await present(".sidebar-find"), "the sidebar has no Find an agent entry");
       if (!pass.phone) {
         const measured = () =>
           evaluate(`(() => {
-            const line = document.querySelector(".ws-agent-line.on");
-            const words = line?.querySelector(".ws-agent-words");
-            const pin = line?.querySelector(":scope > .agent-pin");
-            const style = words ? getComputedStyle(words) : null;
+            const row = ${rowExpr(paneA1)};
+            const asking = ${rowExpr(paneA2)};
             const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.top * 10) / 10, Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; };
             return {
-              line: box(line),
-              words: box(words),
-              pin: pin ? getComputedStyle(pin).visibility : "",
-              on: line?.matches(":focus-visible") ?? false,
-              clamp: style ? (style.getPropertyValue("-webkit-line-clamp") || style.getPropertyValue("line-clamp")) : "",
-              display: style?.display ?? "",
-              clip: words ? words.scrollHeight - words.clientHeight : 99,
+              row: box(row),
+              title: box(row?.querySelector(".herd-title")),
+              asking: box(asking),
+              actions: row ? getComputedStyle(row.querySelector(".herd-actions")).visibility : "",
+              datum: row ? getComputedStyle(row.querySelector(".herd-datum")).visibility : "",
             };
           })()`);
         const rest = await measured();
-        check(rest.pin === "hidden", `the selected line shows its pin at rest (${rest.pin})`);
-        const line = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.on")`, "agent-line-on");
-        await hover(line);
+        check(rest.actions === "hidden" && rest.datum === "visible", `the row shows its pin and ⋯ at rest (${JSON.stringify([rest.actions, rest.datum])})`);
+        await hover(await mark(rowExpr(paneA1), "herd-row"));
         await sleep(150);
         const over = await measured();
-        check(over.pin === "visible", "hovering the selected line does not show its pin");
-        check(JSON.stringify(over.words) === JSON.stringify(rest.words) && JSON.stringify(over.line) === JSON.stringify(rest.line), `hovering the selected line moves its title or row (${JSON.stringify([rest, over])})`);
+        check(over.actions === "visible" && over.datum === "hidden", "resting the pointer on the row does not trade its datum for the pin and ⋯");
+        check(JSON.stringify(over.row) === JSON.stringify(rest.row) && JSON.stringify(over.title) === JSON.stringify(rest.title) && JSON.stringify(over.asking) === JSON.stringify(rest.asking), `the pointer on the row moves it, its title or the row below (${JSON.stringify([rest, over])})`);
         await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
         await sleep(150);
         await key("Tab", "Tab");
-        await evaluate(`document.querySelector(".ws-agent-line.on")?.focus()`);
+        await evaluate(`${rowExpr(paneA1)}?.focus()`);
         await sleep(100);
         const focused = await measured();
-        check(focused.on, "the selected line does not take keyboard focus");
-        check(focused.clamp === "none" && focused.display === "block" && focused.clip <= 1, `the selected line's title stays clamped in keyboard focus (${JSON.stringify(focused)})`);
+        check(focused.actions === "visible" && JSON.stringify(focused.row) === JSON.stringify(rest.row) && JSON.stringify(focused.title) === JSON.stringify(rest.title), `keyboard focus on the row moves it or its title (${JSON.stringify([rest, focused])})`);
         await evaluate(`document.activeElement?.blur?.()`);
         await sleep(100);
       }
-      const permission = pass.lang === "ru" ? "Разрешение" : "Permission";
-      check(
-        await evaluate(`(() => { const row = [...document.querySelectorAll(".needs-you .inbox-row")].find((el) => el.querySelector(".inbox-ask")?.textContent.includes("go build ./...")); const label = row?.getAttribute("aria-label") ?? ""; return row?.querySelector(".inbox-reason")?.textContent === ${JSON.stringify(permission)} && label.includes(${JSON.stringify(permission)}) && label.includes("Codex"); })()`),
-        "the asking row does not name its reason in words, its agent in its name, or both",
-      );
-      check(await present(".sidebar-find"), "the sidebar has no Find an agent entry");
-      const lines = await evaluate(`${firstCardOf("app")}?.querySelectorAll(".ws-agent-line").length ?? 0`);
-      check(lines === 2, `the repository's card has ${lines} agent lines, not its two agents'`);
-      check(await evaluate(`(() => { const words = document.querySelector(".ws-agent-line .radar-cache-words"); return !!words && getComputedStyle(words).display === "none"; })()`), "the cache countdown words show on an agent line narrower than 300 px");
-      check(
-        await evaluate(`(() => { const pill = ${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-asking .needs-pill"); return !!pill && pill.textContent === ${JSON.stringify(pass.lang === "ru" ? "Ждёт" : "Waiting")}; })()`),
-        "the asking agent's line wears no Waiting pill",
-      );
-      check(await evaluate(`!!document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square") && document.querySelector(".needs-you .inbox-row .agent-shape.is-asking-square").textContent.trim() === "?"`), "a waiting Needs you row does not wear the ? square");
-      const fold = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold")`, "subagents-fold");
-      check(await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(fold)}); return !!b && b.getAttribute("aria-expanded") === "false" && b.textContent.includes("3"); })()`), "the subagents are not folded in a row saying 3 subagents");
-      check(await evaluate(`!${firstCardOf("app")}?.querySelector(".sub-tree .sub-line")`), "the folded subagents still draw their tree");
-      await tap(fold);
-      if (!(await until(() => evaluate(`${firstCardOf("app")}?.querySelectorAll(".sub-tree .sub-line").length === 3`), 3))) failed("opening the subagents row does not show the three sub-lines");
-      check(await evaluate(`!!document.querySelector(".ws-item.on .ws-agent-line.on")`), "the selected agent's line is not marked on");
-      check(await evaluate(`(() => { const line = document.querySelector(".ws-item.on .ws-agent-line.on"); const card = line?.closest(".ws-item"); return !!card && getComputedStyle(card, "::before").content === "none"; })()`), "the selected card still draws its own accent edge beside its selected line");
-      check(await evaluate(`!!${firstCardOf("app")}?.querySelector(".primary-tag")`), "the main checkout beside its worktree wears no primary tag");
-      check(await evaluate(`${firstCardOf("app")}?.querySelector(".ws-sync")?.textContent === "↑2 ↓1"`), "the selected card does not say how far it stands from its upstream");
-      check(await evaluate(`!!document.querySelector(".sidebar-foot .sidebar-foot-needs")`), "the foot does not link to the agent waiting");
-      // REM-44: under a finger the card's and the line's small controls take a 24 px target without growing the rows
-      if (pass.phone) for (const selector of [".sidebar .ws-note", ".sidebar .subagents-fold", ".sidebar .agent-pin", ".sidebar .ws-menu-btn", ".sidebar .ws-folder-menu"]) for (const p of await probeTargets(selector, 24, 24, true)) failed(p);
+      // AC-019: the asleep row of a workspace, and the three agents, each one row
+      for (const pane of [paneA1, paneA2, paneB]) check(await present(rowSel(pane)), `the agent ${pane} has no row in the herd`);
+      // REM-44: under a finger the row's small controls take a 24 px target without growing the rows
+      if (pass.phone) for (const selector of [".sidebar .agent-pin", ".sidebar .herd-menu"]) for (const p of await probeTargets(selector, 24, 24, true)) failed(p);
     },
-    expect: [".needs-you .inbox-row", ".sub-tree .sub-line", ".ws-agent-line.shape-working", ".ws-agent-line.shape-done"],
-    close: async () => {
-      await setPref("sidebar.subagents.folded", {});
-    },
+    expect: [".herd-group.is-needs .herd-ask.is-command", ".herd-row.on[aria-current]", ".herd-row.shape-working", ".herd-row.shape-done"],
   });
   if (!pass.phone) {
-    // REM-69: the same sidebar read at 1280 px, where the default 304 px width holds
+    // the same herd read at 1280 px, where the default 304 px width holds
     await screen("sidebar-agents-1280", {
       open: async () => {
         await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
         await sleep(350);
         await sidebarOpen();
-        if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("at 1280 px the inbox does not say what the Codex asks");
+        if (!(await until(() => evaluate(`[...document.querySelectorAll(".herd-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("at 1280 px the herd does not say what the Codex asks");
         check((await evaluate(`document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0`)) === 304, "the sidebar is not 304 px wide at 1280 px");
         await sidebarReadChecks("sidebar-agents-1280");
       },
-      expect: [".needs-you .inbox-ask.is-command", ".ws-item.on .ws-agent-line.on"],
+      expect: [".herd-ask.is-command", ".herd-row.on"],
       close: async () => {
         await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
         await sleep(300);
       },
     });
-    // REM-69: at the narrowest saved width (200 px) the command wraps within two lines, the reason stays whole and
-    // the sidebar does not run sideways; REM-74: the folded machine's head shows the needs count alone, the row hides
-    // its command's head, and no control of the narrow sidebar is outside its box; giving the width back puts it at
-    // 304 px
-    await screen("sidebar-agents-narrow", {
-      open: async () => {
-        await sidebarOpen();
-        await setPref("panel.sidebar", 200);
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 3))) failed("the saved 200 px width is not applied");
-        await tap(".machine-toggle");
-        if (!(await until(() => evaluate(`!document.querySelector(".ws-item") && !!document.querySelector(".needs-you .inbox-row")`), 3))) failed("folding the machine does not leave the Needs-you row alone");
-        await sleep(150);
-        const read = await evaluate(`(() => {
-          const sidebar = document.querySelector(".sidebar");
-          const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
-          const row = rows.find((el) => el.querySelector(".inbox-ask")?.textContent === "go build ./...");
-          const ask = row?.querySelector(".inbox-ask");
-          const reason = row?.querySelector(".inbox-reason");
-          const style = ask ? getComputedStyle(ask) : null;
-          return {
-            present: !!ask,
-            clipY: ask ? ask.scrollHeight - ask.clientHeight : 99,
-            lines: style ? Math.round(ask.clientHeight / parseFloat(style.lineHeight)) : 0,
-            reason: reason?.textContent ?? "",
-            reasonClipX: reason ? reason.scrollWidth - reason.clientWidth : 99,
-            overflow: sidebar ? sidebar.scrollWidth - sidebar.clientWidth : 99,
-          };
-        })()`);
-        check(read.present && read.lines >= 1 && read.lines <= 2 && read.clipY <= 1, `at 200 px the command wraps past two lines or is clipped (${JSON.stringify(read)})`);
-        check(read.reason === (pass.lang === "ru" ? "Разрешение" : "Permission") && read.reasonClipX <= 1, `at 200 px the row's reason is not whole (${JSON.stringify(read)})`);
-        check(read.overflow <= 1, `at 200 px the sidebar runs sideways by ${read.overflow} px`);
-        for (const p of await sidebarFits("at 200 px, the machine folded")) failed(p);
-        // the folded machine's needs chip shows the count alone; the words stay its title and a reader's text
-        const needsWords = pass.lang === "ru" ? "1 ждёт вас" : "1 needs you";
-        const chip = await evaluate(`(() => {
-          const chip = document.querySelector(".machine-head .needs-chip");
-          const words = chip?.querySelector(".needs-chip-words");
-          const count = chip?.querySelector(".needs-chip-count");
-          return {
-            present: !!chip,
-            words: words ? getComputedStyle(words).display : "",
-            count: count ? getComputedStyle(count).display : "",
-            countText: count?.textContent?.trim() ?? "",
-            title: chip?.getAttribute("title") ?? "",
-            sr: chip?.querySelector(".sr-only")?.textContent?.trim() ?? "",
-          };
-        })()`);
-        check(chip.present && chip.words === "none" && chip.count !== "none" && chip.countText === "1", `at 200 px the folded machine's needs chip does not show the count alone (${JSON.stringify(chip)})`);
-        check(chip.title === needsWords && chip.sr === needsWords, `at 200 px the folded machine's needs chip does not carry its words (${JSON.stringify(chip)})`);
-        check(await evaluate(`[...document.querySelectorAll(".needs-you .inbox-head")].every((el) => getComputedStyle(el).display === "none")`), "at 200 px the Needs-you row still shows its command's head");
-      },
-      expect: [".needs-you .inbox-ask.is-command"],
-      close: async () => {
-        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
-        await setPref("collapsed", {});
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
-        if (!(await until(() => present(".ws-item"), 3))) failed("opening the machine again does not bring its cards back");
-      },
-    });
-    // REM-74: at 200 px with the machine open every control stays inside the sidebar, whole and reachable — everything
-    // open, the app folder folded and open again, the pointer on a card and on an agent line, the card's and the
-    // folder's ⋯, the machine's ⋯ and the card's PR focused, and after a poll raised the counters; the narrow
-    // presentation hides the shortcut hint, the machine's +, the issue chip, the ports, the extra requests and the
-    // primary tag, their places taken by the menus and the card's details
-    await screen("sidebar-narrow-open", {
-      open: async () => {
-        await sidebarOpen();
-        await setPref("panel.sidebar", 200);
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 3))) failed("the saved 200 px width is not applied");
-        check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display === "none"`), "at 200 px the find button still shows its shortcut hint");
-        check(await evaluate(`getComputedStyle(document.querySelector(".machine-head .machine-new")).display === "none"`), "at 200 px the machine head still shows its + button");
-        const card = await evaluate(`(() => {
-          const c = ${firstCardOf("app")};
-          const sub = c?.querySelector(".ws-sub");
-          const sb = sub?.getBoundingClientRect();
-          const shown = (el) => !!el && getComputedStyle(el).display !== "none";
-          const hidden = (sel) => [...(c?.querySelectorAll(sel) ?? [])].every((el) => getComputedStyle(el).display === "none");
-          const inside = (sel) => { const el = c?.querySelector(sel); return shown(el) && !!sb && el.getBoundingClientRect().right <= sb.right + 0.5; };
-          const orphans = [...document.querySelectorAll(".sidebar .ws-sub .jira-chip + .ws-words")].filter((el) => shown(el) && getComputedStyle(el, "::before").content !== "none").length;
-          return { jira: hidden(".jira-chip"), ports: hidden(".ws-ports"), more: hidden(".ws-pr-more"), primary: hidden(".primary-tag"), pr: inside(".ws-tail .ws-pr"), note: inside(".ws-tail .ws-note"), orphans };
-        })()`);
-        check(card.jira && card.ports && card.more && card.primary, `at 200 px the card keeps its issue chip, its ports, its extra requests or its primary tag: ${JSON.stringify(card)}`);
-        check(card.pr && card.note, `at 200 px the card's pull request or note is not whole inside its line: ${JSON.stringify(card)}`);
-        check(card.orphans === 0, "a hidden issue chip leaves its separator before the card's words");
-        for (const p of await sidebarFits("at 200 px, everything open")) failed(p);
-        // the app folder folded: its head's needs chip shows the count alone, the words kept for a reader
-        await tap(await mark(folderHead("app"), "app-folder-head"));
-        if (!(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3))) failed("at 200 px folding the app folder shows no needs chip");
-        check(
-          await evaluate(`(() => { const h = ${folderHead("app")}; const words = h?.querySelector(".needs-chip-words"); const count = h?.querySelector(".needs-chip-count"); return !!words && getComputedStyle(words).display === "none" && !!count && getComputedStyle(count).display !== "none" && count.textContent.trim() === "1"; })()`),
-          "at 200 px the folded app folder's needs chip does not show the count alone",
-        );
-        for (const p of await sidebarFits("at 200 px, the app folder folded")) failed(p);
-        await tap('[data-e2e="app-folder-head"]');
-        if (!(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3))) failed("opening the app folder again leaves its summary or loses its cards");
-        // the pointer on the card and on an agent line: the ⋯ and the pin come out and the sidebar still fits
-        const main = await mark(`${firstCardOf("app")}?.querySelector(".ws-main")`, "narrow-card-main");
-        await hover(main);
-        await sleep(150);
-        check(await evaluate(`getComputedStyle(document.querySelector('[data-e2e="narrow-card-main"] .ws-menu-btn')).visibility === "visible"`), "at 200 px hovering the card does not show its ⋯ button");
-        for (const p of await sidebarFits("at 200 px, the pointer on a card")) failed(p);
-        const line = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line")`, "narrow-agent-line");
-        await hover(line);
-        await sleep(150);
-        check(await evaluate(`(() => { const pin = document.querySelector('[data-e2e="narrow-agent-line"] .agent-pin'); return !!pin && getComputedStyle(pin).display !== "none" && getComputedStyle(pin).visibility !== "hidden"; })()`), "at 200 px hovering an agent line does not show its pin");
-        for (const p of await sidebarFits("at 200 px, the pointer on an agent line")) failed(p);
-        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pass.width - 5, y: pass.height - 5 });
-        await sleep(150);
-        // each ⋯ and the card's PR focused: the ring stays inside the sidebar (a control the row shows only under the
-        // pointer or focus is reached from its own row: a visibility: hidden button takes no focus)
-        for (const [expr, what, reveal] of [
-          [`${firstCardOf("app")}?.querySelector(".ws-menu-btn")`, "the card's ⋯", `${firstCardOf("app")}?.querySelector(".ws-main")`],
-          [`document.querySelector(".machine-head [data-machine-menu]")`, "the machine's ⋯", ""],
-          [`${folderHead("app")}?.querySelector(".ws-folder-menu")`, "the folder's ⋯", folderHead("app")],
-          [`${firstCardOf("app")}?.querySelector(".ws-pr")`, "the card's pull request", ""],
-        ]) {
-          const got = await evaluate(`(() => { const el = ${expr}; if (!el) return false; ${reveal ? `const row = ${reveal}; if (row) { row.focus({ focusVisible: true }); if (document.activeElement !== row) return false; }` : ""} el.focus({ focusVisible: true }); return document.activeElement === el; })()`);
-          check(got, `at 200 px ${what} cannot take the focus`);
-          await sleep(100);
-          for (const p of await sidebarFits(`at 200 px, ${what} focused`)) failed(p);
-        }
-        await evaluate(`document.activeElement?.blur?.()`);
-        // after a poll has raised the counters nothing runs sideways
-        dressCounters = true;
-        await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-        if (!(await until(() => evaluate(`(${firstCardOf("app")})?.querySelector(".ws-tail .ws-badge")?.textContent?.trim() === "12"`), 20))) failed("a poll with the counters raised never showed the new fresh count");
-        for (const p of await sidebarFits("at 200 px, after a poll")) failed(p);
-      },
-      expect: [".ws-tail .ws-pr", ".needs-you .inbox-row"],
-      close: narrowClose,
-    });
-    // REM-74: the saved 200 px width survives a reload and the narrow sidebar still fits
-    await screen("sidebar-narrow-reload", {
-      open: async () => {
-        await setPref("panel.sidebar", 200);
-        await send("Page.navigate", { url: await evaluate("location.href") });
-        if (!(await until(() => present(".topbar"), 15))) failed("the page did not come back after a reload");
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 200`), 5))) failed("the saved 200 px width is not applied after a reload");
-        if (!(await until(() => evaluate(`!!document.querySelector(".sidebar .needs-you .inbox-row") && !!document.querySelector(".sidebar .ws-item")`), 15))) failed("the roster did not come back after a reload");
-        await sidebarOpen();
-        await sleep(200);
-        for (const p of await sidebarFits("at 200 px after a reload")) failed(p);
-      },
-      expect: [".needs-you .inbox-row"],
-      close: narrowClose,
-    });
-    // REM-74: an intermediate saved width (248 px) is still the narrow presentation and fits
-    await screen("sidebar-narrow-248", {
-      open: async () => {
-        await sidebarOpen();
-        await setPref("panel.sidebar", 248);
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 248`), 3))) failed("the saved 248 px width is not applied");
-        check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display === "none"`), "at 248 px the find button still shows its shortcut hint");
-        for (const p of await sidebarFits("at 248 px")) failed(p);
-      },
-      expect: [".needs-you .inbox-row"],
-      close: narrowClose,
-    });
-    // REM-74: at the default 304 px the full presentation returns — the hint, the machine's + and the chip's words
-    await screen("sidebar-narrow-304", {
-      open: async () => {
-        await sidebarOpen();
-        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("the default 304 px width is not applied");
-        check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display !== "none"`), "at 304 px the find button hides its shortcut hint");
-        check(await evaluate(`getComputedStyle(document.querySelector(".machine-head .machine-new")).display !== "none"`), "at 304 px the machine head hides its + button");
-        await tap(await mark(folderHead("app"), "app-folder-head"));
-        if (!(await until(() => evaluate(`!!${folderHead("app")}?.querySelector(".head-summary .needs-chip")`), 3))) failed("at 304 px folding the app folder shows no needs chip");
-        check(
-          await evaluate(`(() => { const h = ${folderHead("app")}; const words = h?.querySelector(".needs-chip-words"); const count = h?.querySelector(".needs-chip-count"); return !!words && getComputedStyle(words).display !== "none" && !!count && getComputedStyle(count).display === "none"; })()`),
-          "at 304 px the folded app folder's needs chip does not show its words",
-        );
-        await tap('[data-e2e="app-folder-head"]');
-        if (!(await until(() => evaluate(`!${folderHead("app")}?.querySelector(".head-summary") && !!${firstCardOf("app")}`), 3))) failed("opening the app folder again leaves its summary or loses its cards");
-        for (const p of await sidebarFits("at 304 px")) failed(p);
-      },
-      expect: [".needs-you .inbox-row"],
-      close: narrowClose,
-    });
-  } else {
-    // REM-74: in the drawer of a 320 px phone the sidebar's content box is narrower than 280 px — the narrow
-    // presentation is on and nothing in the drawer stands outside it or is covered
+    // AC-026: the herd fits at 200, 248, 304 and a phone's 320 px drawer, grouped either way: no sideways run, no
+    // control outside its box or covered, no focus ring cut; at 200 px the shortcut hint goes and the datum, the ⋯ and
+    // the state words stay
+    for (const width of [200, 248, 304]) {
+      await screen(`sidebar-narrow-${width}`, {
+        open: async () => {
+          await sidebarOpen();
+          await savedWidth(width === 304 ? null : width);
+          for (const grouping of ["attention", "project"]) {
+            await groupBy(grouping);
+            for (const p of await sidebarFits(`${width} px, by ${grouping}`)) failed(p);
+            await hover(await mark(rowExpr(paneA2) + ' || document.querySelector(".herd-row")', "narrow-row"));
+            await sleep(150);
+            for (const p of await sidebarFits(`${width} px, by ${grouping}, the pointer on a row`)) failed(p);
+            await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+            await key("Tab", "Tab");
+            await evaluate(`${rowExpr(paneA2)}?.focus()`);
+            await sleep(100);
+            for (const p of await sidebarFits(`${width} px, by ${grouping}, a row focused`)) failed(p);
+            await evaluate(`document.activeElement?.blur?.()`);
+          }
+          if (width === 200) {
+            check(await evaluate(`getComputedStyle(document.querySelector(".sidebar-find-key")).display === "none"`), "at 200 px the shortcut hint still shows");
+            check(await evaluate(`[...document.querySelectorAll(".herd-row")].every((row) => getComputedStyle(row.querySelector(".herd-datum")).display !== "none" && !!row.querySelector(".herd-menu") && !!row.querySelector(".herd-state-word"))`), "at 200 px a row loses its datum, its ⋯ or its state word");
+          }
+        },
+        expect: [".herd-row", ".herd-foot"],
+        close: narrowClose,
+      });
+    }
     await screen("sidebar-drawer-320", {
       open: async () => {
         await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
         await sleep(400);
-        await sidebarOpen();
-        check(await evaluate(`getComputedStyle(document.querySelector(".machine-head .machine-new")).display === "none"`), "in a 320 px phone's drawer the machine head still shows its + button");
-        for (const p of await sidebarFits("in a 320 px phone's drawer")) failed(p);
+        if (!(await present(".sidebar.open"))) await tapUntil(".burger", ".sidebar.open");
+        await sleep(300);
+        for (const grouping of ["attention", "project"]) {
+          await groupBy(grouping);
+          for (const p of await sidebarFits(`in a 320 px phone's drawer, by ${grouping}`)) failed(p);
+        }
       },
-      expect: [".sidebar.open .machine-head"],
+      expect: [".sidebar.open .herd-row"],
       close: async () => {
+        await setPref("sidebar.group", "attention");
         await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: true });
         await sleep(300);
         await closeAll();
       },
     });
   }
-  // REM-73: a selected title past two lines holds its two lines at rest — the whole text stays in the row for a
-  // reader, the tooltip and the keyboard, which focus shows in full — and stays masked while the screen is shared; a
-  // saved narrower width keeps the line inside the sidebar, and its state mark and pin stay in their column
+  // a title past one line holds its one line at every width: the whole text stays in the row's name and its tooltip,
+  // the screen-sharing mode masks both, and a saved narrower width keeps the row inside the sidebar
   await screen("sidebar-selected-long", {
     open: async () => {
       dressLongTitle = true;
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".topbar"), 15))) failed("the page did not load for the long selected title");
       await sidebarOpen();
-      if (!(await until(() => evaluate(`document.querySelector(".ws-agent-line.on .ws-agent-words")?.textContent === ${JSON.stringify(LONG_TITLE)}`), 15))) failed("the long fixture title is not on the selected line");
       const read = () =>
         evaluate(`(() => {
-          const line = document.querySelector(".ws-agent-line.on");
-          const words = line?.querySelector(".ws-agent-words");
-          const shape = line?.querySelector(":scope > .agent-shape, :scope > .needs-pill");
-          const pin = line?.querySelector(":scope > .agent-pin");
-          const style = words ? getComputedStyle(words) : null;
-          const r = (el) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left * 10) / 10, Math.round(b.top * 10) / 10, Math.round(b.right * 10) / 10, Math.round(b.bottom * 10) / 10] : null; };
+          const row = ${rowExpr(paneA1)};
+          const title = row?.querySelector(".herd-title");
+          const r = (el) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left * 10) / 10, Math.round(b.right * 10) / 10] : null; };
           return {
-            text: words?.textContent ?? "",
-            lines: style ? Math.round(words.clientHeight / parseFloat(style.lineHeight)) : 0,
-            clipY: words ? words.scrollHeight - words.clientHeight : 99,
-            words: r(words),
-            line: r(line),
-            shape: r(shape),
-            pin: r(pin),
+            text: title?.textContent ?? "",
+            clipY: title ? title.scrollHeight - title.clientHeight : 99,
+            cut: title ? title.scrollWidth - title.clientWidth : 0,
+            row: r(row),
             sidebar: r(document.querySelector(".sidebar")),
-            overflow: line ? line.scrollWidth - line.clientWidth : 99,
-            title: line?.getAttribute("title") ?? "",
-            clamp: style ? (style.getPropertyValue("-webkit-line-clamp") || style.getPropertyValue("line-clamp")) : "",
-            on: line?.matches(":focus-visible") ?? false,
+            overflow: row ? row.scrollWidth - row.clientWidth : 99,
+            tip: row?.getAttribute("title") ?? "",
+            aria: row?.getAttribute("aria-label") ?? "",
           };
         })()`);
+      if (!(await until(() => evaluate(`${rowExpr(paneA1)}?.querySelector(".herd-title")?.textContent === ${JSON.stringify(LONG_TITLE)}`), 15))) failed("the long fixture title is not on the selected row");
       const rest = await read();
-      check(rest.text === LONG_TITLE && rest.title.includes(LONG_TITLE), `the selected line does not hold its whole title for the reader and tooltip (${JSON.stringify(rest)})`);
-      check(rest.clamp === "2" && rest.lines === 2 && rest.clipY > 1, `the long title is not held at two clamped lines (${JSON.stringify(rest)})`);
-      check(rest.overflow <= 1 && !!rest.words && !!rest.line && !!rest.sidebar && rest.words[2] <= rest.line[2] + 0.5 && rest.line[2] <= rest.sidebar[2] + 0.5, `the long selected title leaves its line or the sidebar (${JSON.stringify(rest)})`);
-      check(!!rest.shape && !!rest.pin && rest.shape[2] <= rest.line[2] + 0.5 && rest.pin[2] <= rest.line[2] + 0.5 && rest.pin[0] >= rest.line[0] && rest.pin[1] >= rest.shape[3] - 1, `the long title pushes the state mark or pin out of their column (${JSON.stringify(rest)})`);
-      if (!pass.phone) {
-        await key("Tab", "Tab");
-        await evaluate(`document.querySelector(".ws-agent-line.on")?.focus()`);
-        await sleep(100);
-        const focused = await read();
-        check(focused.on && focused.clamp === "none" && focused.clipY <= 1 && focused.lines > 2, `keyboard focus does not show the long title whole (${JSON.stringify(focused)})`);
-        await evaluate(`document.activeElement?.blur?.()`);
-        await sleep(100);
-      }
+      check(rest.tip.includes(LONG_TITLE) && rest.aria.includes(LONG_TITLE), `the row does not hold its whole title for the reader and the tooltip (${JSON.stringify(rest)})`);
+      check(rest.clipY <= 1 && rest.cut > 1, `the long title is not held at one line with its end cut (${JSON.stringify(rest)})`);
+      check(rest.overflow <= 1 && !!rest.row && !!rest.sidebar && rest.row[1] <= rest.sidebar[1] + 0.5, `the long title pushes the row out of the sidebar (${JSON.stringify(rest)})`);
       await setPref("sharing", { on: true, all: true, folders: [], machines: [] });
-      if (!(await until(() => evaluate(`document.querySelector(".ws-agent-line.on .ws-agent-words")?.textContent === "Claude Code"`), 4))) failed("sharing the screen does not mask the selected title");
+      if (!(await until(() => evaluate(`${rowExpr(paneA1)}?.querySelector(".herd-title")?.textContent === "Claude Code"`), 4))) failed("sharing the screen does not mask the selected title");
       const masked = await read();
-      check(!masked.title.includes(LONG_TITLE) && masked.title.includes("Claude Code"), `the masked selected line's tooltip still names the title (${JSON.stringify(masked)})`);
-      if (!pass.phone) {
-        await key("Tab", "Tab");
-        await evaluate(`document.querySelector(".ws-agent-line.on")?.focus()`);
-        await sleep(100);
-        check((await read()).text === "Claude Code", "keyboard focus shows the title through the sharing mask");
-        await evaluate(`document.activeElement?.blur?.()`);
-      }
+      check(!masked.tip.includes(LONG_TITLE) && !masked.aria.includes(LONG_TITLE), `the masked row's tooltip or name still says the title (${JSON.stringify(masked)})`);
       await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
-      if (!(await until(() => evaluate(`document.querySelector(".ws-agent-line.on .ws-agent-words")?.textContent === ${JSON.stringify(LONG_TITLE)}`), 4))) failed("turning sharing off does not bring the selected title back");
+      if (!(await until(() => evaluate(`${rowExpr(paneA1)}?.querySelector(".herd-title")?.textContent === ${JSON.stringify(LONG_TITLE)}`), 4))) failed("turning sharing off does not bring the title back");
       if (!pass.phone) {
-        await setPref("panel.sidebar", 260);
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 260`), 3))) failed("the saved 260 px width is not applied");
-        await sleep(150);
+        await savedWidth(260);
         const narrow = await read();
-        check(narrow.lines >= 1 && narrow.lines <= 2 && narrow.overflow <= 1 && !!narrow.line && !!narrow.sidebar && narrow.line[2] <= narrow.sidebar[2] + 0.5, `at a saved 260 px width the long selected line does not fit (${JSON.stringify(narrow)})`);
-        await evaluate(`(() => { localStorage.removeItem("remuda.panel.sidebar"); dispatchEvent(new StorageEvent("storage", { key: "remuda.panel.sidebar" })); })()`);
-        if (!(await until(() => evaluate(`Math.round(document.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0) === 304`), 3))) failed("giving up the saved width does not put the sidebar back at 304 px");
-        await sleep(150);
-        const back = await read();
-        check(back.lines === 2 && back.overflow <= 1, `back at 304 px the long selected line is not held at two lines (${JSON.stringify(back)})`);
+        check(narrow.overflow <= 1 && !!narrow.row && narrow.row[1] <= narrow.sidebar[1] + 0.5, `at a saved 260 px width the long row does not fit (${JSON.stringify(narrow)})`);
+        await savedWidth(null);
       }
     },
-    expect: [".ws-agent-line.on", ".ws-agent-line.on .agent-shape"],
+    expect: [".herd-row.on .herd-title"],
     close: async () => {
       dressLongTitle = false;
       await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
@@ -8669,85 +8380,95 @@ async function runPass() {
       await until(() => present(".topbar"), 15);
     },
   });
-  // REM-69: counters changing during a poll move nothing — the waiting row, the selected line and the card's name keep
-  // their places, the folded folder and subagents stay folded, and the Needs-you count stays the same
+  // AC-022: counters changing during a poll move nothing — the asking row, the selected row and its title keep their
+  // places and heights, and the Needs-you count stays the same
   await screen("sidebar-steady", {
     open: async () => {
       await sidebarOpen();
-      if (!(await until(() => evaluate(`[...document.querySelectorAll(".needs-you .inbox-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("the steady queue does not show the waiting command");
-      await tap(await mark(folderHead("notes"), "notes-folder-head"));
-      if (!(await until(() => evaluate(`${folderHead("notes")}?.getAttribute("aria-expanded") === "false"`), 3))) failed("the notes folder did not fold");
+      if (!(await until(() => evaluate(`[...document.querySelectorAll(".herd-ask")].some((el) => el.textContent === "go build ./...")`), 15))) failed("the steady herd does not show the waiting command");
       const snap = () =>
         evaluate(`(() => {
           const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.top * 10) / 10, Math.round(r.height * 10) / 10]; };
-          const card = ${firstCardOf("app")};
-          const name = card?.querySelector(".ws-name");
-          const fold = card?.querySelector(".ws-agent-line.shape-working + .subagents-row .subagents-fold");
           return {
-            row: box(document.querySelector(".needs-you .inbox-row")),
-            line: box(document.querySelector(".ws-agent-line.on")),
-            words: box(document.querySelector(".ws-agent-line.on .ws-agent-words")),
-            name: name ? [Math.round(name.clientWidth * 10) / 10, Math.round(name.scrollWidth * 10) / 10] : null,
-            subFold: fold?.getAttribute("aria-expanded") ?? null,
-            notes: ${folderHead("notes")}?.getAttribute("aria-expanded") ?? null,
-            count: document.querySelector(".needs-you .badge")?.textContent ?? "",
+            asking: box(${rowExpr(paneA2)}),
+            selected: box(${rowExpr(paneA1)}),
+            title: box(${rowExpr(paneA1)}?.querySelector(".herd-title")),
+            ready: box(${rowExpr(paneB)}),
+            count: document.querySelector(".herd-summary-needs")?.textContent ?? "",
+            datum: ${rowExpr(paneB)}?.querySelector(".herd-datum")?.textContent?.trim() ?? "",
           };
         })()`);
       const before = await snap();
-      check(before.row && before.line && before.words && before.name && before.subFold === "false" && before.notes === "false" && before.count === "1", `the steady sidebar starts wrong: ${JSON.stringify(before)}`);
+      check(before.asking && before.selected && before.title && before.ready && before.count !== "", `the steady herd starts wrong: ${JSON.stringify(before)}`);
       dressCounters = true;
       await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-      if (!(await until(() => evaluate(`(${firstCardOf("app")})?.querySelector(".ws-tail .ws-badge")?.textContent?.trim() === "12"`), 20))) failed("a poll with the counters raised never showed the new fresh count");
+      if (!(await until(() => evaluate(`${rowExpr(paneB)}?.querySelector(".herd-datum")?.textContent?.trim().startsWith("9")`), 20))) failed("a poll with the counters raised never showed the new count of unreviewed files");
       const after = await snap();
       const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);
-      check(near(before.row, after.row), `the waiting row moved during a poll: ${JSON.stringify([before.row, after.row])}`);
-      check(near(before.line, after.line), `the selected agent's line moved during a poll: ${JSON.stringify([before.line, after.line])}`);
-      check(near(before.words, after.words), `the selected agent's title moved during a poll: ${JSON.stringify([before.words, after.words])}`);
-      check(near(before.name, after.name), `the card's name moved during a poll: ${JSON.stringify([before.name, after.name])}`);
-      check(after.subFold === "false", "a poll expanded the folded subagents");
-      check(after.notes === "false", "a poll expanded the folded folder");
+      check(near(before.asking, after.asking), `the waiting row moved during a poll: ${JSON.stringify([before.asking, after.asking])}`);
+      check(near(before.selected, after.selected), `the selected row moved during a poll: ${JSON.stringify([before.selected, after.selected])}`);
+      check(near(before.title, after.title), `the selected agent's title moved during a poll: ${JSON.stringify([before.title, after.title])}`);
+      check(near(before.ready, after.ready), `the finished row moved or changed height during a poll: ${JSON.stringify([before.ready, after.ready])}`);
       check(after.count === before.count, `the Needs-you count changed with the counters: ${before.count} → ${after.count}`);
     },
-    expect: [".needs-you .inbox-row", ".ws-tail .ws-badge"],
+    expect: [".herd-row.shape-asking", ".herd-row.on"],
     close: async () => {
       dressCounters = false;
-      await setPref("wsFolded", {});
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       await until(() => present(".topbar"), 15);
     },
   });
-  // an agent pinned from its line's pin (under the pointer at a desk, always there on a phone) stands in the pinned
-  // group; unpinned again, the group goes
+  // AC-020: an agent pinned from its row's pin stands first in its group, and unpinned goes back
+  let savedPaneBPin = DRESS[paneB];
   await screen("sidebar-pinned", {
     open: async () => {
+      DRESS[paneB] = { ...DRESS[paneB], radar: { state: "working", since: now - 5 * 60e3, last_active: now } };
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with two agents at work");
       await sidebarOpen();
-      const line = await mark(`${firstCardOf("app")}?.querySelector(".ws-agent-line.shape-working")`, "agent-line");
-      await hover(line);
+      const working = () => evaluate(`[...document.querySelectorAll(".herd-group.is-working .herd-row")].map((r) => r.dataset.pane)`);
+      if (!(await until(async () => (await working()).length === 2, 8))) return failed(`the Working group holds ${(await working()).length} rows, not the two agents at work`);
+      const first = (await working())[0];
+      const second = (await working())[1];
+      await hover(await mark(rowExpr(second), "herd-row"));
       await sleep(150);
-      await tap(`${line} .agent-pin`);
-      if (!(await until(() => present(".sidebar-group.pinned .ws-agent-line"), 4))) failed("the pinned agent is not in the pinned group");
+      await tap(`${rowSel(second)} .agent-pin`);
+      if (!(await until(async () => (await working())[0] === second, 4))) failed("the pinned agent does not stand first in its group");
+      check(await evaluate(`${rowExpr(second)}?.classList.contains("is-pinned") && ${rowExpr(second)}?.querySelector(".agent-pin")?.getAttribute("aria-pressed") === "true"`), "the pinned row does not say it is pinned");
+      await hover(await mark(rowExpr(second), "herd-row"));
+      await sleep(150);
+      await tap(`${rowSel(second)} .agent-pin`);
+      if (!(await until(async () => (await working())[0] === first, 4))) failed("the agent unpinned does not go back to its place");
     },
-    expect: [".sidebar-group.pinned .ws-agent-line .agent-line-where"],
+    expect: [".herd-group.is-working .herd-row"],
     close: async () => {
-      await hover(".sidebar-group.pinned .ws-agent-line");
-      await sleep(150);
-      await tap(".sidebar-group.pinned .ws-agent-line .agent-pin");
-      if (!(await until(async () => !(await present(".sidebar-group.pinned")), 3))) failed("the pinned group stays once its agent is unpinned");
+      DRESS[paneB] = savedPaneBPin;
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".topbar"), 15);
     },
   });
-  // the order by priority: sections for the ones that need you, the finished, the working and the idle, with counts
-  await screen("sidebar-priority", {
+  // AC-017, AC-024: by project, a group per machine and folder with its icon and name, the machine named only while
+  // the roster has several, the branch as a row's place and the project's own ⋯ with Change icon…
+  await screen("sidebar-grouping", {
     open: async () => {
       await sidebarOpen();
-      await setPref("radar", { order: "priority", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false });
-      if (!(await until(() => present(".ws-section.is-needs .ws-section-head .badge"), 4))) failed("the order by priority draws no Needs you section");
-      check(await evaluate(`!!document.querySelector(".ws-section.is-done")`), "the order by priority has no Done section for the finished worktree");
-      check(await evaluate(`document.querySelector(".ws-section.is-needs .ws-agent-line .agent-shape.is-asking-square")?.textContent.trim() === "?"`), "under the Needs you heading a question is not the ? square");
+      await groupBy("project");
+      const names = await evaluate(`[...document.querySelectorAll(".herd-group-head.is-project .herd-group-name")].map((n) => n.textContent)`);
+      check(JSON.stringify(names) === JSON.stringify(["app", "notes"]), `by project the herd's groups are ${JSON.stringify(names)}, not app and notes`);
+      check((await count(".herd-group-machine")) === 0, "one machine's project heads name the machine");
+      check(await evaluate(`${rowExpr(paneB)}?.querySelector(".herd-where")?.textContent.includes("feature-x") ?? false`), "by project the worktree's row does not say its branch");
+      check(await evaluate(`[...document.querySelectorAll(".herd-group-head.is-project .folder-icon")].length === 2`), "a project head draws no icon");
+      await hover(await mark(projectHead("app"), "project-head"));
+      await sleep(150);
+      await tap(await mark(`${projectHead("app")}?.querySelector(".herd-menu")`, "project-menu"));
+      if (!(await until(() => present("[role=menu].menu"), 3))) failed("the project's ⋯ opened no menu");
+      check(await evaluate(`!!${menuItem("Change icon…", "Сменить иконку…")}`), "the project's menu offers no Change icon…");
+      await key("Escape", "Escape");
     },
-    expect: [".ws-section-head", ".ws-section .ws-item"],
+    expect: [".herd-group-head.is-project", ".herd-row"],
     close: async () => {
-      await setPref("radar", { order: "active", rowLabel: "title", freshMinutes: 15, staleMinutes: 120, shells: false });
-      await until(() => present(".ws-folder-head"), 3);
+      await setPref("sidebar.group", "attention");
+      await closeAll();
     },
   });
   await screen("sidebar-find", {
@@ -8778,47 +8499,47 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed fleet");
       await sidebarOpen();
-      if (!(await until(() => present(".machine-offline"), 10))) return failed("the unreachable machine is not on the screen");
+      if (!(await until(() => present(".herd-foot .machine-state.is-error"), 10))) return failed("the foot does not say a machine is away");
       check(
-        await evaluate(`(() => { const note = document.querySelector(".inbox-row.is-note .agent-shape.is-note"); const ask = document.querySelector(".inbox-row:not(.is-note) .agent-shape.is-asking-square"); return note?.textContent.trim() === "!" && ask?.textContent.trim() === "?"; })()`),
+        await evaluate(`(() => { const note = document.querySelector(".herd-row.shape-note .agent-shape.is-note"); const ask = document.querySelector(".herd-row.shape-asking .agent-shape.is-asking-square"); return note?.textContent.trim() === "!" && ask?.textContent.trim() === "?"; })()`),
         "the Needs you rows do not pair a blocked ! with a waiting ?",
       );
       const stuck = pass.lang === "ru" ? "Застрял" : "Stuck";
-      check(await evaluate(`document.querySelector(".inbox-row.is-note .inbox-reason")?.textContent === ${JSON.stringify(stuck)}`), "the stuck row does not name its reason in words");
-      check(await evaluate(`!!document.querySelector(".ws-agent-line.shape-note")`), "a watchdog note does not mark its agent line blocked");
-      check(await evaluate(`document.querySelector(".machine-offline")?.textContent === ${JSON.stringify(pass.lang === "ru" ? "недоступна" : "unreachable")}`), "the unreachable machine does not say it in words");
-      check(await evaluate(`[...document.querySelectorAll(".ws-agent-line .ws-agent-words")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title workspace is not drawn");
-      check((await evaluate(`document.querySelectorAll(".machine").length`)) >= 3, "the dressed fleet draws fewer than this machine, the away one and Pi");
-      // REM-69: with several machines every Needs-you row names its machine, the Pi's names Pi, and the stuck note is
-      // words, not code
+      check(await evaluate(`document.querySelector(".herd-row.shape-note .herd-state-word")?.textContent === ${JSON.stringify(stuck)}`), "the stuck row does not name its reason in words");
+      check(await evaluate(`[...document.querySelectorAll(".herd-title")].some((el) => el.textContent.includes("Prepare the release notes"))`), "the Pi's long-title agent is not drawn");
+      // with several machines every row of Needs you names its machine, the Pi's names Pi box, and the stuck note is words, not code
       const fleet = await evaluate(`(() => {
-        const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
-        const pi = rows.find((row) => row.querySelector(".inbox-workspace")?.textContent === "api");
-        const note = rows.find((row) => row.classList.contains("is-note"));
+        const rows = [...document.querySelectorAll(".herd-group.is-needs .herd-row")];
+        const note = rows.find((row) => row.classList.contains("shape-note"));
+        const pi = rows.find((row) => row.querySelector(".herd-machine")?.textContent.includes("Pi box"));
         return {
           rows: rows.length,
-          named: rows.filter((row) => row.querySelector(".inbox-machine")).length,
-          pi: pi?.querySelector(".inbox-machine")?.textContent ?? "",
-          noteCode: note?.querySelector(".inbox-ask")?.classList.contains("is-command") ?? true,
-          noteHead: note?.querySelector(".inbox-head")?.textContent ?? "",
-          noteWhy: note?.querySelector(".inbox-why")?.querySelector(".agent-shape.is-note")?.textContent?.trim() ?? "",
+          named: rows.filter((row) => row.querySelector(".herd-machine") && row.getAttribute("aria-label").includes(row.querySelector(".herd-machine").textContent.replace("· ", "").trim())).length,
+          pi: !!pi,
+          noteCode: note?.querySelector(".herd-ask")?.classList.contains("is-command") ?? true,
+          foot: document.querySelector(".herd-foot-words")?.textContent ?? "",
         };
       })()`);
       check(fleet.rows >= 3 && fleet.named === fleet.rows, `not every Needs-you row of the fleet names its machine: ${JSON.stringify(fleet)}`);
-      check(fleet.pi === "Pi box", `the Pi's waiting row names no Pi box: ${JSON.stringify(fleet.pi)}`);
-      check(!fleet.noteCode && fleet.noteHead === "" && fleet.noteWhy === "!", `the stuck row draws a note as a command or loses its ! square: ${JSON.stringify(fleet)}`);
+      check(fleet.pi, `the Pi's waiting row names no Pi box: ${JSON.stringify(fleet)}`);
+      check(!fleet.noteCode && /3/.test(fleet.foot) && /1/.test(fleet.foot), `the stuck row draws a note as a command, or the foot misses the three machines and the one away: ${JSON.stringify(fleet)}`);
+      // by project the machine is named at the head of each project
+      await groupBy("project");
+      check((await count(".herd-group-machine")) >= 3, "by project the heads of a fleet do not name their machines");
+      await groupBy("attention");
     },
-    expect: [".inbox-row.is-note", ".ws-agent-line.shape-note", ".machine-offline"],
+    expect: [".herd-row.shape-note", ".herd-foot .machine-state.is-error"],
     close: async () => {
       DRESS[paneB] = savedPaneB;
       dressFleet = false;
+      await setPref("sidebar.group", "attention");
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       await until(() => present(".topbar"), 15);
       await closeAll();
     },
   });
-  // REM-60: the queue's rows open their panes, Enter and Alt+N move between the waiting agents, and nothing typed into
-  // any pane; a browser request or WebSocket frame that would type is recorded and must stay empty
+  // AC-023, REM-60: the Needs-you rows open their panes, Enter and Alt+N move between the waiting agents, and nothing
+  // typed into any pane; a browser request or WebSocket frame that would type is recorded and must stay empty
   let savedPaneBInput = DRESS[paneB];
   await screen("sidebar-queue-input", {
     open: async () => {
@@ -8827,20 +8548,20 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed queue");
       await sidebarOpen();
-      if (!(await until(() => evaluate(`document.querySelectorAll(".needs-you .inbox-row").length >= 2`), 10))) return failed("the dressed queue does not show both waiting agents");
+      if (!(await until(() => evaluate(`document.querySelectorAll(".herd-group.is-needs .herd-row").length >= 2`), 10))) return failed("the dressed queue does not show both waiting agents");
       await installInputRecorder();
       const shownPane = () => evaluate(`new URLSearchParams(location.search).get("pane") ?? ""`);
       let before = await shownPane();
-      await tap(".needs-you .inbox-row");
-      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the first waiting row did not open its pane");
+      await tap(await mark(`[...document.querySelectorAll(".herd-group.is-needs .herd-row")].find((r) => r.dataset.pane !== ${JSON.stringify(before)})`, "needs-row"));
+      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping a waiting row did not open its pane");
       await sidebarOpen();
       before = await shownPane();
-      await tap(".needs-you .inbox-row + .inbox-row");
-      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the second waiting row did not open its pane");
+      await tap(await mark(`[...document.querySelectorAll(".herd-group.is-needs .herd-row")].find((r) => r.dataset.pane !== ${JSON.stringify(before)})`, "needs-row"));
+      if (!(await until(async () => (await shownPane()) !== before, 5))) failed("tapping the other waiting row did not open its pane");
       if (!pass.phone) {
         await sidebarOpen();
-        await evaluate(`document.querySelector(".needs-you .inbox-row")?.focus()`);
         before = await shownPane();
+        await evaluate(`[...document.querySelectorAll(".herd-group.is-needs .herd-row")].find((r) => r.dataset.pane !== ${JSON.stringify(before)})?.focus()`);
         await activate();
         if (!(await until(async () => (await shownPane()) !== before, 5))) failed("Enter on a waiting row did not open its pane");
         await evaluate("document.activeElement?.blur?.()");
@@ -8850,13 +8571,20 @@ async function runPass() {
         before = await shownPane();
         await key("n", "KeyN", 1);
         if (!(await until(async () => (await shownPane()) !== before, 5))) failed("a second Alt+N did not move on");
+        // Alt+] and Alt+[ walk every agent in the herd's order
+        const order = await evaluate(`[...document.querySelectorAll(".herd-row")].filter((r) => r.querySelector(".herd-tile .radar-logo")).map((r) => r.dataset.pane)`);
+        const at = order.indexOf(await shownPane());
+        await key("]", "BracketRight", 1);
+        if (!(await until(async () => (await shownPane()) === order[(at + 1) % order.length], 5))) failed(`Alt+] did not open the next agent of the herd (${order.join(", ")} from ${at})`);
+        await key("[", "BracketLeft", 1);
+        if (!(await until(async () => (await shownPane()) === order[at], 5))) failed("Alt+[ did not come back to the agent before");
       }
       const sent = await restoreInputRecorder();
-      check(sent.length === 0, `navigating the queue sent input: ${sent.join("; ")}`);
+      check(sent.length === 0, `navigating the herd sent input: ${sent.join("; ")}`);
       await sidebarOpen();
-      if (!(await until(() => present(".needs-you .inbox-row"), 3))) failed("the queue is not on screen after navigating it");
+      if (!(await until(() => present(".herd-group.is-needs .herd-row"), 3))) failed("the Needs you group is not on screen after navigating it");
     },
-    expect: [".needs-you .inbox-row", ".inbox-reason"],
+    expect: [".herd-group.is-needs .herd-row", ".herd-state-word"],
     close: async () => {
       await restoreInputRecorder();
       DRESS[paneB] = savedPaneBInput;
@@ -8866,7 +8594,8 @@ async function runPass() {
       await closeAll();
     },
   });
-  // REM-60: while sharing the screen, the queue's rows mask the ask and the names, and a hidden row's reason is unknown
+  // AC-025, REM-60: while sharing the screen, the rows mask the ask, the names and the branch, and a hidden row's reason
+  // is unknown
   let savedPaneBShare = DRESS[paneB];
   await screen("sidebar-queue-sharing", {
     open: async () => {
@@ -8875,34 +8604,33 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with the dressed queue");
       await sidebarOpen();
-      if (!(await until(() => evaluate(`document.querySelectorAll(".needs-you .inbox-row").length >= 2`), 10))) return failed("the shared queue does not show both waiting agents");
-      const unknown = pass.lang === "ru" ? "Причина неизвестна" : "Reason unknown";
-      const waiting = pass.lang === "ru" ? "ждёт вашего ответа" : "waiting for your answer";
+      if (!(await until(() => evaluate(`document.querySelectorAll(".herd-group.is-needs .herd-row").length >= 2`), 10))) return failed("the shared herd does not show both waiting agents");
       check(
         await evaluate(`(() => {
-          const rows = [...document.querySelectorAll(".needs-you .inbox-row")];
-          return rows.length >= 2 && rows.every((row) => {
-            const reason = row.querySelector(".inbox-reason")?.textContent ?? "";
-            const ask = row.querySelector(".inbox-ask")?.textContent ?? "";
-            const ws = row.querySelector(".inbox-workspace")?.textContent ?? "";
-            const title = row.getAttribute("title") ?? "";
-            const code = row.querySelector(".inbox-ask.is-command") !== null || row.querySelector(".inbox-head") !== null;
-            return reason === ${JSON.stringify(unknown)} && ask.includes(${JSON.stringify(waiting)}) && !code && !ask.includes("go build") && !ask.includes("quiet") && !title.includes("go build") && !title.includes("quiet") && ws !== "app" && ws !== "feature-x";
+          const rows = [...document.querySelectorAll(".herd-row")];
+          const text = (row) => [row.textContent, row.getAttribute("title") ?? "", row.getAttribute("aria-label") ?? ""].join(" ");
+          return rows.length >= 3 && rows.every((row) => {
+            const all = text(row);
+            return !all.includes("go build") && !all.includes("quiet for") && !all.includes("Draw every screen") && !all.includes("Rename the flag") && !all.includes("Check the build") && !all.includes("feature-x") && !/\\bapp\\b/.test(all) && !row.querySelector(".herd-ask.is-command");
           });
         })()`),
-        "the shared queue leaks its ask or a real folder name, or does not say the reason is unknown",
+        "the shared herd leaks an ask, a title, a branch or a real folder name",
       );
+      await groupBy("project");
+      check(await evaluate(`[...document.querySelectorAll(".herd-group-head .herd-group-name")].every((n) => !/^(app|notes)$/.test(n.textContent))`), "by project the shared herd's heads still name the real folders");
+      await groupBy("attention");
     },
-    expect: [".sharing-chip", ".inbox-row.is-note", ".inbox-reason"],
+    expect: [".sharing-chip", ".herd-row.shape-note"],
     close: async () => {
       DRESS[paneB] = savedPaneBShare;
       await setPref("sharing", { on: false, all: false, folders: [], machines: [] });
+      await setPref("sidebar.group", "attention");
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       await until(() => present(".topbar"), 15);
       await closeAll();
     },
   });
-  // REM-60: with nobody waiting the Needs-you group is gone and the foot says so; Alt+N says so too
+  // REM-60: with nobody waiting the Needs you group is gone and Alt+N says so
   let savedPaneA2Empty = DRESS[paneA2];
   let savedPaneBEmpty = DRESS[paneB];
   await screen("sidebar-queue-empty", {
@@ -8912,9 +8640,7 @@ async function runPass() {
       await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
       if (!(await until(() => present(".topbar"), 15))) return failed("the Agents page did not come up with no one waiting");
       await sidebarOpen();
-      const nobody = pass.lang === "ru" ? "никто вас не ждёт" : "nobody needs you";
-      if (!(await until(() => evaluate(`!document.querySelector(".needs-you") && (document.querySelector(".sidebar-foot")?.textContent ?? "").includes(${JSON.stringify(nobody)})`), 6)))
-        failed("an empty queue is not clear in the foot, or its group is still drawn");
+      if (!(await until(() => evaluate(`!document.querySelector(".herd-group.is-needs") && !document.querySelector(".herd-summary-needs") && !!document.querySelector(".herd-group.is-working")`), 6))) failed("an empty queue still draws a Needs you group or its count");
       if (!pass.phone) {
         await evaluate("document.activeElement?.blur?.()");
         await key("n", "KeyN", 1);
@@ -8922,7 +8648,7 @@ async function runPass() {
         if (!(await until(() => evaluate(`[...document.querySelectorAll(".toast")].some((toast) => (toast.textContent ?? "").includes(${JSON.stringify(said)}))`), 2))) failed("Alt+N did not say that nobody needs you");
       }
     },
-    expect: [".sidebar-foot"],
+    expect: [".herd-foot"],
     close: async () => {
       DRESS[paneA2] = savedPaneA2Empty;
       DRESS[paneB] = savedPaneBEmpty;
@@ -8931,23 +8657,12 @@ async function runPass() {
       await closeAll();
     },
   });
-  await screen("folder-folded", {
-    open: async () => {
-      await sidebarOpen();
-      await tap(await mark(folderHead("notes"), "folder"));
-      if (!(await until(() => evaluate(`${folderHead("notes")}?.getAttribute("aria-expanded") === "false"`), 3))) failed("the folder did not fold");
-    },
-    expect: [".ws-folder.folded"],
-    close: async () => {
-      await tap(await mark(folderHead("notes"), "folder"));
-    },
-  });
   await screen("card-menu", {
     open: async () => {
       await sidebarOpen();
-      await hover(await mark(firstCardOf("app") + "?.querySelector('.ws-main')", "card"));
+      await hover(await mark(rowExpr(paneA1), "herd-row"));
       await sleep(150);
-      await tap(await mark(firstCardOf("app") + "?.querySelector('.ws-menu-btn')", "card-menu"));
+      await tap(await mark(`${rowExpr(paneA1)}?.querySelector('.herd-menu')`, "row-menu"));
     },
     expect: ["[role=menu].menu"],
   });
@@ -8955,43 +8670,51 @@ async function runPass() {
   await screen("folder-menu", {
     open: async () => {
       await sidebarOpen();
-      await hover(await mark(folderHead("app"), "folder"));
+      await groupBy("project");
+      await hover(await mark(projectHead("app"), "project-head"));
       await sleep(150);
-      await tap(await mark(folderHead("app") + "?.querySelector('.ws-folder-menu')", "folder-menu"));
+      await tap(await mark(`${projectHead("app")}?.querySelector('.herd-menu')`, "project-menu"));
     },
     expect: ["[role=menu].menu"],
+    close: async () => {
+      await setPref("sidebar.group", "attention");
+      await closeAll();
+    },
   });
   await screen("folder-new-workspace", {
     open: async () => {
       await sidebarOpen();
-      await hover(await mark(folderHead("app"), "folder"));
+      await groupBy("project");
+      await hover(await mark(projectHead("app"), "project-head"));
       await sleep(150);
-      await tap(await mark(folderHead("app") + "?.querySelector('.ws-folder-menu')", "folder-menu"));
-      if (!(await until(() => present("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]"), 3))) throw new Error("the folder's menu did not open");
+      await tap(await mark(`${projectHead("app")}?.querySelector('.herd-menu')`, "project-menu"));
+      if (!(await until(() => present("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]"), 3))) throw new Error("the project's menu did not open");
       await tap("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]");
       if (!(await until(() => evaluate(`[...document.querySelectorAll(".modal input")].some((i) => i.value.startsWith("worktree/"))`), 4))) failed("a repository folder's new workspace is not a worktree on a branch of its own");
     },
     expect: [".modal"],
+    close: async () => {
+      await setPref("sidebar.group", "attention");
+      await closeAll();
+    },
   });
   await worktreeScreens();
   if (pass.phone) await noticeWrapScreens();
   await creatingScreens();
+  // the machine's ⋯ and its vitals are the Fleet place's: the card of this machine
   await screen("machine-menu", {
     open: async () => {
-      await sidebarOpen();
+      await onAgents();
+      if (pass.phone) await palette("mode:fleet");
+      else await tap('.rail-btn[aria-label="Fleet"]');
+      if (!(await until(() => present(".fleet-card"), 8))) failed("the Fleet place draws no card");
       await tapUntil('[data-machine-menu="local"]', "[role=menu].menu");
     },
     expect: ["[role=menu].menu"],
-  });
-  await screen("vitals", {
-    open: async () => {
-      await sidebarOpen();
-      await tapUntil('[data-health-btn="local"]', ".health-pop");
-      if (!(await until(() => evaluate(`[...document.querySelectorAll(".health-pop .health-list li")].some((li) => li.textContent.includes("claude auth login"))`), 6))) failed("the vitals say nothing of the sign-in ending");
-      check(await evaluate(`[...document.querySelectorAll(".health-pop dd")].some((dd) => dd.textContent.startsWith("64 % · "))`), "the vitals say nothing of the battery");
-      check(await evaluate(`[...document.querySelectorAll(".health-pop .health-limit.is-amber")].some((row) => row.textContent.includes("≈"))`), "the vitals do not say Claude's 5 hours run out early at this pace");
+    close: async () => {
+      await closeAll();
+      await onAgents();
     },
-    expect: [".health-pop", ".health-pop .health-list li.bad"],
   });
   await sleepScreens();
   await screen("tab-strip", { open: () => onAgents(), expect: [pass.phone ? ".agent-picker" : ".tabstrip .tab", ".lens-pane:not([hidden]) .xterm-screen"] });
@@ -9408,18 +9131,10 @@ async function runPass() {
           status: { title: "Draw the failed jobs", state: "OPEN", draft: false, mergeable: "MERGEABLE", review: "", checks: { total: 2, pass: 1, fail: 1, pending: 0, skipped: 0 }, at: iso(now) },
         },
       };
-      const badgeOf = `[...document.querySelectorAll('.ws-pr')].find((b) => b.querySelector('.ws-pr-num')?.textContent === '!9')`;
-      const cardOf = `[...document.querySelectorAll('.ws-item')].find((item) => item.querySelector('.ws-pr-num')?.textContent === '!9')`;
-      if (!(await until(() => evaluate(`!!${badgeOf}`), 30))) throw new Error("the card of MR !9 never came");
-      const notesHead = `[...document.querySelectorAll('.ws-folder-head')].find((h) => h.querySelector('.ws-folder-name')?.textContent === 'notes')`;
-      if (await evaluate(`!!${notesHead}?.closest('.ws-folder.folded')`)) await tap(await mark(notesHead, "notes-folder"));
-      await tap(await mark(badgeOf, "mr-badge"));
-      if (!(await until(() => present("[role=menu] [role=menuitem]"), 2))) {
-        // a touch screen's tap on the badge opens the card's details; the workspace's ⋯ menu offers the same row
-        await key("Escape", "Escape");
-        await sleep(250);
-        await tap(await mark(`${cardOf}?.querySelector('.ws-menu-btn')`, "mr-menu"));
-      }
+      if (!(await until(() => evaluate(`${rowExpr(paneN)}?.querySelector(".herd-title")?.textContent === "Inspect the failed jobs"`), 30))) throw new Error("the row of MR !9 never came");
+      await hover(await mark(rowExpr(paneN), "mr-row"));
+      await sleep(150);
+      await tap(await mark(`${rowExpr(paneN)}?.querySelector(".herd-menu")`, "mr-menu"));
       const row = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((i) => i.textContent.includes(${JSON.stringify(pass.lang === "ru" ? "Упавшие задания MR !9" : "Failed jobs of MR !9")}))`;
       if (!(await until(() => evaluate(`!!${row}`), 3))) throw new Error("the merge request's menu offers no failed jobs");
       await tap(await mark(row, "pipeline-row"));
@@ -9658,10 +9373,14 @@ async function runPass() {
   // the person's own JQL, and a folder whose branches name no issue leaves the filter as it was
   const openFolderIssues = async () => {
     await sidebarOpen();
-    await tap(await mark(`${folderHead("app")}?.querySelector(".ws-folder-menu")`, "app-folder-menu"));
+    await groupBy("project");
+    await hover(await mark(projectHead("app"), "project-head"));
+    await sleep(150);
+    await tap(await mark(`${projectHead("app")}?.querySelector(".herd-menu")`, "app-folder-menu"));
     if (!(await until(() => present(".menu .menu-item"), 3))) throw new Error("the app folder's ⋯ opened no menu");
     const row = `[...document.querySelectorAll(".menu .menu-item")].find((i) => i.textContent.includes("Issues…"))`;
     await tap(await mark(row, "folder-issues"));
+    await setPref("sidebar.group", "attention");
     if (!(await until(() => present(".jira-search input"), 8))) throw new Error("Issues… opened no Jira mode");
   };
   await screen("jira-folder-scope", {

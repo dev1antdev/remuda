@@ -1,5 +1,5 @@
 // The Russian words of the sidebar's agents: "Needs you" and the pinned group over the machines, a line per agent with
-// its subagents, the folded heads, the foot, the orders by priority and by ticket prefix, and the walk keys.
+// its subagents, the folded heads, the foot, the herd's groupings and its datum words, and the walk keys.
 
 import type { Dictionary } from "../../i18n";
 
@@ -10,7 +10,6 @@ export const sidebaragents: Dictionary = {
   Permission: "Разрешение",
   Stuck: "Застрял",
   "Reason unknown": "Причина неизвестна",
-  "nobody needs you": "никто вас не ждёт",
   "Opens in the terminal": "Откроется в терминале",
   "Opens the chat": "Откроется в чате",
   "Opens in the lens on screen": "Откроется в текущей линзе",
@@ -19,21 +18,9 @@ export const sidebaragents: Dictionary = {
   "{n} need you": ["{n} ждёт вас", "{n} ждут вас", "{n} ждут вас"],
   "{n} working": ["{n} работает", "{n} работают", "{n} работают"],
   Idle: "Простаивают",
-  "No prefix": "Без префикса",
-  "By priority": "По приоритету",
-  "By ticket prefix": "По префиксу задачи",
-  "by priority: needs you, done, working, idle": "по приоритету: нужны вы, готово, работают, простаивают",
-  "by ticket prefix: PR-12, INS-4…": "по префиксу задачи: PR-12, INS-4…",
   "<1m": "<1 мин",
-  "finished, not looked at yet": "закончили, вы ещё не смотрели",
-  "{n} subagents working": ["{n} субагент работает", "{n} субагента работают", "{n} субагентов работают"],
   "Pin this agent to the top": "Закрепить этого агента наверху",
-  "a subagent": "субагент",
-  "Open its conversation": "Открыть его разговор",
-  "{n} more at work": ["ещё {n} работает", "ещё {n} работают", "ещё {n} работают"],
-  "Go to the one that has waited longest": "Перейти к тому, кто ждёт дольше всех",
   primary: "основной",
-  "The repository's main checkout; its worktrees are listed beside it": "Основная копия репозитория; его worktree перечислены рядом",
   "{n} commits not pushed": ["{n} коммит не отправлен", "{n} коммита не отправлены", "{n} коммитов не отправлены"],
   "{n} commits to pull": ["отстаёт на {n} коммит", "отстаёт на {n} коммита", "отстаёт на {n} коммитов"],
   "as of the last fetch": "по последнему fetch",
@@ -43,4 +30,16 @@ export const sidebaragents: Dictionary = {
   "Prompt cache: about {left} left — an estimate": "Кэш промптов: осталось около {left} — это оценка",
   "Its newest entry lives {ttl} from the last request, sent at {time}": "Его новейшая запись живёт {ttl} с последнего запроса, отправленного в {time}",
   "A prompt after that may have to write part or all of the conversation to the cache again, which costs more": "Промпту после этого, возможно, придётся заново записать в кэш часть разговора или весь его — это дороже",
+  Herd: "Табун",
+  "By attention": "По вниманию",
+  "By project": "По проектам",
+  "Group the agents": "Группировка агентов",
+  "labels, idle tiers, the prompt cache": "подписи, ступени простоя, кэш промптов",
+  "Plan limit": "Лимит тарифа",
+  "till {time}": "до {time}",
+  "Plan limit, resumes {time}": "Лимит тарифа, продолжит в {time}",
+  "Context {pct}% full": "Контекст заполнен на {pct}%",
+  "Working for": "Работает",
+  "Asleep since": "Спит с",
+  "Last active": "Последняя активность",
 };
