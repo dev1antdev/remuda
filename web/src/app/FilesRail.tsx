@@ -1,18 +1,22 @@
-// The inspector beside a pane's lenses: one contextual area in tabs — Agent (the files the agent touched this
-// session), Project (the workspace's folder as a tree with git's marks) and Prompts (the conversation prompt by
-// prompt, drawn into the inspector's slot by the chat that owns it). The tab is a pref of this device; a desk opens
-// the rail and a screen 920 px and below a sheet (ui/Dialog) at a press, never saved; only the shown tab reads
-// anything. The tab strip's Files button (a desk's switch for the rail) lives here too.
+// The inspector beside a pane's lenses, the details panel: one contextual area in tabs — Overview (what the agent's
+// workspace is on), Agent (the files the agent touched this session), Project (the workspace's folder as a tree with
+// git's marks) and Prompts (the conversation prompt by prompt, drawn into the inspector's slot by the chat that owns
+// it). The tab is a pref of this device; a desk opens the rail by its own rule or the person's choice and a screen
+// 920 px and below a sheet (ui/Dialog) at a press, never saved; only the shown tab reads anything. The header's
+// panel toggle (a desk's switch for the rail) lives here too.
 
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import AgentFiles from "@/features/chat/AgentFiles";
 import ProjectTree from "@/features/files/tree/ProjectTree";
 import type { OpenFile } from "@/features/files/target";
+import type { Machine, Pane, Session } from "@/features/roster/api";
 import { t } from "@/lib/i18n";
 import { basename } from "@/lib/text";
 import { Dialog, Icon, PANELS, Resizer, Tip } from "@/ui";
-import { inspectorTabs, sheetHolds, shownTab, type InspectorPlace } from "./inspector";
+import { inspectorTabs, sheetHolds, shownTab, stepTab, type InspectorPlace, type InspectorTab } from "./inspector";
+import Overview from "./Overview";
 import { actions, app } from "./store";
+import { useRailOpen } from "./useRail";
 
 // the files the inspector's Agent and Project tabs read: a pane's; absent for a transcript on its own
 type RailFiles = {
@@ -26,20 +30,26 @@ type RailFiles = {
   onOpenInCode?: (path: string) => void;
 };
 
-const TAB_TITLE = { agent: "Agent", project: "Project", prompts: "Prompts" } as const;
+// the workspace the Overview reads: a pane's; absent for a transcript on its own
+type RailPane = { machine: Machine; session: Session; pane: Pane };
 
-export default function FilesRail({ place, chatShown, narrow, covered, onPromptsSlot, files }: {
+const TAB_TITLE = { overview: "Overview", agent: "Agent", project: "Project", prompts: "Prompts" } as const;
+
+export default function FilesRail({ place, chatShown, narrow, covered, onPromptsSlot, files, overview }: {
   place: InspectorPlace;
   chatShown: boolean; // the chat is on screen: the Prompts tab may open
   narrow: boolean; // 920 px and below: the sheet, never the desk rail
   covered: boolean; // the sharing veil is over the pane
   onPromptsSlot: (el: HTMLElement | null) => void; // the body the chat draws the prompts list into
   files?: RailFiles;
+  overview?: RailPane;
 }) {
-  const open = app.use((s) => s.footprint);
+  const open = useRailOpen(place === "pane");
   const sheet = app.use((s) => s.sheet);
   const asked = app.use((s) => s.inspectorTab);
   const headingId = useId();
+  const panelId = useId();
+  const tabList = useRef<HTMLElement>(null);
   const [summary, setSummary] = useState("…");
   const tabs = inspectorTabs(place, chatShown);
   const tab = shownTab(asked, tabs);
@@ -53,22 +63,34 @@ export default function FilesRail({ place, chatShown, narrow, covered, onPrompts
   // the desk's cross returns the focus to the pane's persistent control outside the aside before the rail unmounts
   const closeAt = (el: HTMLElement) => {
     if (asSheet) return actions.closeInspector(true);
-    el.closest(".pane-area")?.querySelector<HTMLElement>(".files-toggle:not(.is-vacant), .viewer-bar .view-btn")?.focus();
+    document.querySelector<HTMLElement>(".panel-toggle:not(.is-vacant), .pane-area .viewer-bar .view-btn")?.focus();
     actions.closeInspector(false);
+  };
+  const onTabKey = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const from = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab as InspectorTab | undefined;
+    const next = stepTab(tabs, from ?? tab, e.key);
+    if (!next) return;
+    e.preventDefault();
+    tabList.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
   };
   const head = (
     <div className="footprint-head">
       <h2 className="sr-only" id={headingId}>
-        {tab === "prompts" ? t("Prompts") : t("Files")}
+        {tab === "prompts" ? t("Prompts") : tab === "overview" ? t("Details") : t("Files")}
       </h2>
-      <nav className="fv-tabs footprint-tabs" aria-label={t("Files and prompts")}>
+      <nav ref={tabList} className="fv-tabs footprint-tabs" role="tablist" aria-label={t("Details, files and prompts")} onKeyDown={onTabKey}>
         {tabs.map((entry) => (
           <button
             key={entry.tab}
             type="button"
+            role="tab"
+            id={`${panelId}-${entry.tab}`}
             data-tab={entry.tab}
             className={tab === entry.tab ? "on" : ""}
-            aria-pressed={tab === entry.tab}
+            aria-selected={tab === entry.tab}
+            aria-controls={panelId}
+            tabIndex={tab === entry.tab ? 0 : -1}
             disabled={!entry.enabled}
             onClick={() => actions.setInspectorTab(entry.tab)}
           >
@@ -76,9 +98,6 @@ export default function FilesRail({ place, chatShown, narrow, covered, onPrompts
           </button>
         ))}
       </nav>
-      <span className="footprint-sub" title={subTitle}>
-        {sub}
-      </span>
       <Tip text={t("Close")}>
         <button type="button" className="icon-btn sm footprint-close" aria-label={t("Close")} onClick={(e) => closeAt(e.currentTarget)}>
           <Icon name="x" size={14} />
@@ -86,14 +105,30 @@ export default function FilesRail({ place, chatShown, narrow, covered, onPrompts
       </Tip>
     </div>
   );
-  const body =
+  const content =
     tab === "prompts" ? (
       <div className="inspector-prompts" ref={onPromptsSlot} />
+    ) : tab === "overview" ? (
+      overview && (
+        <div className="footprint-overview">
+          <Overview machine={overview.machine} session={overview.session} pane={overview.pane} viewOnly={files?.viewOnly ?? true} hidden={covered} />
+        </div>
+      )
     ) : !files ? null : tab === "agent" ? (
       <AgentFiles machineId={files.machineId} paneId={files.paneId} status={files.status} dir={files.dir} active onOpenFile={files.onOpenFile} onOpenInCode={files.onOpenInCode} onSummary={setSummary} />
     ) : (
       <ProjectTree machineId={files.machineId} paneId={files.paneId} dir={files.dir} active viewOnly={files.viewOnly} editor={files.editor} onOpenFile={files.onOpenFile} />
     );
+  const body = (
+    <div className="footprint-panel" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${tab}`}>
+      {sub && (
+        <div className="footprint-sub" title={subTitle}>
+          {sub}
+        </div>
+      )}
+      {content}
+    </div>
+  );
   if (asSheet) {
     return (
       <Dialog className="inspector-sheet" labelledBy={headingId} onClose={() => actions.closeInspector(true)}>
@@ -107,7 +142,7 @@ export default function FilesRail({ place, chatShown, narrow, covered, onPrompts
   return (
     <>
       <Resizer spec={PANELS.rail} edge="left" label={t("Files rail width")} />
-      <aside className="footprint" aria-label={tab === "prompts" ? t("Prompts") : t("Files")}>
+      <aside className="footprint" aria-label={tab === "prompts" ? t("Prompts") : tab === "overview" ? t("Details") : t("Files")}>
         {head}
         {body}
       </aside>
@@ -115,22 +150,22 @@ export default function FilesRail({ place, chatShown, narrow, covered, onPrompts
   );
 }
 
-// FilesToggle is the tab strip's switch for the files rail at a desk; a shell's pane keeps its room unseen
-export function FilesToggle({ vacant }: { vacant: boolean }) {
-  const open = app.use((s) => s.footprint);
+// PanelToggle is the header's switch for the details panel at a desk; a shell's pane keeps its room unseen
+export function PanelToggle({ hasAgent }: { hasAgent: boolean }) {
+  const open = useRailOpen(hasAgent);
+  const vacant = !hasAgent;
   return (
-    <Tip text={t("The files the agent touched and the project's tree, beside the lens")}>
+    <Tip text={t("What this agent is on, its files and its prompts, beside the lens")}>
       <button
         type="button"
-        className={`btn sm files-toggle${open ? " on" : ""}${vacant ? " is-vacant" : ""}`}
-        aria-label={t("Files")}
-        aria-pressed={open}
+        className={`icon-btn bell panel-toggle${open && !vacant ? " on" : ""}${vacant ? " is-vacant" : ""}`}
+        aria-label={t("Details")}
+        aria-pressed={open && !vacant}
         aria-hidden={vacant || undefined}
         inert={vacant || undefined}
-        onClick={actions.toggleFootprint}
+        onClick={() => actions.toggleFootprint(open)}
       >
-        <Icon name="folder" size={14} />
-        <span>{t("Files")}</span>
+        <Icon name="panel-right" size={18} />
       </button>
     </Tip>
   );

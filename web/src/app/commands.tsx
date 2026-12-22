@@ -17,6 +17,7 @@ import { isMac, usePref, writePref } from "@/lib/prefs";
 import { NARROW_QUERY, useMedia } from "@/lib/media";
 import { DEFAULT_OPEN_LENS, OPEN_LENS_KEY, openLensOf, type OpenLens } from "./openLens";
 import { lensOn, lensesOf } from "./paneLens";
+import { useRailOpen } from "./useRail";
 import { basename, errMsg } from "@/lib/text";
 import { folderOf as sessionFolder } from "@/features/roster/workspaces";
 import { noteDir } from "@/features/roster/cardFacts";
@@ -78,7 +79,6 @@ function useCommands(): (query: string) => Entry[] {
   const viewer = app.use((s) => s.viewer);
   const chatSession = app.use((s) => s.chatSession);
   const chatLive = app.use((s) => s.chatLive);
-  const footprint = app.use((s) => s.footprint);
   const sheet = app.use((s) => s.sheet);
   const inspectorTab = app.use((s) => s.inspectorTab);
   const narrow = useMedia(NARROW_QUERY);
@@ -91,6 +91,7 @@ function useCommands(): (query: string) => Entry[] {
   const lightFlavor = useLightFlavorPref();
   const textSize = useTextSize();
   const current = useCurrent();
+  const footprint = useRailOpen(!!current?.pane.agent);
   const lens = lensOn(app.use((s) => s.lens), current?.pane.agent ?? ""); // a shell has its terminal alone
   const [radar] = usePref<RadarPrefs>("radar", DEFAULT_RADAR);
   const [timelineShown, setTimelineShown] = useTimelineShown();

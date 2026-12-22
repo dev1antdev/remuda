@@ -18,12 +18,13 @@ const SHARED: { path: string; why: string }[] = [
   { path: "/src/features/review/Hunk", why: "one hunk of a diff, drawn by the Git lens too" },
   { path: "/src/features/repos/PushHeldDialog", why: "the push-held dialog the Git lens opens" },
   { path: "/src/features/updates/Updates", why: "one machine's updates screen, on top of Settings too" },
+  { path: "/src/features/ports/PortRow", why: "a listening port with Preview and Stop, in the status bar's popup and the inspector's ports" },
 ];
 
 // The page state and actions a feature may read from app/: nothing else there.
 const APP_MODULES = new Set([
   "/src/app/store", "/src/app/act", "/src/app/current", "/src/app/theme",
-  "/src/app/lang", "/src/app/openLens", "/src/app/nextKey", "/src/app/escape",
+  "/src/app/lang", "/src/app/openLens", "/src/app/nextKey", "/src/app/escape", "/src/app/useRail",
 ]);
 
 // The only feature module ui may take: the type saying what a file open means.

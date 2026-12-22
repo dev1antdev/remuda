@@ -6,6 +6,7 @@
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { actions, app } from "@/app/store";
+import { useRailOpen } from "@/app/useRail";
 import type { OpenFile } from "@/features/files/target";
 import type { PaneUsage } from "@/features/roster/api";
 import { tokFine } from "@/features/usage/format";
@@ -22,8 +23,9 @@ import { alsoWords, facts, gist, plainText, promptCards, totalOutput, walk, type
 // usePromptsShown says whether the inspector shows the prompts list, and opens it on them or closes it
 export function usePromptsShown(): [boolean, () => void] {
   const narrow = useMedia(NARROW_QUERY);
-  const shown = app.use((s) => (narrow ? s.sheet : s.footprint) && s.inspectorTab === "prompts");
-  return [shown, () => actions.togglePrompts(narrow)];
+  const deskOpen = useRailOpen(true);
+  const shown = app.use((s) => (narrow ? s.sheet : deskOpen) && s.inspectorTab === "prompts");
+  return [shown, () => actions.togglePrompts(narrow, deskOpen)];
 }
 
 export function PromptsList({ turns, loading, live, usage, machineId, paneId, session, dir, onOpenFile }: {

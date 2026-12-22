@@ -1847,9 +1847,8 @@ input[type="checkbox"]:hover:not(:checked) {
   min-width: 0;
 }
 
-/* the Files button keeps its room where there is nothing for it to open: a shell's pane, full screen */
-.files-toggle.is-vacant,
-.app.is-full .files-toggle {
+/* the header's panel toggle keeps its room where there is nothing for it to open: a shell's pane */
+.panel-toggle.is-vacant {
   visibility: hidden;
 }
 
@@ -1940,7 +1939,6 @@ input[type="checkbox"]:hover:not(:checked) {
   }
 
   @container tabs (max-width: 620px) {
-    .tabs-tools .files-toggle > span,
     .tabs-tools .view-btn > span {
       display: none;
     }
@@ -12645,8 +12643,14 @@ body:has(.status-bar) .toasts {
   font-size: var(--fs-13);
   font-weight: 600;
 }
+/* the line under the tabs naming what the tab lists: the agent's tally or the project's folder */
 .footprint-sub {
-  margin-left: auto;
+  flex-shrink: 0;
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--line);
   font-size: var(--fs-12);
   font-weight: 500;
   color: var(--fg-faint);
@@ -12742,8 +12746,83 @@ body:has(.status-bar) .toasts {
 }
 
 /* ---- the files rail's two tabs, and the project tree ---- */
+/* ---- the details panel's Overview: the hover card's sections, each a labelled fact ---- */
+.footprint-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.footprint-overview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-8);
+}
+.overview {
+  gap: var(--sp-4);
+}
+.overview > .hc-section + .hc-section,
+.overview > .hc-section + .hc-foot {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.ov-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--sp-8);
+}
+.ov-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-12);
+  color: var(--fg);
+}
+.ov-line.is-amber {
+  color: var(--amber-ink);
+}
+.ov-line.is-red {
+  color: var(--red-ink);
+}
+.ov-dim {
+  color: var(--fg-dim);
+}
+.ov-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-12);
+}
+.ov-mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.ov-sync {
+  flex-shrink: 0;
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ov-ports .port-row {
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  min-height: 0;
+  padding: var(--sp-4) var(--sp-8);
+}
+.ov-ports .port-what {
+  flex-basis: 8em;
+}
+
 .footprint-head:has(.footprint-tabs) {
   padding-left: 6px;
+}
+.footprint-head:has(.footprint-tabs) .footprint-close {
+  margin-left: auto;
 }
 .footprint-tabs {
   padding: 2px;
@@ -12752,11 +12831,6 @@ body:has(.status-bar) .toasts {
   height: 24px;
   padding: 0 10px;
   font-size: var(--fs-12);
-}
-.footprint-head .footprint-sub {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .footprint-head .footprint-close {
   flex-shrink: 0;

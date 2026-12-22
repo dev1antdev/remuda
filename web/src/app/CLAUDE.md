@@ -118,7 +118,7 @@
   `?lens=chat` link to a shell lands on its terminal, the address saying
   so — its lens switch keeps its room unseen (`.lens-switch.is-vacant`,
   inert) so the header or the tab strip moves nothing between the two, and
-  at a desk the Files button does the same (`.files-toggle.is-vacant`), the palette offers
+  the header's panel toggle does the same (`.panel-toggle.is-vacant`), the palette offers
   it no Show the chat, Show the changes, Show the Git history or split (it keeps the files
   rail swap as before), the View menu no split row. An agent started at a shell's prompt (`claude`
   typed there) keeps the terminal in view rather than turning to the lens
@@ -127,8 +127,7 @@
   back to its lens); a search hit in a folder where only a shell is open
   opens the transcript on its own. The tab strip's right slot (`TabStrip tools=`) holds the lens's own
   controls — Find for the chat, the key bar switch for the terminal — then Run (when the workspace has one) and, at
-  a desk only, the lens switch (`LensSwitch`), the Files button (`FilesToggle` in `FilesRail.tsx`: `.btn.sm`, `.on`
-  and `aria-pressed` while the rail is open, the word "Files"), then
+  a desk only, the lens switch (`LensSwitch`), then
   **the View menu** (`app/ViewMenu.tsx`): the lens's own rows
   (`useChatViewItems` in `chat/ChatTools.tsx`: the timeline, Recap…,
   Export as Markdown, Timelapse…; `useTerminalViewItems` in
@@ -199,12 +198,16 @@
   bridge keeps its wire names, red a question, amber a note, green a finish), `Rail.tsx` (the places),
   `Header.tsx`, `PaneArea.tsx`
   (the lenses, mounted once seen, and **the inspector** beside them in `.pane-body` — one contextual area, `FilesRail.tsx`
-  with the pure rules of `app/inspector.ts` (tested): the tabs Agent, Project and Prompts, the Prompts tab enabled while
-  the chat is on screen (`inspectorTabs`, `shownTab`; a tab asked for but not enabled falls back to Agent — Prompts asked
-  for on the terminal shows Agent and keeps `footprint.tab` as `"prompts"`). Store fields `footprint` (pref of that name,
-  default closed `readPref("footprint", false)`), `inspectorTab` (pref `footprint.tab` per device, `tabOf`) and the
-  transient `sheet` (never saved). At a desk the Files button opens the inspector on the files (`filesTab`: Project
-  stays, a saved Prompts becomes Agent) and closes it on any tab; every Prompts switch (View › Prompts, the timeline's
+  with the pure rules of `app/inspector.ts` (tested): the tabs Overview, Agent, Project and Prompts, a `tablist` walked by
+  `stepTab` (← → round and round, Home, End), the Prompts tab enabled while
+  the chat is on screen (`inspectorTabs`, `shownTab`; a tab asked for but not enabled falls back to Overview — Prompts asked
+  for on the terminal shows Overview and keeps `footprint.tab` as `"prompts"`). The Overview (`app/Overview.tsx`) draws the
+  hover card's sections (`features/roster/overviewSections.tsx`), the workspace's live ports (`features/ports/PortsSection`,
+  `fetchPorts` polled every 5 s while it is on screen) and the context, cost, subagents and machine. Store fields `footprint` (pref of that name,
+  `null` until the person chooses: `railOpen(saved, wideAgentPane)` — open on an agent pane in the Agents mode on a desk wider
+  than 980 px, `useRailOpen` in `app/useRail.ts`; a saved value wins), `inspectorTab` (pref `footprint.tab` per device, `tabOf`, Overview by default) and the
+  transient `sheet` (never saved). At a desk the header's `PanelToggle` (`.panel-toggle`, `FilesRail.tsx`) opens the inspector on the tab last shown and closes it on any tab; the palette's `rail` and the sheet's Files… row open it on the files
+  (`filesTab`: always Project); every Prompts switch (View › Prompts, the timeline's
   button, the palette `prompts` / `prompts-viewer`) opens it on Prompts and closes it when Prompts is shown; the
   palette's `rail` closes it on the files or opens it on them. A screen 920 px and below mounts no desk inspector at
   all: the same area is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max`
@@ -215,9 +218,9 @@
   show — nothing reopens it. The prompts list itself is drawn by the `Chat` that owns the conversation through a portal
   into the inspector's `.inspector-prompts` slot (`Chat` prop `promptsIn`), so the inspector polls nothing of its own;
   a transcript on its own (`viewer`) has the inspector inside its own `.pane-body` with the Prompts tab alone, and the
-  × returns the focus to the pane's `.files-toggle` or the viewer bar's `.view-btn` before the aside unmounts; absent
+  × returns the focus to the header's `.panel-toggle` or the viewer bar's `.view-btn` before the aside unmounts; absent
   for a shell pane; under the sharing veil the desk aside is covered and inert and the transcript's inspector is not
-  rendered; **full screen** is the View menu's row, the palette, the chord ⌘⇧↵ on a Mac and Ctrl+Shift+↵ elsewhere (`app/full.tsx`, `app/escape.ts`: `isFullKey` by key code on Enter or NumpadEnter, never during a composition; caught on the window in the capture phase before the terminal and the composer and always consumed; `fullKeyTakes`, tested — not over an open dialog, panel, confirm, file viewer or menu) or its Leave button — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too, and the Files button keeps its hidden room), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`escapeIsFree`, tested) — so does the browser's exit, and a mode change clears it; the chord enters only in the Agents mode over a pane on screen with no transcript viewer, and always leaves when on; `FullTools` (`app/full.tsx`) is full screen's own controls, rendered first in the tab strip's tools where the strip is drawn, else in a `.full-row` at the top of the pane area (compact, a transcript on its own, no pane): the `.full-needs` indicator counts the other agents that need the person (`badgeOf` with the pane on screen as `except` in `app/badge.ts`, tested — the mark is the most pressing need's `AgentShape`, no names, zero keeps its room unseen) and pressed opens the next one as Alt+N (`useNextNeedingMe`), staying in full screen, with a polite live region saying the count; beside it `.full-leave` leaves; **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — the Needs-you queue in its order first (`waitingAgents`), then a finish not looked at and the rest in the roster's order (`needsMe`) — round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), each agent once, the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
+  rendered; **full screen** is the View menu's row, the palette, the chord ⌘⇧↵ on a Mac and Ctrl+Shift+↵ elsewhere (`app/full.tsx`, `app/escape.ts`: `isFullKey` by key code on Enter or NumpadEnter, never during a composition; caught on the window in the capture phase before the terminal and the composer and always consumed; `fullKeyTakes`, tested — not over an open dialog, panel, confirm, file viewer or menu) or its Leave button — store field `full`: the header, the sidebar and the rail go, the tab strip stays with its tools (at a desk the lens switch too), the browser's own full screen is asked for where it exists; an Esc nothing else took leaves — not a field's or the terminal's, nor the one that closes a menu (Radix marks it with preventDefault), a dialog, the confirm or the file viewer (`escapeIsFree`, tested) — so does the browser's exit, and a mode change clears it; the chord enters only in the Agents mode over a pane on screen with no transcript viewer, and always leaves when on; `FullTools` (`app/full.tsx`) is full screen's own controls, rendered first in the tab strip's tools where the strip is drawn, else in a `.full-row` at the top of the pane area (compact, a transcript on its own, no pane): the `.full-needs` indicator counts the other agents that need the person (`badgeOf` with the pane on screen as `except` in `app/badge.ts`, tested — the mark is the most pressing need's `AgentShape`, no names, zero keeps its room unseen) and pressed opens the next one as Alt+N (`useNextNeedingMe`), staying in full screen, with a polite live region saying the count; beside it `.full-leave` leaves; **Alt+N** (`app/next.ts`, by key code — never over the terminal, nor over a field on a Mac, where Option+N is the tilde's dead key: `nextKey.ts`, tested; the palette row "Go to the next agent that needs you") walks the agents that need the person — the Needs-you queue in its order first (`waitingAgents`), then a finish not looked at and the rest in the roster's order (`needsMe`) — round and round (`stepAgent` over `needingMe` in `app/badge.ts`, tested), each agent once, the pane opening on its chat as a notification opens it, a toast when nobody needs one; `Overlays.tsx` (panels, dialogs, the
   confirm, the file viewer — most fetched on first use through `later.tsx`, a `lazy` component in its own
   `Suspense` that shows nothing while its chunk loads, so the first page carries none of them; the keyboard sheet behind **?** — Shift and the slash key by position, never over a field or another dialog, the same key closes it — is `features/help/KeysDialog.tsx` over `help/keys.ts`, the one list of every key the page answers, tested; the palette has it as "Keyboard shortcuts"), `commands.tsx` (the **command
   palette** on ⌘K / Ctrl+K, by key code so any layout works: every pane
@@ -313,7 +316,7 @@
   room kept empty where neither applies), the core's
   own row, and the foot "CPU is a share of all 8 cores · 16 GB"; "not on
   Windows yet" for a Windows PC. **Live ports** (`PortsSegment.tsx` over
-  `ports.ts`, tested): the count of the pane's machine's workspaces' ports
+  `features/ports/` — `ports.ts` tested, `api.ts`, and `PortRow.tsx` with `useStopPort`, which the inspector's Overview shares): the count of the pane's machine's workspaces' ports
   off the roster's `session.ports`; its popup (`GET /api/ports?machine`,
   every 5 s while open) groups them by workspace in the sidebar's order
   (`portGroups`), each the port in mono, what listens over where, Preview

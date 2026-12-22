@@ -145,7 +145,9 @@ that stands out.
   pull request, the note, the fresh count, the context chip, the urgent marks and every button stay whole. The
   machine's toggle cuts its own tail rather than covering the buttons beside it; the find button's words may shrink
   to an ellipsis. A platform with a wider scrollbar enters the narrow form a little sooner.
-- **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search]`;
+- **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search][panel toggle]`, the
+  `.panel-toggle` (a `panel-right` `.icon-btn.bell` with its `Tip`, an `aria-label` "Details" and `aria-pressed` while the
+  details panel is open) keeping its room unseen on a shell's pane (`.panel-toggle.is-vacant`);
   the selected tab names the agent. The branch sits in `.title-branch` (a `/`, `git-branch` and the name, dim,
   giving way before the project) and is absent while screen sharing hides the folder or outside a checkout. Under
   920 px it is `[title — takes the slack][usage pill + lens switch][activity][search]`, the title's `.title-agent`
@@ -162,15 +164,15 @@ that stands out.
   value or warning moves the lenses. Under 480 px only the bar gives way so the four lenses still fit beside it in a
   long language. The pill has no `title`: its `aria-label` speaks all of it, and a press opens the usage summary
   (below). A shell has no pill, and a viewer link's transcript none.
-- **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][Files][View]`. The
-  right group `[lens switch][Files][View]` is anchored right; the lens's own controls, the find bar and Run grow
+- **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][View]`. The
+  right group `[lens switch][View]` is anchored right; the lens's own controls, the find bar and Run grow
   leftwards into the tabs' slack, so nothing after the tabs moves when a lens, count or shell/agent changes. The
   strip is a container (`tabs`): at a desk only (`min-width: 921px`), when the strip is narrower than 1090 px the
   lens buttons take `--fs-meta` with `--sp-8` padding, Run goes without its word (an icon with its `aria-label`, as
   under a finger) and the find field is 96 px; under 820 px the tabs take a line of their own and the tools sit
-  right-aligned beneath them; under 620 px Files and View stand as icons named by `aria-label` and `Tip`. The
+  right-aligned beneath them; under 620 px View stands as an icon named by `aria-label` and `Tip`. The
   lens buttons keep equal room in the header; a lens that cannot open is disabled, not removed; a shell keeps the
-  switch's room unseen (`.lens-switch.is-vacant`) and at a desk the Files button too (`.files-toggle.is-vacant`).
+  switch's room unseen (`.lens-switch.is-vacant`).
 - **The compact layout** (`COMPACT_QUERY`, lib/media.ts; a phone in portrait or on its side) has a header of two rows
   over the content: `[burger][.agent-picker][sharing chip][activity][⋯ .tools-btn]` and `[usage pill][lens switch]`.
   The picker is two lines — the pane on screen by its logo and words (`.picker-target`, `.title-agent`) over the
@@ -187,9 +189,8 @@ that stands out.
   while nothing is marked, `.usage-pill-mark.is-empty`, and its figure the room of "100%" while it lasts,
   `.usage-pill-num`). Transient status — offline, a new version, "Copied", an error — is
   a toast in the bottom corner, never a pill in a bar.
-- The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch and the **Files** button
-  (`FilesToggle`: `.btn.sm`, `.on` and `aria-pressed` while the rail is open) or the fold of the find bar, and the
-  **View** menu. Never a row of icons in the header.
+- The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch or the fold of the find bar, and the
+  **View** menu; the details panel's toggle is the header's `.panel-toggle`. Never a row of icons in the header.
 - **Full screen** keeps the store's one `full` state: the header, the sidebar, the files rail, the resizers and the
   status bar go and the tab strip stays. The chord ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, toggles it from anywhere —
   the terminal and the composer included, caught before them and always consumed — never over an open dialog, panel,
@@ -201,16 +202,22 @@ that stands out.
   name; a count of zero keeps its room unseen (`.is-vacant`); pressed it opens the next as Alt+N and stays in full
   screen, and a polite live region says the count — and the `.full-leave` Leave button, whose words hide on a
   narrow desk strip while its `aria-label` and `Tip` keep naming it.
-- **The inspector** beside the lenses is one contextual area, closed until the person opens it (no saved `footprint`
-  pref): the Files button at a desk or the palette's rail command opens it on the files, every Prompts switch opens
-  it on the Prompts tab (a transcript on its own has that tab alone); a saved open state and its width
-  (`panel.rail`) stay after reload. Its tabs (`.footprint-tabs [data-tab]`) are Agent, Project and Prompts, Prompts
-  disabled while the chat is off screen; its head carries the × (`.footprint-close`), and its Prompts body
-  `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is mounted: the
-  inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max` tall,
-  opened only at a press from the
-  View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing mode — and closed again when it cannot
-  show. Its tab and its width are per device.
+- **The inspector**, the details panel, beside the lenses is one contextual area. With no saved `footprint` pref it is
+  open while Agents mode shows an agent pane on a desk wider than 980 px (`WIDE_DESK_QUERY`, `app/useRail.ts`) and
+  closed elsewhere; what the person chose with the header's `.panel-toggle` (or the palette's rail command) is saved and
+  wins, after a reload too; the toggle keeps the tab last shown. The View menu's Files… row and the palette's rail command open it on Project; every Prompts switch opens
+  it on the Prompts tab (a transcript on its own has that tab alone). Its tabs (`.footprint-tabs [data-tab]`, a
+  `tablist`: one Tab stop on the shown tab, ← → round and round, Home and End) are Overview, Agent, Project and
+  Prompts, Prompts disabled while the chat is off screen; its head carries the × (`.footprint-close`). The Overview
+  (`.overview`, `.footprint-overview`) is the hover card's sections as labelled facts (`.hc-section`, `.hc-label`,
+  `.ov-body`): the branch with its distance from upstream (`.ov-branch`), the pull requests with their checks, the
+  issues, the note, the progress lines, the live ports (`.ov-ports`: Preview and Stop as the status bar's popup has
+  them, none for a viewer, read every 5 s only while it is on screen), the context and what it cost so far (an
+  estimate, never a bill), the subagents at work and the machine — each only when it has a value, never "None". The
+  Prompts body `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is
+  mounted: the inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max`
+  tall, opened only at a press from the View menu's or ⋯'s Files… row — never by a reload, a resize or the sharing
+  mode — and closed again when it cannot show. Its tab and its width are per device.
 - The tab on screen (`.tab.on`) and the chosen split pane stay in the strip, pinned to its edge (`position: sticky`)
   however the strip scrolls or resizes; every tab is capped to leave a neighbour's slice. On 600 px and below
   (`.composer-actions`) the composer's tools row holds Attach, the ⋯ menu (`ComposerMore`: quick prompts, the queue

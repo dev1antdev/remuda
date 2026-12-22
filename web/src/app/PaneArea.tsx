@@ -19,7 +19,7 @@ import TabStrip from "@/features/roster/TabStrip";
 import RunButton from "@/features/roster/project/RunButton";
 import Chat from "@/features/chat/Chat";
 import { useChatWarmup } from "@/features/chat/useChatWarmup";
-import FilesRail, { FilesToggle } from "./FilesRail";
+import FilesRail from "./FilesRail";
 import Review from "@/features/review/Review";
 import { GitLens } from "@/features/git/GitLens";
 import { onWindows } from "@/features/roster/system";
@@ -206,7 +206,6 @@ export default function PaneArea({ current }: { current: Located | null }) {
               {!viewOnly && (session.worktree || session.branch) && session.folder && <RunButton key={machine.id + "|" + session.folder} machineId={machine.id} workspace={session.id} pane={pane.id} root={session.folder} masked={share.sessionHidden(machine.id, session)} />}
               {/* above 920 px (and never on the compact layout, where the tab strip is not drawn) the switch and Files stand in the strip */}
               {!narrow && <LensSwitch lens={lens} current={current} viewOnly={viewOnly} />}
-              {!narrow && <FilesToggle vacant={!pane.agent} />}
               <ViewMenu items={lens === "terminal" && !viewOnly ? lensRows.terminal : lens === "chat" ? lensRows.chat : []} shell={!pane.agent} />
             </>
           }
@@ -281,6 +280,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
             narrow={narrow}
             covered={covered}
             onPromptsSlot={setPromptsSlot}
+            overview={{ machine, session, pane }}
             files={{
               machineId: machine.id,
               paneId: pane.id,
