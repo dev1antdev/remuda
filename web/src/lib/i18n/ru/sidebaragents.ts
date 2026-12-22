@@ -33,6 +33,8 @@ export const sidebaragents: Dictionary = {
   Herd: "Табун",
   "By attention": "По вниманию",
   "By project": "По проектам",
+  "herd|By attention": "Внимание",
+  "herd|By project": "Проекты",
   "Group the agents": "Группировка агентов",
   "labels, idle tiers, the prompt cache": "подписи, ступени простоя, кэш промптов",
   "Plan limit": "Лимит тарифа",
