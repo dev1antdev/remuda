@@ -12,7 +12,7 @@ import newWorktree from "./worktree/NewWorktreeDialog.tsx?raw";
 import removeWorktree from "./worktree/RemoveWorktreeDialog.tsx?raw";
 import actionDialog from "./project/ActionDialog.tsx?raw";
 import projectSettings from "./project/ProjectSettingsDialog.tsx?raw";
-import cardDetails from "./CardDetails.tsx?raw";
+import cardDetails from "./overviewSections.tsx?raw";
 
 // openingTag is the `<button …>` starting at `from`, across lines, its braces (an arrow's `>` among them) skipped
 function openingTag(source: string, from: number): string {

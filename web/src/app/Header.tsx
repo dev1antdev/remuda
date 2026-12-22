@@ -16,6 +16,7 @@ import { useSharing } from "@/features/roster/useSharing";
 import UsagePill from "@/features/usage/UsagePill";
 import { FolderIcon, Icon, Tip } from "@/ui";
 import AgentPicker from "./AgentPicker";
+import { PanelToggle } from "./FilesRail";
 import LensSwitch from "./LensSwitch";
 import ToolsMenu from "./ToolsMenu";
 import type { Located } from "./current";
@@ -96,6 +97,7 @@ export default function Header({ current }: { current: Located | null }) {
           <Icon name="bell" size={18} />
         </button>
       </Tip>
+      {mode === "herdr" && !inHeader && !viewer && current && <PanelToggle hasAgent={!!current.pane.agent} />}
       {!viewOnly && !compact && <Tip text={t("Search every conversation on every machine (⌘K / Ctrl+K has it too)")}>
         <button type="button" className="icon-btn bell" aria-label={t("Search")} onClick={() => actions.openSearch()}>
           <Icon name="search" size={18} />

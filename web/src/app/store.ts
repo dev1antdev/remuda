@@ -89,7 +89,7 @@ export type AppState = {
   viewer: Viewer | null; // a transcript on its own: a search hit's session, or one subagent of a conversation
   jump: Jump | null;
   codeOpened: boolean; // the Code mode stays mounted once opened, so the editor never reloads
-  footprint: boolean; // the inspector beside the lenses at a desk, a per-device pref: closed until the person opens it (the tab strip's Files button, the palette, the sheet's Files row under 920 px)
+  footprint: boolean | null; // the inspector beside the lenses at a desk, a per-device pref: null until the person chooses (then the desk's rule in app/inspector.ts: open on an agent pane at a wide desk); the header's toggle, the palette and the View menu set it
   inspectorTab: InspectorTab; // the tab the inspector was last asked for, a per-device pref (footprint.tab)
   sheet: boolean; // the inspector as a bottom sheet under 920 px: never saved, closed when it can no longer show (PaneArea)
   codeFile: { machineId: string; folder: string; path: string; line?: number; n: number } | null; // a file the Code mode is asked to open, once; folder "" keeps the one picked
@@ -114,6 +114,13 @@ const mode = fromURL.mode ?? (fromURL.requested ? "herdr" : modeOf(readPref<stri
 // a link to a turn is a jump waiting for that pane's chat, which opens on it
 const linked = fromURL.turn ? { machineId: fromURL.turn.machineId, paneId: fromURL.turn.paneId, session: fromURL.turn.session, turn: fromURL.turn.turn, n: 1 } : null;
 
+// savedFootprint is the inspector's saved open state, null while the person never chose: readPref keeps a stored value
+// only in its fallback's shape, so a boolean read both ways agrees only when one is stored
+function savedFootprint(): boolean | null {
+  const asTrue = readPref<boolean>("footprint", true);
+  return asTrue === readPref("footprint", false) ? asTrue : null;
+}
+
 export const app = createStore<AppState>({
   requested: fromURL.requested,
   lens: linked ? "chat" : (fromURL.lens ?? (fromURL.requested ? lensToOpen(openLensOf(readPref(OPEN_LENS_KEY, DEFAULT_OPEN_LENS)), isTouch ? "chat" : "terminal") : isTouch ? "chat" : "terminal")),
@@ -128,8 +135,8 @@ export const app = createStore<AppState>({
   viewer: null,
   jump: linked,
   codeOpened: mode === "code",
-  footprint: readPref("footprint", false),
-  inspectorTab: tabOf(readPref(TAB_PREF, "agent")),
+  footprint: savedFootprint(),
+  inspectorTab: tabOf(readPref(TAB_PREF, "overview")),
   sheet: false,
   codeFile: null,
   chatSession: null,
@@ -271,7 +278,7 @@ export const actions = {
   // openInspector opens the inspector on what was asked for — the files (Project stays when it was asked for, a saved
   // Prompts comes back as Agent) or the prompts; a narrow screen opens the sheet, a desk the rail (the footprint pref)
   openInspector(content: "files" | "prompts", narrow: boolean) {
-    const tab = content === "prompts" ? "prompts" : filesTab(app.get().inspectorTab);
+    const tab = content === "prompts" ? "prompts" : filesTab();
     app.set(narrow ? { inspectorTab: tab, sheet: true } : { inspectorTab: tab, footprint: true });
     writePref(TAB_PREF, tab);
     if (!narrow) writePref("footprint", true);
@@ -283,14 +290,19 @@ export const actions = {
       writePref("footprint", false);
     }
   },
-  toggleFootprint() {
-    if (app.get().footprint) actions.closeInspector(false);
-    else actions.openInspector("files", false);
+  // toggleFootprint is the header's switch, which keeps the tab last shown: open is whether the inspector stands open now, by the person's choice or the desk's rule
+  toggleFootprint(open: boolean) {
+    if (open) actions.closeInspector(false);
+    else {
+      app.set({ footprint: true });
+      writePref("footprint", true);
+    }
   },
-  // togglePrompts opens the inspector on the prompts, or closes it when the prompts are already what is shown
-  togglePrompts(narrow: boolean) {
+  // togglePrompts opens the inspector on the prompts, or closes it when the prompts are already what is shown; deskOpen is
+  // whether the desk's inspector stands open now (the person's choice or the desk's rule)
+  togglePrompts(narrow: boolean, deskOpen: boolean) {
     const s = app.get();
-    if ((narrow ? s.sheet : s.footprint) && s.inspectorTab === "prompts") actions.closeInspector(narrow);
+    if ((narrow ? s.sheet : deskOpen) && s.inspectorTab === "prompts") actions.closeInspector(narrow);
     else actions.openInspector("prompts", narrow);
   },
   // the Code mode on that machine and folder, with the file open

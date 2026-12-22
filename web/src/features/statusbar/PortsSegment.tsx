@@ -6,16 +6,15 @@ import { useState } from "react";
 import { actions } from "@/app/store";
 import type { Machine } from "@/features/roster/api";
 import { useSharing } from "@/features/roster/useSharing";
-import { previewServed } from "@/features/triggers/offer";
+import { fetchPorts } from "@/features/ports/api";
+import { PortRow, useStopPort } from "@/features/ports/PortRow";
+import { portGroups, portsTip, workspacePorts, type MachinePort } from "@/features/ports/ports";
 import { t } from "@/lib/i18n";
 import { useQuery } from "@/lib/query";
-import { errMsg } from "@/lib/text";
 import { ago } from "@/lib/time";
 import { Icon, Popover, Tip } from "@/ui";
-import { fetchPorts, stopPort } from "./api";
 import { useFocused } from "./useFocused";
 import { paneToOpen } from "./load";
-import { portGroups, portsTip, processWithPid, processWords, stopAsk, stoppedWords, workspacePorts, type MachinePort } from "./ports";
 
 export default function Ports({ machine, windows, viewOnly }: { machine: Machine; windows: boolean; viewOnly: boolean }) {
   const [open, setOpen] = useState(false);
@@ -62,42 +61,12 @@ function PortsList({ machine, ports, at, error, viewOnly, onClose, onStopped }: 
   const name = machineLabel(machine);
   const { groups, other } = portGroups(machine.sessions, ports ?? []);
   const inWorkspaces = groups.reduce((n, g) => n + g.ports.length, 0);
+  const askStop = useStopPort(machine, onStopped);
   const stop = (port: MachinePort) => {
     onClose();
-    actions.ask(redact(stopAsk(port, name)), t("Stop it"), () => {
-      stopPort(machine.id, port)
-        .then(() => {
-          actions.notify(stoppedWords(port), { brief: true });
-          onStopped();
-        })
-        .catch((e) => actions.notify(errMsg(e), { error: true }));
-    });
+    askStop(port);
   };
-  const row = (port: MachinePort) => (
-    <div key={`${port.pid}:${port.port}`} className="port-row">
-      <span className="port-number">{port.port}</span>
-      <span className="port-what">
-        <span className="port-process">{processWords(port)}</span>
-        <span className="port-address">{port.address}</span>
-      </span>
-      {!viewOnly && (
-        <span className="port-actions">
-          <Tip text={t("Open it through this cockpit, in a tab of its own")} side="top">
-            <button type="button" className="btn ghost sm" onClick={() => void previewServed(machine.id, port.port)}>
-              <Icon name="external-link" size={12} />
-              {t("Preview")}
-            </button>
-          </Tip>
-          <Tip text={t("Stop {process}", { process: processWithPid(port) })} side="top">
-            <button type="button" className="btn ghost sm port-stop" onClick={() => stop(port)}>
-              <Icon name="square" size={12} />
-              {t("Stop")}
-            </button>
-          </Tip>
-        </span>
-      )}
-    </div>
-  );
+  const row = (port: MachinePort) => <PortRow key={`${port.pid}:${port.port}`} machine={machine} port={port} viewOnly={viewOnly} onStop={stop} />;
   return (
     <div className="ports-list">
       <div className="load-head">
