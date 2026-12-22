@@ -75,12 +75,20 @@ describe("bandOf", () => {
     }
   });
 
-  it("is a note with the terminal button when the watchdog speaks, ahead of an ask", () => {
-    const band = bandOf(input({ pane: pane({ radar: { state: "blocked", alert: "the same call six times" } }) }))!;
+  it("is a note with the terminal button when the watchdog speaks of a pane that is not asking", () => {
+    const stuck = pane({ status: "run", radar: { state: "blocked", alert: "the same call six times" } });
+    const band = bandOf(input({ pane: stuck }))!;
     expect(band.kind).toBe("note");
     expect(band.detail).toBe("the same call six times");
     expect(band.actions).toEqual([{ id: "terminal" }]);
-    expect(asks(pane({ radar: { state: "blocked", alert: "x" } }))).toBe(false);
+    expect(asks(stuck)).toBe(false);
+  });
+
+  it("keeps the choices of a dialog still open after the watchdog's note, and gives the note to a pane no longer asking", () => {
+    const noted = pane({ radar: { state: "blocked", alert: "waiting for 15 min" } });
+    expect(bandOf(input({ pane: noted, question: permission }))!.kind).toBe("ask");
+    expect(bandOf(input({ pane: noted, question: permission }))!.actions.length).toBeGreaterThan(0);
+    expect(bandOf(input({ pane: { ...noted, status: "idle" } }))!.kind).toBe("note");
   });
 
   it("books the continue after a plan limit's reset, or calls a booking off, and offers nothing to a viewer", () => {

@@ -274,7 +274,7 @@
   `bandKey.ts` the keys, tested, `features/chat/useKeys.ts` sends keys): over the tab strip of an agent pane
   (`PaneArea`, first child of `.pane-area`, on every lens, never for a shell or a transcript on its own), one band at
   a time by `bandOf` — a plan-limit stop or a booked continue (red; Continue after the reset / Call it off, which
-  `features/usage/api` books), the watchdog's note (`radar.alert`; Open the terminal), an ask (radar `blocked`; the
+  `features/usage/api` books), the watchdog's note (`radar.alert` on a pane that does not wait on a dialog; Open the terminal), an ask (radar `blocked`, a watchdog note on it or not while the core says `input`; the
   dialog read through `fetchQuestion` only while `readsDialog`: `pane.status === "input"`, the folder not hidden), a
   finish (`radar.state === "done"`: when, the files waiting for review, Open the pull request, Review changes —
   omitted on the Changes lens), nothing while it works or idles. **Option buttons stand only while the core's

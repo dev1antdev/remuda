@@ -52,8 +52,10 @@ export type BandInput = {
 
 const NONE = { command: "", detail: "", actions: [], keys: false, asking: false };
 
-// asks says the pane is blocked on the person and the dialog is worth reading: the radar holds blocked, no watchdog note
-export const asks = (pane: Pane): boolean => !!pane.agent && pane.radar?.state === "blocked" && !pane.radar.alert && !stoppedOnLimit(pane);
+// asks says the pane is blocked on the person and the dialog is worth reading: the radar holds blocked and either no
+// watchdog note stands or the core still says the pane waits on its dialog (a question left for a quarter of an hour
+// collects the watchdog's note and still has to be answered)
+export const asks = (pane: Pane): boolean => !!pane.agent && pane.radar?.state === "blocked" && (!pane.radar.alert || pane.status === "input") && !stoppedOnLimit(pane);
 
 // readsDialog says the band wants the pane's dialog read: the core says it is asking right now (the radar holds blocked
 // until work resumes, so a pane whose dialog is gone has none to read and no key may be typed into it)
@@ -64,8 +66,8 @@ export function bandOf(input: BandInput): Band | null {
   const { pane } = input;
   if (!pane.agent) return null;
   if (stoppedOnLimit(pane) || (pane.limit?.continue_at && pane.radar?.state !== "working")) return limitBand(input);
-  if (pane.radar?.alert) return noteBand(input);
   if (asks(pane)) return askBand(input);
+  if (pane.radar?.alert) return noteBand(input);
   if (pane.radar?.state === "done") return doneBand(input);
   return null;
 }
