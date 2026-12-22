@@ -24,7 +24,7 @@ export const sidebaragents: Dictionary = {
   "{n} commits not pushed": ["{n} коммит не отправлен", "{n} коммита не отправлены", "{n} коммитов не отправлены"],
   "{n} commits to pull": ["отстаёт на {n} коммит", "отстаёт на {n} коммита", "отстаёт на {n} коммитов"],
   "as of the last fetch": "по последнему fetch",
-  "the next or previous agent in the sidebar's order, the pinned ones first": "следующий или предыдущий агент в порядке боковой панели, закреплённые первыми",
+  "the next or previous agent in the herd's order": "следующий или предыдущий агент в порядке табуна",
   "~{n}m": "~{n} мин",
   "Prompt cache: less than a minute left — an estimate": "Кэш промптов: осталось меньше минуты — это оценка",
   "Prompt cache: about {left} left — an estimate": "Кэш промптов: осталось около {left} — это оценка",

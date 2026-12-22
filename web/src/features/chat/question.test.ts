@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choosable, keysTo, pressInTurn, questionLines, sameDialog } from "./question";
+import { choosable, isAllowOnce, keysTo, pressInTurn, questionLines, sameDialog } from "./question";
 
 const options = [
   { n: 1, label: "Yes", picked: false },
@@ -84,5 +84,12 @@ describe("questionLines", () => {
   });
   it("has no detail between two lines", () => {
     expect(questionLines("Which storage?\nStorage")).toEqual({ head: "Which storage?", detail: "", ask: "Storage" });
+  });
+});
+
+describe("isAllowOnce", () => {
+  it("is the one-time yes of each agent, and no other choice", () => {
+    for (const label of ["Yes", "yes", "Allow once", "Yes, I trust this folder"]) expect(isAllowOnce(label)).toBe(true);
+    for (const label of ["Yes, and don't ask again for this command", "Always allow", "No, and tell Claude what to do differently", "Reject", ""]) expect(isAllowOnce(label)).toBe(false);
   });
 });

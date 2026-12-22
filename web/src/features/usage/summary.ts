@@ -2,7 +2,7 @@
 // budget at 80 % or more (the pill's marker), and the words the pill's accessible name and the summary say.
 
 import type { LimitAccount, LimitSpend, LimitWindow, PaneUsage } from "@/features/roster/api";
-import { segmentText, spendSegment } from "@/features/statusbar/pace";
+import { segmentText, spendSegment } from "@/features/usage/pace";
 import { t } from "@/lib/i18n";
 import type { BudgetStatus } from "./api";
 import { budgetTone, budgetWords, ratio, scopeWords } from "./budgets";

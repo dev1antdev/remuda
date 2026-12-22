@@ -24,15 +24,14 @@ import Review from "@/features/review/Review";
 import { GitLens } from "@/features/git/GitLens";
 import { onWindows } from "@/features/roster/system";
 import { TerminalLens, TerminalTools } from "@/features/terminal/TerminalLens";
-import { LimitNotice } from "@/features/usage/LimitNotice";
 import { agentWakeKey } from "@/features/sleep/sleep";
 import { shellOpened, subscribeWakes, wakesVersion } from "@/features/sleep/wakeAgent";
 import { AsleepNotice, WakePanel } from "@/features/sleep/WakePanel";
-import { machineWindows } from "@/features/usage/limits";
 import { Icon, Notice, PANELS, Resizer } from "@/ui";
 import { WindowsPaths } from "@/ui/Markdown";
 import FollowPRLinks from "@/features/pr/FollowPRLinks";
 import { act } from "./act";
+import StateBand from "./StateBand";
 import { FullTools } from "./full";
 import { folderOf, type Located } from "./current";
 import { actions, app, type Lens } from "./store";
@@ -190,6 +189,7 @@ export default function PaneArea({ current }: { current: Located | null }) {
   const agentPanel: "tabpanel" | undefined = pane.agent ? "tabpanel" : undefined;
   return (
     <main className="pane-area">
+      {pane.agent && <StateBand current={current} lens={lens} />}
       {!compact && (
         <TabStrip
           session={session}
@@ -261,7 +261,6 @@ export default function PaneArea({ current }: { current: Located | null }) {
               focused={lens === "chat"}
               viewOnly={viewOnly}
               promptsIn={promptsSlot}
-              notice={<LimitNotice machineId={machine.id} paneId={pane.id} agent={pane.agent} limit={pane.limit} windows={machineWindows(machine, Date.now())} viewOnly={viewOnly} />}
             />
           </div>
         )}

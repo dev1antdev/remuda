@@ -204,13 +204,18 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   `terminal.send`, refused while the agent waits on a menu or when the pane
   has no agent ready, so what you wrote for an agent never runs in a shell.
   Named keys (`Enter`, `Escape`, arrows, `Ctrl+C`) via `terminal.keys`.
-- **Answer** — while the agent waits on a dialog, the chat shows the
+- **Answer** — while the agent waits on a dialog, the state band over the
+  pane's tab strip (on every lens) shows the
   question as it stands on the screen (Claude Code's permission prompts,
   its "trust this folder", an AskUserQuestion, and opencode's "△ Permission
   required" row — Allow once / Always allow / Reject, walked with ←/→) with
-  a button per choice;
-  a tap walks the cursor there and presses Enter, Esc closes. From the
-  phone too. A dialog remuda cannot read leaves
+  a button per choice, the one-time yes filled;
+  a tap walks the cursor there and presses Enter, Esc closes; **Alt+A**
+  focuses the band and 1–9 then press that choice, Esc sends the dialog's
+  Esc. The buttons stand only while the core says the pane waits on that
+  dialog; the same band says a watchdog's note (Open the terminal), a plan
+  limit's stop (Continue after the reset, Call it off) and a finish (Open
+  the pull request, Review changes). A dialog remuda cannot read leaves
   the blind ↑ ↓ Enter Esc. Beside the composer's tools a small chip says
   Claude Code's permission mode as its footer does — accept edits, plan,
   auto, manual, bypass in amber — and a tap cycles it with shift+tab, the
@@ -258,20 +263,13 @@ browser / phone ⇄ HTTP + WebSocket ⇄ remuda (Go) ─┬─ remuda-core: its 
   and Close in its head, or the index of the same groups with the search
   field on top. It opens on the section you left it at (Look at first),
   and the palette has a row for each ("Settings › Backups").
-- **The status bar** — a thin line along the foot of the page at a desk:
-  the plan limits of the machine whose pane is on screen ("5h 38% · wk
-  54%", amber from 80 %; a spend limit's month "mo 6%", or why an agent
-  could not be read), whose card on hover puts a tick on every window's
-  bar at the share of its time already gone and says whether you are
-  using it faster than the time passes, on pace or under it, with the
-  forecast, when it resets, the plan and a spend limit's amounts; the
-  pane's branch, its pull request in the colour of its state and its Jira
-  issue; and for the pane's machine what its terminals weigh on it ("CPU
-  12 % · 3.8 GB", a click lists its workspaces by memory), the ports their
-  processes listen on (a click lists them by workspace, each with Preview
-  and Stop — a SIGTERM to that process after you confirm) and its name.
-  View › Status bar or Settings › Look hides it; Settings can make the
-  limits say what remains. Not on a phone, where the rail lies there.
+- **No status bar** — what it showed lives where you look at the agent:
+  the plan limits in the usage pill and its summary (each window's tick
+  at the share of its time gone, the forecast, the reset, a spend limit),
+  the branch under the pane's title in the header, the pull request, the
+  issue and the live ports (Preview and Stop — a SIGTERM after you
+  confirm) in the details panel's Overview, and a machine's load, its
+  workspaces by memory with Sleep and Wake in its Fleet card.
 - **Twenty-two themes, eleven dark and eleven light** — remuda's own
   Remuda Graphite and Remuda Daylight, the defaults; Catppuccin Frappé,
   Macchiato and Mocha, Dracula, Nord, Gruvbox Dark, Tokyo Night, Rosé
@@ -1526,7 +1524,7 @@ pairing code from a device already signed in, once, then "Add to Home Screen" �
   commits reverted with new commits — never a reset, never a force. Taking
   the turns' checkpoints writes nothing into the repository.
 - remuda signals a process only when you press **Stop** on a port in the
-  status bar and confirm: a SIGTERM to the pid that listens there now,
+  details panel and confirm: a SIGTERM to the pid that listens there now,
   looked up afresh — never remuda's, the core's, ssh's or Tailscale's own, nor
   an agent's (Claude Code holds a loopback port of its own), nor another
   user's.
@@ -2164,7 +2162,7 @@ pane's meter.
 **Plan limits:** what a subscription really runs out of — read from the
 providers themselves, on each machine by that machine's own `remuda
 limits`, every five minutes — at the very top of the report, in the
-status bar and the usage pill's marker (amber at 80 %, red at the
+usage pill's marker and summary (amber at 80 %, red at the
 limit), on the pane's machine alone, and in each machine's ⓘ: "Claude
 5 h: 62 %, resets 14:00". **Claude Code:** its 5-hour and weekly
 windows, each model-scoped weekly window ("weekly · Fable"), the plan

@@ -6,7 +6,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { setAccentPref, setDarkFlavorPref, setDensityPref, setLightFlavorPref, setMonoPref, setTextSizePref, setThemePref, useAccent, useDarkFlavorPref, useDensity, useFlavor, useLightFlavorPref, useMono, useTextSize, useThemePref } from "@/app/theme";
 import { actions } from "@/app/store";
-import { useStatusBarPrefs } from "@/features/statusbar/prefs";
 import { t } from "@/lib/i18n";
 import { DENSITY_NAMES, MONO_FONTS, monoName, monoStack, TEXT_SIZE_NAMES, TEXT_SIZES, type Density, type MonoFont } from "@/lib/look";
 import { usePref } from "@/lib/prefs";
@@ -34,7 +33,6 @@ export default function LookSection() {
   const textSize = useTextSize();
   const density = useDensity();
   const mono = useMono();
-  const [statusBar, setStatusBar] = useStatusBarPrefs();
   const [sync, setSync] = usePref<boolean>(SYNC_PREF, false);
   const [open, setOpen] = useState<Open>(null);
   const toggle = (kind: Exclude<Open, null>) => setOpen(open === kind ? null : kind);
@@ -150,25 +148,11 @@ export default function LookSection() {
           {t("Reset widths")}
         </button>
       </div>
-      <label className="settings-row">
-        <span>
-          {t("Status bar")}
-          <small>{t("The plan limits, the pane's branch, its machine's load and ports along the foot of the page, on a desk with a mouse")}</small>
-        </span>
-        <input type="checkbox" checked={statusBar.on} onChange={(e) => setStatusBar({ on: e.target.checked })} />
-      </label>
-      <label className="settings-row">
-        <span>
-          {t("Plan limits: what remains")}
-          <small>{t("The status bar says what is left of each window instead of what is used; the colours still follow what is used")}</small>
-        </span>
-        <input type="checkbox" checked={statusBar.remaining} onChange={(e) => setStatusBar({ remaining: e.target.checked })} />
-      </label>
       <h4 className="settings-sub">{t("Between devices")}</h4>
       <label className="settings-row">
         <span>
           {t("Sync these settings between devices")}
-          <small>{t("The theme, the density, the code font, the sidebar, the status bar, the review and the panels travel through this remuda; alerts, the text sizes and the prompt history stay on the device")}</small>
+          <small>{t("The theme, the density, the code font, the sidebar, the review and the panels travel through this remuda; alerts, the text sizes and the prompt history stay on the device")}</small>
         </span>
         <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} />
       </label>

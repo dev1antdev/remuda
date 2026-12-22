@@ -191,7 +191,7 @@
   (`.radar-ctx`, a card of one agent), then the
   note icon (its text the Tip, a click edits it), a plug while
   `session.ports` lists any (its Tip "2 live ports: 3000, 5432"; the
-  status bar's reading puts them there) and the pull request as **one
+  Overview's reading puts them there) and the pull request as **one
   icon and its number in the state's colour** (`cardPR.ts`, tested:
   `prLook` — violet merged, red closed, conflicts (`mergeable`
   CONFLICTING or `merge_state` DIRTY) or a failed check, dim draft, amber
@@ -301,8 +301,8 @@
   for, else on the one this device showed last (pref `settings.section`, per device). `sections.ts` is the pure
   part, tested (`sectionGroups`, `listedIds`, `shownSection`, `stepSection`): **This device** — Look
   (`LookSection.tsx`, under the quiet labels Colours, Text, Layout and Between devices: the theme's mode, the
-  dark and the light theme, the accent; the text size and the monospace font; the density, the panels' widths,
-  the status bar's two switches; the switch that syncs those between devices, `internal/prefs`), Sidebar, General
+  dark and the light theme, the accent; the text size and the monospace font; the density, the panels' widths;
+  the switch that syncs those between devices, `internal/prefs`), Sidebar, General
   (`GeneralSection.tsx`: the language, `lib/i18n`, the way to the alerts and the keys, the version) — and
   **This cockpit**, never for a viewer — Sleep and resume, Jira, Backups,
   Timelapse, and Devices (the signed-in devices and, under them, the agents' keys — they read the roster and a recap

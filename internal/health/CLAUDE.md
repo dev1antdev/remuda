@@ -178,8 +178,8 @@
   ignored folder, a folder opened, a row's menu, Send to agent unsent, the
   light theme's icons at a desk) and the file viewer's changed lines with the
   old ones shown in place, the floating terminal, the screen-sharing chip, the icon
-  dialog's four tabs, the status bar with its limits card and its load's
-  and ports' popups, the Tasks board, list and detail, Review, Code, every panel, each
+  dialog's four tabs, the state band, the usage summary with its limits' ticks, the
+  details panel's ports, the Tasks board, list and detail, Review, Code, every panel, each
   section of Settings, the palette, the keys sheet and the dialogs (new
   workspace, the two imports, arena, teleport, reopen, resume after restart, the sleep's confirm, recipes, budget,
   broadcast, the triggers with a rule's form, Fleet setup with every fact

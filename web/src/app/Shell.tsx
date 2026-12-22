@@ -28,7 +28,6 @@ import Header from "./Header";
 import Overlays from "./Overlays";
 import PaneArea from "./PaneArea";
 import Rail from "./Rail";
-import StatusBar from "./StatusBar";
 import { folderOf, useCurrent } from "./current";
 import { modeShown } from "./modeShown";
 import { useFullKeys } from "./full";
@@ -198,7 +197,6 @@ export default function Shell() {
           </>
         )}
         </div>
-        <StatusBar />
         <FloatTerminal />
       </div>
       <Toasts items={toasts} />

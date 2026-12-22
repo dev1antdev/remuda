@@ -4,7 +4,7 @@
 
 import { actions } from "@/app/store";
 import type { Machine, PaneUsage } from "@/features/roster/api";
-import { byAgent, stale } from "@/features/statusbar/pace";
+import { byAgent, stale } from "@/features/usage/pace";
 import { useNow } from "@/lib/clock";
 import { t } from "@/lib/i18n";
 import { plural } from "@/lib/text";

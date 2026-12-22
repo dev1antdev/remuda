@@ -5,7 +5,6 @@
 import type { Dictionary } from "../../i18n";
 
 export const shellwords: Dictionary = {
-  "Search every conversation on every machine (⌘K / Ctrl+K has it too)": "Искать во всех разговорах на всех машинах (то же есть в ⌘K / Ctrl+K)",
   "A subagent of": "Субагент из",
   "— its own conversation, read-only.": "— его собственный разговор, только чтение.",
   "A transcript from": "Расшифровка из",

@@ -62,7 +62,6 @@ export const shell: Dictionary = {
   "Restart {agent} on its session…": "Перезапустить {agent} на той же сессии…",
   Review: "Ревью",
   Automations: "Автоматизации",
-  Search: "Поиск",
   "Search every conversation for “{typed}”": "Искать «{typed}» во всех разговорах",
   "Search every conversation…": "Искать во всех разговорах…",
   Settings: "Настройки",
