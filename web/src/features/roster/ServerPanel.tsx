@@ -97,7 +97,7 @@ export default function ServerPanel({ server, onClose, embedded = false }: { ser
           <button type="button" className="btn" onClick={() => setUpdates(true)}>
             {t("Updates…")}
           </button>
-          <button type="button" className="btn" onClick={() => actions.openDialog({ kind: "fleet-setup" })}>
+          <button type="button" className="btn" onClick={() => actions.openFleet("setup")}>
             {t("Fleet setup…")}
           </button>
           <button type="button" className="btn primary" onClick={() => actions.openDialog({ kind: "update-everywhere" })}>

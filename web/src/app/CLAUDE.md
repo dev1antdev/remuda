@@ -1,8 +1,8 @@
 # web/src/app
 
 - **Nothing in a bar moves when state changes.** The page's places are
-  **the rail** (`app/Rail.tsx`) down the left edge: the three modes
-  (Agents, Tasks, Code — Code at a desk alone), then the floating Shell and
+  **the rail** (`app/Rail.tsx`) down the left edge: the places Agents,
+  Review and Fleet, then Jira (with a site) and Code (at a desk alone), then the floating Shell and
   Settings, each an icon on a pill (`.rail-icon`: a soft one under the
   pointer, the accent's for the place the page is on) with its name under it
   and a tooltip, the tools at the rail's foot under a hairline (the name
@@ -11,7 +11,7 @@
   own line-height 1.25 under the button's 1, so g, y, р and у keep their
   descenders — the suite fails any one-line `overflow: hidden` label whose
   glyphs, a text range's box, overrun it); under 920 px it lies along the
-  bottom with Agents, Jira and More (a menu with Code, the Shell and
+  bottom with Agents, Review, Fleet and More (a menu with Jira, Code, the Shell and
   Settings), and yields while the composer has the keyboard. The Jira place
   is there only while the person set a Jira site. **Usage, the Automations,
   the Repositories, the Server and the cockpit's other settings live inside
@@ -304,7 +304,7 @@
   (else the workspace's first) with its icon in its state's colour
   (`prTone`: open green, a draft dim, merged mauve, closed red) and the
   first Jira issue, quiet; nothing for a folder the screen-sharing mode
-  hides. **The machine's load** (right, `LoadSegment.tsx` over `load.ts`,
+  hides. **The machine's load** (right, `LoadSegment.tsx` over `features/fleet/load.ts`,
   tested): the pane's machine's "CPU 12 % · 3.8 GB" — `GET
   /api/resources?machine` every 5 s while the window has the focus
   (`useFocused`) or the popup is open, 30 s while it only shows, never two

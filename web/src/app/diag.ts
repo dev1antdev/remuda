@@ -5,7 +5,7 @@ import { stallWords, toastDue, watchStalls } from "@/lib/perf";
 import { actions, app } from "./store";
 import { t } from "@/lib/i18n";
 
-const MODE_NAMES = { herdr: t("Agents"), jira: t("Jira"), code: t("Code"), review: t("Review") } as const;
+const MODE_NAMES = { herdr: t("Agents"), jira: t("Jira"), code: t("Code"), review: t("Review"), fleet: t("Fleet") } as const;
 
 // wherePage says where the page is right now, in the words a person would use; the pane shown is the address bar's (url.ts keeps it)
 export function wherePage(): string {

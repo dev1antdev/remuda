@@ -1,4 +1,4 @@
-// Fleet setup: how every machine is set up, side by side — the agents and how they were installed, remuda-core,
+// Fleet setup, the second section of the Fleet place: how every machine is set up, side by side — the agents and how they were installed, remuda-core,
 // remuda and its MCP server and status line, Claude Code's settings, the global instruction files, and every
 // repository checked out on two machines or more. The value most machines share is the norm and one that differs is
 // marked; an update remuda already has brings it in line through the Updates dialog, the command shown before Run, and
@@ -11,21 +11,19 @@ import { useSharing } from "@/features/roster/useSharing";
 import { useQuery } from "@/lib/query";
 import { ago } from "@/lib/time";
 import { t } from "@/lib/i18n";
-import { Dialog, Icon, Notice } from "@/ui";
-import { fleetSetup, type FleetSection, type FleetTable } from "./api";
-import { bringInLine, byHand, sectionTitle, shownSections, summaryWords } from "./fleet";
+import { Icon, Notice } from "@/ui";
+import { fleetSetup, type FleetSection, type FleetTable } from "@/features/updates/api";
+import { bringInLine, byHand, sectionTitle, shownSections, summaryWords } from "@/features/updates/fleet";
+import UpdatesDialog from "@/features/updates/Updates";
 import FleetGrid from "./FleetGrid";
-import UpdatesDialog from "./Updates";
 
-export default function FleetDialog({ onClose }: { onClose: () => void }) {
+export default function FleetSetup() {
   const { machines } = useRoster();
   const sharing = useSharing(); // under the screen-sharing mode the machines and the repositories by their neutral names
   const [reads, setReads] = useState(0); // a Read again, or an update run from here: every machine read at once
   const { data: table, error, loading, fetching } = useQuery(() => fleetSetup(reads > 0), [reads], { keep: true });
   const [all, setAll] = useState(false);
   const [bringing, setBringing] = useState<{ machine: Machine; what: string } | null>(null);
-  if (bringing)
-    return <UpdatesDialog machine={bringing.machine} what={bringing.what} onClose={() => setBringing(null)} onDone={() => setReads((n) => n + 1)} />;
   const rosterMachine = (id: string) => machines.find((m) => m.id === id);
   const name = (id: string) => {
     const known = rosterMachine(id);
@@ -38,7 +36,21 @@ export default function FleetDialog({ onClose }: { onClose: () => void }) {
     return hidden ? sharing.folderName(hidden[0], hidden[1], section.name ?? "") : sharing.redact(section.name ?? "");
   };
   return (
-    <Dialog title={t("Fleet setup")} icon="columns" size="lg" onClose={onClose} className="updates fleet-setup">
+    <section className="fleet-setup" id="fleet-setup" aria-labelledby="fleet-setup-title">
+      {bringing && <UpdatesDialog machine={bringing.machine} what={bringing.what} onClose={() => setBringing(null)} onDone={() => setReads((n) => n + 1)} />}
+      <div className="fleet-setup-head">
+        <h2 id="fleet-setup-title">{t("Fleet setup")}</h2>
+        <div className="fleet-setup-actions">
+          {table && (
+            <button type="button" className={`btn${all ? " on" : ""}`} aria-pressed={all} onClick={() => setAll((a) => !a)}>
+              {t("Show every fact")}
+            </button>
+          )}
+          <button type="button" className="btn" disabled={fetching} onClick={() => setReads((n) => n + 1)}>
+            <Icon name="refresh-cw" size={14} className={fetching ? "spin" : undefined} /> {t("Read again")}
+          </button>
+        </div>
+      </div>
       {error && <Notice tone="error">{sharing.redact(error)}</Notice>}
       {!table ? (
         loading && <Notice tone="hint">{t("Reading every machine…")}</Notice>
@@ -48,20 +60,7 @@ export default function FleetDialog({ onClose }: { onClose: () => void }) {
           if (known) setBringing({ machine: known, what });
         }} canBring={(machine) => !!rosterMachine(machine)} />
       )}
-      <div className="modal-actions">
-        {table && (
-          <button type="button" className={`btn${all ? " on" : ""}`} aria-pressed={all} onClick={() => setAll((a) => !a)}>
-            {t("Show every fact")}
-          </button>
-        )}
-        <button type="button" className="btn" disabled={fetching} onClick={() => setReads((n) => n + 1)}>
-          <Icon name="refresh-cw" size={14} className={fetching ? "spin" : undefined} /> {t("Read again")}
-        </button>
-        <button type="button" className="btn primary" onClick={onClose}>
-          {t("Close")}
-        </button>
-      </div>
-    </Dialog>
+    </section>
   );
 }
 

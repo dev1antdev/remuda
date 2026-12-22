@@ -820,7 +820,7 @@ that got stuck, the same restart in its pane, refused while it has a
 question open or is still working.
 
 **Fleet setup shows how every machine is set up, side by side** (the
-Updates dialog, the machine's ⋯ menu, the Server place, or the palette):
+Fleet place's second section, reached from the rail, the Updates dialog, the machine's ⋯ menu, the Server place or the palette):
 a column per machine and a row per fact — each agent's version and how
 it was installed, remuda-core, remuda and code-server, whether remuda's
 MCP server is registered with

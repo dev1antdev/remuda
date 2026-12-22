@@ -14,7 +14,7 @@ import { useQuery } from "@/lib/query";
 import { ago } from "@/lib/time";
 import { Icon, Popover, Tip } from "@/ui";
 import { useFocused } from "./useFocused";
-import { paneToOpen } from "./load";
+import { paneToOpen } from "@/features/fleet/load";
 
 export default function Ports({ machine, windows, viewOnly }: { machine: Machine; windows: boolean; viewOnly: boolean }) {
   const [open, setOpen] = useState(false);

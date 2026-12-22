@@ -15,8 +15,9 @@ import { markedMachine } from "./sharing";
 import { toggleSharingMachine, useSharing } from "./useSharing";
 import { t } from "@/lib/i18n";
 
-export function MachineMenu({ machine: m, onRename, onRemove, onStep, first, last }: {
+export function MachineMenu({ machine: m, inFleet = false, onRename, onRemove, onStep, first, last }: {
   machine: Machine;
+  inFleet?: boolean; // drawn on the Fleet place's card, where Fleet setup is a section of the page itself
   onRename: () => void;
   onRemove?: () => void;
   onStep?: (by: -1 | 1) => void; // a place earlier or later among the machines: what a drag of its head does, for a finger and the keyboard
@@ -40,7 +41,7 @@ export function MachineMenu({ machine: m, onRename, onRemove, onStep, first, las
         ]
       : []),
     { label: t("Updates…"), icon: "refresh-cw", disabled: !connected, onSelect: () => setUpdates(true) },
-    { label: t("Fleet setup…"), icon: "columns", hint: t("every machine side by side"), onSelect: () => actions.openDialog({ kind: "fleet-setup" }) },
+    ...(inFleet ? [] : [{ label: t("Fleet setup…"), icon: "columns" as const, hint: t("every machine side by side"), onSelect: () => actions.openFleet("setup") }]),
     { label: t("Keep awake while agents work"), icon: "sun", checked: !!m.awake?.on, disabled: !connected, onSelect: () => void act(setAwake(m.id, !m.awake?.on)) },
     ...(canWake(m) ? [{ label: t("Wake up"), icon: "zap" as const, onSelect: wake }] : []),
     { label: t("MAC address…"), icon: "plug", hint: m.mac, onSelect: () => setMac(true) },

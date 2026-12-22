@@ -130,10 +130,24 @@ that stands out.
 
 ## Layout
 
-- **The rail** down the left: the modes (Agents, Jira — while a site is set — and Code), then the floating Shell and
-  Settings under a hairline; each an icon on a pill with its name under it, whole. Usage, the Automations, the Repositories, the Server
-  and the cockpit's other settings live inside Settings, not as places of their own. At 920 px and below it lies along
-  the bottom.
+- **The rail** down the left: the places (Agents, Review, Fleet, then Jira — while a site is set — and Code), then the
+  floating Shell and Settings under a hairline; each an icon on a pill with its name under it, whole. Usage, the
+  Automations, the Repositories, the Server and the cockpit's other settings live inside Settings, not as places of
+  their own. At 920 px and below it lies along the bottom: Agents, Review, Fleet and More, where Jira, Code, the Shell
+  and Settings wait.
+- **The Fleet place** (`.fleet`, `features/fleet/`) is a title and one dim sentence (`.fleet-title`) with Update
+  everywhere… and Add a PC… beside them (`.fleet-head-actions`), a notice (`.fleet-release`) while a newer remuda is
+  out, a grid of machine cards (`.fleet-cards`: `repeat(auto-fill, minmax(min(100%, 300px), 1fr))`), then Fleet setup
+  (`.fleet-setup`), the table of how every machine is set up, as the page's second section — never a dialog. A card
+  (`.fleet-card`, one surface on `--bg-raised` with a `--line-strong` border) is a head — the state dot
+  (`.machine-state`), the name (`.fleet-card-name`), the state in words and the `⋯` menu — then the system, the bars
+  (`.fleet-bar`: a label, a number and a 4 px `.fleet-bar-track`, `.is-amber` and `.is-red` at the status bar's
+  thresholds, the numbers in the ink and never colour alone), Agents running, the update line (`.fleet-update-line`,
+  amber or red when a concern stands) and the one button (`Update…` filled, Check for updates, Reconnect), and under
+  it two folds (`.fleet-fold`): Workspaces by memory with Sleep and Wake, and Other processes, each read only while
+  open. A machine that does not answer is grey (`.is-away`) and says since when it was read and that its agents keep
+  running. A viewer link's cards are drawn from the roster alone — the vitals' load and disk, no fold, no button, no
+  Fleet setup.
 - **The sidebar** defaults to 304 px; a width the person saved is kept. Under its head, the `.sidebar-find` button
   opens the command palette ("Find an agent"), showing its shortcut where there is a mouse. It is a container of its
   own (`sidebar`): a content box under 280 px draws the narrow form (REM-74), where secondary things step aside to

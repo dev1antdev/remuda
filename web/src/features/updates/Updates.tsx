@@ -232,7 +232,7 @@ export default function UpdatesDialog({ machine, what, onClose, onDone }: {
               className="btn"
               onClick={() => {
                 onClose();
-                actions.openDialog({ kind: "fleet-setup" });
+                actions.openFleet("setup");
               }}
             >
               {tr("Fleet setup…")}

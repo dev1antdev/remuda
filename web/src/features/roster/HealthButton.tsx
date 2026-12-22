@@ -3,17 +3,16 @@
 
 import { useEffect, useState } from "react";
 import UpdatesDialog from "@/features/updates/Updates";
-import { errMsg } from "@/lib/text";
 import { ago } from "@/lib/time";
 import { newer } from "@/lib/version";
 import { Icon, Popover, Tip } from "@/ui";
-import { useRoster } from "./useRoster";
+import { useMachineHealth } from "./useMachineHealth";
 import { useSharing } from "./useSharing";
-import { actions, app } from "@/app/store";
-import { refreshHealth, type Health, type Latest, type Machine } from "./api";
+import { app } from "@/app/store";
+import type { Latest, Machine } from "./api";
 import { awakeBad, awakeWords } from "./awake";
 import { agentName, errorWords, forecastTone, limitLine, limitTone, machineWindows, planWords, spendWords } from "@/features/usage/limits";
-import { concerns, updateLabel } from "./concerns";
+import { updateLabel } from "./concerns";
 import { loginWords } from "./signin";
 import { BodyRows } from "./BodyRows";
 import { Sparkline } from "./Sparkline";
@@ -24,36 +23,15 @@ import { t, tn } from "@/lib/i18n";
 // viewOnly: a viewer link signed the page in — the vitals read, nothing to run, refresh or update
 export function HealthButton({ machine: m, latest, serverVersion, viewOnly = false }: { machine: Machine; latest?: Latest; serverVersion?: string; viewOnly?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [fresh, setFresh] = useState<{ health: Health | null; latest: Latest } | null>(null);
-  const [updateWhat, setUpdateWhat] = useState<string | null>(null);
   const share = useSharing();
-  const { retirements } = useRoster();
   const name = share.machineLabel(m);
-  // a manual read stands until the collector's next one
-  useEffect(() => setFresh(null), [m.health?.at]);
+  const { health: h, latest: l, list, worst, busy, refresh, updateWhat, closeUpdates, run } = useMachineHealth(m, latest, serverVersion, viewOnly);
   // the vitals go with the drawer they were opened from, on a phone
   const drawer = app.use((s) => s.drawer);
   useEffect(() => {
     if (!drawer) setOpen(false);
   }, [drawer]);
-  const h = fresh?.health ?? m.health;
-  const l = fresh?.latest ?? latest;
-  // while sharing, a stopped chat goes by its pane rather than its title, and the rest by the neutral names
-  const stopped = share.on ? m.stopped?.map((chat) => ({ ...chat, title: "" })) : m.stopped;
-  const list = concerns(h, l, serverVersion, m.id !== "local", stopped, viewOnly, { machine: name, retiring: m.retiring, retirements }).map((c) => ({ ...c, text: share.redact(c.text) }));
-  const worst = list.some((c) => c.bad) ? "bad" : list.length ? "warn" : "";
   if (!h && m.state !== "connected") return null;
-  const refresh = async () => {
-    setBusy(true);
-    try {
-      setFresh(await refreshHealth(m.id));
-    } catch (e) {
-      setFresh({ health: { ...(h ?? { at: "", disk_free_gb: 0, disk_used_pct: 0, load1: 0 }), error: errMsg(e) }, latest: l ?? { at: "" } });
-    } finally {
-      setBusy(false);
-    }
-  };
   const remudaHave = m.id === "local" ? serverVersion : h?.remuda;
   const history = h?.history && h.history.length >= 2 ? h.history : null;
   const span = history ? spanWords(history[0]!.at, history[history.length - 1]!.at) : "";
@@ -62,24 +40,12 @@ export function HealthButton({ machine: m, latest, serverVersion, viewOnly = fal
   const loadRange = rangeOf(loads, 0, h?.cores ?? 0);
   const update = (what: string) => {
     setOpen(false);
-    if (what === "recover") {
-      actions.openDialog({ kind: "resume-after-restart", machineId: m.id }); // the chats a reboot stopped, each with a tick
-      return;
-    }
-    if (what === "signin") {
-      actions.openFloat(m.id); // a shell there for `claude auth login`: remuda never signs in for the person
-      return;
-    }
-    if (what === "pick") {
-      actions.openDialog({ kind: "update-everywhere", machineId: m.id }); // the agents' bumps, picked by tick
-      return;
-    }
-    setUpdateWhat(what);
+    run(what);
   };
   const summary = list.length ? list.map((c) => share.redact(c.text)) : [h ? t("{machine}: all good — {os}", { machine: name, os: h.os ?? "" }) : t("Vitals not read yet")];
   return (
     <>
-      {updateWhat !== null && <UpdatesDialog machine={m} what={updateWhat || undefined} onClose={() => setUpdateWhat(null)} onDone={() => void refresh()} />}
+      {updateWhat !== null && <UpdatesDialog machine={m} what={updateWhat || undefined} onClose={closeUpdates} onDone={() => void refresh()} />}
       <Popover
         open={open}
         onOpenChange={setOpen}

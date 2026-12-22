@@ -19,6 +19,7 @@ import { useWithdrawn } from "@/features/alerts/useWithdrawn";
 import { useSyncPrefs } from "@/features/settings/useSyncPrefs";
 import ReviewQueue from "@/features/review/ReviewQueue";
 import Jira from "@/features/jira/JiraMode";
+import Fleet from "@/features/fleet/Fleet";
 import Code from "@/features/code/Code";
 import FloatTerminal from "@/features/terminal/float/FloatTerminal";
 import { useFloatKey } from "@/features/terminal/float/useFloatKey";
@@ -185,6 +186,7 @@ export default function Shell() {
         )}
         {shownMode === "jira" && jiraSite && <Jira key={jiraSite} site={jiraSite} />}
         {mode === "review" && <ReviewQueue />}
+        {shownMode === "fleet" && <Fleet />}
         {shownMode === "herdr" && (
           <>
             <aside className={drawer ? "sidebar open" : "sidebar"}>

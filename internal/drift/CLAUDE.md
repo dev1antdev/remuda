@@ -53,10 +53,11 @@
   machine, `ReadTimeout` 30 s; fresh reads at once and `Health.Refresh`es
   the vitals too; `Forget` on `events.MachineRemoved`. Route `GET
   /api/fleet-setup[?fresh=1]` (`internal/server/drift.go`; not a viewer's
-  nor an agent key's). The page: `features/updates/FleetDialog.tsx`
-  (dialog kind `fleet-setup`: "Fleet setup…" in the Updates dialog's
-  foot, the machine's ⋯ menu, the Server place and the palette; never
-  for a viewer) over `FleetGrid.tsx` — a column per machine (away or not
+  nor an agent key's). The page: `features/fleet/FleetSetup.tsx`
+  (the second section of the Fleet place, no longer a dialog: "Fleet
+  setup…" in the Updates dialog's foot, the machine's ⋯ menu, the Server
+  place and the palette all call `actions.openFleet("setup")`, which
+  scrolls to it once; never for a viewer) over `FleetGrid.tsx` — a column per machine (away or not
   read said under its name, the error in its Tip), a `<tbody>` per
   section, the row's label a `Tip` with `rowExplain`, an `odd` cell amber
   (`.fleet-cell.is-odd`) and a `split` one edged, each marked cell's Tip

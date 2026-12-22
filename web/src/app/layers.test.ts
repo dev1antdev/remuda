@@ -18,6 +18,8 @@ const SHARED: { path: string; why: string }[] = [
   { path: "/src/features/review/Hunk", why: "one hunk of a diff, drawn by the Git lens too" },
   { path: "/src/features/repos/PushHeldDialog", why: "the push-held dialog the Git lens opens" },
   { path: "/src/features/updates/Updates", why: "one machine's updates screen, on top of Settings too" },
+  { path: "/src/features/roster/MachineMenu", why: "a machine's own ⋯ menu, on its head in the sidebar and on its Fleet card" },
+  { path: "/src/features/fleet/LoadList", why: "a machine's workspaces by memory with Sleep and Wake, in the status bar's popup and a Fleet card" },
   { path: "/src/features/ports/PortRow", why: "a listening port with Preview and Stop, in the status bar's popup and the inspector's ports" },
 ];
 

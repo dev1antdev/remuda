@@ -36,6 +36,7 @@ The folders, in the order this file lists them; what lives in each and why is in
 - `internal/machines` — the multi-PC registry
 - `internal/transcript` — read-only parser for Claude Code JSONL session files
 - `internal/filetree` — the project tree of the files rail
+- `web/src/features/fleet` — the Fleet place: a card per machine and Fleet setup as its second section
 - `web/src/ui` — a file's or a folder's icon from Material Icon Theme
 - `web/src/features/chat` — `useAttachments` (upload at once, chips with thumbnails); `lib/transfer.ts` has `filesFrom`
 - `web/src/features/terminal` — Terminal size modes (`web/src/features/terminal/engine/geometry.ts`)
