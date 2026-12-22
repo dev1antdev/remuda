@@ -21,7 +21,7 @@
   embedded in the settings pane (`Usage`, `Schedules`, `ReposPanel`,
   `ServerPanel` take `embedded`); their palette rows and the usage summary's
   "Open the usage report" open Settings on that section, not a panel of their
-  own. The activity feed keeps its own panel, opened by the bell beside Search.
+  own. The activity feed keeps its own panel, opened by the bell.
   **The usage pill** (`features/usage/UsagePill.tsx`, rendered by
   `app/Header.tsx` for every agent pane — never for a shell, nor in a
   transcript viewer) wears the context's own tone and keeps its per cent sign
@@ -33,14 +33,13 @@
   estimate, and a press opens the usage-summary `Popover`
   (`UsageSummary.tsx`) with its four labelled sections; under 480 px only
   the bar gives way (REM-67). The header
-  at a desk is `[title — takes the slack][sharing][usage pill][activity][search]`:
-  the usage group is anchored right, the pill grows leftwards into the
-  title's slack, and the title names where the person is — machine, project,
-  then `.title-branch` (`/`, `git-branch`, the branch) beside it, dim and
-  giving way before the project; no branch while screen sharing hides the
-  folder or the workspace is not a checkout (REM-46). Under 920 px
+  at a desk is `[tile][title over its dim line, takes the slack][sharing][usage pill][activity][details toggle]`:
+  the usage group is anchored right, the pill grows leftwards into the title's slack, and the dim line names where
+  the person is — the agent, the project, then `.title-branch` (`/`, `git-branch`, the branch) beside it, dim and
+  giving way before the project, then the machine while the roster has several; no branch while screen sharing
+  hides the folder or the workspace is not a checkout (REM-46). Under 920 px
   (`NARROW_QUERY` in `lib/media.ts`) it is
-  `[title — takes the slack][usage pill + lens switch][activity][search]` (the
+  `[title — takes the slack][usage pill + lens switch][activity]` (the
   compact layout below adds the burger and its own two-row header):
   the title's `.title-agent` is the pane's words — `paneWords`
   (`features/roster/tabs.ts`, tested): a one-pane tab's face from
@@ -135,7 +134,7 @@
   minimum width, then under "This view only" Fit whole lines, smaller / larger text that keep
   the menu open (its hint the drawn size), selection mode and the key bar, then for an agent's
   pane Timelapse… — `timelapseRows` in
-  `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the split, the status bar, full screen
+  `terminal/timelapse/row.ts`, which `PaneArea` adds) and then the page's: the split, full screen
   and the screen-sharing mode (no files rail row at a desk: its button stands beside the menu; under 920 px a Files…
   row, first, opens the inspector's sheet on an agent pane); the viewer
   bar has its chat rows and the page's no split for a transcript on its own. At a desk the right group
@@ -271,64 +270,30 @@
   with its reason (`machines[].core`). A roster JSON change fixes the
   type, the list and the golden together.
 
-- **The status bar** (`web/src/app/StatusBar.tsx`, after Orca's status bar
-  and over9k's usage rows): 28 px along the foot of `.app-main` on a desk
-  (`useStatusBarScreen`: `STATUS_BAR_QUERY`, `(min-width: 921px)`, on no
-  touch screen — `isTouch`, the page's one rule for a mouse; a browser with
-  no pointer at all, headless Chrome on CI's Linux, is a desk too — rendered
-  only there, so nothing polls on a phone, where the rail lies at the
-  bottom), gone in full screen, the pref `statusbar {on,
-  remaining}` (`features/statusbar/prefs.ts`, on the sync allow-list) a row
-  of the View menu and two of Settings › Look; the floating terminal's
-  drawer and the toasts sit above it. Segments of fixed room with tabular
-  figures, so nothing moves when a value does. **Plan limits** (left,
-  `LimitsSegment.tsx` over `pace.ts`, tested): the machine on screen's
-  own limits — the current pane's, else the first connected machine's
-  (`machineWindows(machine)` with its `accounts`, grouped `byAgent`):
-  "Used" or "Remaining", then per agent of that machine its logo and its
-  plan's own windows "5h 38% · wk 54%" (scoped ones stay in the card), else
-  its spend limit's month "mo 6%" (`spendSegment`), else why nothing was
-  read (`errorShort`, the button faded) — in `limitTone` (amber from 80 %,
-  red at the limit, a scoped window toning the group too — the colour keyed
-  to what is used when what remains is shown); hovering one is a `Tip`
-  dressed as a card (`Tip`'s `className`, `.tip-card`): the plan beside the
-  agent's name, each window's 96 px bar with a tick at the share of its time
-  gone (`elapsedShare` over `windowMs`, 5 h or a week; a scoped window
-  titled "Weekly · Fable"), the verdict (`verdict`, ±`PACE_MARGIN` 10
-  points: "you are using it faster than the time passes" / "on pace" /
-  "under pace") and `timeGone`, the reset, remuda's forecast, a spend
-  row ("Extra usage this month" with `spendWords`), why an agent failed
-  (`errorWords`, amber), and "last reading 12 min ago" faded past `STALE_MS`
-  15 min; a click opens the Usage panel. **The pane's place** (middle, `PlaceSegment.tsx` over
-  `place.ts`, tested): the workspace's branch, the pane's pull request
-  (else the workspace's first) with its icon in its state's colour
-  (`prTone`: open green, a draft dim, merged mauve, closed red) and the
-  first Jira issue, quiet; nothing for a folder the screen-sharing mode
-  hides. **The machine's load** (right, `LoadSegment.tsx` over `features/fleet/load.ts`,
-  tested): the pane's machine's "CPU 12 % · 3.8 GB" — `GET
-  /api/resources?machine` every 5 s while the window has the focus
-  (`useFocused`) or the popup is open, 30 s while it only shows, never two
-  at once — amber and red where Orca puts them (`cpuLevel` 30 / 60 % of all
-  the cores, `memLevel` 30 / 50 % of the RAM); its popup is the machine's
-  workspaces by memory, each "node 512 MB · 3 terminals" and unfolding to
-  its terminals (`terminalName`), a click opening it (`paneToOpen`), Sleep
-  or Wake beside it (`features/sleep/flows.ts`' `askSleep` / `wake`, its
-  room kept empty where neither applies), the core's
-  own row, and the foot "CPU is a share of all 8 cores · 16 GB"; "not on
-  Windows yet" for a Windows PC. **Live ports** (`PortsSegment.tsx` over
-  `features/ports/` — `ports.ts` tested, `api.ts`, and `PortRow.tsx` with `useStopPort`, which the inspector's Overview shares): the count of the pane's machine's workspaces' ports
-  off the roster's `session.ports`; its popup (`GET /api/ports?machine`,
-  every 5 s while open) groups them by workspace in the sidebar's order
-  (`portGroups`), each the port in mono, what listens over where, Preview
-  (`previewServed`, the previews' own Open) and **Stop** behind the page's
-  confirm naming the process, its pid, the port and the machine (`stopAsk`)
-  → `POST /api/ports/stop`, the machine's other listeners folded. Then the
-  machine's name with its hue's dot. A viewer link sees the limits, the
-  place and the name alone. The display suite dresses the roster with ports,
-  fakes the load and the ports, opens the bar, the card with its tick, both
-  popups and a stop's confirm, cancelled, and checks the phones have no bar;
-  its ports flow lists the dev server on the roster, reads the real load
-  and stops a server it started.
+- **The state band** (the attention-first redesign, PR 5; `StateBand.tsx` draws, `band.ts` is the pure model, tested,
+  `bandKey.ts` the keys, tested, `features/chat/useKeys.ts` sends keys): over the tab strip of an agent pane
+  (`PaneArea`, first child of `.pane-area`, on every lens, never for a shell or a transcript on its own), one band at
+  a time by `bandOf` — a plan-limit stop or a booked continue (red; Continue after the reset / Call it off, which
+  `features/usage/api` books), the watchdog's note (`radar.alert`; Open the terminal), an ask (radar `blocked`; the
+  dialog read through `fetchQuestion` only while `readsDialog`: `pane.status === "input"`, the folder not hidden), a
+  finish (`radar.state === "done"`: when, the files waiting for review, Open the pull request, Review changes —
+  omitted on the Changes lens), nothing while it works or idles. **Option buttons stand only while the core's
+  status is `input`**: a radar still saying blocked beside another status gives words alone (AC-028b); each button
+  is `answerQuestion` (the server re-reads the dialog and answers 409 on a stale one), the first filled only when
+  `isAllowOnce` (`chat/question.ts`) says it is the one-time yes; an unreadable or multi-select dialog gives words
+  and `PromptKeys`; a viewer (`viewOnly`) gets words and nothing to press; under screen sharing the band is outside
+  `SharingVeil` and neutral — no command, no `fetchQuestion`, no button. **Alt+A** (`bandKeyAsked`, by key code,
+  never over a dialog, over the terminal only while the band has option buttons, refused over a Mac's fields) focuses
+  the region — never a button, so Alt+N and nothing else ever moves focus by itself; inside the focused region the
+  digits 1–9 press that choice (`digitOption`) and Esc sends the dialog's Esc; Enter and Space do nothing.
+  `Chat` no longer draws the question or the limit notice (`QuestionCard` and `LimitNotice` are gone; its composer
+  still says why it is disabled). **There is no status bar any more** (deleted with `features/statusbar`, its View
+  menu row and its Settings › Look rows; a stored `statusbar` pref is left alone and unread): the plan limits
+  went to the usage pill and `UsageSummary` (`features/usage/pace.ts`), the branch to the header's subtitle and the
+  Overview, the pull request, issue and ports to the Overview, a machine's load, workspaces by memory, Sleep and
+  Wake to the Fleet card. The desk header is `[tile][title over "Agent · project / branch · machine"][sharing chip]
+  [usage pill][bell][panel toggle]` (`DeskTitle` in `Header.tsx`, `.title-tile`, `.title-pane`, `.title-sub`; 56 px
+  tall), with no Search button — ⌘K is the palette. The compact and narrow headers are unchanged.
   `layers.test.ts` holds the page's layer rule: `lib` takes nothing from
   above, `ui` takes `lib`, `ui` and `features/files/target`, a feature
   takes `lib`, `ui`, its own files, other features' pure modules, the page

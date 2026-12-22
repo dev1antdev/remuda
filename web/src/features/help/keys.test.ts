@@ -80,11 +80,13 @@ describe("keyGroups", () => {
     expect(viewer).toContain("Git: ↵ Space");
     expect(viewer).toContain("Git: Esc");
     expect(viewer).not.toContain("Everywhere: Alt Z");
+    expect(viewer).not.toContain("Everywhere: Alt A");
     expect(viewer).not.toContain("Everywhere: ⌃ `");
     expect(viewer).not.toContain("Chat: ↵");
     expect(viewer).not.toContain("Chat: Q");
     expect(viewer.some((r) => r.startsWith("Changes:") || r.startsWith("Tasks:") || r.startsWith("Terminal:"))).toBe(false);
     expect(rows(false).length).toBeGreaterThan(viewer.length);
     expect(rows(false)).toContain("Everywhere: Alt Z");
+    expect(rows(false)).toContain("Everywhere: Alt A");
   });
 });

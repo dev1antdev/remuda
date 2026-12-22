@@ -219,7 +219,7 @@ export function secretsReport(now) {
 // while its mode is given, else the asking pane's dialog, none for the rest
 export function questionReply(pane, { dress, progressPane, mode }) {
   if (progressPane && pane === progressPane) return { question: null, mode, progress: { verb: "Refactoring", seconds: 134, tokens: 6800 } };
-  return { question: dress[pane]?.status === "input" ? { text: ASKED, options: [{ label: "Yes" }, { label: "No" }] } : null };
+  return { question: dress[pane]?.status === "input" ? { text: ASKED, key: "e2e-dialog", options: [{ n: 1, label: "Yes", picked: true }, { n: 2, label: "No", picked: false }] } : null };
 }
 
 // agentDress is the three agent panes of the repository and its worktree: a Claude Code at work with three

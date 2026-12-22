@@ -55,7 +55,7 @@ const PASSES = askedPasses.length
   : ALL_PASSES;
 if (!PASSES.length) throw new Error("E2E_DISPLAY_PASSES selected no pass");
 const OVERLAYS = ".menu, .popover, .row-menu, .modal, .toast, .sel-pop, .float-term, .palette, .fv, .tip-card";
-const CONTENT = ".pane-area, .tasks-main, .code-mode, .queue, .float-term, .status-bar";
+const CONTENT = ".pane-area, .tasks-main, .code-mode, .queue, .float-term";
 
 const say = (line) => console.log(`e2e display: ${line}`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -831,75 +831,118 @@ async function fakeMachineSide({ requestId, request }) {
   await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
 }
 
-// statusBarScreens: the bar along the foot on a desk — the plan limits, the pane's place, the load and the ports — the
-// limits' hover card with its pace tick, the load's and the ports' popups, and a stop's confirm opened and cancelled;
-// on a phone no bar at all
-async function statusBarScreens() {
-  if (pass.phone) {
-    await onAgents();
-    check(!(await present(".status-bar")), "a phone draws the status bar where its rail lies");
-    return;
+// bandScreens: the state band over the tab strip — an agent that asks answers through its buttons, one press for one
+// choice, or Alt+A then a digit or Esc, on every lens; a finished agent says so with Review changes, and where the
+// lens is Changes that button is left out; the shell has no band
+async function bandScreens() {
+  const open = (pane, lens) => send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(pane)}&lens=${lens}` });
+  const bandOf = (kind) => until(() => present(`.band[data-band="${kind}"]`), 15);
+  const bandNames = () => evaluate(`[...document.querySelectorAll(".band .band-actions .btn")].map((b) => b.textContent.trim())`);
+  await screen("band-ask", {
+    open: async () => {
+      await open(paneA2, "chat");
+      if (!(await bandOf("ask"))) throw new Error("the asking agent's pane draws no band");
+      if (!(await until(async () => (await bandNames()).length >= 3, 8))) failed(`the band offers ${(await bandNames()).join(" | ")}, not Yes, No and Esc`);
+      const names = await bandNames();
+      check(names[0] === "Yes" && names[1] === "No" && names.at(-1) === "Esc", `the band's buttons read ${names.join(" | ")}`);
+      check(await evaluate(`document.querySelector(".band .band-actions .btn")?.classList.contains("primary")`), "the one-time yes is not the band's filled button");
+      check(await evaluate(`document.querySelector(".band")?.getAttribute("role") === "region" && document.querySelector(".band .band-command")?.textContent === "go build ./..."`), "the band is no region or does not quote the command");
+      check(!(await present(".chat-log .notice.warn")), "the chat still draws the question's notice");
+    },
+    expect: [".band", ".band .band-actions"],
+  });
+  await screen("band-keyboard", {
+    open: async () => {
+      await evaluate(`document.activeElement?.blur()`);
+      await key("a", "KeyA", 1);
+      check(await evaluate(`document.activeElement === document.querySelector(".band")`), "Alt+A did not focus the band's region");
+      check(await evaluate(`document.activeElement?.tagName !== "BUTTON"`), "Alt+A focused a button");
+      const before = bandAnswers.length;
+      await key("Enter", "Enter");
+      await key(" ", "Space");
+      await sleep(300);
+      check(bandAnswers.length === before, "Enter or Space in the band's region answered");
+      await key("2", "Digit2");
+      if (!(await until(() => Promise.resolve(bandAnswers.length === before + 1), 6))) failed("the digit 2 sent no answer");
+      const answer = bandAnswers.at(-1);
+      check(answer?.index === 1 && answer?.label === "No" && answer?.dialog === "e2e-dialog", `the digit 2 answered ${JSON.stringify(answer)}`);
+    },
+    expect: [".band"],
+  });
+  await screen("band-buttons", {
+    open: async () => {
+      const before = bandAnswers.length;
+      await tap(".band .band-actions .btn");
+      if (!(await until(() => Promise.resolve(bandAnswers.length === before + 1), 6))) failed("the Yes button sent no answer");
+      check(bandAnswers.at(-1)?.index === 0 && bandAnswers.at(-1)?.label === "Yes", `Yes answered ${JSON.stringify(bandAnswers.at(-1))}`);
+    },
+    expect: [".band"],
+  });
+  for (const lens of ["terminal", "changes", "git"]) {
+    await screen(`band-on-${lens}`, {
+      open: async () => {
+        await open(paneA2, lens);
+        if (!(await bandOf("ask"))) failed(`the band is not over the ${lens} lens`);
+      },
+      expect: [".band"],
+    });
   }
-  await screen("status-bar", {
+  await screen("band-done", {
+    open: async () => {
+      await open(paneB, "chat");
+      if (!(await bandOf("done"))) throw new Error("a finished agent draws no band");
+      const reviewWords = pass.lang === "ru" ? "Проверить изменения" : "Review changes";
+      check((await bandNames()).includes(reviewWords), "the finished band has no Review changes");
+      await open(paneB, "changes");
+      if (!(await bandOf("done"))) failed("the finished band is gone on the Changes lens");
+      check(!(await bandNames()).includes(reviewWords), "the Changes lens offers Review changes over itself");
+    },
+    expect: [".band"],
+  });
+  await screen("band-none", {
+    open: async () => {
+      await open(paneA1, "chat");
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) throw new Error("the working agent's pane did not come up");
+      await sleep(400);
+      check(!(await present(".band")), "a working agent draws a band");
+    },
+    expect: [".pane-area"],
+    close: async () => {
+      await open(paneA1, "terminal");
+      if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back");
+    },
+  });
+}
+
+// statusBarGoneScreens: no status bar at any width, and the ports it showed are in the details panel's Overview, where
+// Stop still asks first, naming the process, and a cancel stops nothing
+async function statusBarGoneScreens() {
+  await screen("status-bar-gone", {
     open: async () => {
       await onAgents();
-      if (!(await until(() => evaluate(`document.querySelector(".status-ports .status-num")?.textContent === "3"`), 8))) failed("the status bar does not count the workspaces' three ports");
-      check(await present(".status-bar .status-pr.is-green"), "the pane's pull request is not in the status bar in its state's colour");
-      check(await present(".status-bar .status-issue"), "the workspace's issue is not in the status bar");
-      check((await count(".status-limits .status-agent")) === 2, "the status bar does not show Claude's and Codex's limits apart");
-      check(await present(".status-limits .status-num.is-amber"), "the week at 86 % is not amber in the status bar");
-      check(await present(".status-load.is-amber"), "the load at a third of the cores is not amber");
+      check(!(await present(".status-bar")), "the status bar is drawn");
     },
-    expect: [".status-bar .status-limits .status-agent", ".status-bar .status-place", ".status-bar .status-load", ".status-bar .status-ports", ".status-bar .status-host"],
+    expect: [".pane-area .pane-body"],
   });
-  await screen("status-limits-card", {
+  if (pass.phone) return;
+  await screen("overview-port-stop", {
     open: async () => {
-      await hover(".status-limits .status-agent");
-      if (!(await until(() => present(".tip-card .limits-bar-tick"), 6))) failed("the limits' card has no pace tick");
-      check(await present(".tip-card .limits-verdict.is-ahead"), "the week used faster than its time passes is not told so");
-      check(await present(".tip-card .limits-row-forecast.is-amber"), "the 5 hours' early run-out is not in the card");
-    },
-    expect: [".tip-card .limits-row"],
-    close: async () => {
-      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pass.width / 2), y: Math.round(pass.height / 2) });
-      await closeAll();
-    },
-  });
-  await screen("status-load", {
-    open: async () => {
-      await tap(".status-load");
-      if (!(await until(() => present(".load-pop .load-ws"), 6))) throw new Error("the load's popup did not open");
-      await tap(".load-pop .load-ws .icon-btn");
-      if (!(await until(() => present(".load-pop .load-row.is-terminal"), 4))) failed("a workspace's terminals do not unfold");
-      check((await count(".load-pop .load-ws .load-sleep")) === (await count(".load-pop .load-ws")), "a workspace of the popup has no room for Sleep or Wake");
-    },
-    expect: [".load-pop .load-row.is-core", ".load-pop .load-foot"],
-  });
-  await screen("status-ports", {
-    open: async () => {
-      await tap(".status-ports");
-      if (!(await until(() => present(".ports-pop .port-row"), 6))) throw new Error("the ports' popup did not open");
-      await tap(".ports-pop .port-group.is-other .port-group-head");
-      if (!(await until(() => evaluate(`[...document.querySelectorAll(".ports-pop .port-number")].some((n) => n.textContent === "8888")`), 4))) failed("the other processes do not unfold");
-    },
-    expect: [".ports-pop .port-group-head", ".ports-pop .port-stop"],
-  });
-  await screen("status-port-stop", {
-    open: async () => {
-      if (!(await present(".ports-pop .port-stop"))) {
-        await tap(".status-ports");
-        await until(() => present(".ports-pop .port-stop"), 6);
-      }
-      await tap(".ports-pop .port-stop");
+      if (!(await present(".pane-body > .footprint"))) await tap(".panel-toggle");
+      if (!(await until(() => present(".overview .ov-ports .port-row"), 8))) throw new Error("the Overview lists no live port");
+      if (!(await until(() => evaluate(`document.querySelectorAll(".overview .ov-ports .port-row").length >= 1`), 8))) failed("the Overview lists no port of the workspace");
+      await tap(".overview .ov-ports .port-stop");
     },
     expect: [".modal"],
     close: async () => {
-      check(await evaluate(`[...document.querySelectorAll(".modal")].some((m) => m.textContent.includes("PID 4100") && m.textContent.includes("5173") && m.textContent.includes("SIGTERM"))`), "the stop's confirm does not name the process and the signal");
+      check(await evaluate(`[...document.querySelectorAll(".modal")].some((m) => m.textContent.includes("PID 4100") && m.textContent.includes("5173") && m.textContent.includes("SIGTERM"))`), "the stop's confirm does not name the process, its pid, the port and the signal");
       const before = portStops;
       await key("Escape", "Escape");
       await sleep(300);
       check(portStops === before && !(await present(".modal")), "the stop's confirm, cancelled, still stopped something");
       await closeAll();
+      await evaluate(`localStorage.setItem("remuda.footprint", "false")`);
+      await send("Page.navigate", { url: `${base}/?machine=local&pane=${encodeURIComponent(paneA1)}&lens=terminal` });
+      await until(() => present(".pane-area .pane-body"), 15);
     },
   });
 }
@@ -1231,7 +1274,14 @@ async function fakeUndo({ requestId, request }) {
 
 // fakeQuestion answers a read of a pane's dialog: while the chat's own screens are up the dressed pane's screen shows
 // Claude Code's spinner; else the asking pane's dialog, none for the rest; an answer is passed on
+const bandAnswers = [];
 async function fakeQuestion({ requestId, request }) {
+  if (request.method === "POST" && request.url.includes("/api/question/answer")) {
+    const body = JSON.parse(request.postData ?? "{}");
+    bandAnswers.push(body);
+    await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify({ chosen: body.label })).toString("base64") });
+    return;
+  }
   if (request.method !== "GET") {
     await send("Fetch.continueRequest", { requestId });
     return;
@@ -6885,7 +6935,7 @@ async function deskNav() {
   check(await evaluate(`(() => { const el = document.querySelector(".lens-switch button.on"); return !!el && getComputedStyle(el).boxShadow.includes("inset"); })()`), "the selected lens wears no accent bar along its foot");
 }
 const branchMatches = () =>
-  evaluate(`(() => { const a = document.querySelector(".topbar .title-branch-name")?.textContent ?? ""; const b = document.querySelector(".status-bar .status-branch-name")?.textContent ?? ""; return a !== "" && a === b; })()`);
+  evaluate(`(() => { const a = document.querySelector(".topbar .title-branch-name")?.textContent ?? ""; const b = document.querySelector(".overview .ov-branch")?.textContent ?? ""; return a !== "" && (b === "" || b.includes(a)); })()`);
 
 // REM-61: the inspector beside the lenses — Files (Agent, Project) and the prompts list in one contextual area, one
 // tab at a time, never a second column. Run on the last desk pass.
@@ -7291,7 +7341,7 @@ async function workspaceNavScreens() {
       const order = await evaluate(`[...document.querySelector(".tabstrip .tabs-tools").children].map((el) => el.matches(".lens-switch") ? "lens" : el.matches(".view-btn") ? "view" : "other")`);
       const iLens = order.indexOf("lens"), iView = order.indexOf("view");
       check(iLens >= 0 && iLens < iView, `the tab strip's tools are ordered ${order.join(", ")}`);
-      check(await branchMatches(), `the header does not name the workspace's branch as the status bar does: ${await evaluate(`document.querySelector(".topbar .title-branch-name")?.textContent ?? "(none)"`)} in ${await evaluate(`document.querySelector(".status-bar .status-branch-name")?.textContent ?? "(none)"`)}`);
+      check(await branchMatches(), `the header does not name the workspace's branch as the Overview does: ${await evaluate(`document.querySelector(".topbar .title-branch-name")?.textContent ?? "(none)"`)} in ${await evaluate(`document.querySelector(".overview .ov-branch")?.textContent ?? "(none)"`)}`);
     },
     expect: [".tabstrip .tabs-tools > .lens-switch", ".topbar .panel-toggle", ".topbar .title-branch-name"],
     close: async () => {
@@ -7307,14 +7357,12 @@ async function workspaceNavScreens() {
       await sleep(350);
       await deskNav();
       check((await count(".footprint")) === 0, "the files rail is on screen at 1280 px with nothing opened");
-      check(await branchMatches(), "at 1280 px the header's branch is not the status bar's");
+      check(await branchMatches(), "at 1280 px the header's branch is not the Overview's");
       await fitCheck(1280);
       check(await evaluate(`(() => { const r = document.querySelector(".tabstrip .tabs-tools").getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= 0; })()`), "the tab strip's tools run past the screen at 1280 px");
-      check(await present(".status-bar"), "at 1280 px a desk draws no status bar");
-      const overlap = await evaluate(`(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const parts = [".status-limits", ".status-place", ".status-machine-side"].map((s) => [s, b(s)]).filter((p) => p[1] && p[1].width > 0); const out = []; for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [an, a] = parts[i], [bn, c] = parts[j]; const w = Math.min(a.right, c.right) - Math.max(a.left, c.left); const h = Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top); if (w > 2 && h > 2) out.push(an + " over " + bn); } return out; })()`);
-      for (const o of overlap) failed(`the status bar's groups overlap: ${o}`);
+      check(!(await present(".status-bar")), "at 1280 px a desk draws a status bar");
     },
-    expect: [".tabstrip .lens-switch", ".panel-toggle", ".status-bar"],
+    expect: [".tabstrip .lens-switch", ".panel-toggle"],
     close: async () => {
       await send("Emulation.setDeviceMetricsOverride", { width: pass.width, height: pass.height, deviceScaleFactor: 1, mobile: false });
       await sleep(300);
@@ -8777,7 +8825,8 @@ async function runPass() {
         if (!(await until(() => present(".pane-area .pane-body"), 15))) failed("the Agents page did not come back");
       },
     });
-  await statusBarScreens();
+  await statusBarGoneScreens();
+  await bandScreens();
   await screen("new-tab-menu", { open: async () => tap(pass.phone ? ".agent-picker" : ".tab-add"), expect: [".menu"] });
   await screen("view-menu", {
     open: async () => {

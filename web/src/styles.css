@@ -2279,6 +2279,61 @@ input[type="checkbox"]:hover:not(:checked) {
   font-weight: 400;
 }
 
+/* the desk header's title: the agent's tile, the pane's words over one dim line of the agent, project, branch, machine */
+.title-tile {
+  flex: none;
+  margin-right: var(--sp-12);
+}
+
+.title-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.title-pane {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title-sub {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  color: var(--fg-dim);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.title-sub .title-agent-name {
+  flex: none;
+  margin-right: var(--sp-4);
+}
+
+.title-sub .title-machine {
+  margin: 0 0 0 var(--sp-8);
+  font-weight: 400;
+}
+
+.title-sub .title-branch {
+  margin-left: 0;
+}
+
+.title-sub .folder-icon {
+  flex: none;
+  margin-right: 0;
+}
+
+@media (min-width: 921px) {
+  .topbar {
+    height: calc(56px + env(safe-area-inset-top));
+  }
+}
+
 /* the branch beside the project at a desk: dim, giving way before the project's name */
 .title-branch {
   display: inline-flex;
@@ -3346,7 +3401,6 @@ body.is-resizing iframe {
 .radar-mark.working {
   color: var(--blue-ink);
 }
-
 
 /* a connected machine with no workspace yet says so, and how to make one */
 
@@ -4685,43 +4739,103 @@ div.turn-note,
   margin-top: 8px;
 }
 
-/* the question card: the dialog's words as read off the agent's screen, a button per choice */
-.question {
+/* the state band over a pane's tab strip: one decision, one tone; the words wrap its buttons under them when narrow */
+.band {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.band.is-amber {
+  background: color-mix(in srgb, var(--amber) 18%, var(--bg-raised));
+}
+
+.band.is-red {
+  background: color-mix(in srgb, var(--red) 18%, var(--bg-raised));
+}
+
+.band.is-green {
+  background: color-mix(in srgb, var(--green) 18%, var(--bg-raised));
+}
+
+.band:focus-visible {
+  outline-offset: -2px;
+}
+
+.band-words {
+  flex: 1 1 14em;
   min-width: 0;
 }
 
-.question-head {
+.band-title {
+  font-size: var(--fs-control);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
-.question-detail {
-  margin: 4px 0;
-  font-family: var(--mono);
-  font-size: var(--fs-12);
-  color: var(--fg-dim);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.band.is-amber .band-title {
+  color: var(--amber-ink);
 }
 
-.question-ask {
-  margin-top: 2px;
+.band.is-red .band-title {
+  color: var(--red-ink);
 }
 
-.question-options {
+.band.is-green .band-title {
+  color: var(--green-ink);
+}
+
+.band-detail {
   display: flex;
-  gap: 6px;
   flex-wrap: wrap;
-  margin-top: 8px;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-top: 2px;
+  color: var(--fg);
+  font-size: var(--fs-meta);
 }
 
-.question-options .btn {
+.band-command {
+  max-width: 100%;
+  padding: 2px var(--sp-8);
+  border-radius: var(--r-xs);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+  overflow-wrap: anywhere;
+}
+
+.band-why {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.band-error {
+  margin-top: 2px;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: var(--fs-meta);
+}
+
+.band-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.band-actions .btn {
   height: auto;
   min-height: var(--ctl-sm);
-  padding-block: 4px;
+  padding-block: var(--sp-4);
   max-width: 100%;
   white-space: normal;
   text-align: left;
@@ -9073,194 +9187,6 @@ button.usage-row:hover {
   outline-offset: 1px;
 }
 
-/* ---- the status bar: the plan limits, the pane's place, its machine's load and ports, along the foot of the main
-   area on a desk with a mouse (app/StatusBar.tsx); every segment keeps its room and its figures are tabular, so
-   nothing moves when a value does ---- */
-.status-bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
-  height: 28px;
-  padding: 0 8px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-raised);
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.app-main:has(> .status-bar) .float-term {
-  bottom: 28px;
-}
-
-body:has(.status-bar) .toasts {
-  bottom: 44px;
-}
-
-.btn.ghost.status-item,
-.status-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: var(--r-xs);
-  color: var(--fg-dim);
-  font-size: var(--fs-12);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-}
-
-.status-item:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
-}
-
-.status-item .radar-logo {
-  width: 13px;
-  height: 13px;
-}
-
-.status-quiet {
-  color: var(--fg-faint);
-}
-
-.status-sep {
-  padding: 0 2px;
-  color: var(--fg-faint);
-}
-
-.status-num {
-  display: inline-flex;
-  align-items: center;
-  color: var(--fg);
-}
-
-.status-num .is-amber,
-.status-num.is-amber,
-.status-load.is-amber > .icon {
-  color: var(--amber-ink);
-}
-
-.status-num .is-red,
-.status-num.is-red,
-.status-load.is-red > .icon {
-  color: var(--red-ink);
-}
-
-.status-limits {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.status-window {
-  display: inline-flex;
-  align-items: center;
-}
-
-/* a window's figure keeps the room of "wk 100%": a reading that grows by a digit moves nothing after it */
-.status-window .status-num {
-  min-width: 6.5ch;
-}
-
-.status-agent.is-stale {
-  opacity: 0.55;
-}
-
-.status-place {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.status-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  flex-shrink: 0; /* the branch stays readable in a narrow bar; the issue after it gives way */
-  padding: 0 6px;
-  border-radius: var(--r-xs);
-  color: var(--fg-dim);
-}
-
-.status-branch-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.25;
-}
-
-.status-pr.is-green > .icon {
-  color: var(--green-ink);
-}
-
-.status-pr.is-mauve > .icon {
-  color: var(--violet-ink);
-}
-
-.status-pr.is-red > .icon {
-  color: var(--red-ink);
-}
-
-.status-pr.is-dim > .icon {
-  color: var(--fg-faint);
-}
-
-.status-machine-side {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-/* "CPU 100 % · 99.9 GB" fits, so a busier machine moves nothing beside it */
-.status-load .status-num {
-  min-width: 17ch;
-}
-
-.status-load.is-off .status-num,
-.status-ports.is-off .status-num {
-  min-width: 0;
-  color: var(--fg-faint);
-}
-
-.status-ports .status-num {
-  min-width: 2.5ch;
-  color: var(--fg-dim);
-}
-
-.status-ports.has-ports .status-num {
-  color: var(--fg);
-}
-
-.status-host-dot {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: hsl(var(--machine-hue, 0) 55% 58%);
-}
-
-.status-host-dot.is-local {
-  background: var(--fg-faint);
-}
-
-.status-host-name {
-  max-width: 18ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.25;
-}
-
 /* the plan limits' hover card: a window a row, its bar with the tick at the share of its time gone */
 .tip.tip-card {
   max-width: 340px;
@@ -9409,13 +9335,6 @@ body:has(.status-bar) .toasts {
 }
 
 /* the load's and the ports' popups above the bar */
-.load-pop {
-  width: 420px;
-}
-
-.ports-pop {
-  width: 400px;
-}
 
 .load-list,
 .ports-list {

@@ -140,8 +140,8 @@ that stands out.
   (`.fleet-setup`), the table of how every machine is set up, as the page's second section — never a dialog. A card
   (`.fleet-card`, one surface on `--bg-raised` with a `--line-strong` border) is a head — the state dot
   (`.machine-state`), the name (`.fleet-card-name`), the state in words and the `⋯` menu — then the system, the bars
-  (`.fleet-bar`: a label, a number and a 4 px `.fleet-bar-track`, `.is-amber` and `.is-red` at the status bar's
-  thresholds, the numbers in the ink and never colour alone), Agents running, the update line (`.fleet-update-line`,
+  (`.fleet-bar`: a label, a number and a 4 px `.fleet-bar-track`, `.is-amber` and `.is-red` at 80 % and 100 %,
+  the usage pill's thresholds, the numbers in the ink and never colour alone), Agents running, the update line (`.fleet-update-line`,
   amber or red when a concern stands) and the one button (`Update…` filled, Check for updates, Reconnect), and under
   it two folds (`.fleet-fold`): Workspaces by memory with Sleep and Wake, and Other processes, each read only while
   open. A machine that does not answer is grey (`.is-away`) and says since when it was read and that its agents keep
@@ -164,10 +164,10 @@ that stands out.
   a content box under 280 px draws the narrow herd (REM-74), where the shortcut hint, the machine in a row's state
   line and in a project head step aside, the tile shrinks and the gaps tighten — while the datum, the ⋯ and every
   state word stay whole. A platform with a wider scrollbar enters the narrow form a little sooner.
-- **A pane's header** at a desk is `[title — project / branch, takes the slack][sharing][usage pill][activity][search][panel toggle]`, the
+- **A pane's header** at a desk is `[tile][title over its dim line, takes the slack][sharing][usage pill][activity][panel toggle]`: the tile (`.title-tile`, a `.herd-tile` with the agent's `Logo`, a terminal for a shell) and the pane's own words (`.title-pane`) over `.title-sub`, one `--fs-meta` line of the agent's name, the project (`.title-name`, with its folder icon), the branch and the machine (`.title-machine`, only while the roster has several); the header is 56 px tall there, and there is no Search button (⌘K is the palette), no theme toggle and no status bar anywhere. The
   `.panel-toggle` (a `panel-right` `.icon-btn.bell` with its `Tip`, an `aria-label` "Details" and `aria-pressed` while the
   details panel is open) keeping its room unseen on a shell's pane (`.panel-toggle.is-vacant`);
-  the selected tab names the agent. The branch sits in `.title-branch` (a `/`, `git-branch` and the name, dim,
+  The branch sits in `.title-branch` (a `/`, `git-branch` and the name, dim,
   giving way before the project) and is absent while screen sharing hides the folder or outside a checkout. Under
   920 px it is `[title — takes the slack][usage pill + lens switch][activity][search]`, the title's `.title-agent`
   naming the pane's words, and on the compact layout below it is a phone's two-row header. The lens switch has one
@@ -183,6 +183,20 @@ that stands out.
   value or warning moves the lenses. Under 480 px only the bar gives way so the four lenses still fit beside it in a
   long language. The pill has no `title`: its `aria-label` speaks all of it, and a press opens the usage summary
   (below). A shell has no pill, and a viewer link's transcript none.
+- **The state band** (`.band`, `app/StateBand.tsx` over `app/band.ts`) stands over the tab strip of an agent's pane on
+  every lens, one at a time, and says what needs the person: a decision (amber: the agent asks permission or a
+  question, with the command the dialog names in `.band-command`, or the watchdog's note, with Open the terminal), a
+  plan-limit stop (red: Continue after the reset, or Call it off once booked), a finish (green: when, how many files
+  wait for review, Open the pull request and Review changes — the latter left out on the Changes lens); none while the
+  agent works or idles, and none for a shell or a transcript on its own. It is a `role="region"` with a visible focus
+  ring (`tabIndex="-1"`), tinted as a tone `Notice` is (`--amber`, `--red` or `--green` 18 % into `--bg-raised`) with
+  its title in the tone's ink and its words in `--fg`. An asking band offers one `.btn` per choice of the dialog, the
+  first `.btn.primary` only when it is the one-time yes, then Esc (`PromptKeys` when the dialog cannot be read) —
+  **only while the core says the pane waits on it**; a radar that still says blocked while the pane does not wait
+  shows words alone. **Alt+A** focuses the region (never a button); inside it the digits 1–9 press that choice and
+  Esc sends the dialog's Esc; Enter and Space do nothing. A viewer link reads the words and presses nothing; the
+  screen-sharing mode shows neutral words with no command and no button. Nothing in the bar moves: it appears and
+  goes as the state does, in the pane's own flow above the strip.
 - **A pane's tab strip** at a desk is `[tabs…][+][Find | key bar][Run][Chat|Terminal|Changes|Git][View]`. The
   right group `[lens switch][View]` is anchored right; the lens's own controls, the find bar and Run grow
   leftwards into the tabs' slack, so nothing after the tabs moves when a lens, count or shell/agent changes. The
@@ -210,8 +224,8 @@ that stands out.
   a toast in the bottom corner, never a pill in a bar.
 - The tab strip has one tools slot: the lens's own controls, Run at a desk, the lens switch or the fold of the find bar, and the
   **View** menu; the details panel's toggle is the header's `.panel-toggle`. Never a row of icons in the header.
-- **Full screen** keeps the store's one `full` state: the header, the sidebar, the files rail, the resizers and the
-  status bar go and the tab strip stays. The chord ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, toggles it from anywhere —
+- **Full screen** keeps the store's one `full` state: the header, the sidebar, the files rail, the resizers go and the
+  state band and the tab strip stay. The chord ⌘⇧↵ on a Mac, Ctrl+Shift+↵ elsewhere, toggles it from anywhere —
   the terminal and the composer included, caught before them and always consumed — never over an open dialog, panel,
   confirm, file viewer or menu; Esc leaves an Esc nothing else took. While on, `FullTools` (`.full-tools`) stands
   first in the tab strip's tools where the strip is drawn, growing leftwards into the tabs' slack so nothing after
@@ -230,8 +244,7 @@ that stands out.
   Prompts, Prompts disabled while the chat is off screen; its head carries the × (`.footprint-close`). The Overview
   (`.overview`, `.footprint-overview`) is the hover card's sections as labelled facts (`.hc-section`, `.hc-label`,
   `.ov-body`): the branch with its distance from upstream (`.ov-branch`), the pull requests with their checks, the
-  issues, the note, the progress lines, the live ports (`.ov-ports`: Preview and Stop as the status bar's popup has
-  them, none for a viewer, read every 5 s only while it is on screen), the context and what it cost so far (an
+  issues, the note, the progress lines, the live ports (`.ov-ports`: Preview and Stop, none for a viewer, read every 5 s only while it is on screen), the context and what it cost so far (an
   estimate, never a bill), the subagents at work and the machine — each only when it has a value, never "None". The
   Prompts body `.inspector-prompts` is where the chat draws the prompts list. At 920 px and below no desk rail is
   mounted: the inspector is a bottom sheet (`Dialog` `.inspector-sheet`, `.footprint.is-sheet`), at most `--sheet-max`

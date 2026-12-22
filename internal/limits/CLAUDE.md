@@ -165,9 +165,8 @@
   the agent's name, a bar per window with its forecast under its name,
   `.limit-forecast`, a spend row and an error line per account, each open
   offer as a `.limit-offer` row with "Run on Codex" and "Let it wait"),
-  the status bar's limits of the machine on screen (`features/statusbar`,
-  web/src/app/CLAUDE.md), the usage pill's tone and tooltip and the chat's
-  limit notice of the pane's machine (with the forecasts and the scoped
+  the usage summary's limits of the machine on screen (`features/usage/pace.ts`),
+  the usage pill's tone and tooltip and the state band's limit of the pane's machine (with the forecasts and the scoped
   windows), the machine's ⓘ rows (with the forecasts, amber for an early
   run-out, and its accounts' plans, spend and errors), one toast per offer and device
   (`plan-offer-<id>`, its button the run, none for a viewer —

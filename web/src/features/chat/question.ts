@@ -37,3 +37,7 @@ export function questionLines(text: string): { head: string; detail: string; ask
   if (lines.length < 2) return { head: "", detail: "", ask: lines[0] ?? "" };
   return { head: lines[0] ?? "", detail: lines.slice(1, -1).filter((l) => l !== "").join("\n"), ask: lines[lines.length - 1] ?? "" };
 }
+
+// isAllowOnce says a permission dialog's choice is the one-time yes — Claude Code's "Yes", opencode's "Allow once", the
+// trust prompt's "Yes, I trust this folder" — the only choice the band may draw filled; "always allow" and "no" never are
+export const isAllowOnce = (label: string): boolean => /^(yes|allow once|yes, i trust this folder)\.?$/i.test(label.replace(/^\[[ ✔√×]\]\s*/, "").trim());

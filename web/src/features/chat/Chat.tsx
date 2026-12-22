@@ -1,14 +1,14 @@
 // Chat is the chat lens: the transcript from Claude Code's own session file, read server-side and polled
 // at the pane's pace; sending types into the live pane; text selected in an answer can be quoted into the reply.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { actions, app } from "@/app/store";
 import { useAgentTargets } from "@/features/agents/useAgentTargets";
 import SendToAgent from "@/features/agents/SendToAgent";
 import type { OpenFile } from "@/features/files/target";
 import { act } from "@/app/act";
-import { createTab, sendKeys, submitPrompt, type PaneUsage } from "@/features/roster/api";
+import { createTab, submitPrompt, type PaneUsage } from "@/features/roster/api";
 import { useSharing } from "@/features/roster/useSharing";
 import { copyText } from "@/lib/host";
 import { usePref } from "@/lib/prefs";
@@ -27,7 +27,6 @@ import { PlanBar } from "./PlanBar";
 import { promptedAt, type LiveRead } from "./progress";
 import { ProgressLine } from "./ProgressLine";
 import { PromptsList } from "./PromptsList";
-import { QuestionCard } from "./QuestionCard";
 import { quoteText } from "./quote";
 import { revealTurn } from "./reveal";
 import { TimelineBar } from "./TimelineBar";
@@ -41,7 +40,7 @@ import { useScreenRead } from "./useScreenRead";
 import { useUndoTurns } from "./useUndoTurns";
 import { t } from "@/lib/i18n";
 
-export default function Chat({ machineId, paneId, status, origin, dir, usage, workspaceId, agent, active = true, subagent, session, viewOnly = false, focused = true, promptsIn = null, notice }: {
+export default function Chat({ machineId, paneId, status, origin, dir, usage, workspaceId, agent, active = true, subagent, session, viewOnly = false, focused = true, promptsIn = null }: {
   machineId: string;
   paneId: string; // "" shows a transcript on its own (a search jump), read-only
   status: string;
@@ -56,7 +55,6 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
   session?: string; // with no pane: the session to show when no jump names it (the viewer)
   viewOnly?: boolean; // a viewer link signed the page in: the conversation shows, nothing is typed
   promptsIn?: HTMLElement | null; // the inspector's slot the prompts list is drawn into; null while it shows something else or is closed
-  notice?: ReactNode; // a word over the composer from elsewhere on the page: a plan limit the agent stopped on
 }) {
   const readOnly = !paneId;
   const agents = useAgentTargets();
@@ -229,14 +227,6 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
     if (!older || !workspaceId || !agent) return;
     void act(createTab({ machine: machineId, workspace: workspaceId, name: "", agent, resume: older }).then((created) => actions.selectPane(machineId, created.pane)));
   };
-  const keys = (ks: string[]) =>
-    sendKeys(machineId, paneId, ks).then(
-      () => true,
-      (e) => {
-        setActionError(errMsg(e));
-        return false;
-      },
-    );
   const context = usage && usage.window > 0 ? usage.context / usage.window : 0;
   const error = actionError ?? (fetchError || null);
 
@@ -303,14 +293,6 @@ export default function Chat({ machineId, paneId, status, origin, dir, usage, wo
         </div>
       </div>
       {promptsIn && active && createPortal(<PromptsList turns={turns} loading={chat === null} live={underWay} usage={usage} machineId={machineId} paneId={paneId} session={chat?.session_id} dir={dir} onOpenFile={onOpenFile} />, promptsIn)}
-      {!readOnly && !viewOnly && status === "input" && (
-        <Notice tone="warn" icon="alert-triangle" className="chat-notice">
-          <QuestionCard machineId={machineId} paneId={paneId} active={active} onKeys={keys}>
-            {t("The agent is waiting for an answer — check the terminal, or:")}
-          </QuestionCard>
-        </Notice>
-      )}
-      {!readOnly && notice}
       {!readOnly && <DeniedNotice machineId={machineId} session={chat?.session_id ?? ""} denied={chat?.denied} onTerminal={() => actions.setLens("terminal")} />}
       {error && (
         <Notice tone="error" className="chat-notice" onDismiss={() => setActionError(null)}>

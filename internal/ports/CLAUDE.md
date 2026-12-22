@@ -8,8 +8,8 @@
   `Match` against
   `previewFolders`, the floating terminal's left out)
   every `Every` 15 s while the roster was read within `WatchedFor` a minute
-  (`Touch`, from the roster handler) and, for the machine the status bar
-  shows alone, every `QuickEvery` 5 s while the bar asked about it within
+  (`Touch`, from the roster handler) and, for the machine the details panel
+  shows alone, every `QuickEvery` 5 s while the Overview asked about it within
   `QuickFor` 20 s (`Hurry(machine)`, from `/api/resources` and `/api/ports`:
   the others keep the roster's pace, so a bar on a Pi's page does not
   triple the looks at every machine of the fleet); one read at a time per

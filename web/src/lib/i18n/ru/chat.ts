@@ -19,7 +19,6 @@ export const chat: Dictionary = {
   "Dictate through this device's own speech recognition": "Надиктовать через распознавание речи этого устройства",
   Down: "Вниз",
   Enter: "Enter",
-  "Escape: close the dialog": "Escape: закрыть диалог",
   "Several choices: Enter ticks one, then go down to Submit": "Можно выбрать несколько: Enter отмечает вариант, затем спуститесь к Submit",
   "Export as Markdown": "Экспорт в Markdown",
   "Exported from remuda on {date}": "Экспортировано из remuda {date}",
