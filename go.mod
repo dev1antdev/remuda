@@ -6,7 +6,7 @@ require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/coder/websocket v1.8.16
 	modernc.org/sqlite v1.64.0
-	tailscale.com v1.106.7
+	tailscale.com v1.106.8
 )
 
 require (
